@@ -62,6 +62,8 @@ test('individual application to demonstration evidence, responsive and accessibl
   const evidence = JSON.parse(await readFile((await file.path())!, 'utf8'));
   expect(evidence.noCoverage).toBe(true);
   await page.screenshot({ path: info.outputPath('completed.png'), fullPage: true });
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Welcome to eTravel' })).toBeVisible();
 });
 
 test('workspace choice and partial Lao language stay explicit, with sign-out on both layouts', async ({
@@ -96,6 +98,8 @@ test('workspace choice and partial Lao language stay explicit, with sign-out on 
         .analyze()
     ).violations,
   ).toEqual([]);
+  // The tab still has its workspace after the browser session cookie expires or disappears.
+  await page.context().clearCookies();
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Welcome to eTravel' })).toBeVisible();
 });

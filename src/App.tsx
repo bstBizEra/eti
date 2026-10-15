@@ -114,8 +114,14 @@ export function App() {
   }
   async function logout() {
     await act(async () => {
-      const { csrf } = await api<{ csrf: string }>('/auth/session', null);
-      await api('/auth/session', { csrf, tenantId: me?.tenantId ?? '' }, 'DELETE');
+      let credentials: Pick<Me, 'csrf' | 'tenantId'> | null = null;
+      try {
+        const { csrf } = await api<{ csrf: string }>('/auth/session', null);
+        credentials = { csrf, tenantId: me?.tenantId ?? '' };
+      } catch (error) {
+        if (!(error instanceof ApiError) || error.status !== 401) throw error;
+      }
+      await api('/auth/session', credentials, 'DELETE');
       setMe(null);
     });
   }
