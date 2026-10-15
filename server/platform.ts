@@ -1,4 +1,4 @@
-import { products } from '../shared/products.js';
+import { products, priceFor } from '../shared/products.js';
 import { randomUUID, createHmac } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
@@ -66,6 +66,7 @@ const paymentView = (p: Record<string, unknown>): Payment => ({
   id: String(p.id),
   quoteId: String(p.quote_id),
   status: String(p.status),
+  method: p.method as Payment['method'],
   amountMinor: Number(p.amount_minor),
   currency: String(p.currency),
   synthetic: Boolean(p.synthetic),
@@ -675,6 +676,13 @@ export class Platform {
           'PAYMENT_EXISTS',
           'This version already has a payment intent. Complete or reconcile that intent first.',
         );
+      const amount = priceFor(product!.id, p.startDate, p.endDate, p.travellers.length);
+      if (amount === null)
+        fail(
+          422,
+          'PRODUCT_INELIGIBLE',
+          'This proposed plan is unavailable for these travel dates.',
+        );
       await db.query(
         "INSERT INTO quotes(id,case_id,tenant_id,snapshot_id,insured_hash,product_id,product_name,terms_version,amount_minor,currency,expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,now()+interval '30 minutes')",
         [
@@ -686,7 +694,7 @@ export class Platform {
           product!.id,
           product!.name,
           product!.termsVersion,
-          product!.amountMinor * p.travellers.length,
+          amount,
           product!.currency,
         ],
       );
@@ -731,26 +739,47 @@ export class Platform {
   async payment(ctx: Context, id: string, input: unknown) {
     roles(ctx, ['customer', 'submitter']);
     this.demo();
-    const body = z.object({ idempotencyKey: uuid }).strict().parse(input);
+    const body = z
+      .object({ idempotencyKey: uuid, method: z.enum(['card', 'lao_qr']) })
+      .strict()
+      .parse(input);
     return this.db.tx(ctx, async (db) => {
       const paymentId = await this.command(
         db,
         ctx,
         body.idempotencyKey,
         'payment',
-        { quoteId: id },
+        { quoteId: id, method: body.method },
         async () => {
           const initial = await this.quoteRow(db, id);
           await this.ready(db, ctx, initial.case_id);
           const q = await this.quoteRow(db, id, true);
           if (!q.accepted_at || new Date(q.expires_at).getTime() <= Date.now())
             fail(409, 'QUOTE_NOT_ACCEPTED', 'Accept a current quote before payment.');
-          const prior = (await db.query('SELECT id FROM payments WHERE quote_id=$1', [id])).rows[0];
-          if (prior) return prior.id;
+          const prior = (await db.query('SELECT id,method FROM payments WHERE quote_id=$1', [id]))
+            .rows[0];
+          if (prior) {
+            if (prior.method !== body.method)
+              fail(
+                409,
+                'PAYMENT_METHOD_LOCK',
+                'Reconcile the existing payment before changing method.',
+              );
+            return prior.id;
+          }
           const pid = randomUUID();
           await db.query(
-            "INSERT INTO payments(id,quote_id,tenant_id,idempotency_key,status,amount_minor,currency,snapshot_id) VALUES($1,$2,$3,$4,'PENDING',$5,$6,$7)",
-            [pid, id, ctx.tenantId, body.idempotencyKey, q.amount_minor, q.currency, q.snapshot_id],
+            "INSERT INTO payments(id,quote_id,tenant_id,idempotency_key,status,amount_minor,currency,snapshot_id,method) VALUES($1,$2,$3,$4,'PENDING',$5,$6,$7,$8)",
+            [
+              pid,
+              id,
+              ctx.tenantId,
+              body.idempotencyKey,
+              q.amount_minor,
+              q.currency,
+              q.snapshot_id,
+              body.method,
+            ],
           );
           await this.audit(
             db,
@@ -897,7 +926,7 @@ export class Platform {
     };
   }
   async preview(ctx: Context, input: unknown) {
-    roles(ctx, ['preparer', 'submitter']);
+    roles(ctx, ['customer', 'preparer', 'submitter']);
     const { csv, caseId, sourceKind } = z
       .object({ csv: z.string().max(512000), caseId: uuid, sourceKind: z.enum(['csv', 'xlsx']) })
       .strict()
@@ -908,6 +937,8 @@ export class Platform {
       const row = await this.row(db, caseId);
       if (row.status !== 'DRAFT')
         fail(409, 'DRAFT_REQUIRED', 'Import previews require a draft application.');
+      if ((row.kind === 'individual') !== (ctx.role === 'customer'))
+        fail(403, 'ROLE_DENIED', 'This workspace cannot import this application type.');
       await db.query(
         'INSERT INTO import_batches(id,tenant_id,case_id,actor_id,declared_source_kind,source_digest,rows_digest,accepted_count,error_count) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)',
         [

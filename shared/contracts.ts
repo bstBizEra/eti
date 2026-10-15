@@ -118,6 +118,7 @@ export type Payment = {
   id: string;
   quoteId: string;
   status: string;
+  method: 'card' | 'lao_qr' | 'legacy_demo';
   amountMinor: number;
   currency: string;
   synthetic: boolean;

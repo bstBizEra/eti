@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { products } from '../shared/products';
+import { eligibleProducts, bandFor, travelDays } from '../shared/products';
 import {
   PlaneTakeoff,
   ShieldCheck,
@@ -21,6 +21,9 @@ import { api, label, money, date, emptyTraveller, type ActionProps } from './lib
 import { Field, Badge, PageHeading } from './components';
 export function NewApplication({ me, busy, act }: ActionProps) {
   const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+  const [startDate, setStartDate] = useState(tomorrow);
+  const [endDate, setEndDate] = useState(tomorrow);
+  const days = travelDays(startDate, endDate);
   return (
     <>
       <a href="#applications" className="back-link">
@@ -74,11 +77,40 @@ export function NewApplication({ me, busy, act }: ActionProps) {
         </Field>
         <div className="form-grid">
           <Field label="Departure date">
-            <input name="startDate" type="date" defaultValue={tomorrow} required />
+            <input
+              name="startDate"
+              type="date"
+              value={startDate}
+              onChange={(e) => setStartDate(e.target.value)}
+              required
+            />
           </Field>
           <Field label="Return date">
-            <input name="endDate" type="date" defaultValue={tomorrow} required />
+            <input
+              name="endDate"
+              type="date"
+              min={startDate}
+              value={endDate}
+              onChange={(e) => setEndDate(e.target.value)}
+              required
+            />
           </Field>
+        </div>
+        <div className="notice" role="status">
+          <strong>
+            {days ? `${days} travel day${days === 1 ? '' : 's'}` : 'Check travel dates'}
+          </strong>
+          <span>
+            {days
+              ? eligibleProducts(startDate, endDate)
+                  .map(
+                    (p) =>
+                      `${p.name} ${money(bandFor(p.id, startDate, endDate)!.amountMinor, p.currency)} per person`,
+                  )
+                  .join(' · ') || 'No proposed package for this duration.'
+              : 'Return date must be on or after departure.'}{' '}
+            Proposed demonstration rates only.
+          </span>
         </div>
         <div className="form-actions">
           <a href="#applications" className="button secondary">
@@ -101,6 +133,7 @@ export function ApplicationDetail({
 }: ActionProps & { detail: CaseDetail }) {
   const [attested, setAttested] = useState(false),
     [accepted, setAccepted] = useState(false),
+    [paymentMethod, setPaymentMethod] = useState<'card' | 'lao_qr'>('lao_qr'),
     [bindOutcome, setBindOutcome] = useState('confirm');
   useEffect(() => {
     setAttested(false);
@@ -243,13 +276,20 @@ export function ApplicationDetail({
                     insurer.
                   </p>
                   <div className="plans">
-                    {products.map((p) => (
+                    {eligibleProducts(d.startDate, d.endDate).map((p) => (
                       <div className="plan-card" key={p.id}>
                         <span className="eyebrow">DEMONSTRATION PLAN</span>
                         <h3>{p.name}</h3>
                         <p>{p.description}</p>
+                        <p>
+                          {bandFor(p.id, d.startDate, d.endDate)!.minDays}–
+                          {bandFor(p.id, d.startDate, d.endDate)!.maxDays} day package for this trip
+                        </p>
                         <strong className="plan-price">
-                          {money(p.amountMinor * d.travellerCount, p.currency)}
+                          {money(
+                            bandFor(p.id, d.startDate, d.endDate)!.amountMinor * d.travellerCount,
+                            p.currency,
+                          )}
                           <small>
                             {' '}
                             for {d.travellerCount} traveller{d.travellerCount === 1 ? '' : 's'}
@@ -280,6 +320,9 @@ export function ApplicationDetail({
                         </button>
                       </div>
                     ))}
+                    {eligibleProducts(d.startDate, d.endDate).length === 0 && (
+                      <p>No proposed demonstration package covers these travel dates.</p>
+                    )}
                   </div>
                 </div>
               )}
@@ -325,22 +368,45 @@ export function ApplicationDetail({
                       </button>
                     </>
                   ) : !payment ? (
-                    <button
-                      className="button primary"
-                      disabled={busy}
-                      onClick={() =>
-                        void act(() =>
-                          api(`/quotes/${q.id}/payment`, me, 'POST', {
-                            idempotencyKey: crypto.randomUUID(),
-                          }),
-                        )
-                      }
-                    >
-                      Create demonstration payment
-                    </button>
+                    <>
+                      <Field label="Demonstration payment method">
+                        <select
+                          value={paymentMethod}
+                          onChange={(e) => setPaymentMethod(e.target.value as 'card' | 'lao_qr')}
+                        >
+                          <option value="lao_qr">LAO QR demonstration</option>
+                          <option value="card">Card demonstration</option>
+                        </select>
+                      </Field>
+                      <p className="muted">
+                        No payable QR is created and no card details are collected.
+                      </p>
+                      <button
+                        className="button primary"
+                        disabled={busy}
+                        onClick={() =>
+                          void act(() =>
+                            api(`/quotes/${q.id}/payment`, me, 'POST', {
+                              idempotencyKey: crypto.randomUUID(),
+                              method: paymentMethod,
+                            }),
+                          )
+                        }
+                      >
+                        Create demonstration payment
+                      </button>
+                    </>
                   ) : (
                     <>
                       <Badge value={payment.status} />
+                      <p className="muted">
+                        Method:{' '}
+                        {payment.method === 'lao_qr'
+                          ? 'LAO QR'
+                          : payment.method === 'card'
+                            ? 'Card'
+                            : 'Legacy demonstration'}
+                      </p>
                       {payment.status === 'PENDING' ? (
                         <div className="simulation-controls">
                           <p>No money will move. Choose a test outcome.</p>
@@ -781,7 +847,7 @@ function DraftEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDeta
           <Plus size={17} />
           Add traveller
         </button>
-        {p.kind === 'group' && (
+        {(p.kind === 'group' || p.kind === 'individual') && (
           <>
             {preview?.errors.length ? (
               <p className="error-copy" role="alert">

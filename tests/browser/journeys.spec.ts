@@ -51,15 +51,17 @@ test('individual application to demonstration evidence, responsive and accessibl
   await page.getByLabel('I have reviewed the sample terms').check();
   await page.getByRole('button', { name: 'Accept demonstration terms' }).click();
   await expect(page.getByRole('button', { name: 'Create demonstration payment' })).toBeVisible();
+  await page.getByLabel('Demonstration payment method').selectOption('lao_qr');
   // A second tab can quote again before the accepted first quote creates its payment.
   const me = await (await page.request.get('/api/v1/me')).json();
   const caseId = page.url().split('#case/')[1];
   const secondQuote = await page.request.post(`/api/v1/cases/${caseId}/quotes`, {
     headers: { Origin: 'http://127.0.0.1:5182', 'X-CSRF-Token': me.csrf },
-    data: { productId: 'plus-demo' },
+    data: { productId: 'gold-demo' },
   });
   expect(secondQuote.ok()).toBe(true);
   await page.getByRole('button', { name: 'Create demonstration payment' }).click();
+  await expect(page.getByText('Method: LAO QR')).toBeVisible();
   await page.getByRole('button', { name: 'Simulate successful payment' }).click();
   await page.getByRole('button', { name: 'Run demonstration bind' }).click();
   await expect(page.getByText('Demo complete', { exact: true })).toBeVisible();
@@ -77,6 +79,33 @@ test('individual application to demonstration evidence, responsive and accessibl
   await page.screenshot({ path: info.outputPath('completed.png'), fullPage: true });
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Welcome to eTravel' })).toBeVisible();
+});
+
+test('retail dates highlight proposed bands and friends can be imported without TeleTour', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByLabel('Demonstration account').selectOption({ label: 'Mali · traveller' });
+  await page.getByRole('link', { name: 'Start an application', exact: true }).click();
+  const start = await page.getByLabel('Departure date').inputValue();
+  const end = new Date(Date.parse(start) + 3 * 86400000).toISOString().slice(0, 10);
+  await page.getByLabel('Return date').fill(end);
+  await expect(page.getByText(/4 travel days/)).toBeVisible();
+  await expect(page.getByText(/Platinum .* per person/)).toBeVisible();
+  await page.getByLabel('Destination', { exact: true }).fill('Synthetic friends trip');
+  await page.getByRole('button', { name: 'Create draft' }).click();
+  await page.getByText('Import a CSV or XLSX manifest').click();
+  await page
+    .getByLabel('Or paste CSV')
+    .fill(
+      'name,nationality,birthDate,documentNumber\nSynthetic Friend,LA,1990-01-01,TEST-FRIEND\n',
+    );
+  await page.getByRole('button', { name: 'Preview manifest' }).click();
+  await expect(page.getByText('1 valid rows · 0 errors')).toBeVisible();
+  await page.getByRole('button', { name: 'Replace draft manifest with these rows' }).click();
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  await expect(page.getByText('Your saved draft passes the application checks.')).toBeVisible();
+  await expect(page.getByText('TeleTour Contract')).toHaveCount(0);
 });
 
 test('workspace choice and partial Lao language stay explicit, with sign-out on both layouts', async ({

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { eligibleProducts, priceFor } from '../shared/products.js';
 import {
   validateSubmission,
   insuredHash,
@@ -45,4 +46,16 @@ test('QA-25 encryption is bound to tenant and resource', () => {
   assert.deepEqual(decrypt(sealed, 'tenant-a:case-a', key), { name: 'Synthetic' });
   assert.throws(() => decrypt(sealed, 'tenant-b:case-a', key));
   assert.ok(!sealed.includes('Synthetic'));
+});
+test('proposed package bands use inclusive travel days and keep Platinum unavailable below four days', () => {
+  assert.deepEqual(
+    eligibleProducts('2026-12-01', '2026-12-01').map((p) => p.id),
+    ['gold-demo'],
+  );
+  assert.equal(priceFor('gold-demo', '2026-12-01', '2026-12-01', 2), 13900000);
+  assert.equal(priceFor('platinum-demo', '2026-12-01', '2026-12-04', 1), 21250000);
+  assert.equal(priceFor('gold-demo', '2026-12-01', '2027-01-29', 1), 67890000);
+  assert.deepEqual(eligibleProducts('2026-12-01', '2027-01-30'), []);
+  assert.equal(priceFor('gold-demo', '2026-12-02', '2026-12-01', 1), null);
+  assert.deepEqual(eligibleProducts('2026-02-30', '2026-03-02'), []);
 });

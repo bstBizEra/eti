@@ -1,26 +1,98 @@
+// Proposed 11 June 2026 workbook rates. Demonstration only; insurer terms and eligibility are unverified.
 export const products = [
   {
-    id: 'essential-demo',
-    name: 'Journey Essential',
-    description: 'A simple starting point for a short trip.',
-    amountMinor: 18000000,
+    id: 'gold-demo',
+    name: 'Gold',
+    description: 'Proposed travel cover with accident, medical and assistance benefits.',
     currency: 'LAK',
-    features: ['Emergency medical assistance', 'Personal accident', '24-hour support'],
+    bands: [
+      { minDays: 1, maxDays: 1, amountMinor: 6950000 },
+      { minDays: 2, maxDays: 3, amountMinor: 13000000 },
+      { minDays: 4, maxDays: 7, amountMinor: 18500000 },
+      { minDays: 8, maxDays: 14, amountMinor: 26200000 },
+      { minDays: 15, maxDays: 30, amountMinor: 45890000 },
+      { minDays: 31, maxDays: 60, amountMinor: 67890000 },
+    ],
+    features: [
+      'Proposed sum insured: LAK 485,110,000 for 1 day; LAK 503,310,000 for 2–60 days',
+      'Accidental death or total permanent disability: proposed maximum LAK 250,000,000 for ages 16–75; LAK 125,000,000 outside that band',
+      'Accident medical expenses: proposed maximum LAK 55,000,000',
+      'Lost baggage during international round-trip travel: not included for 1 day; proposed maximum LAK 5,500,000 for 2–60 days',
+      'Hospital daily allowance: proposed LAK 110,000 per day, maximum 7 days',
+      'Repatriation of remains: proposed maximum LAK 55,000,000',
+      'Personal liability: not included for 1 day; proposed LAK 10,000,000 for 2–60 days',
+      'Passport loss: not included for 1 day; proposed LAK 2,700,000 for 2–60 days',
+    ],
     exclusions:
-      'Illustrative benefits only. Pre-existing conditions and high-risk activities excluded from this sample.',
-    termsVersion: 'demo-2026-01',
+      'Proposed limits only. Actual coverage, exclusions, age eligibility and policy wording require insurer approval.',
+    termsVersion: 'proposed-2026-06-11',
     synthetic: true,
   },
   {
-    id: 'plus-demo',
-    name: 'Journey Plus',
-    description: 'More support for a longer adventure.',
-    amountMinor: 28000000,
+    id: 'platinum-demo',
+    name: 'Platinum',
+    description: 'Proposed higher accident and medical limits for trips of 4–60 days.',
     currency: 'LAK',
-    features: ['Essential sample benefits', 'Trip interruption', 'Baggage assistance'],
+    bands: [
+      { minDays: 4, maxDays: 7, amountMinor: 21250000 },
+      { minDays: 8, maxDays: 14, amountMinor: 35000000 },
+      { minDays: 15, maxDays: 30, amountMinor: 51500000 },
+      { minDays: 31, maxDays: 60, amountMinor: 74600000 },
+    ],
+    features: [
+      'Proposed sum insured: LAK 598,310,000',
+      'Accidental death or total permanent disability: proposed maximum LAK 300,000,000 for ages 16–75; LAK 150,000,000 outside that band',
+      'Accident medical expenses: proposed maximum LAK 75,000,000',
+      'Lost baggage during international round-trip travel: proposed maximum LAK 5,500,000',
+      'Hospital daily allowance: proposed LAK 110,000 per day, maximum 7 days',
+      'Repatriation of remains: proposed maximum LAK 55,000,000',
+      'Personal liability: proposed maximum LAK 10,000,000',
+      'Passport loss: proposed maximum LAK 2,700,000',
+    ],
     exclusions:
-      'Illustrative benefits only. Limits and eligibility require a contracted insurer product.',
-    termsVersion: 'demo-2026-01',
+      'Proposed limits only. Actual coverage, exclusions, age eligibility and policy wording require insurer approval.',
+    termsVersion: 'proposed-2026-06-11',
     synthetic: true,
   },
 ];
+
+export function travelDays(startDate: string, endDate: string): number | null {
+  const start = Date.parse(startDate),
+    end = Date.parse(endDate);
+  if (
+    !/^\d{4}-\d{2}-\d{2}$/.test(startDate) ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(endDate) ||
+    !Number.isFinite(start) ||
+    !Number.isFinite(end) ||
+    new Date(start).toISOString().slice(0, 10) !== startDate ||
+    new Date(end).toISOString().slice(0, 10) !== endDate ||
+    end < start
+  )
+    return null;
+  return Math.round((end - start) / 86400000) + 1;
+}
+
+export function bandFor(productId: string, startDate: string, endDate: string) {
+  const days = travelDays(startDate, endDate);
+  return days === null
+    ? undefined
+    : products
+        .find((p) => p.id === productId)
+        ?.bands.find((b) => b.minDays <= days && days <= b.maxDays);
+}
+
+export function eligibleProducts(startDate: string, endDate: string) {
+  return products.filter((p) => bandFor(p.id, startDate, endDate));
+}
+
+export function priceFor(
+  productId: string,
+  startDate: string,
+  endDate: string,
+  travellers: number,
+) {
+  const band = bandFor(productId, startDate, endDate);
+  return band && Number.isInteger(travellers) && travellers > 0
+    ? band.amountMinor * travellers
+    : null;
+}

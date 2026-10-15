@@ -179,9 +179,7 @@ test('QA-11/13/16/17/18/22 scoped group review and demonstration fulfilment pres
       outcome: 'DEMO_APPROVED',
       reason: 'Synthetic review completed',
     };
-  await send(operator, 'post', `/cases/${c.id}/quotes`, { productId: 'essential-demo' }).expect(
-    409,
-  );
+  await send(operator, 'post', `/cases/${c.id}/quotes`, { productId: 'gold-demo' }).expect(409);
   await send(security, 'post', `/reviews/${frozen.snapshotId}/decisions`, decision).expect(409);
   const queue = (await tourism.agent.get('/api/v1/reviews').expect(200)).body,
     assigned = queue.find((r: { id: string }) => r.id === frozen.snapshotId);
@@ -193,9 +191,7 @@ test('QA-11/13/16/17/18/22 scoped group review and demonstration fulfilment pres
   await send(tourism, 'post', `/reviews/${frozen.snapshotId}/decisions`, decision).expect(409);
   await send(security, 'post', `/reviews/${frozen.snapshotId}/decisions`, decision).expect(201);
   const quoted = (
-      await send(operator, 'post', `/cases/${c.id}/quotes`, { productId: 'essential-demo' }).expect(
-        201,
-      )
+      await send(operator, 'post', `/cases/${c.id}/quotes`, { productId: 'gold-demo' }).expect(201)
     ).body,
     q = quoted.quotes[0];
   await send(operator, 'post', `/quotes/${q.id}/accept`, {
@@ -205,14 +201,21 @@ test('QA-11/13/16/17/18/22 scoped group review and demonstration fulfilment pres
   const payment = (
     await send(operator, 'post', `/quotes/${q.id}/payment`, {
       idempotencyKey: randomUUID(),
+      method: 'lao_qr',
     }).expect(201)
   ).body;
   const second = (
     await send(operator, 'post', `/quotes/${q.id}/payment`, {
       idempotencyKey: randomUUID(),
+      method: 'lao_qr',
     }).expect(201)
   ).body;
   assert.equal(payment.id, second.id);
+  assert.equal(payment.method, 'lao_qr');
+  await send(operator, 'post', `/quotes/${q.id}/payment`, {
+    idempotencyKey: randomUUID(),
+    method: 'card',
+  }).expect(409);
   const bind = { quoteId: q.id, idempotencyKey: randomUUID(), outcome: 'confirm' };
   await send(operator, 'post', `/cases/${c.id}/simulate-bind`, bind).expect(409);
   await send(operator, 'post', `/payments/${payment.id}/simulate`, { outcome: 'success' }).expect(
@@ -241,7 +244,7 @@ test('QA-12/14 revision invalidates old quote and current review grants', async 
   const a = await actor(1),
     c = await submit(a, await create(a));
   const quoted = (
-      await send(a, 'post', `/cases/${c.id}/quotes`, { productId: 'essential-demo' }).expect(201)
+      await send(a, 'post', `/cases/${c.id}/quotes`, { productId: 'gold-demo' }).expect(201)
     ).body,
     q = quoted.quotes[0];
   await db.pool.query("UPDATE quotes SET expires_at=now()-interval '1 minute' WHERE id=$1", [q.id]);
@@ -388,7 +391,7 @@ test('QA-16 unknown and declined simulation never produce downloadable coverage'
   for (const outcome of ['unknown', 'decline']) {
     const c = await submit(a, await create(a));
     const quoted = (
-      await send(a, 'post', `/cases/${c.id}/quotes`, { productId: 'essential-demo' }).expect(201)
+      await send(a, 'post', `/cases/${c.id}/quotes`, { productId: 'gold-demo' }).expect(201)
     ).body;
     const q = quoted.quotes[0];
     await send(a, 'post', `/quotes/${q.id}/accept`, {
@@ -396,9 +399,12 @@ test('QA-16 unknown and declined simulation never produce downloadable coverage'
       accepted: true,
     }).expect(201);
     const p = (
-      await send(a, 'post', `/quotes/${q.id}/payment`, { idempotencyKey: randomUUID() }).expect(201)
+      await send(a, 'post', `/quotes/${q.id}/payment`, {
+        idempotencyKey: randomUUID(),
+        method: 'card',
+      }).expect(201)
     ).body;
-    await send(a, 'post', `/cases/${c.id}/quotes`, { productId: 'plus-demo' }).expect(409);
+    await send(a, 'post', `/cases/${c.id}/quotes`, { productId: 'platinum-demo' }).expect(409);
     await send(a, 'post', `/payments/${p.id}/simulate`, { outcome: 'success' }).expect(201);
     await send(a, 'post', `/cases/${c.id}/simulate-bind`, {
       quoteId: q.id,
@@ -412,15 +418,17 @@ test('QA-16 unknown and declined simulation never produce downloadable coverage'
 test('QA-23 payment transition racing revision preserves a single current version', async () => {
   const a = await actor(1),
     c = await submit(a, await create(a));
-  const q = (
-    await send(a, 'post', `/cases/${c.id}/quotes`, { productId: 'essential-demo' }).expect(201)
-  ).body.quotes[0];
+  const q = (await send(a, 'post', `/cases/${c.id}/quotes`, { productId: 'gold-demo' }).expect(201))
+    .body.quotes[0];
   await send(a, 'post', `/quotes/${q.id}/accept`, {
     termsVersion: q.termsVersion,
     accepted: true,
   }).expect(201);
   const p = (
-    await send(a, 'post', `/quotes/${q.id}/payment`, { idempotencyKey: randomUUID() }).expect(201)
+    await send(a, 'post', `/quotes/${q.id}/payment`, {
+      idempotencyKey: randomUUID(),
+      method: 'card',
+    }).expect(201)
   ).body;
   const results = await Promise.all([
     send(a, 'post', `/payments/${p.id}/simulate`, { outcome: 'success' }),
@@ -639,4 +647,41 @@ test('PR-06 import preview lineage is scoped, keyed and applied only with matchi
       0,
     ),
   );
+});
+test('individual purchaser can import named friends without creating TeleTour access', async () => {
+  const customer = await actor(1),
+    other = await actor(6),
+    c = await create(customer);
+  const csv =
+    'name,nationality,birthDate,documentNumber\nSynthetic Friend,LA,1990-01-01,TEST-FRIEND\n';
+  await send(other, 'post', '/imports/preview', { caseId: c.id, sourceKind: 'csv', csv }).expect(
+    404,
+  );
+  const preview = (
+    await send(customer, 'post', '/imports/preview', {
+      caseId: c.id,
+      sourceKind: 'csv',
+      csv,
+    }).expect(201)
+  ).body;
+  const saved = (
+    await send(customer, 'put', `/cases/${c.id}`, {
+      expectedVersion: c.version,
+      payload: { ...c.payload, travellers: preview.rows },
+      importBatchId: preview.batchId,
+    }).expect(200)
+  ).body;
+  assert.equal(saved.travellerCount, 1);
+  assert.equal(saved.kind, 'individual');
+  assert.equal(saved.imports[0].appliedVersion, 2);
+});
+test('proposed quote rejects an ineligible duration and persists the exact band total', async () => {
+  const customer = await actor(1);
+  const c = await submit(customer, await create(customer));
+  await send(customer, 'post', `/cases/${c.id}/quotes`, { productId: 'platinum-demo' }).expect(422);
+  const quoted = (
+    await send(customer, 'post', `/cases/${c.id}/quotes`, { productId: 'gold-demo' }).expect(201)
+  ).body;
+  assert.equal(quoted.quotes[0].amountMinor, 6950000);
+  assert.equal(quoted.quotes[0].synthetic, true);
 });
