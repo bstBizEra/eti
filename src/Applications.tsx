@@ -1,0 +1,1239 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import QRCode from 'qrcode';
+import { eligibleProducts, bandFor, travelDays, insurers } from '../shared/products';
+import {
+  PlaneTakeoff,
+  ShieldCheck,
+  Plus,
+  ArrowUpRight,
+  UsersRound,
+  CalendarDays,
+  ChevronRight,
+  Check,
+  ArrowLeft,
+  AlertCircle,
+  Download,
+  Trash2,
+  Upload,
+  LockKeyhole,
+} from 'lucide-react';
+import type { Application, CaseDetail, Traveller, FieldError } from '../shared/contracts';
+import { api, label, money, date, emptyTraveller, type ActionProps } from './lib';
+import { Field, Badge, PageHeading } from './components';
+export function NewApplication({ me, busy, act }: ActionProps) {
+  const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+  const [startDate, setStartDate] = useState(tomorrow);
+  const [endDate, setEndDate] = useState(tomorrow);
+  const days = travelDays(startDate, endDate);
+  return (
+    <>
+      <a href="#applications" className="back-link">
+        <ArrowLeft size={17} />
+        All applications
+      </a>
+      <PageHeading
+        eyebrow="LET’S BEGIN"
+        title="A new journey"
+        subtitle="Start with the basics. You can save your application and return later."
+      />
+      <form
+        className="panel new-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const f = new FormData(e.currentTarget);
+          void act(async () => {
+            const c = await api<CaseDetail>('/cases', me, 'POST', {
+              kind: me.role === 'customer' ? 'individual' : 'group',
+              destination: f.get('destination'),
+              startDate: f.get('startDate'),
+              endDate: f.get('endDate'),
+              travellers: [],
+              itinerary: [],
+            });
+            location.hash = 'case/' + c.id;
+          });
+        }}
+      >
+        <div className="form-section-title">
+          <span className="small-icon">
+            {me.role === 'customer' ? <PlaneTakeoff /> : <UsersRound />}
+          </span>
+          <div>
+            <h2>{me.role === 'customer' ? 'Individual travel' : 'Group insurance'}</h2>
+            <p>
+              {me.role === 'customer'
+                ? 'For you and the people travelling with you.'
+                : 'Insure the shared traveller roster first, then submit a separate TeleTour contract.'}
+            </p>
+          </div>
+        </div>
+        <Field label="Destination">
+          <input
+            name="destination"
+            placeholder="e.g. Luang Prabang, Laos"
+            required
+            minLength={2}
+            maxLength={160}
+          />
+        </Field>
+        <div className="form-grid">
+          <Field label="Departure date">
+            <input
+              name="startDate"
+              type="date"
+              value={startDate}
+              onChange={(e) => setStartDate(e.target.value)}
+              required
+            />
+          </Field>
+          <Field label="Return date">
+            <input
+              name="endDate"
+              type="date"
+              min={startDate}
+              value={endDate}
+              onChange={(e) => setEndDate(e.target.value)}
+              required
+            />
+          </Field>
+        </div>
+        <div className="notice" role="status">
+          <strong>
+            {days ? `${days} travel day${days === 1 ? '' : 's'}` : 'Check travel dates'}
+          </strong>
+          <span>
+            {days
+              ? eligibleProducts(startDate, endDate)
+                  .map(
+                    (p) =>
+                      `${p.name} ${money(bandFor(p.id, startDate, endDate)!.amountMinor, p.currency)} per person`,
+                  )
+                  .join(' · ') || 'No proposed package for this duration.'
+              : 'Return date must be on or after departure.'}{' '}
+            Proposed demonstration rates only.
+          </span>
+        </div>
+        <div className="form-actions">
+          <a href="#applications" className="button secondary">
+            Cancel
+          </a>
+          <button className="button primary" disabled={busy}>
+            Create draft <ChevronRight size={17} />
+          </button>
+        </div>
+      </form>
+    </>
+  );
+}
+
+export function ApplicationDetail({
+  detail: d,
+  me,
+  busy,
+  act,
+}: ActionProps & { detail: CaseDetail }) {
+  const [attested, setAttested] = useState(false),
+    [accepted, setAccepted] = useState(false),
+    [paymentMethod, setPaymentMethod] = useState<'card' | 'lao_qr'>('lao_qr'),
+    [insurerId, setInsurerId] = useState('demo-a'),
+    [bindOutcome, setBindOutcome] = useState('confirm');
+  useEffect(() => {
+    setAttested(false);
+    setAccepted(false);
+  }, [d.id, d.version]);
+  const payment = d.payments[0],
+    q = d.quotes.find((q) => q.id === payment?.quoteId) ?? d.quotes[0],
+    canSubmit = me.role !== 'preparer';
+  const steps = ['Application', 'Quote & terms', 'Payment', 'Insurer response'];
+  const activeStep =
+    d.status === 'DRAFT'
+      ? 0
+      : payment?.status === 'SIMULATED_SUCCEEDED' || d.bind
+        ? steps.length - 1
+        : q?.acceptedAt
+          ? steps.length - 2
+          : 1;
+  return (
+    <>
+      <a href="#applications" className="back-link">
+        <ArrowLeft size={17} />
+        All applications
+      </a>
+      <PageHeading
+        eyebrow={`${d.reference} · VERSION ${d.version}`}
+        title={d.destination}
+        subtitle={`${date(d.startDate)} – ${date(d.endDate)} · ${d.kind === 'group' ? 'Group tour' : 'Individual trip'}`}
+        action={<Badge value={d.status} />}
+      />
+      <div className="progress-track" role="region" aria-label="Application progress" tabIndex={0}>
+        {steps.map((s, i) => (
+          <div
+            key={s}
+            className={i < activeStep || d.status === 'DEMO_COMPLETE' ? 'done' : ''}
+            aria-current={i === activeStep ? 'step' : undefined}
+          >
+            <span>
+              {i < activeStep || d.status === 'DEMO_COMPLETE' ? <Check size={13} /> : i + 1}
+            </span>
+            {s}
+          </div>
+        ))}
+      </div>
+      <div className="detail-layout">
+        <section>
+          {d.status === 'DRAFT' ? (
+            <DraftEditor detail={d} me={me} busy={busy} act={act} />
+          ) : (
+            <>
+              <div className="panel frozen-summary">
+                <div className="section-title">
+                  <h2>
+                    <LockKeyhole size={19} />
+                    Submitted version
+                  </h2>
+                  <span className="muted">v{d.version}</span>
+                </div>
+                <p>
+                  This insurance snapshot is frozen. A material change before payment creates a new
+                  draft.
+                </p>
+                <dl className="summary-grid">
+                  <div>
+                    <dt>Travellers</dt>
+                    <dd>{d.travellerCount}</dd>
+                  </div>
+                  <div>
+                    <dt>Snapshot</dt>
+                    <dd>
+                      <code>{d.snapshotHash?.slice(0, 16)}…</code>
+                    </dd>
+                  </div>
+                </dl>
+                <div className="traveller-summary">
+                  {d.payload.travellers.map((t, i) => (
+                    <div key={i}>
+                      <span className="mini-avatar">{t.name[0]}</span>
+                      <strong>{t.name}</strong>
+                      <span>
+                        {t.nationality} · ••••{t.documentNumber.slice(-3)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+                {canSubmit && !d.payments.some((p) => p.status === 'SIMULATED_SUCCEEDED') && (
+                  <button
+                    className="button secondary"
+                    disabled={busy}
+                    onClick={() =>
+                      void act(() =>
+                        api(`/cases/${d.id}/revise`, me, 'POST', { expectedVersion: d.version }),
+                      )
+                    }
+                  >
+                    Create a revision
+                  </button>
+                )}
+              </div>
+              {d.kind === 'group' &&
+                ['TOURISM_REVIEW', 'SECURITY_REVIEW', 'CORRECTION_REQUIRED', 'REJECTED'].includes(
+                  d.status,
+                ) && (
+                  <div className="panel">
+                    <h2>Earlier group review</h2>
+                    <p className="muted">
+                      This version was submitted under the earlier review-first demonstration flow.
+                      Its assigned decisions must finish or the unpaid version must be revised
+                      before quoting.
+                    </p>
+                    {d.decisions.map((decision) => (
+                      <p key={decision.stage}>
+                        {decision.stage}: <Badge value={decision.outcome} /> {decision.reason}
+                      </p>
+                    ))}
+                  </div>
+                )}
+              {d.status === 'READY_FOR_QUOTE' && canSubmit && (
+                <div className="panel">
+                  <h2>Choose an illustrative plan</h2>
+                  <p className="muted">
+                    Sample benefits and rates for testing the journey. These are not offers from an
+                    insurer.
+                  </p>
+                  <fieldset className="insurer-choices">
+                    <legend>Placeholder insurer</legend>
+                    {insurers.map((insurer) => (
+                      <label key={insurer.id}>
+                        <input
+                          type="radio"
+                          name="insurer"
+                          value={insurer.id}
+                          checked={insurerId === insurer.id}
+                          onChange={() => setInsurerId(insurer.id)}
+                        />
+                        <span className="insurer-mark" aria-hidden="true">
+                          {insurer.mark}
+                        </span>
+                        <span>{insurer.name}</span>
+                      </label>
+                    ))}
+                  </fieldset>
+                  <p className="muted">
+                    All placeholder brands use the same proposed price and benefits. No insurer has
+                    approved this offer.
+                  </p>
+                  <div className="plans">
+                    {eligibleProducts(d.startDate, d.endDate).map((p) => (
+                      <div className="plan-card" key={p.id}>
+                        <span className="eyebrow">DEMONSTRATION PLAN</span>
+                        <h3>{p.name}</h3>
+                        <p>{p.description}</p>
+                        <p>
+                          {bandFor(p.id, d.startDate, d.endDate)!.minDays}–
+                          {bandFor(p.id, d.startDate, d.endDate)!.maxDays} day package for this trip
+                        </p>
+                        <strong className="plan-price">
+                          {money(
+                            bandFor(p.id, d.startDate, d.endDate)!.amountMinor * d.travellerCount,
+                            p.currency,
+                          )}
+                          <small>
+                            {' '}
+                            for {d.travellerCount} traveller{d.travellerCount === 1 ? '' : 's'}
+                          </small>
+                        </strong>
+                        <ul>
+                          {p.features.map((f) => (
+                            <li key={f}>
+                              <Check size={15} />
+                              {f}
+                            </li>
+                          ))}
+                        </ul>
+                        <details>
+                          <summary>Terms and exclusions</summary>
+                          <p>{p.exclusions}</p>
+                        </details>
+                        <button
+                          className="button secondary full"
+                          disabled={busy || !!payment}
+                          onClick={() =>
+                            void act(() =>
+                              api(`/cases/${d.id}/quotes`, me, 'POST', {
+                                productId: p.id,
+                                insurerId,
+                              }),
+                            )
+                          }
+                        >
+                          {q?.productId === p.id ? 'Quote selected' : 'Get demonstration quote'}
+                        </button>
+                      </div>
+                    ))}
+                    {eligibleProducts(d.startDate, d.endDate).length === 0 && (
+                      <p>No proposed demonstration package covers these travel dates.</p>
+                    )}
+                  </div>
+                </div>
+              )}
+              {q && (
+                <div className="panel purchase-panel">
+                  <span className="eyebrow">YOUR QUOTE</span>
+                  <h2>{q.productName}</h2>
+                  <p className="muted">
+                    {insurers.find((i) => i.id === q.insurerId)?.name ??
+                      'Legacy demonstration brand'}
+                  </p>
+                  <div className="quote-total">
+                    <span>Total illustrative premium</span>
+                    <strong>{money(q.amountMinor, q.currency)}</strong>
+                  </div>
+                  <p className="muted">
+                    Expires{' '}
+                    {new Date(q.expiresAt).toLocaleTimeString([], {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}{' '}
+                    · terms {q.termsVersion}. No real cover is offered.
+                  </p>
+                  {!q.acceptedAt ? (
+                    <>
+                      <label className="check-label">
+                        <input
+                          type="checkbox"
+                          checked={accepted}
+                          onChange={(e) => setAccepted(e.target.checked)}
+                        />
+                        I have reviewed the sample terms and understand this is a demonstration.
+                      </label>
+                      <button
+                        className="button primary"
+                        disabled={busy || !accepted}
+                        onClick={() =>
+                          void act(() =>
+                            api(`/quotes/${q.id}/accept`, me, 'POST', {
+                              termsVersion: q.termsVersion,
+                              accepted: true,
+                            }),
+                          )
+                        }
+                      >
+                        Accept demonstration terms
+                      </button>
+                    </>
+                  ) : !payment ? (
+                    <>
+                      <Field label="Demonstration payment method">
+                        <select
+                          value={paymentMethod}
+                          onChange={(e) => setPaymentMethod(e.target.value as 'card' | 'lao_qr')}
+                        >
+                          <option value="lao_qr">LAO QR demonstration</option>
+                          <option value="card">Card demonstration</option>
+                        </select>
+                      </Field>
+                      <p className="muted">
+                        No payable QR is created and no card details are collected.
+                      </p>
+                      <button
+                        className="button primary"
+                        disabled={busy}
+                        onClick={() =>
+                          void act(() =>
+                            api(`/quotes/${q.id}/payment`, me, 'POST', {
+                              idempotencyKey: crypto.randomUUID(),
+                              method: paymentMethod,
+                            }),
+                          )
+                        }
+                      >
+                        Create demonstration payment
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <Badge value={payment.status} />
+                      <p className="muted">
+                        Method:{' '}
+                        {payment.method === 'lao_qr'
+                          ? 'LAO QR'
+                          : payment.method === 'card'
+                            ? 'Card'
+                            : 'Legacy demonstration'}
+                      </p>
+                      {payment.status === 'PENDING' ? (
+                        <div className="simulation-controls">
+                          <p>No money will move. Choose a test outcome.</p>
+                          <button
+                            className="button primary"
+                            disabled={busy}
+                            onClick={() =>
+                              void act(() =>
+                                api(`/payments/${payment.id}/simulate`, me, 'POST', {
+                                  outcome: 'success',
+                                }),
+                              )
+                            }
+                          >
+                            Simulate successful payment
+                          </button>
+                          <button
+                            className="button secondary"
+                            disabled={busy}
+                            onClick={() =>
+                              void act(() =>
+                                api(`/payments/${payment.id}/simulate`, me, 'POST', {
+                                  outcome: 'failure',
+                                }),
+                              )
+                            }
+                          >
+                            Simulate failure
+                          </button>
+                        </div>
+                      ) : payment.status === 'SIMULATED_SUCCEEDED' && !d.bind ? (
+                        <div className="simulation-controls">
+                          <Field label="Demonstration insurer outcome">
+                            <select
+                              value={bindOutcome}
+                              onChange={(e) => setBindOutcome(e.target.value)}
+                            >
+                              <option value="confirm">Confirm simulation</option>
+                              <option value="decline">Decline simulation</option>
+                              <option value="unknown">Unknown / timed out</option>
+                            </select>
+                          </Field>
+                          <button
+                            className="button primary"
+                            disabled={busy}
+                            onClick={() =>
+                              void act(() =>
+                                api(`/cases/${d.id}/simulate-bind`, me, 'POST', {
+                                  quoteId: q.id,
+                                  idempotencyKey: crypto.randomUUID(),
+                                  outcome: bindOutcome,
+                                }),
+                              )
+                            }
+                          >
+                            Run demonstration bind
+                          </button>
+                        </div>
+                      ) : null}
+                    </>
+                  )}
+                  {d.bind && (
+                    <div className="notice">
+                      <strong>{label(d.bind.status)}</strong>
+                      <span>
+                        Simulation results provide no insurance coverage. A real policy requires
+                        authoritative insurer confirmation.
+                      </span>
+                    </div>
+                  )}
+                  {d.status === 'DEMO_COMPLETE' && (
+                    <button
+                      className="button secondary"
+                      disabled={busy}
+                      onClick={() =>
+                        void act(async () => {
+                          const data = await api(`/cases/${d.id}/evidence`, me);
+                          const url = URL.createObjectURL(
+                            new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }),
+                          );
+                          const link = document.createElement('a');
+                          link.href = url;
+                          link.download = 'etravel-demonstration.json';
+                          link.click();
+                          setTimeout(() => URL.revokeObjectURL(url), 1000);
+                        })
+                      }
+                    >
+                      <Download size={17} />
+                      Download workflow record
+                    </button>
+                  )}
+                </div>
+              )}
+              {d.kind === 'group' && d.status === 'DEMO_COMPLETE' && (
+                <>
+                  <TourEditor
+                    key={`${d.id}-${d.tour?.version ?? 0}-${d.tour?.status ?? ''}`}
+                    detail={d}
+                    me={me}
+                    busy={busy}
+                    act={act}
+                  />
+                  <div className="panel" id="verification">
+                    <h2>Traveller verification QR</h2>
+                    <p className="muted">
+                      Each traveller has one QR showing separate insurance and TeleTour
+                      demonstration statuses. Share only with an authorised person. No real coverage
+                      or permit is created.
+                    </p>
+                    {d.verification.length < d.travellerCount &&
+                      (me.role === 'submitter' ? (
+                        <button
+                          className="button secondary"
+                          disabled={busy}
+                          onClick={() =>
+                            void act(() =>
+                              api(`/cases/${d.id}/verification-handles`, me, 'POST', {}),
+                            )
+                          }
+                        >
+                          Prepare traveller QR
+                        </button>
+                      ) : (
+                        <p>Ask a submitter in this workspace to prepare the traveller QR.</p>
+                      ))}
+                    <div className="verification-grid">
+                      {d.verification.map(({ token, travellerIndex }) => (
+                        <TravellerQR
+                          key={token}
+                          token={token}
+                          name={
+                            d.payload.travellers[travellerIndex]?.name ??
+                            `Traveller ${travellerIndex + 1}`
+                          }
+                        />
+                      ))}
+                    </div>
+                  </div>
+                </>
+              )}
+            </>
+          )}
+        </section>
+        <aside className="case-aside">
+          {d.status === 'DRAFT' ? (
+            <div className="panel">
+              <span className="eyebrow">BEFORE YOU SUBMIT</span>
+              <h2>Application checks</h2>
+              {d.errors.length ? (
+                <ul className="validation-list">
+                  {d.errors.map((e, i) => (
+                    <li key={i}>
+                      <AlertCircle size={16} />
+                      {e.message}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="success-copy">
+                  <Check size={17} />
+                  Your saved draft passes the application checks.
+                </p>
+              )}
+              <p className="fineprint">
+                Checks apply to the saved draft. Save your changes before submitting.
+              </p>
+              {canSubmit && (
+                <>
+                  <label className="check-label">
+                    <input
+                      type="checkbox"
+                      checked={attested}
+                      onChange={(e) => setAttested(e.target.checked)}
+                    />
+                    I have checked the traveller details and attest to this synthetic submission.
+                  </label>
+                  <button
+                    className="button primary full"
+                    disabled={busy || !attested || d.errors.length > 0}
+                    onClick={() =>
+                      void act(() =>
+                        api(`/cases/${d.id}/submit`, me, 'POST', {
+                          expectedVersion: d.version,
+                          idempotencyKey: crypto.randomUUID(),
+                          attested: true,
+                        }),
+                      )
+                    }
+                  >
+                    Submit frozen version <ArrowUpRight size={16} />
+                  </button>
+                </>
+              )}
+            </div>
+          ) : (
+            <div className="panel status-note">
+              <ShieldCheck />
+              <h3>Clear status. Every step.</h3>
+              <p>Insurance, payment, insurer response and TeleTour review have separate status.</p>
+              <p>Only your insurer can confirm a real policy.</p>
+            </div>
+          )}
+          <div className="panel activity">
+            <h3>Activity</h3>
+            {d.imports.length > 0 && (
+              <>
+                <h3>Manifest previews</h3>
+                {d.imports.map((batch) => (
+                  <p key={batch.id}>
+                    {batch.sourceKind.toUpperCase()} · {batch.acceptedCount} valid ·{' '}
+                    {batch.errorCount} errors ·{' '}
+                    {batch.appliedVersion
+                      ? `applied in draft v${batch.appliedVersion}`
+                      : 'not applied'}
+                  </p>
+                ))}
+              </>
+            )}
+            {d.audit.map((a, i) => (
+              <div key={i}>
+                <span className="activity-dot" />
+                <p>
+                  <strong>
+                    {a.action.replaceAll('.', ' ').replaceAll('demo', 'demonstration')}
+                  </strong>
+                  <small>
+                    {a.actor} · {new Date(a.createdAt).toLocaleDateString('en-GB')}
+                  </small>
+                </p>
+              </div>
+            ))}
+          </div>
+        </aside>
+      </div>
+    </>
+  );
+}
+
+function TravellerQR({ token, name }: { token: string; name: string }) {
+  const [image, setImage] = useState('');
+  const href = `${location.origin}${location.pathname}#verify/${token}`;
+  useEffect(() => {
+    let active = true;
+    void QRCode.toDataURL(href, { width: 208, margin: 2 }).then((url) => {
+      if (active) setImage(url);
+    });
+    return () => {
+      active = false;
+    };
+  }, [href]);
+  return (
+    <div className="verification-card">
+      <strong>{name}</strong>
+      {image && <img src={image} width={208} height={208} alt={`Verification QR for ${name}`} />}
+      <a href={`#verify/${token}`}>Open dual-status verification</a>
+    </div>
+  );
+}
+
+function DraftEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetail }) {
+  const [p, setP] = useState<Application>(detail.payload),
+    [csv, setCsv] = useState(''),
+    [sourceKind, setSourceKind] = useState<'csv' | 'xlsx'>('csv'),
+    [importBatchId, setImportBatchId] = useState<string | null>(null),
+    [preview, setPreview] = useState<{
+      rows: Traveller[];
+      errors: FieldError[];
+      batchId?: string;
+    } | null>(null);
+  const importGeneration = useRef(0);
+  async function chooseManifest(file: File) {
+    const generation = ++importGeneration.current;
+    setPreview(null);
+    setImportBatchId(null);
+    setCsv('');
+    setSourceKind(/\.xlsx$/i.test(file.name) ? 'xlsx' : 'csv');
+    if (file.size > 512000 || !/\.(csv|xlsx)$/i.test(file.name)) {
+      setPreview({
+        rows: [],
+        errors: [{ path: 'file', message: 'Choose CSV or XLSX smaller than 500 KB.' }],
+      });
+      return;
+    }
+    try {
+      if (/\.csv$/i.test(file.name)) {
+        const text = await file.text();
+        if (generation === importGeneration.current) setCsv(text);
+        return;
+      }
+      const worker = new Worker(new URL('./manifest-worker.ts', import.meta.url), {
+        type: 'module',
+      });
+      try {
+        const buffer = await file.arrayBuffer();
+        const csv = await new Promise<string>((resolve, reject) => {
+          const timeout = setTimeout(() => reject(new Error('XLSX processing timed out.')), 10000);
+          worker.onmessage = (event: MessageEvent<{ csv?: string; error?: string }>) => {
+            clearTimeout(timeout);
+            if (event.data.error) reject(new Error(event.data.error));
+            else if (event.data.csv) resolve(event.data.csv);
+            else reject(new Error('XLSX could not be read.'));
+          };
+          worker.onerror = () => {
+            clearTimeout(timeout);
+            reject(new Error('XLSX could not be read.'));
+          };
+          worker.postMessage(buffer, [buffer]);
+        });
+        if (new Blob([csv]).size > 512000) throw new Error('Converted manifest exceeds 500 KB.');
+        if (generation === importGeneration.current) setCsv(csv);
+      } finally {
+        worker.terminate();
+      }
+    } catch (error) {
+      if (generation !== importGeneration.current) return;
+      setPreview({
+        rows: [],
+        errors: [
+          {
+            path: 'file',
+            message: error instanceof Error ? error.message : 'XLSX could not be read.',
+          },
+        ],
+      });
+    }
+  }
+  useEffect(
+    () => () => {
+      importGeneration.current++;
+    },
+    [],
+  );
+  useEffect(() => {
+    setP(detail.payload);
+    setImportBatchId(null);
+    setPreview(null);
+  }, [detail]);
+  const updateTraveller = (index: number, key: keyof Traveller, value: string) => {
+    setImportBatchId(null);
+    setP({
+      ...p,
+      travellers: p.travellers.map((t, i) => (i === index ? { ...t, [key]: value } : t)),
+    });
+  };
+  function template() {
+    const url = URL.createObjectURL(
+      new Blob(
+        ['name,nationality,birthDate,documentNumber\nSynthetic Traveller,LA,1990-01-01,TEST-001\n'],
+        { type: 'text/csv' },
+      ),
+    );
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'etravel-manifest.csv';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  return (
+    <form
+      className="draft-editor"
+      onSubmit={(e: FormEvent) => {
+        e.preventDefault();
+        void act(() =>
+          api(`/cases/${detail.id}`, me, 'PUT', {
+            expectedVersion: detail.version,
+            payload: p,
+            ...(importBatchId ? { importBatchId } : {}),
+          }),
+        );
+      }}
+    >
+      <div className="panel">
+        <h2>Trip details</h2>
+        <Field label="Destination">
+          <input
+            required
+            minLength={2}
+            value={p.destination}
+            onChange={(e) => setP({ ...p, destination: e.target.value })}
+          />
+        </Field>
+        <div className="form-grid">
+          <Field label="Departure">
+            <input
+              type="date"
+              required
+              value={p.startDate}
+              onChange={(e) => setP({ ...p, startDate: e.target.value })}
+            />
+          </Field>
+          <Field label="Return">
+            <input
+              type="date"
+              required
+              value={p.endDate}
+              onChange={(e) => setP({ ...p, endDate: e.target.value })}
+            />
+          </Field>
+        </div>
+      </div>
+      <div className="panel">
+        <div className="section-title">
+          <div>
+            <h2>Travellers</h2>
+            <p className="muted">Enter names as they appear on the travel document.</p>
+          </div>
+          <span className="count-pill">{p.travellers.length}</span>
+        </div>
+        {p.travellers.map((t, i) => (
+          <fieldset className="traveller-form" key={i}>
+            <legend>Traveller {i + 1}</legend>
+            <div className="traveller-heading">
+              <span className="eyebrow">PERSON {String(i + 1).padStart(2, '0')}</span>
+              <button
+                type="button"
+                className="icon-button"
+                aria-label={`Remove traveller ${i + 1}`}
+                onClick={() => {
+                  setImportBatchId(null);
+                  setP({ ...p, travellers: p.travellers.filter((_, n) => n !== i) });
+                }}
+              >
+                <Trash2 size={16} />
+              </button>
+            </div>
+            <div className="form-grid">
+              <Field label="Full name">
+                <input
+                  required
+                  minLength={2}
+                  maxLength={160}
+                  value={t.name}
+                  onChange={(e) => updateTraveller(i, 'name', e.target.value)}
+                />
+              </Field>
+              <Field label="Nationality (two letters)">
+                <input
+                  required
+                  pattern="[a-zA-Z]{2}"
+                  maxLength={2}
+                  value={t.nationality}
+                  onChange={(e) => updateTraveller(i, 'nationality', e.target.value.toUpperCase())}
+                />
+              </Field>
+              <Field label="Date of birth">
+                <input
+                  required
+                  type="date"
+                  value={t.birthDate}
+                  onChange={(e) => updateTraveller(i, 'birthDate', e.target.value)}
+                />
+              </Field>
+              <Field
+                label="Travel document number"
+                hint={
+                  me.mode === 'demonstration'
+                    ? 'Use a synthetic value such as TEST-001.'
+                    : undefined
+                }
+              >
+                <input
+                  required
+                  minLength={3}
+                  maxLength={40}
+                  autoComplete="off"
+                  value={t.documentNumber}
+                  onChange={(e) => updateTraveller(i, 'documentNumber', e.target.value)}
+                />
+              </Field>
+            </div>
+          </fieldset>
+        ))}
+        <button
+          type="button"
+          className="button secondary"
+          disabled={p.travellers.length >= 1000}
+          onClick={() => {
+            setImportBatchId(null);
+            setP({ ...p, travellers: [...p.travellers, emptyTraveller()] });
+          }}
+        >
+          <Plus size={17} />
+          Add traveller
+        </button>
+        {(p.kind === 'group' || p.kind === 'individual') && (
+          <>
+            {preview?.errors.length ? (
+              <p className="error-copy" role="alert">
+                Manifest preview: {preview.errors[0].message}
+              </p>
+            ) : null}
+            <details className="import-panel">
+              <summary>
+                <Upload size={16} />
+                Import a CSV or XLSX manifest
+              </summary>
+              <p>
+                Preview up to 1,000 rows before replacing your draft manifest. Nothing is saved
+                until you choose Save draft.
+              </p>
+              <button type="button" className="text-link" onClick={template}>
+                Download CSV template <Download size={14} />
+              </button>
+              <Field label="CSV or XLSX file">
+                <input
+                  type="file"
+                  accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) void chooseManifest(file);
+                  }}
+                />
+              </Field>
+              <Field label="Or paste CSV">
+                <textarea
+                  rows={4}
+                  value={csv}
+                  onChange={(e) => {
+                    importGeneration.current++;
+                    setCsv(e.target.value);
+                    setPreview(null);
+                    setImportBatchId(null);
+                    setSourceKind('csv');
+                  }}
+                  placeholder="name,nationality,birthDate,documentNumber"
+                />
+              </Field>
+              <button
+                type="button"
+                className="button secondary"
+                disabled={!csv || busy}
+                onClick={() => {
+                  const generation = importGeneration.current;
+                  void act(async () => {
+                    const result = await api<{
+                      rows: Traveller[];
+                      errors: FieldError[];
+                      batchId: string;
+                    }>('/imports/preview', me, 'POST', { csv, caseId: detail.id, sourceKind });
+                    if (generation === importGeneration.current) setPreview(result);
+                  }, false);
+                }}
+              >
+                Preview manifest
+              </button>
+              {preview && (
+                <div role="status">
+                  <p>
+                    {preview.rows.length} valid rows · {preview.errors.length} errors
+                  </p>
+                  {preview.errors.map((e, i) => (
+                    <p className="error-copy" key={i}>
+                      {e.path}: {e.message}
+                    </p>
+                  ))}
+                  {preview.rows.length > 0 && preview.errors.length === 0 && (
+                    <button
+                      type="button"
+                      className="button secondary"
+                      onClick={() => {
+                        setP({ ...p, travellers: preview.rows });
+                        setImportBatchId(preview.batchId ?? null);
+                        setPreview(null);
+                      }}
+                    >
+                      Replace draft manifest with these rows
+                    </button>
+                  )}
+                </div>
+              )}
+            </details>
+          </>
+        )}
+      </div>
+      <div className="save-bar">
+        <span>
+          <LockKeyhole size={14} />
+          Your draft is private to this workspace.
+        </span>
+        <button className="button primary" disabled={busy}>
+          {busy ? 'Saving…' : 'Save draft'} <Check size={17} />
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetail }) {
+  const tour = detail.tour;
+  const [p, setP] = useState<Application>(() => ({
+    ...detail.payload,
+    ...tour?.payload,
+    itinerary: tour?.payload.itinerary ?? [],
+  }));
+  const editable =
+    me.role === 'submitter' && (!tour || ['RETURNED', 'REJECTED'].includes(tour.status));
+  function generateDays() {
+    const days: Application['itinerary'] = [];
+    for (
+      let t = Date.parse(p.startDate);
+      t <= Date.parse(p.endDate) && days.length < 90;
+      t += 86400000
+    ) {
+      const day = new Date(t).toISOString().slice(0, 10);
+      days.push(
+        p.itinerary.find((row) => row.date === day) ?? {
+          date: day,
+          route: '',
+          meals: '',
+          stay: '',
+          shopping: 'None',
+        },
+      );
+    }
+    setP({ ...p, itinerary: days });
+  }
+  return (
+    <section className="panel" id="teletour">
+      <div className="section-title">
+        <div>
+          <span className="eyebrow">SEPARATE GROUP WORKFLOW</span>
+          <h2>TeleTour Contract</h2>
+        </div>
+        <Badge value={tour?.status ?? 'NOT_SUBMITTED'} />
+      </div>
+      <p className="muted">
+        The frozen insurance trip and {p.travellers.length} traveller
+        {p.travellers.length === 1 ? '' : 's'} are reused. Each TeleTour submission creates a
+        separate immutable version. Local reviewer decisions are demonstrations, not government
+        permits.
+      </p>
+      {tour && (
+        <p>
+          TeleTour version {tour.version} · snapshot <code>{tour.snapshotHash.slice(0, 16)}…</code>
+        </p>
+      )}
+      {tour &&
+        ['tourism', 'security'].map((stage) => {
+          const decision = tour.decisions.find((item) => item.stage === stage);
+          return (
+            <p key={stage}>
+              {stage === 'tourism' ? 'Tourism' : 'Public security'}:{' '}
+              {decision ? (
+                <>
+                  <Badge value={decision.outcome} /> {decision.reason}
+                </>
+              ) : (
+                'Awaiting assigned reviewer'
+              )}
+            </p>
+          );
+        })}
+      {me.role === 'preparer' && (
+        <p>Only a submitter in this workspace can submit a TeleTour version.</p>
+      )}
+      {editable && (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            void act(() =>
+              api(`/cases/${detail.id}/teletour`, me, 'POST', {
+                expectedVersion: tour?.version ?? 0,
+                idempotencyKey: crypto.randomUUID(),
+                attested: true,
+                payload: p,
+              }),
+            );
+          }}
+        >
+          <div className="form-grid">
+            <Field label="Entry point">
+              <input
+                required
+                minLength={2}
+                maxLength={160}
+                value={p.entryPoint ?? ''}
+                onChange={(e) => setP({ ...p, entryPoint: e.target.value })}
+              />
+            </Field>
+            <Field label="Exit point">
+              <input
+                required
+                minLength={2}
+                maxLength={160}
+                value={p.exitPoint ?? ''}
+                onChange={(e) => setP({ ...p, exitPoint: e.target.value })}
+              />
+            </Field>
+          </div>
+          <div className="notice">
+            <strong>Licence declarations · unverified</strong>
+            <span>
+              References are checked locally for completeness and dates only. They are not authority
+              verified.
+            </span>
+          </div>
+          {(['companyLicence', 'guideLicence', 'vehicleLicence'] as const).map((key) => (
+            <fieldset className="licence-form" key={key}>
+              <legend>
+                {key === 'companyLicence'
+                  ? 'Company'
+                  : key === 'guideLicence'
+                    ? 'Guide'
+                    : 'Vehicle'}{' '}
+                licence
+              </legend>
+              <div className="form-grid">
+                <Field label="Licence reference">
+                  <input
+                    required
+                    minLength={2}
+                    maxLength={80}
+                    value={p[key]?.number ?? ''}
+                    onChange={(e) =>
+                      setP({
+                        ...p,
+                        [key]: {
+                          ...p[key],
+                          number: e.target.value,
+                          expiresOn: p[key]?.expiresOn ?? '',
+                          ...(key === 'vehicleLicence'
+                            ? { capacity: p.vehicleLicence?.capacity ?? 1 }
+                            : {}),
+                        },
+                      })
+                    }
+                  />
+                </Field>
+                <Field label="Valid until">
+                  <input
+                    required
+                    type="date"
+                    value={p[key]?.expiresOn ?? ''}
+                    onChange={(e) =>
+                      setP({
+                        ...p,
+                        [key]: {
+                          ...p[key],
+                          number: p[key]?.number ?? '',
+                          expiresOn: e.target.value,
+                          ...(key === 'vehicleLicence'
+                            ? { capacity: p.vehicleLicence?.capacity ?? 1 }
+                            : {}),
+                        },
+                      })
+                    }
+                  />
+                </Field>
+              </div>
+              {key === 'vehicleLicence' && (
+                <Field label="Passenger capacity">
+                  <input
+                    required
+                    type="number"
+                    min={p.travellers.length}
+                    max={1000}
+                    value={p.vehicleLicence?.capacity ?? p.travellers.length}
+                    onChange={(e) =>
+                      setP({
+                        ...p,
+                        vehicleLicence: {
+                          number: p.vehicleLicence?.number ?? '',
+                          expiresOn: p.vehicleLicence?.expiresOn ?? '',
+                          capacity: Number(e.target.value),
+                        },
+                      })
+                    }
+                  />
+                </Field>
+              )}
+            </fieldset>
+          ))}
+          <div className="section-title">
+            <div>
+              <h3>Daily travel plan</h3>
+              <p className="muted">Route, meals, stay and shopping for every travel day.</p>
+            </div>
+            <button type="button" className="button secondary" onClick={generateDays}>
+              <CalendarDays size={16} /> Generate days
+            </button>
+          </div>
+          {p.itinerary.map((day, i) => (
+            <fieldset className="itinerary-day" key={day.date}>
+              <legend>{date(day.date)}</legend>
+              <div className="form-grid">
+                {(['route', 'meals', 'stay', 'shopping'] as const).map((key) => (
+                  <Field
+                    key={key}
+                    label={key === 'stay' ? 'Accommodation' : key[0].toUpperCase() + key.slice(1)}
+                  >
+                    <input
+                      required
+                      maxLength={300}
+                      value={day[key]}
+                      onChange={(e) =>
+                        setP({
+                          ...p,
+                          itinerary: p.itinerary.map((row, n) =>
+                            n === i ? { ...row, [key]: e.target.value } : row,
+                          ),
+                        })
+                      }
+                    />
+                  </Field>
+                ))}
+              </div>
+            </fieldset>
+          ))}
+          <button className="button primary" disabled={busy || p.itinerary.length === 0}>
+            Submit TeleTour version <ArrowUpRight size={16} />
+          </button>
+        </form>
+      )}
+    </section>
+  );
+}

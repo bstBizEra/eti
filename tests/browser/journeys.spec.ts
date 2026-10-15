@@ -1,0 +1,314 @@
+import { test, expect } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+import { readFile } from 'node:fs/promises';
+
+test('individual application to demonstration evidence, responsive and accessible', async ({
+  page,
+}, info) => {
+  await page.goto('/');
+  await page.getByLabel('Demonstration account').selectOption({ label: 'Mali · traveller' });
+  await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
+  await page.screenshot({ path: info.outputPath('overview.png'), fullPage: true });
+  await page.getByRole('link', { name: 'Profile' }).click();
+  await expect(page.getByRole('heading', { name: 'Personal profile' })).toBeVisible();
+  await page.getByLabel('Preferred name').fill('Synthetic Browser Profile');
+  await page.getByLabel('Nationality (two letters)').fill('LA');
+  await page.getByRole('button', { name: 'Save profile' }).click();
+  await expect(page.getByText(/Version [1-9]/)).toBeVisible();
+  await page.getByRole('link', { name: 'Overview' }).click();
+  const overviewAudit = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  expect(
+    overviewAudit.violations.map((v) => ({
+      id: v.id,
+      nodes: v.nodes.map((n) => ({ target: n.target, summary: n.failureSummary })),
+    })),
+  ).toEqual([]);
+  await page.getByRole('link', { name: 'Start an application', exact: true }).click();
+  await page.getByLabel('Destination', { exact: true }).fill('Browser journey ' + Date.now());
+  await page.getByRole('button', { name: 'Create draft' }).click();
+  await page.getByRole('button', { name: 'Add traveller' }).click();
+  await page.getByLabel('Full name', { exact: true }).fill('Synthetic Browser Traveller');
+  await page.getByLabel('Date of birth', { exact: true }).fill('1990-01-01');
+  await page.getByLabel('Travel document number').fill('TEST-BROWSER');
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  await expect(page.getByText('Your saved draft passes the application checks.')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  const formAudit = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  expect(
+    formAudit.violations.map((v) => ({
+      id: v.id,
+      nodes: v.nodes.map((n) => ({ target: n.target, summary: n.failureSummary })),
+    })),
+  ).toEqual([]);
+  await page.getByLabel('I have checked the traveller details').check();
+  await page.getByRole('button', { name: 'Submit frozen version' }).click();
+  await expect(page.getByRole('heading', { name: 'Submitted version' })).toBeVisible();
+  await page.getByRole('button', { name: 'Get demonstration quote' }).first().click();
+  await page.getByLabel('I have reviewed the sample terms').check();
+  await page.getByRole('button', { name: 'Accept demonstration terms' }).click();
+  await expect(page.getByRole('button', { name: 'Create demonstration payment' })).toBeVisible();
+  await page.getByLabel('Demonstration payment method').selectOption('lao_qr');
+  // A second tab can quote again before the accepted first quote creates its payment.
+  const me = await (await page.request.get('/api/v1/me')).json();
+  const caseId = page.url().split('#case/')[1];
+  const secondQuote = await page.request.post(`/api/v1/cases/${caseId}/quotes`, {
+    headers: { Origin: 'http://127.0.0.1:5182', 'X-CSRF-Token': me.csrf },
+    data: { productId: 'gold-demo', insurerId: 'demo-a' },
+  });
+  expect(secondQuote.ok()).toBe(true);
+  await page.getByRole('button', { name: 'Create demonstration payment' }).click();
+  await expect(page.getByText('Method: LAO QR')).toBeVisible();
+  await page.getByRole('button', { name: 'Simulate successful payment' }).click();
+  await page.getByRole('button', { name: 'Run demonstration bind' }).click();
+  await expect(page.getByText('Demo complete', { exact: true })).toBeVisible();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download workflow record' }).click();
+  const file = await download;
+  const evidence = JSON.parse(await readFile((await file.path())!, 'utf8'));
+  expect(evidence.noCoverage).toBe(true);
+  const application = await (await page.request.get(`/api/v1/cases/${caseId}`)).json();
+  await page.getByRole('link', { name: 'All applications' }).click();
+  await page.getByPlaceholder('Search reference').fill(application.reference);
+  await page.getByRole('button', { name: 'Search' }).click();
+  await expect(page.getByText('1 matching applications')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Next' })).toBeDisabled();
+  await page.screenshot({ path: info.outputPath('completed.png'), fullPage: true });
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Welcome to eTravel' })).toBeVisible();
+});
+
+test('retail dates highlight proposed bands and friends can be imported without TeleTour', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByLabel('Demonstration account').selectOption({ label: 'Mali · traveller' });
+  await page.getByRole('link', { name: 'Start an application', exact: true }).click();
+  const start = await page.getByLabel('Departure date').inputValue();
+  const end = new Date(Date.parse(start) + 3 * 86400000).toISOString().slice(0, 10);
+  await page.getByLabel('Return date').fill(end);
+  await expect(page.getByText(/4 travel days/)).toBeVisible();
+  await expect(page.getByText(/Platinum .* per person/)).toBeVisible();
+  await page.getByLabel('Destination', { exact: true }).fill('Synthetic friends trip');
+  await page.getByRole('button', { name: 'Create draft' }).click();
+  await page.getByText('Import a CSV or XLSX manifest').click();
+  await page
+    .getByLabel('Or paste CSV')
+    .fill(
+      'name,nationality,birthDate,documentNumber\nSynthetic Friend,LA,1990-01-01,TEST-FRIEND\n',
+    );
+  await page.getByRole('button', { name: 'Preview manifest' }).click();
+  await expect(page.getByText('1 valid rows · 0 errors')).toBeVisible();
+  await page.getByRole('button', { name: 'Replace draft manifest with these rows' }).click();
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  await expect(page.getByText('Your saved draft passes the application checks.')).toBeVisible();
+  await expect(page.getByText('TeleTour Contract')).toHaveCount(0);
+});
+
+test('workspace choice and partial Lao language stay explicit, with sign-out on both layouts', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByLabel('Demonstration account').selectOption({ label: 'Mali · traveller' });
+  await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
+  await page.getByRole('button', { name: 'Toggle Lao navigation preview' }).click();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await expect(
+    page.getByRole('heading', { name: 'ການເດີນທາງຂອງທ່ານ, ເບິ່ງແຍງໄດ້' }),
+  ).toHaveAttribute('lang', 'lo');
+  await page.getByRole('button', { name: 'Toggle Lao navigation preview' }).click();
+  const selected = page.waitForResponse(
+    (response) =>
+      response.url().endsWith('/api/v1/me') &&
+      response.request().headers()['x-tenant-id'] === '00000000-0000-4000-8000-000000000102',
+  );
+  await page
+    .getByLabel('Workspace', { exact: true })
+    .selectOption('00000000-0000-4000-8000-000000000102');
+  expect((await (await selected).json()).role).toBe('preparer');
+  await expect(page.getByLabel('Workspace', { exact: true })).toHaveValue(
+    '00000000-0000-4000-8000-000000000102',
+  );
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(
+    (
+      await new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+        .analyze()
+    ).violations,
+  ).toEqual([]);
+  // The tab still has its workspace after the browser session cookie expires or disappears.
+  await page.context().clearCookies();
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Welcome to eTravel' })).toBeVisible();
+});
+
+test('assigned officer returns a snapshot without exposing raw identity fields', async ({
+  page,
+}, info) => {
+  await page.goto('/');
+  await page.getByLabel('Demonstration account').selectOption({ label: 'Sone · tour operator' });
+  await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
+  const me = await (await page.request.get('/api/v1/me')).json(),
+    headers = { Origin: 'http://127.0.0.1:5182', 'X-CSRF-Token': me.csrf };
+  const created = await page.request.post('/api/v1/cases', {
+    headers,
+    data: {
+      kind: 'group',
+      destination: 'Officer browser journey ' + Date.now(),
+      startDate: '2026-12-01',
+      endDate: '2026-12-01',
+      travellers: [
+        {
+          name: 'Synthetic Group Traveller',
+          nationality: 'LA',
+          birthDate: '1990-01-01',
+          documentNumber: 'TEST-PRIVATE-BROWSER',
+        },
+      ],
+      itinerary: [
+        {
+          date: '2026-12-01',
+          route: 'Vientiane to Luang Prabang',
+          meals: 'Lunch',
+          stay: 'Guesthouse',
+          shopping: 'None',
+        },
+      ],
+      companyLicence: { number: 'TEST-COMPANY', expiresOn: '2027-01-01' },
+      guideLicence: { number: 'TEST-GUIDE', expiresOn: '2027-01-01' },
+      vehicleLicence: { number: 'TEST-CAR', expiresOn: '2027-01-01', capacity: 10 },
+    },
+  });
+  expect(created.ok()).toBe(true);
+  const c = await created.json();
+  await page.goto('/#case/' + c.id);
+  await page.getByText('Import a CSV or XLSX manifest').click();
+  await page
+    .getByLabel('CSV or XLSX file')
+    .setInputFiles('tests/fixtures/synthetic-oversized.xlsx');
+  await expect(page.getByRole('alert')).toHaveText(
+    'Manifest preview: XLSX archive exceeds local expansion limits.',
+  );
+  await page.getByLabel('CSV or XLSX file').setInputFiles('tests/fixtures/synthetic-sparse.xlsx');
+  await expect(page.getByRole('alert')).toHaveText(
+    'Manifest preview: XLSX row or column exceeds local limits.',
+  );
+  await page
+    .getByLabel('CSV or XLSX file')
+    .setInputFiles('tests/fixtures/synthetic-custom-path.xlsx');
+  await expect(page.getByRole('alert')).toHaveText(
+    'Manifest preview: XLSX row or column exceeds local limits.',
+  );
+  await page
+    .getByLabel('CSV or XLSX file')
+    .setInputFiles('tests/fixtures/synthetic-prefixed-row.xlsx');
+  await expect(page.getByRole('alert')).toHaveText(
+    'Manifest preview: XLSX row or column exceeds local limits.',
+  );
+  for (const fixture of [
+    'synthetic-bin-target.xlsx',
+    'synthetic-duplicate.xlsx',
+    'synthetic-directory-target.xlsx',
+  ]) {
+    await page.getByLabel('CSV or XLSX file').setInputFiles(`tests/fixtures/${fixture}`);
+    await expect(page.getByRole('alert')).toHaveText(
+      'Manifest preview: XLSX contains a duplicate or unsupported archive entry.',
+    );
+  }
+  await page.getByLabel('CSV or XLSX file').setInputFiles('tests/fixtures/synthetic-manifest.xlsx');
+  await page.getByRole('button', { name: 'Preview manifest' }).click();
+  await expect(page.getByText('1 valid rows · 0 errors')).toBeVisible();
+  await page.getByRole('button', { name: 'Replace draft manifest with these rows' }).click();
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  await expect(page.getByText('Your saved draft passes the application checks.')).toBeVisible();
+  const submitted = await page.request.post(`/api/v1/cases/${c.id}/submit`, {
+    headers,
+    data: { expectedVersion: 2, idempotencyKey: crypto.randomUUID(), attested: true },
+  });
+  expect(submitted.ok()).toBe(true);
+  const quoted = await page.request.post(`/api/v1/cases/${c.id}/quotes`, {
+    headers,
+    data: { productId: 'gold-demo', insurerId: 'demo-a' },
+  });
+  expect(quoted.ok()).toBe(true);
+  const quote = (await quoted.json()).quotes[0];
+  expect(
+    (
+      await page.request.post(`/api/v1/quotes/${quote.id}/accept`, {
+        headers,
+        data: { termsVersion: quote.termsVersion, accepted: true },
+      })
+    ).ok(),
+  ).toBe(true);
+  const paymentResponse = await page.request.post(`/api/v1/quotes/${quote.id}/payment`, {
+    headers,
+    data: { idempotencyKey: crypto.randomUUID(), method: 'lao_qr' },
+  });
+  expect(paymentResponse.ok()).toBe(true);
+  const payment = await paymentResponse.json();
+  expect(
+    (
+      await page.request.post(`/api/v1/payments/${payment.id}/simulate`, {
+        headers,
+        data: { outcome: 'success' },
+      })
+    ).ok(),
+  ).toBe(true);
+  expect(
+    (
+      await page.request.post(`/api/v1/cases/${c.id}/simulate-bind`, {
+        headers,
+        data: { quoteId: quote.id, idempotencyKey: crypto.randomUUID(), outcome: 'confirm' },
+      })
+    ).ok(),
+  ).toBe(true);
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'TeleTour Contract' })).toBeVisible();
+  await expect(page.locator('#verification img')).toBeVisible();
+  await page.locator('#verification a').first().click();
+  await expect(page.getByRole('heading', { name: 'Insurance status' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'TeleTour status' })).toBeVisible();
+  await expect(page.getByText('No real coverage or permit')).toBeVisible();
+  await page.goto('/#case/' + c.id);
+  const tour = page.locator('#teletour');
+  await tour.getByLabel('Entry point').fill('Wattay airport');
+  await tour.getByLabel('Exit point').fill('Friendship Bridge');
+  await tour.getByRole('button', { name: 'Generate days' }).click();
+  await tour.getByLabel('Route').fill('Vientiane to Luang Prabang');
+  await tour.getByLabel('Meals').fill('Lunch');
+  await tour.getByLabel('Accommodation').fill('Guesthouse');
+  await tour.getByRole('button', { name: 'Submit TeleTour version' }).click();
+  await expect(tour.getByText('TeleTour version 1')).toBeVisible();
+  await page
+    .getByLabel('Switch demonstration account')
+    .selectOption({ label: 'Noy · tourism reviewer' });
+  await expect(page.getByRole('heading', { name: 'Tourism review desk' })).toBeVisible();
+  await page.getByRole('button').filter({ hasText: c.reference }).click();
+  await expect(page.getByText('Synthetic Group Traveller', { exact: true })).toBeVisible();
+  await expect(page.getByText('Entry point: Wattay airport')).toBeVisible();
+  await expect(page.getByText('Exit point: Friendship Bridge')).toBeVisible();
+  await expect(page.getByText('TEST-XLSX')).toHaveCount(0);
+  await page.getByLabel('Outcome', { exact: true }).selectOption('RETURNED');
+  await page
+    .getByLabel('Reason', { exact: true })
+    .fill('Synthetic correction request: confirm the itinerary.');
+  await page.getByRole('button', { name: 'Record immutable decision' }).click();
+  await expect(
+    page.getByText('An immutable decision has been recorded for this stage.'),
+  ).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  const audit = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  expect(
+    audit.violations.map((v) => ({
+      id: v.id,
+      nodes: v.nodes.map((n) => ({ target: n.target, summary: n.failureSummary })),
+    })),
+  ).toEqual([]);
+  await page.screenshot({ path: info.outputPath('officer.png'), fullPage: true });
+});

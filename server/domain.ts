@@ -1,0 +1,172 @@
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
+import { parse } from 'csv-parse/sync';
+import {
+  applicationSchema,
+  travellerSchema,
+  type Application,
+  type Traveller,
+  type FieldError,
+} from '../shared/contracts.js';
+
+function canonical(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
+  if (value && typeof value === 'object')
+    return `{${Object.entries(value)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([k, v]) => `${JSON.stringify(k)}:${canonical(v)}`)
+      .join(',')}}`;
+  return JSON.stringify(value);
+}
+export const hash = (value: string) => createHash('sha256').update(value).digest('hex');
+export const contentHash = (value: unknown) => hash(canonical(value));
+export const insuredHash = (rows: Traveller[]) =>
+  contentHash(rows.map((row) => canonical(row)).sort());
+export function encrypt(value: unknown, aad: string, key: string): string {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', Buffer.from(key, 'base64'), iv);
+  cipher.setAAD(Buffer.from(aad));
+  const body = Buffer.concat([cipher.update(JSON.stringify(value), 'utf8'), cipher.final()]);
+  return Buffer.concat([iv, cipher.getAuthTag(), body]).toString('base64');
+}
+export function decrypt<T>(value: string, aad: string, key: string): T {
+  const data = Buffer.from(value, 'base64');
+  const cipher = createDecipheriv('aes-256-gcm', Buffer.from(key, 'base64'), data.subarray(0, 12));
+  cipher.setAuthTag(data.subarray(12, 28));
+  cipher.setAAD(Buffer.from(aad));
+  return JSON.parse(
+    Buffer.concat([cipher.update(data.subarray(28)), cipher.final()]).toString('utf8'),
+  ) as T;
+}
+export const validateInsuranceSubmission = (input: unknown): FieldError[] =>
+  validate(input, false, false);
+export const validateSubmission = (input: unknown): FieldError[] => validate(input, true, true);
+export const validateLegacyGroupSubmission = (input: unknown): FieldError[] =>
+  validate(input, true, false);
+function validate(input: unknown, requireTour: boolean, requireEntry: boolean): FieldError[] {
+  const parsed = applicationSchema.safeParse(input);
+  if (!parsed.success)
+    return parsed.error.issues.map((e) => ({ path: e.path.join('.'), message: e.message }));
+  const p = parsed.data,
+    errors: FieldError[] = [];
+  if (p.endDate < p.startDate)
+    errors.push({ path: 'endDate', message: 'End date must follow the start date.' });
+  if (!p.travellers.length)
+    errors.push({ path: 'travellers', message: 'Add at least one traveller.' });
+  const seen = new Set<string>();
+  p.travellers.forEach((row, i) => {
+    const identity = `${row.nationality}:${row.documentNumber.toUpperCase().replace(/\s/g, '')}`;
+    if (seen.has(identity))
+      errors.push({
+        path: `travellers.${i}.documentNumber`,
+        message: 'Duplicate traveller document.',
+      });
+    seen.add(identity);
+    if (row.birthDate >= p.startDate)
+      errors.push({
+        path: `travellers.${i}.birthDate`,
+        message: 'Birth date must be before travel.',
+      });
+  });
+  if (p.kind === 'group' && requireTour) {
+    if (requireEntry && !p.entryPoint)
+      errors.push({ path: 'entryPoint', message: 'Entry point is required.' });
+    if (requireEntry && !p.exitPoint)
+      errors.push({ path: 'exitPoint', message: 'Exit point is required.' });
+    for (const field of ['companyLicence', 'guideLicence', 'vehicleLicence'] as const) {
+      if (!p[field])
+        errors.push({ path: field, message: 'Licence details are required for group review.' });
+      else if (p[field].expiresOn < p.endDate)
+        errors.push({ path: field, message: 'Licence must be valid through the trip.' });
+    }
+    if (p.vehicleLicence && p.vehicleLicence.capacity < p.travellers.length)
+      errors.push({
+        path: 'vehicleLicence',
+        message: 'Vehicle capacity is below the traveller count.',
+      });
+    const days = Math.round((Date.parse(p.endDate) - Date.parse(p.startDate)) / 86400000) + 1;
+    const unique = new Set(p.itinerary.map((d) => d.date));
+    if (
+      days > 90 ||
+      days < 1 ||
+      p.itinerary.length !== days ||
+      unique.size !== days ||
+      p.itinerary.some(
+        (d) =>
+          d.date < p.startDate ||
+          d.date > p.endDate ||
+          !d.route ||
+          !d.meals ||
+          !d.stay ||
+          !d.shopping,
+      )
+    )
+      errors.push({
+        path: 'itinerary',
+        message:
+          'Provide one complete itinerary day per travel date (maximum 90 days). Use “None” when an activity does not apply.',
+      });
+  }
+  return errors;
+}
+export function parseManifest(csv: string): { rows: Traveller[]; errors: FieldError[] } {
+  if (Buffer.byteLength(csv) > 512000)
+    return { rows: [], errors: [{ path: 'file', message: 'CSV exceeds 500 KB.' }] };
+  let raw: unknown[];
+  try {
+    raw = parse(csv, {
+      columns: true,
+      bom: true,
+      skip_empty_lines: true,
+      max_record_size: 2000,
+      trim: true,
+    });
+  } catch {
+    return {
+      rows: [],
+      errors: [{ path: 'file', message: 'Malformed CSV. Use the supplied four-column template.' }],
+    };
+  }
+  if (raw.length > 1000)
+    return {
+      rows: [],
+      errors: [{ path: 'file', message: 'Maximum 1,000 travellers per import.' }],
+    };
+  const rows: Traveller[] = [],
+    errors: FieldError[] = [],
+    seen = new Set<string>();
+  raw.forEach((r, i) => {
+    const p = travellerSchema.safeParse(r);
+    if (!p.success) {
+      errors.push({
+        path: `row ${i + 2}`,
+        message: 'Check name, two-letter nationality, birthDate and documentNumber.',
+      });
+      return;
+    }
+    const identity = `${p.data.nationality}:${p.data.documentNumber.toUpperCase().replace(/\s/g, '')}`;
+    if (seen.has(identity))
+      errors.push({ path: `row ${i + 2}`, message: 'Duplicate traveller document.' });
+    seen.add(identity);
+    rows.push(p.data);
+  });
+  return { rows, errors };
+}
+export function reviewerProjection(p: Application) {
+  return {
+    ...p,
+    travellers: p.travellers.map(({ name, nationality }) => ({ name, nationality })),
+    companyLicence: p.companyLicence
+      ? { expiresOn: p.companyLicence.expiresOn, provenance: 'DECLARED_UNVERIFIED' }
+      : null,
+    guideLicence: p.guideLicence
+      ? { expiresOn: p.guideLicence.expiresOn, provenance: 'DECLARED_UNVERIFIED' }
+      : null,
+    vehicleLicence: p.vehicleLicence
+      ? {
+          expiresOn: p.vehicleLicence.expiresOn,
+          capacity: p.vehicleLicence.capacity,
+          provenance: 'DECLARED_UNVERIFIED',
+        }
+      : null,
+  };
+}

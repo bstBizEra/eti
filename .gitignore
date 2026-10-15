@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.local/
+.superpowers/
+test-results/
+playwright-report/
+.env
+.env.*
+!.env.example
+MANIFEST.sha256.md
+eTravel_Insurance_Project_Docs_BADF_Agent_Guides_v1_0.zip
