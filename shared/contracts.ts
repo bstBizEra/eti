@@ -1,0 +1,94 @@
+import { z } from 'zod';
+
+export const date = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .refine((value) => {
+    const parsed = new Date(value);
+    return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+  }, 'Use a valid calendar date');
+export const travellerSchema = z
+  .object({
+    name: z.string().trim().min(2).max(160),
+    nationality: z
+      .string()
+      .trim()
+      .length(2)
+      .transform((v) => v.toUpperCase()),
+    birthDate: date,
+    documentNumber: z.string().trim().min(3).max(40),
+  })
+  .strict();
+const licence = z.object({ number: z.string().trim().min(2).max(80), expiresOn: date }).strict();
+export const applicationSchema = z
+  .object({
+    kind: z.enum(['individual', 'group']),
+    startDate: date,
+    endDate: date,
+    destination: z.string().trim().min(2).max(160),
+    travellers: z.array(travellerSchema).max(1000),
+    companyLicence: licence.optional(),
+    guideLicence: licence.optional(),
+    vehicleLicence: licence.extend({ capacity: z.number().int().min(1).max(1000) }).optional(),
+    itinerary: z
+      .array(
+        z
+          .object({
+            date,
+            route: z.string().trim().max(300),
+            meals: z.string().trim().max(300),
+            stay: z.string().trim().max(300),
+            shopping: z.string().trim().max(300),
+          })
+          .strict(),
+      )
+      .max(90),
+  })
+  .strict();
+export type Application = z.infer<typeof applicationSchema>;
+export type Traveller = z.infer<typeof travellerSchema>;
+export type FieldError = { path: string; message: string };
+export type Role = 'customer' | 'preparer' | 'submitter' | 'tourism' | 'security';
+export type Context = { userId: string; tenantId: string; role: Role; name: string };
+export type CaseSummary = {
+  id: string;
+  reference: string;
+  kind: Application['kind'];
+  status: string;
+  version: number;
+  destination: string;
+  startDate: string;
+  endDate: string;
+  travellerCount: number;
+  updatedAt: string;
+};
+export type CaseDetail = CaseSummary & {
+  payload: Application;
+  snapshotId: string | null;
+  snapshotHash: string | null;
+  decisions: { stage: string; outcome: string; reason: string; createdAt: string }[];
+  quotes: Quote[];
+  payments: Payment[];
+  bind: { status: string } | null;
+  audit: { action: string; createdAt: string; actor: string }[];
+  errors: FieldError[];
+};
+export type Quote = {
+  id: string;
+  productId: string;
+  productName: string;
+  amountMinor: number;
+  currency: string;
+  expiresAt: string;
+  acceptedAt: string | null;
+  termsVersion: string;
+  synthetic: boolean;
+};
+export type Payment = {
+  id: string;
+  quoteId: string;
+  status: string;
+  amountMinor: number;
+  currency: string;
+  synthetic: boolean;
+};

@@ -1,0 +1,93 @@
+import { useId, cloneElement, isValidElement, type ReactElement, type ReactNode } from 'react';
+import { PlaneTakeoff, AlertCircle } from 'lucide-react';
+import { label, ApiError } from './lib';
+export function Badge({ value }: { value: string }) {
+  return (
+    <span
+      className={`badge ${value === 'DRAFT' ? 'neutral' : value.includes('REJECT') || value.includes('DECLINED') || value.includes('FAILED') ? 'danger' : value.includes('COMPLETE') || value.includes('APPROVED') ? 'success' : 'pending'}`}
+    >
+      <span />
+      {label(value)}
+    </span>
+  );
+}
+export function Field({
+  label,
+  children,
+  hint,
+}: {
+  label: string;
+  children: ReactNode;
+  hint?: string;
+}) {
+  const id = useId();
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      {isValidElement(children)
+        ? cloneElement(children as ReactElement<{ id: string; 'aria-describedby'?: string }>, {
+            id,
+            'aria-describedby': hint ? id + '-hint' : undefined,
+          })
+        : children}
+      {hint && <small id={id + '-hint'}>{hint}</small>}
+    </div>
+  );
+}
+export function Brand() {
+  return (
+    <a href="#overview" className="brand" aria-label="eTravel home">
+      <span className="brand-icon">
+        <PlaneTakeoff size={23} />
+      </span>
+      <span>
+        eTravel<span className="brand-sub">INSURANCE</span>
+      </span>
+    </a>
+  );
+}
+export function ErrorBox({ error, clear }: { error: ApiError | null; clear: () => void }) {
+  return error ? (
+    <div className="error-banner" role="alert">
+      <AlertCircle size={20} />
+      <div>
+        <strong>{error.message}</strong>
+        {error.fields.length > 0 && (
+          <ul>
+            {error.fields.slice(0, 8).map((e, i) => (
+              <li key={i}>
+                {e.path}: {e.message}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <button className="icon-button" onClick={clear} aria-label="Dismiss error">
+        ×
+      </button>
+    </div>
+  ) : null;
+}
+
+export function PageHeading({
+  eyebrow,
+  title,
+  subtitle,
+  action,
+}: {
+  eyebrow: string;
+  title: string;
+  subtitle: string;
+  action?: ReactNode;
+}) {
+  return (
+    <div className="page-heading">
+      <div>
+        <span className="eyebrow">{eyebrow}</span>
+        <h1>{title}</h1>
+        <p>{subtitle}</p>
+      </div>
+      {action}
+    </div>
+  );
+}

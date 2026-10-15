@@ -1,0 +1,164 @@
+import { useEffect, useState } from 'react';
+import { ListChecks, ChevronRight, Check, ArrowLeft, FileCheck2 } from 'lucide-react';
+import { api, date, type Review, type ActionProps } from './lib';
+import { Field, Badge, PageHeading } from './components';
+export function ReviewWorkspace({ reviews, me, busy, act }: ActionProps & { reviews: Review[] }) {
+  const [selected, setSelected] = useState<string | null>(null),
+    [reason, setReason] = useState(''),
+    [outcome, setOutcome] = useState('DEMO_APPROVED');
+  const review = reviews.find((r) => r.id === selected),
+    pending = reviews.filter((r) => !r.decisions.some((d) => d.stage === me.role));
+  useEffect(() => {
+    setReason('');
+    setOutcome('DEMO_APPROVED');
+  }, [selected]);
+  const decided = review?.decisions.some((d) => d.stage === me.role),
+    stageReady =
+      me.role === 'tourism' ||
+      review?.decisions.some((d) => d.stage === 'tourism' && d.outcome === 'DEMO_APPROVED');
+  return (
+    <>
+      <PageHeading
+        eyebrow="ASSIGNED CASES ONLY"
+        title={me.role === 'tourism' ? 'Tourism review desk' : 'Security review desk'}
+        subtitle={`${pending.length} pending ${pending.length === 1 ? 'review' : 'reviews'}. Each decision applies to one frozen version.`}
+      />
+      {review ? (
+        <>
+          <button className="back-link" onClick={() => setSelected(null)}>
+            <ArrowLeft size={17} />
+            Back to assigned queue
+          </button>
+          <div className="detail-layout">
+            <div className="panel">
+              <span className="eyebrow">
+                {review.reference} · VERSION {review.version}
+              </span>
+              <h2>{review.payload.destination}</h2>
+              <p>
+                {date(review.payload.startDate)} – {date(review.payload.endDate)}
+              </p>
+              <h3>Travellers · permitted fields</h3>
+              <div className="review-travellers">
+                {review.payload.travellers.map((t, i) => (
+                  <div key={i}>
+                    <span>{i + 1}</span>
+                    <strong>{t.name}</strong>
+                    <small>{t.nationality}</small>
+                  </div>
+                ))}
+              </div>
+              <h3>Licence declarations</h3>
+              {(['companyLicence', 'guideLicence', 'vehicleLicence'] as const).map((k) => (
+                <p key={k} className="licence-status">
+                  <span>
+                    {k.replace('Licence', '')} · valid until{' '}
+                    {review.payload[k]?.expiresOn ?? 'Missing'}
+                  </span>
+                  <Badge value="UNVERIFIED" />
+                </p>
+              ))}
+              <h3>Itinerary</h3>
+              {review.payload.itinerary.map((d) => (
+                <div className="review-day" key={d.date}>
+                  <strong>{date(d.date)}</strong>
+                  <p>{d.route}</p>
+                  <small>
+                    Meals: {d.meals} · Stay: {d.stay} · Shopping: {d.shopping}
+                  </small>
+                </div>
+              ))}
+              <p className="fineprint">
+                Snapshot: <code>{review.snapshotHash}</code>
+              </p>
+            </div>
+            <aside className="panel decision-panel">
+              <h2>Your stage decision</h2>
+              <div className="notice">
+                <strong>Demonstration review</strong>
+                <span>This action does not record an official ministry approval.</span>
+              </div>
+              {decided ? (
+                <p className="success-copy">
+                  <Check size={17} />
+                  An immutable decision has been recorded for this stage.
+                </p>
+              ) : !stageReady ? (
+                <p>Waiting for the tourism stage to complete. You cannot decide this stage yet.</p>
+              ) : (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void act(() =>
+                      api(`/reviews/${review.id}/decisions`, me, 'POST', {
+                        snapshotHash: review.snapshotHash,
+                        outcome,
+                        reason,
+                      }),
+                    );
+                  }}
+                >
+                  <Field label="Outcome">
+                    <select value={outcome} onChange={(e) => setOutcome(e.target.value)}>
+                      <option value="DEMO_APPROVED">Approve demonstration</option>
+                      <option value="RETURNED">Request correction</option>
+                      <option value="REJECTED">Reject submission</option>
+                    </select>
+                  </Field>
+                  <Field
+                    label="Reason"
+                    hint="Record a clear reason. Do not include raw identity numbers."
+                  >
+                    <textarea
+                      required
+                      minLength={3}
+                      maxLength={500}
+                      rows={5}
+                      value={reason}
+                      onChange={(e) => setReason(e.target.value)}
+                    />
+                  </Field>
+                  <button className="button primary full" disabled={busy}>
+                    Record immutable decision <Check size={16} />
+                  </button>
+                </form>
+              )}
+            </aside>
+          </div>
+        </>
+      ) : (
+        <div className="panel">
+          {reviews.length ? (
+            <div className="review-queue">
+              {reviews.map((r) => (
+                <button key={r.id} className="review-queue-row" onClick={() => setSelected(r.id)}>
+                  <span className="case-icon">
+                    <FileCheck2 size={21} />
+                  </span>
+                  <div>
+                    <strong>{r.payload.destination}</strong>
+                    <small>
+                      {r.reference} · v{r.version} · {r.payload.travellers.length} travellers
+                    </small>
+                  </div>
+                  <Badge
+                    value={r.decisions.find((d) => d.stage === me.role)?.outcome ?? 'PENDING'}
+                  />
+                  <ChevronRight size={18} />
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="empty-state">
+              <span className="empty-icon">
+                <ListChecks size={29} />
+              </span>
+              <h3>You’re all caught up</h3>
+              <p>Assigned submitted snapshots will appear here. Unassigned cases remain private.</p>
+            </div>
+          )}
+        </div>
+      )}
+    </>
+  );
+}

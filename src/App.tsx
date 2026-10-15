@@ -1,0 +1,345 @@
+import { useEffect, useState, useRef } from 'react';
+import {
+  ShieldCheck,
+  LayoutDashboard,
+  BriefcaseBusiness,
+  ListChecks,
+  Plus,
+  ArrowUpRight,
+  UsersRound,
+  ChevronRight,
+  LogOut,
+  Globe2,
+  Compass,
+  Headphones,
+  LockKeyhole,
+} from 'lucide-react';
+import type { CaseDetail, CaseSummary } from '../shared/contracts';
+import { api, ApiError, type Me, type Actor, type Review } from './lib';
+import { Brand, ErrorBox, PageHeading } from './components';
+import { Overview, ApplicationList } from './Overview';
+import { NewApplication, ApplicationDetail } from './Applications';
+import { ReviewWorkspace } from './Reviews';
+function useRoute() {
+  const [route, setRoute] = useState(location.hash.slice(1) || 'overview');
+  useEffect(() => {
+    const change = () => setRoute(location.hash.slice(1) || 'overview');
+    addEventListener('hashchange', change);
+    return () => removeEventListener('hashchange', change);
+  }, []);
+  return route;
+}
+export function App() {
+  const route = useRoute(),
+    [me, setMe] = useState<Me | null>(null),
+    [actors, setActors] = useState<Actor[]>([]),
+    [loading, setLoading] = useState(true),
+    [error, setError] = useState<ApiError | null>(null),
+    [busy, setBusy] = useState(false),
+    [cases, setCases] = useState<CaseSummary[]>([]),
+    [detail, setDetail] = useState<CaseDetail | null>(null),
+    [reviews, setReviews] = useState<Review[]>([]),
+    [revision, setRevision] = useState(0),
+    [lao, setLao] = useState(false);
+  useEffect(() => {
+    const abort = new AbortController();
+    api<Me>('/me', null, 'GET', undefined, abort.signal)
+      .then(setMe)
+      .catch((e) => {
+        if (e instanceof ApiError && e.status !== 401) setError(e);
+      })
+      .finally(() => setLoading(false));
+    api<Actor[]>('/auth/actors', null, 'GET', undefined, abort.signal)
+      .then(setActors)
+      .catch(() => {});
+    return () => abort.abort();
+  }, []);
+  useEffect(() => {
+    if (!me) return;
+    const abort = new AbortController();
+    let active = true;
+    setDetail(null);
+    const run = async () => {
+      try {
+        if (me.role === 'tourism' || me.role === 'security') {
+          const result = await api<Review[]>('/reviews', me, 'GET', undefined, abort.signal);
+          if (active) setReviews(result);
+        } else {
+          const result = await api<CaseSummary[]>('/cases', me, 'GET', undefined, abort.signal);
+          if (active) setCases(result);
+          if (route.startsWith('case/')) {
+            const c = await api<CaseDetail>(
+              '/cases/' + route.slice(5),
+              me,
+              'GET',
+              undefined,
+              abort.signal,
+            );
+            if (active) setDetail(c);
+          }
+        }
+      } catch (e) {
+        if (active) setError(e as ApiError);
+      }
+    };
+    void run();
+    return () => {
+      active = false;
+      abort.abort();
+    };
+  }, [me, route, revision]);
+  useEffect(() => {
+    document.documentElement.lang = lao ? 'lo' : 'en';
+  }, [lao]);
+  const actionLock = useRef(false);
+  async function act(fn: () => Promise<unknown>, refresh = true) {
+    if (actionLock.current) return;
+    actionLock.current = true;
+    setBusy(true);
+    setError(null);
+    try {
+      await fn();
+      if (refresh) setRevision((n) => n + 1);
+    } catch (e) {
+      setError(e as ApiError);
+    } finally {
+      actionLock.current = false;
+      setBusy(false);
+    }
+  }
+  async function login(id: string) {
+    await act(async () => {
+      await api('/auth/dev', null, 'POST', { userId: id });
+      const user = await api<Me>('/me', null);
+      setMe(user);
+      location.hash = 'overview';
+    });
+  }
+  const reviewer = me?.role === 'tourism' || me?.role === 'security';
+  if (loading)
+    return (
+      <div className="initial-loading" role="status">
+        Opening your travel workspace…
+      </div>
+    );
+  if (!me)
+    return (
+      <div className="welcome">
+        <div className="welcome-top">
+          <Brand />
+          <span className="eyebrow">TRAVEL WITH CLARITY</span>
+        </div>
+        <main className="welcome-grid">
+          <section>
+            <span className="eyebrow">A BETTER WAY TO BEGIN</span>
+            <h1>
+              Your journey.
+              <br />
+              Everything in view.
+            </h1>
+            <p>
+              Plan your trip, bring your group together, and follow every step of your insurance
+              application in one place.
+            </p>
+            <div className="welcome-points">
+              <span>
+                <ShieldCheck /> Clear application status
+              </span>
+              <span>
+                <UsersRound /> Individual & group travel
+              </span>
+              <span>
+                <Globe2 /> Made for journeys across Laos
+              </span>
+            </div>
+          </section>
+          <section className="sign-in-card">
+            <span className="small-icon">
+              <Compass />
+            </span>
+            <h2>Welcome to eTravel</h2>
+            <p>Sign in to your travel workspace.</p>
+            <ErrorBox error={error} clear={() => setError(null)} />
+            {actors.length ? (
+              <>
+                <div className="notice">
+                  <strong>Local demonstration</strong>
+                  <span>
+                    Use synthetic data only. No payments, official approvals, or insurance coverage
+                    are created.
+                  </span>
+                </div>
+                <label className="field">
+                  <span>Choose a demonstration account</span>
+                  <select
+                    aria-label="Demonstration account"
+                    defaultValue=""
+                    onChange={(e) => void login(e.target.value)}
+                    disabled={busy}
+                  >
+                    <option value="" disabled>
+                      Select a workspace
+                    </option>
+                    {actors.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </>
+            ) : (
+              <a className="button primary full" href="/api/v1/auth/login">
+                Continue with secure sign-in <ArrowUpRight size={18} />
+              </a>
+            )}
+            <p className="fineprint">
+              <LockKeyhole size={14} /> Your account permissions control access to each workspace.
+            </p>
+          </section>
+        </main>
+        <footer className="welcome-footer">
+          eTravel Insurance <span>Thoughtful travel starts with clear information.</span>
+        </footer>
+      </div>
+    );
+  const nav = [
+    { id: 'overview', name: lao ? 'ພາບລວມ' : 'Overview', icon: LayoutDashboard },
+    {
+      id: reviewer ? 'reviews' : 'applications',
+      name: reviewer ? (lao ? 'ການທົບທວນ' : 'Review queue') : lao ? 'ໃບສະໝັກ' : 'Applications',
+      icon: reviewer ? ListChecks : BriefcaseBusiness,
+    },
+  ];
+  return (
+    <div className="shell">
+      <a className="skip-link" href="#main-content">
+        Skip to content
+      </a>
+      <aside className="sidebar">
+        <Brand />
+        <div className="workspace-label">YOUR WORKSPACE</div>
+        <nav>
+          {nav.map((n) => (
+            <a
+              key={n.id}
+              href={'#' + n.id}
+              className={
+                route === n.id ||
+                (n.id === 'applications' && (route === 'new' || route.startsWith('case/')))
+                  ? 'active'
+                  : ''
+              }
+            >
+              <n.icon size={20} />
+              {n.name}
+              {n.id === 'applications' && <span className="nav-count">{cases.length}</span>}
+            </a>
+          ))}
+        </nav>
+        <div className="sidebar-bottom">
+          <div className="support-card">
+            <Headphones size={24} />
+            <strong>A little guidance?</strong>
+            <p>For claims or emergencies, use the contact on your insurer-issued policy.</p>
+          </div>
+          <div className="profile">
+            <span className="avatar">{me.name[0]}</span>
+            <div>
+              <strong>{me.name.split(' · ')[0]}</strong>
+              <small>{me.memberships.find((m) => m.id === me.tenantId)?.name}</small>
+            </div>
+            <button
+              className="icon-button"
+              aria-label="Sign out"
+              onClick={() =>
+                void act(async () => {
+                  await api('/auth/session', me, 'DELETE');
+                  setMe(null);
+                })
+              }
+            >
+              <LogOut size={18} />
+            </button>
+          </div>
+        </div>
+      </aside>
+      <div className="main-wrap">
+        <header className="topbar">
+          <div>
+            <span className="breadcrumb">Workspace</span>
+            <ChevronRight size={14} />
+            <strong>{reviewer ? 'Officer portal' : 'Travel desk'}</strong>
+          </div>
+          <div className="top-actions">
+            <button className="language-button" onClick={() => setLao(!lao)}>
+              <Globe2 size={16} />
+              {lao ? 'English' : 'ພາສາລາວ'}
+            </button>
+            {actors.length > 0 && (
+              <select
+                className="account-switch"
+                aria-label="Switch demonstration account"
+                value={me.userId}
+                disabled={busy}
+                onChange={(e) => void login(e.target.value)}
+              >
+                {actors.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+        </header>
+        {me.mode === 'demonstration' && (
+          <div className="demo-strip">
+            <span className="demo-dot" />
+            <strong>Demonstration workspace</strong>
+            <span>Synthetic data only · No real coverage, official approvals, or payments</span>
+          </div>
+        )}
+        <main id="main-content" tabIndex={-1}>
+          <ErrorBox error={error} clear={() => setError(null)} />
+          {reviewer ? (
+            <ReviewWorkspace reviews={reviews} me={me} busy={busy} act={act} />
+          ) : route === 'new' ? (
+            <NewApplication me={me} busy={busy} act={act} />
+          ) : route.startsWith('case/') ? (
+            detail ? (
+              <ApplicationDetail detail={detail} me={me} busy={busy} act={act} />
+            ) : (
+              <div className="panel loading" role="status">
+                Loading application…
+              </div>
+            )
+          ) : route === 'applications' ? (
+            <>
+              <PageHeading
+                eyebrow="YOUR TRAVEL DESK"
+                title="Applications"
+                subtitle="One place for every trip, traveller, and next step."
+                action={
+                  <a className="button primary" href="#new">
+                    <Plus size={18} />
+                    New application
+                  </a>
+                }
+              />
+              <ApplicationList cases={cases} />
+            </>
+          ) : (
+            <Overview me={me} cases={cases} lao={lao} />
+          )}
+        </main>
+        <footer className="app-footer">
+          <span>© {new Date().getFullYear()} eTravel Insurance</span>
+          <span>
+            <LockKeyhole size={13} /> Secure workspace · Status you can follow
+          </span>
+        </footer>
+      </div>
+    </div>
+  );
+}

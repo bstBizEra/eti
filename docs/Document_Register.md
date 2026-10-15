@@ -13,5 +13,6 @@ Version 1.0 · 15 October 2026 · Proposed review baselines for individual and g
 | Test plan and QA | `eTravel_Insurance_Test_Plan_QA_Individual_Group_Tour_v1_0.docx` | Test cases QA-01–QA-34 and release evidence gates. |
 | UX flow and design system | `UX_Flow_Design_System.md` | Customer and officer navigation, responsive behavior and initial tokens. |
 | Decision register | `Decision_Register.md` | Architecture, partner and legal choices before implementation freeze. |
+| Engineering plan | `ENGINEERING.md` | Implemented stages, test trace and remaining production requirements. |
 
-**Evidence boundary:** These files are design inputs, not claims of implementation, ministry approval, insurer binding authority or payment settlement. The BizTrust repository is a demonstrator with synthetic outcomes. Reconcile the current eTravel repository and signed partner contracts before implementing dependent product behavior.
+**Evidence boundary:** The Word documents and ERD remain product reference baselines. Current source, migrations and tests describe the implementation. Signed partner contracts and accepted runtime evidence are still required for live ministry, payment and insurance behavior.

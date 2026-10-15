@@ -1,0 +1,128 @@
+import { test, expect } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+import { readFile } from 'node:fs/promises';
+
+test('individual application to demonstration evidence, responsive and accessible', async ({
+  page,
+}, info) => {
+  await page.goto('/');
+  await page.getByLabel('Demonstration account').selectOption({ label: 'Mali · traveller' });
+  await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
+  await page.screenshot({ path: info.outputPath('overview.png'), fullPage: true });
+  const overviewAudit = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  expect(
+    overviewAudit.violations.map((v) => ({
+      id: v.id,
+      nodes: v.nodes.map((n) => ({ target: n.target, summary: n.failureSummary })),
+    })),
+  ).toEqual([]);
+  await page.getByRole('link', { name: 'Start an application', exact: true }).click();
+  await page.getByLabel('Destination', { exact: true }).fill('Browser journey ' + Date.now());
+  await page.getByRole('button', { name: 'Create draft' }).click();
+  await page.getByRole('button', { name: 'Add traveller' }).click();
+  await page.getByLabel('Full name', { exact: true }).fill('Synthetic Browser Traveller');
+  await page.getByLabel('Date of birth', { exact: true }).fill('1990-01-01');
+  await page.getByLabel('Travel document number').fill('TEST-BROWSER');
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  await expect(page.getByText('Your saved draft passes the application checks.')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  const formAudit = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  expect(
+    formAudit.violations.map((v) => ({
+      id: v.id,
+      nodes: v.nodes.map((n) => ({ target: n.target, summary: n.failureSummary })),
+    })),
+  ).toEqual([]);
+  await page.getByLabel('I have checked the traveller details').check();
+  await page.getByRole('button', { name: 'Submit frozen version' }).click();
+  await expect(page.getByRole('heading', { name: 'Submitted version' })).toBeVisible();
+  await page.getByRole('button', { name: 'Get demonstration quote' }).first().click();
+  await page.getByLabel('I have reviewed the sample terms').check();
+  await page.getByRole('button', { name: 'Accept demonstration terms' }).click();
+  await page.getByRole('button', { name: 'Create demonstration payment' }).click();
+  await page.getByRole('button', { name: 'Simulate successful payment' }).click();
+  await page.getByRole('button', { name: 'Run demonstration bind' }).click();
+  await expect(page.getByText('Demo complete', { exact: true })).toBeVisible();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download workflow record' }).click();
+  const file = await download;
+  const evidence = JSON.parse(await readFile((await file.path())!, 'utf8'));
+  expect(evidence.noCoverage).toBe(true);
+  await page.screenshot({ path: info.outputPath('completed.png'), fullPage: true });
+});
+
+test('assigned officer returns a snapshot without exposing raw identity fields', async ({
+  page,
+}, info) => {
+  await page.goto('/');
+  await page.getByLabel('Demonstration account').selectOption({ label: 'Sone · tour operator' });
+  await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
+  const me = await (await page.request.get('/api/v1/me')).json(),
+    headers = { Origin: 'http://127.0.0.1:5182', 'X-CSRF-Token': me.csrf };
+  const created = await page.request.post('/api/v1/cases', {
+    headers,
+    data: {
+      kind: 'group',
+      destination: 'Officer browser journey ' + Date.now(),
+      startDate: '2026-12-01',
+      endDate: '2026-12-01',
+      travellers: [
+        {
+          name: 'Synthetic Group Traveller',
+          nationality: 'LA',
+          birthDate: '1990-01-01',
+          documentNumber: 'TEST-PRIVATE-BROWSER',
+        },
+      ],
+      itinerary: [
+        {
+          date: '2026-12-01',
+          route: 'Vientiane to Luang Prabang',
+          meals: 'Lunch',
+          stay: 'Guesthouse',
+          shopping: 'None',
+        },
+      ],
+      companyLicence: { number: 'TEST-COMPANY', expiresOn: '2027-01-01' },
+      guideLicence: { number: 'TEST-GUIDE', expiresOn: '2027-01-01' },
+      vehicleLicence: { number: 'TEST-CAR', expiresOn: '2027-01-01', capacity: 10 },
+    },
+  });
+  expect(created.ok()).toBe(true);
+  const c = await created.json();
+  const submitted = await page.request.post(`/api/v1/cases/${c.id}/submit`, {
+    headers,
+    data: { expectedVersion: 1, idempotencyKey: crypto.randomUUID(), attested: true },
+  });
+  expect(submitted.ok()).toBe(true);
+  await page
+    .getByLabel('Switch demonstration account')
+    .selectOption({ label: 'Noy · tourism reviewer' });
+  await expect(page.getByRole('heading', { name: 'Tourism review desk' })).toBeVisible();
+  await page.getByRole('button').filter({ hasText: c.reference }).click();
+  await expect(page.getByText('Synthetic Group Traveller', { exact: true })).toBeVisible();
+  await expect(page.getByText('TEST-PRIVATE-BROWSER')).toHaveCount(0);
+  await page.getByLabel('Outcome', { exact: true }).selectOption('RETURNED');
+  await page
+    .getByLabel('Reason', { exact: true })
+    .fill('Synthetic correction request: confirm the itinerary.');
+  await page.getByRole('button', { name: 'Record immutable decision' }).click();
+  await expect(
+    page.getByText('An immutable decision has been recorded for this stage.'),
+  ).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  const audit = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  expect(
+    audit.violations.map((v) => ({
+      id: v.id,
+      nodes: v.nodes.map((n) => ({ target: n.target, summary: n.failureSummary })),
+    })),
+  ).toEqual([]);
+  await page.screenshot({ path: info.outputPath('officer.png'), fullPage: true });
+});

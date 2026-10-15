@@ -1,0 +1,896 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import { products } from '../shared/products';
+import {
+  PlaneTakeoff,
+  ShieldCheck,
+  Plus,
+  ArrowUpRight,
+  UsersRound,
+  CalendarDays,
+  ChevronRight,
+  Check,
+  ArrowLeft,
+  AlertCircle,
+  Download,
+  Trash2,
+  Upload,
+  LockKeyhole,
+} from 'lucide-react';
+import type { Application, CaseDetail, Traveller, FieldError } from '../shared/contracts';
+import { api, label, money, date, emptyTraveller, type ActionProps } from './lib';
+import { Field, Badge, PageHeading } from './components';
+export function NewApplication({ me, busy, act }: ActionProps) {
+  const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+  return (
+    <>
+      <a href="#applications" className="back-link">
+        <ArrowLeft size={17} />
+        All applications
+      </a>
+      <PageHeading
+        eyebrow="LET’S BEGIN"
+        title="A new journey"
+        subtitle="Start with the basics. You can save your application and return later."
+      />
+      <form
+        className="panel new-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const f = new FormData(e.currentTarget);
+          void act(async () => {
+            const c = await api<CaseDetail>('/cases', me, 'POST', {
+              kind: me.role === 'customer' ? 'individual' : 'group',
+              destination: f.get('destination'),
+              startDate: f.get('startDate'),
+              endDate: f.get('endDate'),
+              travellers: [],
+              itinerary: [],
+            });
+            location.hash = 'case/' + c.id;
+          });
+        }}
+      >
+        <div className="form-section-title">
+          <span className="small-icon">
+            {me.role === 'customer' ? <PlaneTakeoff /> : <UsersRound />}
+          </span>
+          <div>
+            <h2>{me.role === 'customer' ? 'Individual travel' : 'Group tour contract'}</h2>
+            <p>
+              {me.role === 'customer'
+                ? 'For you and the people travelling with you.'
+                : 'A shared application for your company’s departure.'}
+            </p>
+          </div>
+        </div>
+        <Field label="Destination">
+          <input
+            name="destination"
+            placeholder="e.g. Luang Prabang, Laos"
+            required
+            minLength={2}
+            maxLength={160}
+          />
+        </Field>
+        <div className="form-grid">
+          <Field label="Departure date">
+            <input name="startDate" type="date" defaultValue={tomorrow} required />
+          </Field>
+          <Field label="Return date">
+            <input name="endDate" type="date" defaultValue={tomorrow} required />
+          </Field>
+        </div>
+        <div className="form-actions">
+          <a href="#applications" className="button secondary">
+            Cancel
+          </a>
+          <button className="button primary" disabled={busy}>
+            Create draft <ChevronRight size={17} />
+          </button>
+        </div>
+      </form>
+    </>
+  );
+}
+
+export function ApplicationDetail({
+  detail: d,
+  me,
+  busy,
+  act,
+}: ActionProps & { detail: CaseDetail }) {
+  const [attested, setAttested] = useState(false),
+    [accepted, setAccepted] = useState(false),
+    [bindOutcome, setBindOutcome] = useState('confirm');
+  useEffect(() => {
+    setAttested(false);
+    setAccepted(false);
+  }, [d.id, d.version]);
+  const q = d.quotes[0],
+    payment = q && d.payments.find((p) => p.quoteId === q.id),
+    canSubmit = me.role !== 'preparer';
+  const steps = [
+    'Application',
+    ...(d.kind === 'group' ? ['Review'] : []),
+    'Quote & terms',
+    'Payment',
+    'Insurer response',
+  ];
+  const activeStep =
+    d.status === 'DRAFT'
+      ? 0
+      : d.status.includes('REVIEW') || d.status === 'CORRECTION_REQUIRED' || d.status === 'REJECTED'
+        ? 1
+        : payment?.status === 'SIMULATED_SUCCEEDED' || d.bind
+          ? steps.length - 1
+          : q?.acceptedAt
+            ? steps.length - 2
+            : steps.length - 3;
+  return (
+    <>
+      <a href="#applications" className="back-link">
+        <ArrowLeft size={17} />
+        All applications
+      </a>
+      <PageHeading
+        eyebrow={`${d.reference} · VERSION ${d.version}`}
+        title={d.destination}
+        subtitle={`${date(d.startDate)} – ${date(d.endDate)} · ${d.kind === 'group' ? 'Group tour' : 'Individual trip'}`}
+        action={<Badge value={d.status} />}
+      />
+      <div className="progress-track" role="region" aria-label="Application progress" tabIndex={0}>
+        {steps.map((s, i) => (
+          <div
+            key={s}
+            className={i < activeStep || d.status === 'DEMO_COMPLETE' ? 'done' : ''}
+            aria-current={i === activeStep ? 'step' : undefined}
+          >
+            <span>
+              {i < activeStep || d.status === 'DEMO_COMPLETE' ? <Check size={13} /> : i + 1}
+            </span>
+            {s}
+          </div>
+        ))}
+      </div>
+      <div className="detail-layout">
+        <section>
+          {d.status === 'DRAFT' ? (
+            <DraftEditor detail={d} me={me} busy={busy} act={act} />
+          ) : (
+            <>
+              <div className="panel frozen-summary">
+                <div className="section-title">
+                  <h2>
+                    <LockKeyhole size={19} />
+                    Submitted version
+                  </h2>
+                  <span className="muted">v{d.version}</span>
+                </div>
+                <p>
+                  This snapshot is frozen. A material change creates a new draft and requires a new
+                  review.
+                </p>
+                <dl className="summary-grid">
+                  <div>
+                    <dt>Travellers</dt>
+                    <dd>{d.travellerCount}</dd>
+                  </div>
+                  <div>
+                    <dt>Snapshot</dt>
+                    <dd>
+                      <code>{d.snapshotHash?.slice(0, 16)}…</code>
+                    </dd>
+                  </div>
+                </dl>
+                <div className="traveller-summary">
+                  {d.payload.travellers.map((t, i) => (
+                    <div key={i}>
+                      <span className="mini-avatar">{t.name[0]}</span>
+                      <strong>{t.name}</strong>
+                      <span>
+                        {t.nationality} · ••••{t.documentNumber.slice(-3)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+                {canSubmit && !d.payments.some((p) => p.status === 'SIMULATED_SUCCEEDED') && (
+                  <button
+                    className="button secondary"
+                    disabled={busy}
+                    onClick={() =>
+                      void act(() =>
+                        api(`/cases/${d.id}/revise`, me, 'POST', { expectedVersion: d.version }),
+                      )
+                    }
+                  >
+                    Create a revision
+                  </button>
+                )}
+              </div>
+              {d.kind === 'group' && (
+                <div className="panel review-timeline">
+                  <h2>Review progress</h2>
+                  {['tourism', 'security'].map((stage) => {
+                    const decision = d.decisions.find((s) => s.stage === stage);
+                    return (
+                      <div key={stage} className="timeline-item">
+                        <span className={decision ? 'timeline-dot complete' : 'timeline-dot'}>
+                          {decision ? <Check size={14} /> : null}
+                        </span>
+                        <div>
+                          <h3>
+                            {stage === 'tourism' ? 'Tourism review' : 'Public security review'}
+                          </h3>
+                          {decision ? (
+                            <>
+                              <Badge value={decision.outcome} />
+                              <p>{decision.reason}</p>
+                            </>
+                          ) : (
+                            <p>Awaiting assigned reviewer. No official approval is implied.</p>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+              {d.status === 'READY_FOR_QUOTE' && canSubmit && (
+                <div className="panel">
+                  <h2>Choose an illustrative plan</h2>
+                  <p className="muted">
+                    Sample benefits and rates for testing the journey. These are not offers from an
+                    insurer.
+                  </p>
+                  <div className="plans">
+                    {products.map((p) => (
+                      <div className="plan-card" key={p.id}>
+                        <span className="eyebrow">DEMONSTRATION PLAN</span>
+                        <h3>{p.name}</h3>
+                        <p>{p.description}</p>
+                        <strong className="plan-price">
+                          {money(p.amountMinor * d.travellerCount, p.currency)}
+                          <small>
+                            {' '}
+                            for {d.travellerCount} traveller{d.travellerCount === 1 ? '' : 's'}
+                          </small>
+                        </strong>
+                        <ul>
+                          {p.features.map((f) => (
+                            <li key={f}>
+                              <Check size={15} />
+                              {f}
+                            </li>
+                          ))}
+                        </ul>
+                        <details>
+                          <summary>Terms and exclusions</summary>
+                          <p>{p.exclusions}</p>
+                        </details>
+                        <button
+                          className="button secondary full"
+                          disabled={busy || !!payment}
+                          onClick={() =>
+                            void act(() =>
+                              api(`/cases/${d.id}/quotes`, me, 'POST', { productId: p.id }),
+                            )
+                          }
+                        >
+                          {q?.productId === p.id ? 'Quote selected' : 'Get demonstration quote'}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {q && (
+                <div className="panel purchase-panel">
+                  <span className="eyebrow">YOUR QUOTE</span>
+                  <h2>{q.productName}</h2>
+                  <div className="quote-total">
+                    <span>Total illustrative premium</span>
+                    <strong>{money(q.amountMinor, q.currency)}</strong>
+                  </div>
+                  <p className="muted">
+                    Expires{' '}
+                    {new Date(q.expiresAt).toLocaleTimeString([], {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}{' '}
+                    · terms {q.termsVersion}. No real cover is offered.
+                  </p>
+                  {!q.acceptedAt ? (
+                    <>
+                      <label className="check-label">
+                        <input
+                          type="checkbox"
+                          checked={accepted}
+                          onChange={(e) => setAccepted(e.target.checked)}
+                        />
+                        I have reviewed the sample terms and understand this is a demonstration.
+                      </label>
+                      <button
+                        className="button primary"
+                        disabled={busy || !accepted}
+                        onClick={() =>
+                          void act(() =>
+                            api(`/quotes/${q.id}/accept`, me, 'POST', {
+                              termsVersion: q.termsVersion,
+                              accepted: true,
+                            }),
+                          )
+                        }
+                      >
+                        Accept demonstration terms
+                      </button>
+                    </>
+                  ) : !payment ? (
+                    <button
+                      className="button primary"
+                      disabled={busy}
+                      onClick={() =>
+                        void act(() =>
+                          api(`/quotes/${q.id}/payment`, me, 'POST', {
+                            idempotencyKey: crypto.randomUUID(),
+                          }),
+                        )
+                      }
+                    >
+                      Create demonstration payment
+                    </button>
+                  ) : (
+                    <>
+                      <Badge value={payment.status} />
+                      {payment.status === 'PENDING' ? (
+                        <div className="simulation-controls">
+                          <p>No money will move. Choose a test outcome.</p>
+                          <button
+                            className="button primary"
+                            disabled={busy}
+                            onClick={() =>
+                              void act(() =>
+                                api(`/payments/${payment.id}/simulate`, me, 'POST', {
+                                  outcome: 'success',
+                                }),
+                              )
+                            }
+                          >
+                            Simulate successful payment
+                          </button>
+                          <button
+                            className="button secondary"
+                            disabled={busy}
+                            onClick={() =>
+                              void act(() =>
+                                api(`/payments/${payment.id}/simulate`, me, 'POST', {
+                                  outcome: 'failure',
+                                }),
+                              )
+                            }
+                          >
+                            Simulate failure
+                          </button>
+                        </div>
+                      ) : payment.status === 'SIMULATED_SUCCEEDED' && !d.bind ? (
+                        <div className="simulation-controls">
+                          <Field label="Demonstration insurer outcome">
+                            <select
+                              value={bindOutcome}
+                              onChange={(e) => setBindOutcome(e.target.value)}
+                            >
+                              <option value="confirm">Confirm simulation</option>
+                              <option value="decline">Decline simulation</option>
+                              <option value="unknown">Unknown / timed out</option>
+                            </select>
+                          </Field>
+                          <button
+                            className="button primary"
+                            disabled={busy}
+                            onClick={() =>
+                              void act(() =>
+                                api(`/cases/${d.id}/simulate-bind`, me, 'POST', {
+                                  quoteId: q.id,
+                                  idempotencyKey: crypto.randomUUID(),
+                                  outcome: bindOutcome,
+                                }),
+                              )
+                            }
+                          >
+                            Run demonstration bind
+                          </button>
+                        </div>
+                      ) : null}
+                    </>
+                  )}
+                  {d.bind && (
+                    <div className="notice">
+                      <strong>{label(d.bind.status)}</strong>
+                      <span>
+                        Simulation results provide no insurance coverage. A real policy requires
+                        authoritative insurer confirmation.
+                      </span>
+                    </div>
+                  )}
+                  {d.status === 'DEMO_COMPLETE' && (
+                    <button
+                      className="button secondary"
+                      disabled={busy}
+                      onClick={() =>
+                        void act(async () => {
+                          const data = await api(`/cases/${d.id}/evidence`, me);
+                          const url = URL.createObjectURL(
+                            new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }),
+                          );
+                          const link = document.createElement('a');
+                          link.href = url;
+                          link.download = 'etravel-demonstration.json';
+                          link.click();
+                          setTimeout(() => URL.revokeObjectURL(url), 1000);
+                        })
+                      }
+                    >
+                      <Download size={17} />
+                      Download workflow record
+                    </button>
+                  )}
+                </div>
+              )}
+            </>
+          )}
+        </section>
+        <aside className="case-aside">
+          {d.status === 'DRAFT' ? (
+            <div className="panel">
+              <span className="eyebrow">BEFORE YOU SUBMIT</span>
+              <h2>Application checks</h2>
+              {d.errors.length ? (
+                <ul className="validation-list">
+                  {d.errors.map((e, i) => (
+                    <li key={i}>
+                      <AlertCircle size={16} />
+                      {e.message}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="success-copy">
+                  <Check size={17} />
+                  Your saved draft passes the application checks.
+                </p>
+              )}
+              <p className="fineprint">
+                Checks apply to the saved draft. Save your changes before submitting.
+              </p>
+              {canSubmit && (
+                <>
+                  <label className="check-label">
+                    <input
+                      type="checkbox"
+                      checked={attested}
+                      onChange={(e) => setAttested(e.target.checked)}
+                    />
+                    I have checked the traveller details and attest to this synthetic submission.
+                  </label>
+                  <button
+                    className="button primary full"
+                    disabled={busy || !attested || d.errors.length > 0}
+                    onClick={() =>
+                      void act(() =>
+                        api(`/cases/${d.id}/submit`, me, 'POST', {
+                          expectedVersion: d.version,
+                          idempotencyKey: crypto.randomUUID(),
+                          attested: true,
+                        }),
+                      )
+                    }
+                  >
+                    Submit frozen version <ArrowUpRight size={16} />
+                  </button>
+                </>
+              )}
+            </div>
+          ) : (
+            <div className="panel status-note">
+              <ShieldCheck />
+              <h3>Clear status. Every step.</h3>
+              <p>
+                A submitted tour, a review decision, and a payment are separate from insurance
+                coverage.
+              </p>
+              <p>Only your insurer can confirm a real policy.</p>
+            </div>
+          )}
+          <div className="panel activity">
+            <h3>Activity</h3>
+            {d.audit.map((a, i) => (
+              <div key={i}>
+                <span className="activity-dot" />
+                <p>
+                  <strong>
+                    {a.action.replaceAll('.', ' ').replaceAll('demo', 'demonstration')}
+                  </strong>
+                  <small>
+                    {a.actor} · {new Date(a.createdAt).toLocaleDateString('en-GB')}
+                  </small>
+                </p>
+              </div>
+            ))}
+          </div>
+        </aside>
+      </div>
+    </>
+  );
+}
+
+function DraftEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetail }) {
+  const [p, setP] = useState<Application>(detail.payload),
+    [csv, setCsv] = useState(''),
+    [preview, setPreview] = useState<{ rows: Traveller[]; errors: FieldError[] } | null>(null);
+  useEffect(() => setP(detail.payload), [detail]);
+  const updateTraveller = (index: number, key: keyof Traveller, value: string) =>
+    setP({
+      ...p,
+      travellers: p.travellers.map((t, i) => (i === index ? { ...t, [key]: value } : t)),
+    });
+  function generateDays() {
+    const days: Application['itinerary'] = [];
+    for (
+      let t = Date.parse(p.startDate);
+      t <= Date.parse(p.endDate) && days.length < 90;
+      t += 86400000
+    ) {
+      const d = new Date(t).toISOString().slice(0, 10);
+      days.push(
+        p.itinerary.find((row) => row.date === d) ?? {
+          date: d,
+          route: '',
+          meals: '',
+          stay: '',
+          shopping: 'None',
+        },
+      );
+    }
+    setP({ ...p, itinerary: days });
+  }
+  function template() {
+    const url = URL.createObjectURL(
+      new Blob(
+        ['name,nationality,birthDate,documentNumber\nSynthetic Traveller,LA,1990-01-01,TEST-001\n'],
+        { type: 'text/csv' },
+      ),
+    );
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'etravel-manifest.csv';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  return (
+    <form
+      className="draft-editor"
+      onSubmit={(e: FormEvent) => {
+        e.preventDefault();
+        void act(() =>
+          api(`/cases/${detail.id}`, me, 'PUT', { expectedVersion: detail.version, payload: p }),
+        );
+      }}
+    >
+      <div className="panel">
+        <h2>Trip details</h2>
+        <Field label="Destination">
+          <input
+            required
+            minLength={2}
+            value={p.destination}
+            onChange={(e) => setP({ ...p, destination: e.target.value })}
+          />
+        </Field>
+        <div className="form-grid">
+          <Field label="Departure">
+            <input
+              type="date"
+              required
+              value={p.startDate}
+              onChange={(e) => setP({ ...p, startDate: e.target.value })}
+            />
+          </Field>
+          <Field label="Return">
+            <input
+              type="date"
+              required
+              value={p.endDate}
+              onChange={(e) => setP({ ...p, endDate: e.target.value })}
+            />
+          </Field>
+        </div>
+      </div>
+      <div className="panel">
+        <div className="section-title">
+          <div>
+            <h2>Travellers</h2>
+            <p className="muted">Enter names as they appear on the travel document.</p>
+          </div>
+          <span className="count-pill">{p.travellers.length}</span>
+        </div>
+        {p.travellers.map((t, i) => (
+          <fieldset className="traveller-form" key={i}>
+            <legend>Traveller {i + 1}</legend>
+            <div className="traveller-heading">
+              <span className="eyebrow">PERSON {String(i + 1).padStart(2, '0')}</span>
+              <button
+                type="button"
+                className="icon-button"
+                aria-label={`Remove traveller ${i + 1}`}
+                onClick={() => setP({ ...p, travellers: p.travellers.filter((_, n) => n !== i) })}
+              >
+                <Trash2 size={16} />
+              </button>
+            </div>
+            <div className="form-grid">
+              <Field label="Full name">
+                <input
+                  required
+                  minLength={2}
+                  maxLength={160}
+                  value={t.name}
+                  onChange={(e) => updateTraveller(i, 'name', e.target.value)}
+                />
+              </Field>
+              <Field label="Nationality (two letters)">
+                <input
+                  required
+                  pattern="[a-zA-Z]{2}"
+                  maxLength={2}
+                  value={t.nationality}
+                  onChange={(e) => updateTraveller(i, 'nationality', e.target.value.toUpperCase())}
+                />
+              </Field>
+              <Field label="Date of birth">
+                <input
+                  required
+                  type="date"
+                  value={t.birthDate}
+                  onChange={(e) => updateTraveller(i, 'birthDate', e.target.value)}
+                />
+              </Field>
+              <Field
+                label="Travel document number"
+                hint={
+                  me.mode === 'demonstration'
+                    ? 'Use a synthetic value such as TEST-001.'
+                    : undefined
+                }
+              >
+                <input
+                  required
+                  minLength={3}
+                  maxLength={40}
+                  autoComplete="off"
+                  value={t.documentNumber}
+                  onChange={(e) => updateTraveller(i, 'documentNumber', e.target.value)}
+                />
+              </Field>
+            </div>
+          </fieldset>
+        ))}
+        <button
+          type="button"
+          className="button secondary"
+          disabled={p.travellers.length >= 1000}
+          onClick={() => setP({ ...p, travellers: [...p.travellers, emptyTraveller()] })}
+        >
+          <Plus size={17} />
+          Add traveller
+        </button>
+        {p.kind === 'group' && (
+          <details className="import-panel">
+            <summary>
+              <Upload size={16} />
+              Import a CSV manifest
+            </summary>
+            <p>
+              Preview up to 1,000 rows before replacing your draft manifest. Nothing is saved until
+              you choose Save draft.
+            </p>
+            <button type="button" className="text-link" onClick={template}>
+              Download CSV template <Download size={14} />
+            </button>
+            <Field label="CSV file">
+              <input
+                type="file"
+                accept=".csv,text/csv"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file && file.size <= 512000) void file.text().then(setCsv);
+                  else
+                    setPreview({
+                      rows: [],
+                      errors: [{ path: 'file', message: 'Choose a CSV smaller than 500 KB.' }],
+                    });
+                }}
+              />
+            </Field>
+            <Field label="Or paste CSV">
+              <textarea
+                rows={4}
+                value={csv}
+                onChange={(e) => {
+                  setCsv(e.target.value);
+                  setPreview(null);
+                }}
+                placeholder="name,nationality,birthDate,documentNumber"
+              />
+            </Field>
+            <button
+              type="button"
+              className="button secondary"
+              disabled={!csv || busy}
+              onClick={() =>
+                void act(
+                  async () => setPreview(await api('/imports/preview', me, 'POST', { csv })),
+                  false,
+                )
+              }
+            >
+              Preview manifest
+            </button>
+            {preview && (
+              <div role="status">
+                <p>
+                  {preview.rows.length} valid rows · {preview.errors.length} errors
+                </p>
+                {preview.errors.map((e, i) => (
+                  <p className="error-copy" key={i}>
+                    {e.path}: {e.message}
+                  </p>
+                ))}
+                {preview.rows.length > 0 && preview.errors.length === 0 && (
+                  <button
+                    type="button"
+                    className="button secondary"
+                    onClick={() => {
+                      setP({ ...p, travellers: preview.rows });
+                      setPreview(null);
+                    }}
+                  >
+                    Replace draft manifest with these rows
+                  </button>
+                )}
+              </div>
+            )}
+          </details>
+        )}
+      </div>
+      {p.kind === 'group' && (
+        <>
+          <div className="panel">
+            <h2>Licence declarations</h2>
+            <div className="notice">
+              <strong>Declared information · unverified</strong>
+              <span>Entering or uploading a licence does not make it authority verified.</span>
+            </div>
+            {(['companyLicence', 'guideLicence', 'vehicleLicence'] as const).map((key) => (
+              <fieldset className="licence-form" key={key}>
+                <legend>
+                  {key === 'companyLicence'
+                    ? 'Company'
+                    : key === 'guideLicence'
+                      ? 'Guide'
+                      : 'Vehicle'}{' '}
+                  licence
+                </legend>
+                <div className="form-grid">
+                  <Field label="Licence reference">
+                    <input
+                      value={p[key]?.number ?? ''}
+                      onChange={(e) =>
+                        setP({
+                          ...p,
+                          [key]: {
+                            ...p[key],
+                            number: e.target.value,
+                            expiresOn: p[key]?.expiresOn ?? '',
+                            ...(key === 'vehicleLicence'
+                              ? { capacity: p.vehicleLicence?.capacity ?? 1 }
+                              : {}),
+                          },
+                        })
+                      }
+                    />
+                  </Field>
+                  <Field label="Valid until">
+                    <input
+                      type="date"
+                      value={p[key]?.expiresOn ?? ''}
+                      onChange={(e) =>
+                        setP({
+                          ...p,
+                          [key]: {
+                            ...p[key],
+                            number: p[key]?.number ?? '',
+                            expiresOn: e.target.value,
+                            ...(key === 'vehicleLicence'
+                              ? { capacity: p.vehicleLicence?.capacity ?? 1 }
+                              : {}),
+                          },
+                        })
+                      }
+                    />
+                  </Field>
+                </div>
+                {key === 'vehicleLicence' && (
+                  <Field label="Passenger capacity">
+                    <input
+                      type="number"
+                      min={1}
+                      max={1000}
+                      value={p.vehicleLicence?.capacity ?? 1}
+                      onChange={(e) =>
+                        setP({
+                          ...p,
+                          vehicleLicence: {
+                            number: p.vehicleLicence?.number ?? '',
+                            expiresOn: p.vehicleLicence?.expiresOn ?? '',
+                            capacity: Number(e.target.value),
+                          },
+                        })
+                      }
+                    />
+                  </Field>
+                )}
+              </fieldset>
+            ))}
+          </div>
+          <div className="panel">
+            <div className="section-title">
+              <div>
+                <h2>Daily itinerary</h2>
+                <p className="muted">One entry for each travel day. Use “None” when needed.</p>
+              </div>
+              <button type="button" className="button secondary" onClick={generateDays}>
+                <CalendarDays size={16} />
+                Generate days
+              </button>
+            </div>
+            {p.itinerary.map((d, i) => (
+              <fieldset className="itinerary-day" key={d.date}>
+                <legend>{date(d.date)}</legend>
+                <div className="form-grid">
+                  {(['route', 'meals', 'stay', 'shopping'] as const).map((key) => (
+                    <Field
+                      key={key}
+                      label={key === 'stay' ? 'Accommodation' : key[0].toUpperCase() + key.slice(1)}
+                    >
+                      <input
+                        required
+                        maxLength={300}
+                        value={d[key]}
+                        onChange={(e) =>
+                          setP({
+                            ...p,
+                            itinerary: p.itinerary.map((row, n) =>
+                              n === i ? { ...row, [key]: e.target.value } : row,
+                            ),
+                          })
+                        }
+                      />
+                    </Field>
+                  ))}
+                </div>
+              </fieldset>
+            ))}
+          </div>
+        </>
+      )}
+      <div className="save-bar">
+        <span>
+          <LockKeyhole size={14} />
+          Your draft is private to this workspace.
+        </span>
+        <button className="button primary" disabled={busy}>
+          {busy ? 'Saving…' : 'Save draft'} <Check size={17} />
+        </button>
+      </div>
+    </form>
+  );
+}

@@ -31,9 +31,21 @@ Use `DISCOVER → PLAN → BUILD → VERIFY → REVIEW → DELIVER → LEARN`. A
 
 For code changes, work on a feature branch and use a reviewed pull request. Trace requirement → change → test → exact commit and CI result → reviewer decision. Relevant tests cover authorization, tenant isolation, concurrency, idempotency and rollback. A passing local check does not prove a merged, hosted or production state. Do not send external messages, deploy, merge, modify production data or invoke real payment or insurance endpoints without the user's scoped instruction and a verified environment contract.
 
-Skills are procedures, not authority. Prefer existing project or installed capabilities; evaluate a no-skill baseline before creating a new project skill, then run the same scenarios with it. Verify actual Codex and Claude loading before claiming portability. Treat DCAgent as unsupported until its target runtime is observed. Count only distinct executed corrections for a failed criterion; after the third failure, stop editing and perform read-only research before another attempt. Keep learning task-local until a reviewed change improves the project workflow.
+Use the source and existing tools directly. Keep one engineering plan in `docs/ENGINEERING.md`; add another document only when it serves a maintained product or operational interface. Record lessons as focused code, test or instruction improvements. After three distinct failed corrections for one criterion, stop editing and research the cause before another attempt.
 
-For design-system work, use `docs/UX_Flow_Design_System.md`. When UI source is absent, produce a docs-only proposal labeled unimplemented, with Lao text, mobile/responsive, keyboard and contrast checks. Stop dependent component or token implementation on unresolved ADRs.
+For visual work, reconcile `docs/UX_Flow_Design_System.md` with `src/styles.css`. Check Lao text, mobile/responsive layout, keyboard use and contrast. Standalone web is the first channel; mini-app host adapters await a confirmed host contract.
+
+## Code and commands
+
+`server/` is the NestJS API; `server/migrations/` owns database changes; `src/` is React; `shared/` holds contracts; `tests/` covers domain, API/database and browsers. Use Node.js 24 and PostgreSQL 17.
+
+- `npm run db:setup`: isolated synthetic local database and accounts; never run against production.
+- `npm run dev`: customer and officer web on port 5180, API on 4180.
+- `npm run verify`: type checks, domain/database tests and production build.
+- `npm run test:browser`: desktop/phone journeys and automated accessibility.
+- `npm run format:check`: maintained source formatting.
+
+Never weaken database RLS or substitute a superuser test for runtime-role evidence. Preserve encryption keys with the data they protect; losing the key makes payloads unrecoverable. Keep migrations compatible with deployed code and exercise backup/restore before production changes.
 
 ## Handoff
 

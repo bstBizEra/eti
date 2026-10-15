@@ -2,7 +2,7 @@
 
 **Individual travellers and group tours · Logical data model v1.0 · 15 October 2026**
 
-**Status:** proposed eTravel extension. This is a design artifact aligned to the BRD, PRD, FRD, FSD and TRD v1.0. It is not a representation of tables already deployed in BizTrust. The referenced GitHub repository currently implements a local demonstrator with synthetic payment and insurer outcomes, and its downloaded evidence explicitly has no coverage.
+**Status:** proposed logical model aligned to the BRD, PRD, FRD, FSD and TRD v1.0. Current eTravel tables are defined by `server/migrations/`. The separate `bstBizEra/biztrust_ib` reference demonstrator uses synthetic payment and insurer outcomes that provide no coverage.
 
 ## 1. Model boundary
 
@@ -272,7 +272,7 @@ An `INSURANCE_APPLICATION` is either `INDIVIDUAL` with an individual trip and in
 
 Sensitive identity attributes should be encrypted or tokenised according to the threat model. Store money in integer minor units with an explicit currency, and all event times as timezone-aware UTC. Evidence object keys point to private storage; database rows retain checksum, provenance, verification method, expiry and access history. Retention periods await legal and ministry decisions.
 
-## 6. Reconciliation with the selected GitHub repository
+## 6. Reference demonstrator context
 
 | Current BizTrust demonstrator | Proposed eTravel model | Migration implication |
 | --- | --- | --- |
@@ -284,7 +284,7 @@ Sensitive identity attributes should be encrypted or tokenised according to the 
 | Explicit insurer simulator and no-coverage evidence | Authoritative bind, real policy and certificates | Never reinterpret synthetic results as real coverage. Production enablement requires insurer agreement and acceptance tests. |
 | No tour or ministry tables in inspected migrations | Contract versions, traveller manifest, itinerary, licences, review stages | New bounded context and migrations; ministry transport/legal authority remains a decision gate. |
 
-The repository currently states a React/Vite, Express/TypeScript and PostgreSQL implementation. The TRD's NestJS reference choice is a proposed alternative, not the present codebase; architecture review should select whether to retain Express before implementation. Its APISIX gateway and real integrations are also future work, not deployed components.
+The separate `bstBizEra/biztrust_ib` demonstrator describes React/Vite, Express/TypeScript and PostgreSQL. eTravel uses the independently selected React/NestJS/PostgreSQL application recorded in ADR-001. The BizTrust observations below are reference context and do not describe deployed eTravel services or live integrations.
 
 ## 7. Physical-design decisions to close
 

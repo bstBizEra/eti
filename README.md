@@ -1,1 +1,43 @@
-# eti
+# eTravel Insurance Platform
+
+Standalone customer and officer web application for individual travel and group tours. Built with React, NestJS and PostgreSQL. The local environment uses synthetic accounts and explicit payment/insurer simulation. It creates no real insurance coverage or official ministry decisions.
+
+## Run locally
+
+Requires Node.js 24 and PostgreSQL 17 binaries. Windows setup detects the Laragon PostgreSQL installation; set `PG_BIN` for another installation.
+
+```powershell
+npm ci
+npm run db:setup
+npm run dev
+```
+
+Open [http://127.0.0.1:5180](http://127.0.0.1:5180). Choose a labelled demonstration account. The isolated database listens only on `127.0.0.1:55438`; setup generates local credentials and an encryption key in ignored `.env`. Re-running setup preserves records. `npm run db:stop` stops this project's database.
+
+## Verify
+
+```powershell
+npm run verify
+npx playwright install chromium
+npm run test:browser
+npm run format:check
+```
+
+API tests use the isolated local database and synthetic fixtures. Browser checks run the individual purchase simulation and assigned officer review on desktop and phone viewports, including automated accessibility checks. CI provisions a disposable PostgreSQL service. Tests do not establish partner certification or production acceptance.
+
+## Implementation
+
+- `server/`: identity, sessions, tenant/object authorization, encrypted applications, review, quotes and demonstration fulfilment.
+- `server/migrations/`: versioned database migrations, RLS and immutable records.
+- `src/`: responsive customer and officer experience, with locally served Inter and Lao fonts.
+- `shared/`: validated application contracts and clearly synthetic catalogue.
+- `tests/`: domain, PostgreSQL/API and browser scenarios.
+- [Engineering plan and production gaps](docs/ENGINEERING.md), [decisions](docs/Decision_Register.md), [product reference register](docs/Document_Register.md).
+
+## Production deployment
+
+Build with `npm run build`, migrate with `node dist/server/migrate.js` using a separate migration identity, then start `node dist/server/main.js`. A Dockerfile packages the same commands; image execution requires a container runtime.
+
+Production startup requires `NODE_ENV=production`, HTTPS `APP_ORIGIN`, a non-privileged `DATABASE_URL` with `sslmode=verify-full`, a stable 32-byte base64 encryption key, `DEV_LOGIN=false`, and configured `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_REDIRECT_URI`. The issuer must use HTTPS; the callback must be at `APP_ORIGIN/api/v1/auth/callback`. Provision memberships server-side; signing in never self-assigns an operator or agency role. Runtime credentials must be granted `etravel_runtime`, without superuser, bypass-RLS or ownership privileges.
+
+Hosting, partner products, ministry authority, payment settlement, insurer binding, private document storage/scanning, retention and operational acceptance remain unconfigured. Production has no synthetic catalogue or simulation endpoints. Complete the remaining requirements in `docs/ENGINEERING.md` before launch.
