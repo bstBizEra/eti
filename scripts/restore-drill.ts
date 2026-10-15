@@ -66,6 +66,7 @@ async function fingerprint(url: string) {
     'quotes',
     'payments',
     'bind_attempts',
+    'verification_handles',
     'audit_events',
     'outbox_events',
   ];
@@ -99,7 +100,9 @@ try {
       throw new Error(`Source changed during restore drill: ${table}. Retry without local writes.`);
   for (const table of Object.keys(before))
     if (before[table] !== after[table]) throw new Error(`Restore mismatch: ${table}`);
-  console.log('PASS: isolated restore matched 11 tables and retained the non-bypass runtime role.');
+  console.log(
+    `PASS: isolated restore matched ${Object.keys(before).length} tables and retained the non-bypass runtime role.`,
+  );
 } finally {
   try {
     if (created) await admin.query(`DROP DATABASE "${name}" WITH (FORCE)`);

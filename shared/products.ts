@@ -56,6 +56,13 @@ export const products = [
   },
 ];
 
+export const insurers = ['A', 'B', 'C', 'D', 'E'].map((letter) => ({
+  id: `demo-${letter.toLowerCase()}`,
+  name: `Placeholder insurer ${letter}`,
+  mark: letter,
+  synthetic: true,
+}));
+
 export function travelDays(startDate: string, endDate: string): number | null {
   const start = Date.parse(startDate),
     end = Date.parse(endDate);

@@ -2,6 +2,8 @@
 
 Standalone customer and officer web application for individual travel and group tours. Built with React, NestJS and PostgreSQL. The local environment uses synthetic accounts and explicit payment/insurer simulation. It creates no real insurance coverage or official ministry decisions.
 
+Group demonstration: submit the insurance roster, choose a placeholder insurer and proposed package, simulate payment and bind, then submit a separate versioned TeleTour plan for local officer review. Each group traveller receives a case-scoped QR with independent synthetic insurance and TeleTour statuses. The QR does not prove coverage or a permit.
+
 ## Run locally
 
 Requires Node.js 24 and PostgreSQL 17 binaries. Windows setup detects the Laragon PostgreSQL installation; set `PG_BIN` for another installation.

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { eligibleProducts, bandFor, travelDays } from '../shared/products';
+import QRCode from 'qrcode';
+import { eligibleProducts, bandFor, travelDays, insurers } from '../shared/products';
 import {
   PlaneTakeoff,
   ShieldCheck,
@@ -58,11 +59,11 @@ export function NewApplication({ me, busy, act }: ActionProps) {
             {me.role === 'customer' ? <PlaneTakeoff /> : <UsersRound />}
           </span>
           <div>
-            <h2>{me.role === 'customer' ? 'Individual travel' : 'Group tour contract'}</h2>
+            <h2>{me.role === 'customer' ? 'Individual travel' : 'Group insurance'}</h2>
             <p>
               {me.role === 'customer'
                 ? 'For you and the people travelling with you.'
-                : 'A shared application for your company’s departure.'}
+                : 'Insure the shared traveller roster first, then submit a separate TeleTour contract.'}
             </p>
           </div>
         </div>
@@ -134,6 +135,7 @@ export function ApplicationDetail({
   const [attested, setAttested] = useState(false),
     [accepted, setAccepted] = useState(false),
     [paymentMethod, setPaymentMethod] = useState<'card' | 'lao_qr'>('lao_qr'),
+    [insurerId, setInsurerId] = useState('demo-a'),
     [bindOutcome, setBindOutcome] = useState('confirm');
   useEffect(() => {
     setAttested(false);
@@ -142,23 +144,15 @@ export function ApplicationDetail({
   const payment = d.payments[0],
     q = d.quotes.find((q) => q.id === payment?.quoteId) ?? d.quotes[0],
     canSubmit = me.role !== 'preparer';
-  const steps = [
-    'Application',
-    ...(d.kind === 'group' ? ['Review'] : []),
-    'Quote & terms',
-    'Payment',
-    'Insurer response',
-  ];
+  const steps = ['Application', 'Quote & terms', 'Payment', 'Insurer response'];
   const activeStep =
     d.status === 'DRAFT'
       ? 0
-      : d.status.includes('REVIEW') || d.status === 'CORRECTION_REQUIRED' || d.status === 'REJECTED'
-        ? 1
-        : payment?.status === 'SIMULATED_SUCCEEDED' || d.bind
-          ? steps.length - 1
-          : q?.acceptedAt
-            ? steps.length - 2
-            : steps.length - 3;
+      : payment?.status === 'SIMULATED_SUCCEEDED' || d.bind
+        ? steps.length - 1
+        : q?.acceptedAt
+          ? steps.length - 2
+          : 1;
   return (
     <>
       <a href="#applications" className="back-link">
@@ -200,8 +194,8 @@ export function ApplicationDetail({
                   <span className="muted">v{d.version}</span>
                 </div>
                 <p>
-                  This snapshot is frozen. A material change creates a new draft and requires a new
-                  review.
+                  This insurance snapshot is frozen. A material change before payment creates a new
+                  draft.
                 </p>
                 <dl className="summary-grid">
                   <div>
@@ -240,40 +234,52 @@ export function ApplicationDetail({
                   </button>
                 )}
               </div>
-              {d.kind === 'group' && (
-                <div className="panel review-timeline">
-                  <h2>Review progress</h2>
-                  {['tourism', 'security'].map((stage) => {
-                    const decision = d.decisions.find((s) => s.stage === stage);
-                    return (
-                      <div key={stage} className="timeline-item">
-                        <span className={decision ? 'timeline-dot complete' : 'timeline-dot'}>
-                          {decision ? <Check size={14} /> : null}
-                        </span>
-                        <div>
-                          <h3>
-                            {stage === 'tourism' ? 'Tourism review' : 'Public security review'}
-                          </h3>
-                          {decision ? (
-                            <>
-                              <Badge value={decision.outcome} />
-                              <p>{decision.reason}</p>
-                            </>
-                          ) : (
-                            <p>Awaiting assigned reviewer. No official approval is implied.</p>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
+              {d.kind === 'group' &&
+                ['TOURISM_REVIEW', 'SECURITY_REVIEW', 'CORRECTION_REQUIRED', 'REJECTED'].includes(
+                  d.status,
+                ) && (
+                  <div className="panel">
+                    <h2>Earlier group review</h2>
+                    <p className="muted">
+                      This version was submitted under the earlier review-first demonstration flow.
+                      Its assigned decisions must finish or the unpaid version must be revised
+                      before quoting.
+                    </p>
+                    {d.decisions.map((decision) => (
+                      <p key={decision.stage}>
+                        {decision.stage}: <Badge value={decision.outcome} /> {decision.reason}
+                      </p>
+                    ))}
+                  </div>
+                )}
               {d.status === 'READY_FOR_QUOTE' && canSubmit && (
                 <div className="panel">
                   <h2>Choose an illustrative plan</h2>
                   <p className="muted">
                     Sample benefits and rates for testing the journey. These are not offers from an
                     insurer.
+                  </p>
+                  <fieldset className="insurer-choices">
+                    <legend>Placeholder insurer</legend>
+                    {insurers.map((insurer) => (
+                      <label key={insurer.id}>
+                        <input
+                          type="radio"
+                          name="insurer"
+                          value={insurer.id}
+                          checked={insurerId === insurer.id}
+                          onChange={() => setInsurerId(insurer.id)}
+                        />
+                        <span className="insurer-mark" aria-hidden="true">
+                          {insurer.mark}
+                        </span>
+                        <span>{insurer.name}</span>
+                      </label>
+                    ))}
+                  </fieldset>
+                  <p className="muted">
+                    All placeholder brands use the same proposed price and benefits. No insurer has
+                    approved this offer.
                   </p>
                   <div className="plans">
                     {eligibleProducts(d.startDate, d.endDate).map((p) => (
@@ -312,7 +318,10 @@ export function ApplicationDetail({
                           disabled={busy || !!payment}
                           onClick={() =>
                             void act(() =>
-                              api(`/cases/${d.id}/quotes`, me, 'POST', { productId: p.id }),
+                              api(`/cases/${d.id}/quotes`, me, 'POST', {
+                                productId: p.id,
+                                insurerId,
+                              }),
                             )
                           }
                         >
@@ -330,6 +339,10 @@ export function ApplicationDetail({
                 <div className="panel purchase-panel">
                   <span className="eyebrow">YOUR QUOTE</span>
                   <h2>{q.productName}</h2>
+                  <p className="muted">
+                    {insurers.find((i) => i.id === q.insurerId)?.name ??
+                      'Legacy demonstration brand'}
+                  </p>
                   <div className="quote-total">
                     <span>Total illustrative premium</span>
                     <strong>{money(q.amountMinor, q.currency)}</strong>
@@ -501,6 +514,53 @@ export function ApplicationDetail({
                   )}
                 </div>
               )}
+              {d.kind === 'group' && d.status === 'DEMO_COMPLETE' && (
+                <>
+                  <TourEditor
+                    key={`${d.id}-${d.tour?.version ?? 0}-${d.tour?.status ?? ''}`}
+                    detail={d}
+                    me={me}
+                    busy={busy}
+                    act={act}
+                  />
+                  <div className="panel" id="verification">
+                    <h2>Traveller verification QR</h2>
+                    <p className="muted">
+                      Each traveller has one QR showing separate insurance and TeleTour
+                      demonstration statuses. Share only with an authorised person. No real coverage
+                      or permit is created.
+                    </p>
+                    {d.verification.length < d.travellerCount &&
+                      (me.role === 'submitter' ? (
+                        <button
+                          className="button secondary"
+                          disabled={busy}
+                          onClick={() =>
+                            void act(() =>
+                              api(`/cases/${d.id}/verification-handles`, me, 'POST', {}),
+                            )
+                          }
+                        >
+                          Prepare traveller QR
+                        </button>
+                      ) : (
+                        <p>Ask a submitter in this workspace to prepare the traveller QR.</p>
+                      ))}
+                    <div className="verification-grid">
+                      {d.verification.map(({ token, travellerIndex }) => (
+                        <TravellerQR
+                          key={token}
+                          token={token}
+                          name={
+                            d.payload.travellers[travellerIndex]?.name ??
+                            `Traveller ${travellerIndex + 1}`
+                          }
+                        />
+                      ))}
+                    </div>
+                  </div>
+                </>
+              )}
             </>
           )}
         </section>
@@ -559,10 +619,7 @@ export function ApplicationDetail({
             <div className="panel status-note">
               <ShieldCheck />
               <h3>Clear status. Every step.</h3>
-              <p>
-                A submitted tour, a review decision, and a payment are separate from insurance
-                coverage.
-              </p>
+              <p>Insurance, payment, insurer response and TeleTour review have separate status.</p>
               <p>Only your insurer can confirm a real policy.</p>
             </div>
           )}
@@ -599,6 +656,27 @@ export function ApplicationDetail({
         </aside>
       </div>
     </>
+  );
+}
+
+function TravellerQR({ token, name }: { token: string; name: string }) {
+  const [image, setImage] = useState('');
+  const href = `${location.origin}${location.pathname}#verify/${token}`;
+  useEffect(() => {
+    let active = true;
+    void QRCode.toDataURL(href, { width: 208, margin: 2 }).then((url) => {
+      if (active) setImage(url);
+    });
+    return () => {
+      active = false;
+    };
+  }, [href]);
+  return (
+    <div className="verification-card">
+      <strong>{name}</strong>
+      {image && <img src={image} width={208} height={208} alt={`Verification QR for ${name}`} />}
+      <a href={`#verify/${token}`}>Open dual-status verification</a>
+    </div>
   );
 }
 
@@ -687,26 +765,6 @@ function DraftEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDeta
       travellers: p.travellers.map((t, i) => (i === index ? { ...t, [key]: value } : t)),
     });
   };
-  function generateDays() {
-    const days: Application['itinerary'] = [];
-    for (
-      let t = Date.parse(p.startDate);
-      t <= Date.parse(p.endDate) && days.length < 90;
-      t += 86400000
-    ) {
-      const d = new Date(t).toISOString().slice(0, 10);
-      days.push(
-        p.itinerary.find((row) => row.date === d) ?? {
-          date: d,
-          route: '',
-          meals: '',
-          stay: '',
-          shopping: 'None',
-        },
-      );
-    }
-    setP({ ...p, itinerary: days });
-  }
   function template() {
     const url = URL.createObjectURL(
       new Blob(
@@ -937,127 +995,6 @@ function DraftEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDeta
           </>
         )}
       </div>
-      {p.kind === 'group' && (
-        <>
-          <div className="panel">
-            <h2>Licence declarations</h2>
-            <div className="notice">
-              <strong>Declared information · unverified</strong>
-              <span>Entering or uploading a licence does not make it authority verified.</span>
-            </div>
-            {(['companyLicence', 'guideLicence', 'vehicleLicence'] as const).map((key) => (
-              <fieldset className="licence-form" key={key}>
-                <legend>
-                  {key === 'companyLicence'
-                    ? 'Company'
-                    : key === 'guideLicence'
-                      ? 'Guide'
-                      : 'Vehicle'}{' '}
-                  licence
-                </legend>
-                <div className="form-grid">
-                  <Field label="Licence reference">
-                    <input
-                      value={p[key]?.number ?? ''}
-                      onChange={(e) =>
-                        setP({
-                          ...p,
-                          [key]: {
-                            ...p[key],
-                            number: e.target.value,
-                            expiresOn: p[key]?.expiresOn ?? '',
-                            ...(key === 'vehicleLicence'
-                              ? { capacity: p.vehicleLicence?.capacity ?? 1 }
-                              : {}),
-                          },
-                        })
-                      }
-                    />
-                  </Field>
-                  <Field label="Valid until">
-                    <input
-                      type="date"
-                      value={p[key]?.expiresOn ?? ''}
-                      onChange={(e) =>
-                        setP({
-                          ...p,
-                          [key]: {
-                            ...p[key],
-                            number: p[key]?.number ?? '',
-                            expiresOn: e.target.value,
-                            ...(key === 'vehicleLicence'
-                              ? { capacity: p.vehicleLicence?.capacity ?? 1 }
-                              : {}),
-                          },
-                        })
-                      }
-                    />
-                  </Field>
-                </div>
-                {key === 'vehicleLicence' && (
-                  <Field label="Passenger capacity">
-                    <input
-                      type="number"
-                      min={1}
-                      max={1000}
-                      value={p.vehicleLicence?.capacity ?? 1}
-                      onChange={(e) =>
-                        setP({
-                          ...p,
-                          vehicleLicence: {
-                            number: p.vehicleLicence?.number ?? '',
-                            expiresOn: p.vehicleLicence?.expiresOn ?? '',
-                            capacity: Number(e.target.value),
-                          },
-                        })
-                      }
-                    />
-                  </Field>
-                )}
-              </fieldset>
-            ))}
-          </div>
-          <div className="panel">
-            <div className="section-title">
-              <div>
-                <h2>Daily itinerary</h2>
-                <p className="muted">One entry for each travel day. Use “None” when needed.</p>
-              </div>
-              <button type="button" className="button secondary" onClick={generateDays}>
-                <CalendarDays size={16} />
-                Generate days
-              </button>
-            </div>
-            {p.itinerary.map((d, i) => (
-              <fieldset className="itinerary-day" key={d.date}>
-                <legend>{date(d.date)}</legend>
-                <div className="form-grid">
-                  {(['route', 'meals', 'stay', 'shopping'] as const).map((key) => (
-                    <Field
-                      key={key}
-                      label={key === 'stay' ? 'Accommodation' : key[0].toUpperCase() + key.slice(1)}
-                    >
-                      <input
-                        required
-                        maxLength={300}
-                        value={d[key]}
-                        onChange={(e) =>
-                          setP({
-                            ...p,
-                            itinerary: p.itinerary.map((row, n) =>
-                              n === i ? { ...row, [key]: e.target.value } : row,
-                            ),
-                          })
-                        }
-                      />
-                    </Field>
-                  ))}
-                </div>
-              </fieldset>
-            ))}
-          </div>
-        </>
-      )}
       <div className="save-bar">
         <span>
           <LockKeyhole size={14} />
@@ -1068,5 +1005,235 @@ function DraftEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDeta
         </button>
       </div>
     </form>
+  );
+}
+
+function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetail }) {
+  const tour = detail.tour;
+  const [p, setP] = useState<Application>(() => ({
+    ...detail.payload,
+    ...tour?.payload,
+    itinerary: tour?.payload.itinerary ?? [],
+  }));
+  const editable =
+    me.role === 'submitter' && (!tour || ['RETURNED', 'REJECTED'].includes(tour.status));
+  function generateDays() {
+    const days: Application['itinerary'] = [];
+    for (
+      let t = Date.parse(p.startDate);
+      t <= Date.parse(p.endDate) && days.length < 90;
+      t += 86400000
+    ) {
+      const day = new Date(t).toISOString().slice(0, 10);
+      days.push(
+        p.itinerary.find((row) => row.date === day) ?? {
+          date: day,
+          route: '',
+          meals: '',
+          stay: '',
+          shopping: 'None',
+        },
+      );
+    }
+    setP({ ...p, itinerary: days });
+  }
+  return (
+    <section className="panel" id="teletour">
+      <div className="section-title">
+        <div>
+          <span className="eyebrow">SEPARATE GROUP WORKFLOW</span>
+          <h2>TeleTour Contract</h2>
+        </div>
+        <Badge value={tour?.status ?? 'NOT_SUBMITTED'} />
+      </div>
+      <p className="muted">
+        The frozen insurance trip and {p.travellers.length} traveller
+        {p.travellers.length === 1 ? '' : 's'} are reused. Each TeleTour submission creates a
+        separate immutable version. Local reviewer decisions are demonstrations, not government
+        permits.
+      </p>
+      {tour && (
+        <p>
+          TeleTour version {tour.version} · snapshot <code>{tour.snapshotHash.slice(0, 16)}…</code>
+        </p>
+      )}
+      {tour &&
+        ['tourism', 'security'].map((stage) => {
+          const decision = tour.decisions.find((item) => item.stage === stage);
+          return (
+            <p key={stage}>
+              {stage === 'tourism' ? 'Tourism' : 'Public security'}:{' '}
+              {decision ? (
+                <>
+                  <Badge value={decision.outcome} /> {decision.reason}
+                </>
+              ) : (
+                'Awaiting assigned reviewer'
+              )}
+            </p>
+          );
+        })}
+      {me.role === 'preparer' && (
+        <p>Only a submitter in this workspace can submit a TeleTour version.</p>
+      )}
+      {editable && (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            void act(() =>
+              api(`/cases/${detail.id}/teletour`, me, 'POST', {
+                expectedVersion: tour?.version ?? 0,
+                idempotencyKey: crypto.randomUUID(),
+                attested: true,
+                payload: p,
+              }),
+            );
+          }}
+        >
+          <div className="form-grid">
+            <Field label="Entry point">
+              <input
+                required
+                minLength={2}
+                maxLength={160}
+                value={p.entryPoint ?? ''}
+                onChange={(e) => setP({ ...p, entryPoint: e.target.value })}
+              />
+            </Field>
+            <Field label="Exit point">
+              <input
+                required
+                minLength={2}
+                maxLength={160}
+                value={p.exitPoint ?? ''}
+                onChange={(e) => setP({ ...p, exitPoint: e.target.value })}
+              />
+            </Field>
+          </div>
+          <div className="notice">
+            <strong>Licence declarations · unverified</strong>
+            <span>
+              References are checked locally for completeness and dates only. They are not authority
+              verified.
+            </span>
+          </div>
+          {(['companyLicence', 'guideLicence', 'vehicleLicence'] as const).map((key) => (
+            <fieldset className="licence-form" key={key}>
+              <legend>
+                {key === 'companyLicence'
+                  ? 'Company'
+                  : key === 'guideLicence'
+                    ? 'Guide'
+                    : 'Vehicle'}{' '}
+                licence
+              </legend>
+              <div className="form-grid">
+                <Field label="Licence reference">
+                  <input
+                    required
+                    minLength={2}
+                    maxLength={80}
+                    value={p[key]?.number ?? ''}
+                    onChange={(e) =>
+                      setP({
+                        ...p,
+                        [key]: {
+                          ...p[key],
+                          number: e.target.value,
+                          expiresOn: p[key]?.expiresOn ?? '',
+                          ...(key === 'vehicleLicence'
+                            ? { capacity: p.vehicleLicence?.capacity ?? 1 }
+                            : {}),
+                        },
+                      })
+                    }
+                  />
+                </Field>
+                <Field label="Valid until">
+                  <input
+                    required
+                    type="date"
+                    value={p[key]?.expiresOn ?? ''}
+                    onChange={(e) =>
+                      setP({
+                        ...p,
+                        [key]: {
+                          ...p[key],
+                          number: p[key]?.number ?? '',
+                          expiresOn: e.target.value,
+                          ...(key === 'vehicleLicence'
+                            ? { capacity: p.vehicleLicence?.capacity ?? 1 }
+                            : {}),
+                        },
+                      })
+                    }
+                  />
+                </Field>
+              </div>
+              {key === 'vehicleLicence' && (
+                <Field label="Passenger capacity">
+                  <input
+                    required
+                    type="number"
+                    min={p.travellers.length}
+                    max={1000}
+                    value={p.vehicleLicence?.capacity ?? p.travellers.length}
+                    onChange={(e) =>
+                      setP({
+                        ...p,
+                        vehicleLicence: {
+                          number: p.vehicleLicence?.number ?? '',
+                          expiresOn: p.vehicleLicence?.expiresOn ?? '',
+                          capacity: Number(e.target.value),
+                        },
+                      })
+                    }
+                  />
+                </Field>
+              )}
+            </fieldset>
+          ))}
+          <div className="section-title">
+            <div>
+              <h3>Daily travel plan</h3>
+              <p className="muted">Route, meals, stay and shopping for every travel day.</p>
+            </div>
+            <button type="button" className="button secondary" onClick={generateDays}>
+              <CalendarDays size={16} /> Generate days
+            </button>
+          </div>
+          {p.itinerary.map((day, i) => (
+            <fieldset className="itinerary-day" key={day.date}>
+              <legend>{date(day.date)}</legend>
+              <div className="form-grid">
+                {(['route', 'meals', 'stay', 'shopping'] as const).map((key) => (
+                  <Field
+                    key={key}
+                    label={key === 'stay' ? 'Accommodation' : key[0].toUpperCase() + key.slice(1)}
+                  >
+                    <input
+                      required
+                      maxLength={300}
+                      value={day[key]}
+                      onChange={(e) =>
+                        setP({
+                          ...p,
+                          itinerary: p.itinerary.map((row, n) =>
+                            n === i ? { ...row, [key]: e.target.value } : row,
+                          ),
+                        })
+                      }
+                    />
+                  </Field>
+                ))}
+              </div>
+            </fieldset>
+          ))}
+          <button className="button primary" disabled={busy || p.itinerary.length === 0}>
+            Submit TeleTour version <ArrowUpRight size={16} />
+          </button>
+        </form>
+      )}
+    </section>
   );
 }

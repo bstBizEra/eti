@@ -38,6 +38,8 @@ export function ReviewWorkspace({ reviews, me, busy, act }: ActionProps & { revi
               <p>
                 {date(review.payload.startDate)} – {date(review.payload.endDate)}
               </p>
+              {review.payload.entryPoint && <p>Entry point: {review.payload.entryPoint}</p>}
+              {review.payload.exitPoint && <p>Exit point: {review.payload.exitPoint}</p>}
               <h3>Travellers · permitted fields</h3>
               <div className="review-travellers">
                 {review.payload.travellers.map((t, i) => (

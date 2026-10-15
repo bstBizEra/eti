@@ -22,6 +22,7 @@ import { Overview, ApplicationList } from './Overview';
 import { NewApplication, ApplicationDetail } from './Applications';
 import { ReviewWorkspace } from './Reviews';
 import { ProfileEditor } from './Profile';
+import { Verification } from './Verification';
 function useRoute() {
   const [route, setRoute] = useState(location.hash.slice(1) || 'overview');
   useEffect(() => {
@@ -131,10 +132,11 @@ export function App() {
   }
   async function login(id: string) {
     await act(async () => {
+      const verificationRoute = location.hash.startsWith('#verify/');
       await api('/auth/dev', null, 'POST', { userId: id });
       const user = await api<Me>('/me', null);
       setMe(user);
-      location.hash = 'overview';
+      if (!verificationRoute) location.hash = 'overview';
     });
   }
   async function logout() {
@@ -372,7 +374,9 @@ export function App() {
         )}
         <main id="main-content" tabIndex={-1}>
           <ErrorBox error={error} clear={() => setError(null)} />
-          {reviewer ? (
+          {route.startsWith('verify/') ? (
+            <Verification token={route.slice(7)} me={me} />
+          ) : reviewer ? (
             <ReviewWorkspace reviews={reviews} me={me} busy={busy} act={act} />
           ) : route === 'profile' ? (
             <ProfileEditor key={me.tenantId} me={me} busy={busy} act={act} />

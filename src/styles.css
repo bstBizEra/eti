@@ -1230,6 +1230,36 @@ main#main-content {
   font-size: 10px;
   margin-top: 4px;
 }
+.insurer-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  border: 0;
+  padding: 0;
+}
+.insurer-choices legend {
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+.insurer-choices label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid #aebdb6;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.insurer-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: #285b4d;
+  color: #fff;
+  font-weight: 700;
+}
 .plans {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -2064,4 +2094,25 @@ main#main-content {
     scroll-behavior: auto !important;
     transition: none !important;
   }
+}
+.verification-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  gap: 16px;
+  margin-top: 20px;
+}
+.verification-card {
+  border: 1px solid var(--border, #d6dee2);
+  border-radius: 12px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.verification-card img {
+  max-width: 100%;
+  height: auto;
+  align-self: center;
 }

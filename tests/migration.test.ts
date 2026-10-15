@@ -1,0 +1,83 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import pg from 'pg';
+
+test('007 to 008 upgrade marks old group snapshots even when review grants are inactive', async () => {
+  const url = new URL(process.env.DATABASE_URL ?? '');
+  if (
+    !['127.0.0.1', 'localhost'].includes(url.hostname) ||
+    !url.pathname.startsWith('/etravel_check_')
+  )
+    throw new Error('Migration trial requires a disposable local database.');
+  const pool = new pg.Pool({ connectionString: url.href });
+  const client = await pool.connect();
+  const schema = `migration_trial_${randomBytes(6).toString('hex')}`;
+  try {
+    await client.query('BEGIN');
+    await client.query(`CREATE SCHEMA "${schema}"`);
+    await client.query(`SET LOCAL search_path TO "${schema}", public`);
+    for (const version of [
+      '001_initial',
+      '002_object_boundaries',
+      '003_reviewer_workspace',
+      '004_profiles',
+      '005_import_lineage',
+      '006_demo_payment_method',
+    ])
+      await client.query(await readFile(`server/migrations/${version}.sql`, 'utf8'));
+    const owner = '10000000-0000-4000-8000-000000000001';
+    const reviewer = '10000000-0000-4000-8000-000000000002';
+    const tenant = '10000000-0000-4000-8000-000000000101';
+    const oldCase = '10000000-0000-4000-8000-000000000201';
+    const oldSnapshot = '10000000-0000-4000-8000-000000000301';
+    const newCase = '10000000-0000-4000-8000-000000000202';
+    const newSnapshot = '10000000-0000-4000-8000-000000000302';
+    await client.query(
+      "INSERT INTO users(id,issuer,subject,name) VALUES($1::uuid,'test',$1::text,'Owner'),($2::uuid,'test',$2::text,'Reviewer')",
+      [owner, reviewer],
+    );
+    await client.query("INSERT INTO organisations(id,name,kind) VALUES($1,'Operator','operator')", [
+      tenant,
+    ]);
+    await client.query(
+      "INSERT INTO cases(id,tenant_id,owner_id,reference,kind,status,payload) VALUES($1,$2,$3,'OLD','group','SUBMITTED','sealed'),($4,$2,$3,'NEW','group','SUBMITTED','sealed')",
+      [oldCase, tenant, owner, newCase],
+    );
+    await client.query(
+      "INSERT INTO snapshots(id,case_id,tenant_id,version,payload,snapshot_hash,insured_hash,created_at) VALUES($1,$2,$3,1,'sealed','hash','insured',now()-interval '1 day')",
+      [oldSnapshot, oldCase, tenant],
+    );
+    await client.query('UPDATE cases SET current_snapshot=$1 WHERE id=$2', [oldSnapshot, oldCase]);
+    await client.query(
+      "INSERT INTO review_grants(snapshot_id,tenant_id,reviewer_id,stage,active) VALUES($1,$2,$3,'tourism',false)",
+      [oldSnapshot, tenant, reviewer],
+    );
+    await client.query(await readFile('server/migrations/007_group_flows.sql', 'utf8'));
+    await client.query('INSERT INTO schema_migrations(version) VALUES(7)');
+    await client.query(
+      "INSERT INTO snapshots(id,case_id,tenant_id,version,payload,snapshot_hash,insured_hash) VALUES($1,$2,$3,1,'sealed','hash','insured')",
+      [newSnapshot, newCase, tenant],
+    );
+    await client.query('UPDATE cases SET current_snapshot=$1 WHERE id=$2', [newSnapshot, newCase]);
+    await client.query(await readFile('server/migrations/008_legacy_group_review.sql', 'utf8'));
+    const rows = (await client.query('SELECT id,legacy_review_required FROM snapshots ORDER BY id'))
+      .rows;
+    assert.deepEqual(
+      rows.map((row) => [row.id, row.legacy_review_required]),
+      [
+        [oldSnapshot, true],
+        [newSnapshot, false],
+      ],
+    );
+    await assert.rejects(
+      client.query("UPDATE snapshots SET payload='changed' WHERE id=$1", [oldSnapshot]),
+      /Immutable/,
+    );
+  } finally {
+    await client.query('ROLLBACK');
+    client.release();
+    await pool.end();
+  }
+});

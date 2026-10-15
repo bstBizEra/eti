@@ -26,6 +26,8 @@ export const applicationSchema = z
     startDate: date,
     endDate: date,
     destination: z.string().trim().min(2).max(160),
+    entryPoint: z.string().trim().min(2).max(160).optional(),
+    exitPoint: z.string().trim().min(2).max(160).optional(),
     travellers: z.array(travellerSchema).max(1000),
     companyLicence: licence.optional(),
     guideLicence: licence.optional(),
@@ -89,6 +91,15 @@ export type CaseDetail = CaseSummary & {
   snapshotId: string | null;
   snapshotHash: string | null;
   decisions: { stage: string; outcome: string; reason: string; createdAt: string }[];
+  tour: {
+    snapshotId: string;
+    snapshotHash: string;
+    version: number;
+    status: string;
+    payload: Application;
+    decisions: { stage: string; outcome: string; reason: string; createdAt: string }[];
+  } | null;
+  verification: { token: string; travellerIndex: number }[];
   quotes: Quote[];
   payments: Payment[];
   bind: { status: string } | null;
@@ -105,6 +116,7 @@ export type CaseDetail = CaseSummary & {
 };
 export type Quote = {
   id: string;
+  insurerId: string;
   productId: string;
   productName: string;
   amountMinor: number;

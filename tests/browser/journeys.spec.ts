@@ -57,7 +57,7 @@ test('individual application to demonstration evidence, responsive and accessibl
   const caseId = page.url().split('#case/')[1];
   const secondQuote = await page.request.post(`/api/v1/cases/${caseId}/quotes`, {
     headers: { Origin: 'http://127.0.0.1:5182', 'X-CSRF-Token': me.csrf },
-    data: { productId: 'gold-demo' },
+    data: { productId: 'gold-demo', insurerId: 'demo-a' },
   });
   expect(secondQuote.ok()).toBe(true);
   await page.getByRole('button', { name: 'Create demonstration payment' }).click();
@@ -230,12 +230,67 @@ test('assigned officer returns a snapshot without exposing raw identity fields',
     data: { expectedVersion: 2, idempotencyKey: crypto.randomUUID(), attested: true },
   });
   expect(submitted.ok()).toBe(true);
+  const quoted = await page.request.post(`/api/v1/cases/${c.id}/quotes`, {
+    headers,
+    data: { productId: 'gold-demo', insurerId: 'demo-a' },
+  });
+  expect(quoted.ok()).toBe(true);
+  const quote = (await quoted.json()).quotes[0];
+  expect(
+    (
+      await page.request.post(`/api/v1/quotes/${quote.id}/accept`, {
+        headers,
+        data: { termsVersion: quote.termsVersion, accepted: true },
+      })
+    ).ok(),
+  ).toBe(true);
+  const paymentResponse = await page.request.post(`/api/v1/quotes/${quote.id}/payment`, {
+    headers,
+    data: { idempotencyKey: crypto.randomUUID(), method: 'lao_qr' },
+  });
+  expect(paymentResponse.ok()).toBe(true);
+  const payment = await paymentResponse.json();
+  expect(
+    (
+      await page.request.post(`/api/v1/payments/${payment.id}/simulate`, {
+        headers,
+        data: { outcome: 'success' },
+      })
+    ).ok(),
+  ).toBe(true);
+  expect(
+    (
+      await page.request.post(`/api/v1/cases/${c.id}/simulate-bind`, {
+        headers,
+        data: { quoteId: quote.id, idempotencyKey: crypto.randomUUID(), outcome: 'confirm' },
+      })
+    ).ok(),
+  ).toBe(true);
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'TeleTour Contract' })).toBeVisible();
+  await expect(page.locator('#verification img')).toBeVisible();
+  await page.locator('#verification a').first().click();
+  await expect(page.getByRole('heading', { name: 'Insurance status' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'TeleTour status' })).toBeVisible();
+  await expect(page.getByText('No real coverage or permit')).toBeVisible();
+  await page.goto('/#case/' + c.id);
+  const tour = page.locator('#teletour');
+  await tour.getByLabel('Entry point').fill('Wattay airport');
+  await tour.getByLabel('Exit point').fill('Friendship Bridge');
+  await tour.getByRole('button', { name: 'Generate days' }).click();
+  await tour.getByLabel('Route').fill('Vientiane to Luang Prabang');
+  await tour.getByLabel('Meals').fill('Lunch');
+  await tour.getByLabel('Accommodation').fill('Guesthouse');
+  await tour.getByRole('button', { name: 'Submit TeleTour version' }).click();
+  await expect(tour.getByText('TeleTour version 1')).toBeVisible();
   await page
     .getByLabel('Switch demonstration account')
     .selectOption({ label: 'Noy · tourism reviewer' });
   await expect(page.getByRole('heading', { name: 'Tourism review desk' })).toBeVisible();
   await page.getByRole('button').filter({ hasText: c.reference }).click();
   await expect(page.getByText('Synthetic Group Traveller', { exact: true })).toBeVisible();
+  await expect(page.getByText('Entry point: Wattay airport')).toBeVisible();
+  await expect(page.getByText('Exit point: Friendship Bridge')).toBeVisible();
   await expect(page.getByText('TEST-XLSX')).toHaveCount(0);
   await page.getByLabel('Outcome', { exact: true }).selectOption('RETURNED');
   await page

@@ -37,7 +37,12 @@ export function decrypt<T>(value: string, aad: string, key: string): T {
     Buffer.concat([cipher.update(data.subarray(28)), cipher.final()]).toString('utf8'),
   ) as T;
 }
-export function validateSubmission(input: unknown): FieldError[] {
+export const validateInsuranceSubmission = (input: unknown): FieldError[] =>
+  validate(input, false, false);
+export const validateSubmission = (input: unknown): FieldError[] => validate(input, true, true);
+export const validateLegacyGroupSubmission = (input: unknown): FieldError[] =>
+  validate(input, true, false);
+function validate(input: unknown, requireTour: boolean, requireEntry: boolean): FieldError[] {
   const parsed = applicationSchema.safeParse(input);
   if (!parsed.success)
     return parsed.error.issues.map((e) => ({ path: e.path.join('.'), message: e.message }));
@@ -62,7 +67,11 @@ export function validateSubmission(input: unknown): FieldError[] {
         message: 'Birth date must be before travel.',
       });
   });
-  if (p.kind === 'group') {
+  if (p.kind === 'group' && requireTour) {
+    if (requireEntry && !p.entryPoint)
+      errors.push({ path: 'entryPoint', message: 'Entry point is required.' });
+    if (requireEntry && !p.exitPoint)
+      errors.push({ path: 'exitPoint', message: 'Exit point is required.' });
     for (const field of ['companyLicence', 'guideLicence', 'vehicleLicence'] as const) {
       if (!p[field])
         errors.push({ path: field, message: 'Licence details are required for group review.' });

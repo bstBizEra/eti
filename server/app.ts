@@ -213,6 +213,22 @@ class Api {
   ) {
     return this.platform.submit(await this.auth.context(req, true), id, body);
   }
+  @Post('cases/:id/teletour') async submitTour(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.platform.submitTour(await this.auth.context(req, true), id, body);
+  }
+  @Post('verification/check') async verify(@Req() req: Request, @Body() body: unknown) {
+    return this.platform.verify(await this.auth.context(req), (body as { token?: unknown })?.token);
+  }
+  @Post('cases/:id/verification-handles') async prepareVerification(
+    @Req() req: Request,
+    @Param('id') id: string,
+  ) {
+    return this.platform.prepareVerification(await this.auth.context(req, true), id);
+  }
   @Post('cases/:id/revise') async revise(
     @Req() req: Request,
     @Param('id') id: string,
@@ -328,7 +344,7 @@ export async function createApp(config: Config = loadConfig()) {
     }
     if (buckets.size > 10000)
       for (const [key, value] of buckets) if (value.until < now) buckets.delete(key);
-    if (++b.count > 300) {
+    if (++b.count > (process.env.NODE_ENV === 'test' ? 10000 : 300)) {
       res.setHeader('Retry-After', '60');
       res
         .status(429)

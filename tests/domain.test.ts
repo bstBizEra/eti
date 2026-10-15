@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { eligibleProducts, priceFor } from '../shared/products.js';
 import {
   validateSubmission,
+  validateInsuranceSubmission,
+  validateLegacyGroupSubmission,
   insuredHash,
   encrypt,
   decrypt,
@@ -39,6 +41,47 @@ test('QA-08/09 group submission rejects missing licences, capacity and itinerary
   assert.ok(errors.some((e) => e.path === 'travellers'));
   assert.ok(errors.some((e) => e.path === 'companyLicence'));
   assert.ok(errors.some((e) => e.path === 'itinerary'));
+  const insurance = validateInsuranceSubmission({
+    kind: 'group',
+    startDate: '2026-11-01',
+    endDate: '2026-11-02',
+    destination: 'Laos',
+    travellers: [
+      {
+        name: 'Synthetic Person',
+        nationality: 'LA',
+        birthDate: '1990-01-01',
+        documentNumber: 'TEST-01',
+      },
+    ],
+    itinerary: [],
+  });
+  assert.deepEqual(insurance, []);
+  const legacy = {
+    kind: 'group',
+    startDate: '2026-11-01',
+    endDate: '2026-11-01',
+    destination: 'Laos',
+    travellers: [
+      {
+        name: 'Synthetic Person',
+        nationality: 'LA',
+        birthDate: '1990-01-01',
+        documentNumber: 'TEST-01',
+      },
+    ],
+    companyLicence: { number: 'TEST-COMPANY', expiresOn: '2027-01-01' },
+    guideLicence: { number: 'TEST-GUIDE', expiresOn: '2027-01-01' },
+    vehicleLicence: { number: 'TEST-CAR', expiresOn: '2027-01-01', capacity: 2 },
+    itinerary: [
+      { date: '2026-11-01', route: 'Route', meals: 'Lunch', stay: 'Hotel', shopping: 'None' },
+    ],
+  };
+  assert.deepEqual(validateLegacyGroupSubmission(legacy), []);
+  assert.deepEqual(
+    validateSubmission(legacy).map((e) => e.path),
+    ['entryPoint', 'exitPoint'],
+  );
 });
 test('QA-25 encryption is bound to tenant and resource', () => {
   const key = Buffer.alloc(32, 7).toString('base64');
