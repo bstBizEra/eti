@@ -333,16 +333,22 @@ export class Platform {
           [snapshotId, id],
         );
         if (p.kind === 'group')
-          for (const [reviewer, stage] of [
-            ['00000000-0000-4000-8000-000000000003', 'tourism'],
-            ['00000000-0000-4000-8000-000000000004', 'security'],
+          for (const [reviewer, stage, agency] of [
+            [
+              '00000000-0000-4000-8000-000000000003',
+              'tourism',
+              '00000000-0000-4000-8000-000000000103',
+            ],
+            [
+              '00000000-0000-4000-8000-000000000004',
+              'security',
+              '00000000-0000-4000-8000-000000000104',
+            ],
           ])
-            await db.query('INSERT INTO review_grants VALUES($1,$2,$3,$4,true)', [
-              snapshotId,
-              ctx.tenantId,
-              reviewer,
-              stage,
-            ]);
+            await db.query(
+              'INSERT INTO review_grants(snapshot_id,tenant_id,reviewer_id,stage,active,reviewer_tenant_id) VALUES($1,$2,$3,$4,true,$5)',
+              [snapshotId, ctx.tenantId, reviewer, stage, agency],
+            );
         await this.audit(db, ctx, row, 'snapshot.submitted.demo', snapshotId);
         await this.outbox(db, row, 'contract.submitted.demo', snapshotId);
         return id;
@@ -389,8 +395,8 @@ export class Platform {
     return this.db.tx(ctx, async (db) => {
       const rows = (
         await db.query(
-          'SELECT s.*,g.stage FROM snapshots s JOIN review_grants g ON g.snapshot_id=s.id WHERE g.reviewer_id=$1 AND g.active ORDER BY s.created_at DESC LIMIT 100',
-          [ctx.userId],
+          'SELECT s.*,g.stage FROM snapshots s JOIN review_grants g ON g.snapshot_id=s.id WHERE g.reviewer_id=$1 AND g.active AND g.stage=$2 AND g.reviewer_tenant_id=$3 ORDER BY s.created_at DESC LIMIT 100',
+          [ctx.userId, ctx.role, ctx.tenantId],
         )
       ).rows;
       const result = [];
@@ -427,8 +433,8 @@ export class Platform {
       await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [id]);
       const row = (
         await db.query(
-          'SELECT s.*,g.stage FROM snapshots s JOIN review_grants g ON g.snapshot_id=s.id WHERE s.id=$1 AND g.reviewer_id=$2 AND g.active AND g.stage=$3',
-          [id, ctx.userId, ctx.role],
+          'SELECT s.*,g.stage FROM snapshots s JOIN review_grants g ON g.snapshot_id=s.id WHERE s.id=$1 AND g.reviewer_id=$2 AND g.active AND g.stage=$3 AND g.reviewer_tenant_id=$4',
+          [id, ctx.userId, ctx.role, ctx.tenantId],
         )
       ).rows[0];
       if (!row) fail(404, 'NOT_FOUND', 'Assigned snapshot was not found.');

@@ -74,17 +74,21 @@ export function PageHeading({
   title,
   subtitle,
   action,
+  headingLanguage,
 }: {
   eyebrow: string;
   title: string;
   subtitle: string;
   action?: ReactNode;
+  headingLanguage?: string;
 }) {
   return (
     <div className="page-heading">
       <div>
-        <span className="eyebrow">{eyebrow}</span>
-        <h1>{title}</h1>
+        <span className="eyebrow" lang={headingLanguage}>
+          {eyebrow}
+        </span>
+        <h1 lang={headingLanguage}>{title}</h1>
         <p>{subtitle}</p>
       </div>
       {action}

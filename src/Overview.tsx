@@ -30,6 +30,7 @@ export function Overview({ me, cases, lao }: { me: Me; cases: CaseSummary[]; lao
   return (
     <>
       <PageHeading
+        headingLanguage={lao ? 'lo' : 'en'}
         eyebrow={lao ? 'ຍິນດີຕ້ອນຮັບ' : 'A LITTLE MORE PEACE OF MIND'}
         title={lao ? 'ການເດີນທາງຂອງທ່ານ, ເບິ່ງແຍງໄດ້' : 'Your journeys, in view.'}
         subtitle={`Welcome back, ${me.name.split(' · ')[0]}. Let’s get your next trip moving.`}

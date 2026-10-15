@@ -26,7 +26,6 @@ import { ZodError, z } from 'zod';
 import { Database } from './database.js';
 import { Auth, fail } from './auth.js';
 import { Platform } from './platform.js';
-import { hash } from './domain.js';
 import { products } from '../shared/products.js';
 import { loadConfig, type Config } from './config.js';
 
@@ -158,16 +157,15 @@ class Api {
   @Get('auth/callback') callback(@Req() req: Request, @Res() res: Response) {
     return this.auth.callback(req, res);
   }
+  @Get('auth/session') async session(@Req() req: Request) {
+    const session = (await this.auth.identity(req))!;
+    return { csrf: session.csrf };
+  }
   @Delete('auth/session') async logout(
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    await this.auth.context(req, true);
-    await this.db.tx(undefined, (db) =>
-      db.query('DELETE FROM sessions WHERE token_hash=$1', [hash(req.cookies.etravel_session)]),
-    );
-    res.clearCookie('etravel_session', { path: '/' });
-    return { status: 'SIGNED_OUT' };
+    return this.auth.logout(req, res);
   }
   @Get('me') async me(@Req() req: Request) {
     const ctx = await this.auth.context(req);

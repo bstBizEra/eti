@@ -270,6 +270,14 @@ test('QA-26 revoked membership takes effect on next request', async () => {
   try {
     await db.pool.query('UPDATE memberships SET active=false WHERE user_id=$1', [user(6)]);
     await a.agent.get('/api/v1/cases').expect(403);
+    assert.equal((await a.agent.get('/api/v1/auth/session').expect(200)).body.csrf, a.csrf);
+    await a.agent.delete('/api/v1/auth/session').set('Origin', origin).expect(403);
+    await a.agent
+      .delete('/api/v1/auth/session')
+      .set('Origin', origin)
+      .set('X-CSRF-Token', a.csrf)
+      .expect(200);
+    await a.agent.get('/api/v1/auth/session').expect(401);
   } finally {
     await db.pool.query('UPDATE memberships SET active=true WHERE user_id=$1', [user(6)]);
   }
@@ -292,6 +300,7 @@ test('QA-02/25 expired sessions and forged identity callback are rejected', asyn
     user(6),
   ]);
   await a.agent.get('/api/v1/cases').expect(401);
+  await a.agent.delete('/api/v1/auth/session').set('Origin', origin).expect(200);
   await a.agent.get('/api/v1/auth/callback?state=forged').expect(400);
   const b = await actor(1);
   await b.agent
@@ -301,6 +310,76 @@ test('QA-02/25 expired sessions and forged identity callback are rejected', asyn
     .set('Content-Type', 'application/json')
     .send('{broken')
     .expect(400);
+});
+
+test('QA-22/26 officer grants enforce the active role and selected agency at API and RLS layers', async () => {
+  const operator = await actor(2),
+    tourism = await actor(3),
+    frozen = await submit(operator, await create(operator, 'group')),
+    agency = randomUUID();
+  const decision = {
+    snapshotHash: frozen.snapshotHash,
+    outcome: 'DEMO_APPROVED',
+    reason: 'Synthetic scoped review',
+  };
+  await db.pool.query(
+    "INSERT INTO organisations(id,name,kind) VALUES($1,'Second synthetic agency','agency')",
+    [agency],
+  );
+  await db.pool.query("INSERT INTO memberships(user_id,tenant_id,role) VALUES($1,$2,'tourism')", [
+    user(3),
+    agency,
+  ]);
+  const assertHidden = async (tenantId: string) => {
+    assert.deepEqual(
+      (await tourism.agent.get('/api/v1/reviews').set('X-Tenant-ID', tenantId).expect(200)).body,
+      [],
+    );
+    await send(tourism, 'post', `/reviews/${frozen.snapshotId}/decisions`, decision)
+      .set('X-Tenant-ID', tenantId)
+      .expect(404);
+    await db.tx({ userId: user(3), tenantId }, async (client) => {
+      for (const table of ['review_grants', 'snapshots', 'decisions', 'audit_events']) {
+        const column = table === 'snapshots' ? 'id' : 'snapshot_id';
+        assert.equal(
+          (await client.query(`SELECT 1 FROM ${table} WHERE ${column}=$1`, [frozen.snapshotId]))
+            .rowCount,
+          0,
+          table,
+        );
+      }
+    });
+  };
+  try {
+    await assertHidden(agency);
+    await db.pool.query(
+      "UPDATE memberships SET role='security' WHERE user_id=$1 AND tenant_id=$2",
+      [user(3), tourism.tenant],
+    );
+    await assertHidden(tourism.tenant);
+    await db.pool.query("UPDATE memberships SET role='tourism' WHERE user_id=$1 AND tenant_id=$2", [
+      user(3),
+      tourism.tenant,
+    ]);
+    const queue = (
+      await tourism.agent.get('/api/v1/reviews').set('X-Tenant-ID', tourism.tenant).expect(200)
+    ).body;
+    assert.ok(queue.some((r: { id: string }) => r.id === frozen.snapshotId));
+    await send(tourism, 'post', `/reviews/${frozen.snapshotId}/decisions`, decision)
+      .set('X-Tenant-ID', tourism.tenant)
+      .expect(201);
+    await assertHidden(agency);
+  } finally {
+    await db.pool.query("UPDATE memberships SET role='tourism' WHERE user_id=$1 AND tenant_id=$2", [
+      user(3),
+      tourism.tenant,
+    ]);
+    await db.pool.query('DELETE FROM memberships WHERE user_id=$1 AND tenant_id=$2', [
+      user(3),
+      agency,
+    ]);
+    await db.pool.query('DELETE FROM organisations WHERE id=$1', [agency]);
+  }
 });
 
 test('QA-16 unknown and declined simulation never produce downloadable coverage', async () => {

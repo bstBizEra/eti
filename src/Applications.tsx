@@ -106,8 +106,8 @@ export function ApplicationDetail({
     setAttested(false);
     setAccepted(false);
   }, [d.id, d.version]);
-  const q = d.quotes[0],
-    payment = q && d.payments.find((p) => p.quoteId === q.id),
+  const payment = d.payments[0],
+    q = d.quotes.find((q) => q.id === payment?.quoteId) ?? d.quotes[0],
     canSubmit = me.role !== 'preparer';
   const steps = [
     'Application',

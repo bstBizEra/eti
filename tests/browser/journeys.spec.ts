@@ -43,6 +43,15 @@ test('individual application to demonstration evidence, responsive and accessibl
   await page.getByRole('button', { name: 'Get demonstration quote' }).first().click();
   await page.getByLabel('I have reviewed the sample terms').check();
   await page.getByRole('button', { name: 'Accept demonstration terms' }).click();
+  await expect(page.getByRole('button', { name: 'Create demonstration payment' })).toBeVisible();
+  // A second tab can quote again before the accepted first quote creates its payment.
+  const me = await (await page.request.get('/api/v1/me')).json();
+  const caseId = page.url().split('#case/')[1];
+  const secondQuote = await page.request.post(`/api/v1/cases/${caseId}/quotes`, {
+    headers: { Origin: 'http://127.0.0.1:5182', 'X-CSRF-Token': me.csrf },
+    data: { productId: 'plus-demo' },
+  });
+  expect(secondQuote.ok()).toBe(true);
   await page.getByRole('button', { name: 'Create demonstration payment' }).click();
   await page.getByRole('button', { name: 'Simulate successful payment' }).click();
   await page.getByRole('button', { name: 'Run demonstration bind' }).click();
@@ -53,6 +62,42 @@ test('individual application to demonstration evidence, responsive and accessibl
   const evidence = JSON.parse(await readFile((await file.path())!, 'utf8'));
   expect(evidence.noCoverage).toBe(true);
   await page.screenshot({ path: info.outputPath('completed.png'), fullPage: true });
+});
+
+test('workspace choice and partial Lao language stay explicit, with sign-out on both layouts', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByLabel('Demonstration account').selectOption({ label: 'Mali · traveller' });
+  await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
+  await page.getByRole('button', { name: 'Toggle Lao navigation preview' }).click();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await expect(
+    page.getByRole('heading', { name: 'ການເດີນທາງຂອງທ່ານ, ເບິ່ງແຍງໄດ້' }),
+  ).toHaveAttribute('lang', 'lo');
+  await page.getByRole('button', { name: 'Toggle Lao navigation preview' }).click();
+  const selected = page.waitForResponse(
+    (response) =>
+      response.url().endsWith('/api/v1/me') &&
+      response.request().headers()['x-tenant-id'] === '00000000-0000-4000-8000-000000000102',
+  );
+  await page
+    .getByLabel('Workspace', { exact: true })
+    .selectOption('00000000-0000-4000-8000-000000000102');
+  expect((await (await selected).json()).role).toBe('preparer');
+  await expect(page.getByLabel('Workspace', { exact: true })).toHaveValue(
+    '00000000-0000-4000-8000-000000000102',
+  );
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(
+    (
+      await new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+        .analyze()
+    ).violations,
+  ).toEqual([]);
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Welcome to eTravel' })).toBeVisible();
 });
 
 test('assigned officer returns a snapshot without exposing raw identity fields', async ({

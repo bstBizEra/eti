@@ -1678,7 +1678,16 @@ main#main-content {
     display: none;
   }
   .topbar {
-    padding: 0 18px;
+    padding: 10px 18px;
+    height: auto;
+    min-height: 58px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .top-actions {
+    flex-wrap: wrap;
+    max-width: 100%;
+    gap: 8px;
   }
   .topbar .breadcrumb,
   .topbar > div:first-child > svg {

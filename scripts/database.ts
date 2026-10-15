@@ -8,6 +8,18 @@ import { config as dotenv } from 'dotenv';
 import { migrate } from '../server/migrations.js';
 
 const command = process.argv[2];
+if (!['setup', 'migrate', 'seed', 'stop'].includes(command))
+  throw new Error('Choose setup, migrate, seed or stop.');
+if (command === 'seed') {
+  const target = process.env.DATABASE_URL ? new URL(process.env.DATABASE_URL) : undefined;
+  if (
+    process.env.NODE_ENV !== 'test' ||
+    !target ||
+    !['127.0.0.1', 'localhost'].includes(target.hostname) ||
+    !/^\/etravel_check_\d+_[0-9a-f]+$/.test(target.pathname)
+  )
+    throw new Error('Explicit seed requires NODE_ENV=test and a local disposable database.');
+}
 const local = resolve('.local');
 const data = join(local, 'postgres');
 const bin =
@@ -81,12 +93,6 @@ const client = await pool.connect();
 try {
   console.log('Database migrations are applied.');
   if (command === 'setup' || command === 'seed') {
-    if (
-      command === 'seed' &&
-      (process.env.NODE_ENV !== 'test' ||
-        !['127.0.0.1', 'localhost'].includes(new URL(process.env.DATABASE_URL!).hostname))
-    )
-      throw new Error('Explicit seed requires NODE_ENV=test and a local disposable database.');
     await client.query('BEGIN');
     const seeds = [
       [
@@ -160,6 +166,9 @@ try {
         [user, tenant, role],
       );
     }
+    await client.query(
+      "INSERT INTO memberships(user_id,tenant_id,role) VALUES('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000102','preparer') ON CONFLICT DO NOTHING",
+    );
     await client.query('COMMIT');
     console.log(
       'Synthetic local accounts are ready. No real policies or payment records were created.',

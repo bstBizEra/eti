@@ -88,9 +88,6 @@ export function App() {
       abort.abort();
     };
   }, [me, route, revision]);
-  useEffect(() => {
-    document.documentElement.lang = lao ? 'lo' : 'en';
-  }, [lao]);
   const actionLock = useRef(false);
   async function act(fn: () => Promise<unknown>, refresh = true) {
     if (actionLock.current) return;
@@ -113,6 +110,13 @@ export function App() {
       const user = await api<Me>('/me', null);
       setMe(user);
       location.hash = 'overview';
+    });
+  }
+  async function logout() {
+    await act(async () => {
+      const { csrf } = await api<{ csrf: string }>('/auth/session', null);
+      await api('/auth/session', { csrf, tenantId: me?.tenantId ?? '' }, 'DELETE');
+      setMe(null);
     });
   }
   const reviewer = me?.role === 'tourism' || me?.role === 'security';
@@ -160,6 +164,11 @@ export function App() {
             <h2>Welcome to eTravel</h2>
             <p>Sign in to your travel workspace.</p>
             <ErrorBox error={error} clear={() => setError(null)} />
+            {error?.status === 403 && (
+              <button className="button secondary" onClick={() => void logout()}>
+                Sign out
+              </button>
+            )}
             {actors.length ? (
               <>
                 <div className="notice">
@@ -232,7 +241,7 @@ export function App() {
               }
             >
               <n.icon size={20} />
-              {n.name}
+              <span lang={lao ? 'lo' : 'en'}>{n.name}</span>
               {n.id === 'applications' && <span className="nav-count">{cases.length}</span>}
             </a>
           ))}
@@ -249,18 +258,6 @@ export function App() {
               <strong>{me.name.split(' · ')[0]}</strong>
               <small>{me.memberships.find((m) => m.id === me.tenantId)?.name}</small>
             </div>
-            <button
-              className="icon-button"
-              aria-label="Sign out"
-              onClick={() =>
-                void act(async () => {
-                  await api('/auth/session', me, 'DELETE');
-                  setMe(null);
-                })
-              }
-            >
-              <LogOut size={18} />
-            </button>
           </div>
         </div>
       </aside>
@@ -272,10 +269,49 @@ export function App() {
             <strong>{reviewer ? 'Officer portal' : 'Travel desk'}</strong>
           </div>
           <div className="top-actions">
-            <button className="language-button" onClick={() => setLao(!lao)}>
-              <Globe2 size={16} />
-              {lao ? 'English' : 'ພາສາລາວ'}
+            <button
+              className="icon-button"
+              aria-label="Sign out"
+              disabled={busy}
+              onClick={() => void logout()}
+            >
+              <LogOut size={18} />
             </button>
+            <button
+              className="language-button"
+              aria-label="Toggle Lao navigation preview"
+              aria-pressed={lao}
+              title="Lao navigation preview; forms remain in English"
+              onClick={() => setLao(!lao)}
+            >
+              <Globe2 size={16} />
+              <span lang={lao ? 'en' : 'lo'}>{lao ? 'English' : 'ພາສາລາວ'}</span>
+            </button>
+            {me.memberships.length > 1 && (
+              <select
+                className="account-switch"
+                aria-label="Workspace"
+                value={me.tenantId}
+                disabled={busy}
+                onChange={(e) => {
+                  const tenantId = e.target.value;
+                  void act(async () => {
+                    const user = await api<Me>('/me', { ...me, tenantId });
+                    setCases([]);
+                    setReviews([]);
+                    setDetail(null);
+                    setMe(user);
+                    location.hash = 'overview';
+                  });
+                }}
+              >
+                {me.memberships.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name} · {m.role}
+                  </option>
+                ))}
+              </select>
+            )}
             {actors.length > 0 && (
               <select
                 className="account-switch"

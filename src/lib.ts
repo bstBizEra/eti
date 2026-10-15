@@ -38,7 +38,7 @@ export class ApiError extends Error {
 }
 export async function api<T>(
   path: string,
-  me: Me | null,
+  me: Pick<Me, 'csrf' | 'tenantId'> | null,
   method = 'GET',
   body?: unknown,
   signal?: AbortSignal,

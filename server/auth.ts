@@ -30,21 +30,44 @@ export class Auth {
     if (req.headers.origin !== this.db.config.origin)
       fail(403, 'ORIGIN_DENIED', 'Request origin is not permitted.');
   }
-  async context(req: Request, write = false): Promise<Context & { csrf: string }> {
+  async identity(req: Request, write = false, allowExpired = false) {
+    if (write) this.checkOrigin(req);
     const token = req.cookies?.etravel_session;
-    if (typeof token !== 'string' || token.length > 150)
+    if (typeof token !== 'string' || token.length > 150) {
+      if (allowExpired) return undefined;
       fail(401, 'UNAUTHENTICATED', 'Sign in to continue.');
+    }
     const session = await this.db.tx(
       undefined,
       async (db) =>
         (
           await db.query(
-            'SELECT s.user_id,s.csrf,u.name FROM sessions s JOIN users u ON u.id=s.user_id WHERE token_hash=$1 AND expires_at>now()',
+            'SELECT s.user_id,s.csrf,u.name,s.expires_at>now() AS active FROM sessions s JOIN users u ON u.id=s.user_id WHERE token_hash=$1',
             [hash(token)],
           )
         ).rows[0],
     );
-    if (!session) fail(401, 'SESSION_EXPIRED', 'Your session has expired. Sign in again.');
+    if (!session?.active && !allowExpired)
+      fail(401, 'SESSION_EXPIRED', 'Your session has expired. Sign in again.');
+    if (write && session?.active) {
+      const csrf = req.headers['x-csrf-token'];
+      if (typeof csrf !== 'string' || !same(csrf, session.csrf))
+        fail(403, 'CSRF_DENIED', 'Refresh the page and retry.');
+    }
+    return session;
+  }
+  async logout(req: Request, res: Response) {
+    await this.identity(req, true, true);
+    const token = req.cookies?.etravel_session;
+    if (typeof token === 'string' && token.length <= 150)
+      await this.db.tx(undefined, (db) =>
+        db.query('DELETE FROM sessions WHERE token_hash=$1', [hash(token)]),
+      );
+    res.clearCookie('etravel_session', { path: '/' });
+    return { status: 'SIGNED_OUT' };
+  }
+  async context(req: Request, write = false): Promise<Context & { csrf: string }> {
+    const session = (await this.identity(req, write))!;
     const memberships = await this.db.tx(
       { userId: session.user_id, tenantId: '' },
       async (db) =>
@@ -60,12 +83,6 @@ export class Auth {
       ? memberships.find((m) => m.tenant_id === selected)
       : memberships[0];
     if (!membership) fail(403, 'NO_MEMBERSHIP', 'No active membership for this workspace.');
-    if (write) {
-      this.checkOrigin(req);
-      const csrf = req.headers['x-csrf-token'];
-      if (typeof csrf !== 'string' || !same(csrf, session.csrf))
-        fail(403, 'CSRF_DENIED', 'Refresh the page and retry.');
-    }
     return {
       userId: session.user_id,
       tenantId: membership.tenant_id,

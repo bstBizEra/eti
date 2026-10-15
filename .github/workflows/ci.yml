@@ -2,7 +2,7 @@ name: Verify eTravel
 on:
   pull_request:
   push:
-    branches: [main, feat/agentic-team-skills]
+    branches: [main]
 permissions:
   contents: read
 concurrency:

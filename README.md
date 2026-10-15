@@ -12,7 +12,7 @@ npm run db:setup
 npm run dev
 ```
 
-Open [http://127.0.0.1:5180](http://127.0.0.1:5180). Choose a labelled demonstration account. The isolated database listens only on `127.0.0.1:55438`; setup generates local credentials and an encryption key in ignored `.env`. Re-running setup preserves records. `npm run db:stop` stops this project's database.
+Open [http://127.0.0.1:5180](http://127.0.0.1:5180). Choose a labelled demonstration account. Mali has both an individual workspace and a tour preparer membership; use the workspace selector to change context. The isolated database listens only on `127.0.0.1:55438`; setup generates local credentials and an encryption key in ignored `.env`. Re-running setup preserves records. `npm run db:stop` stops this project's database.
 
 ## Verify
 
@@ -23,7 +23,7 @@ npm run test:browser
 npm run format:check
 ```
 
-API tests use the isolated local database and synthetic fixtures. Browser checks run the individual purchase simulation and assigned officer review on desktop and phone viewports, including automated accessibility checks. CI provisions a disposable PostgreSQL service. Tests do not establish partner certification or production acceptance.
+API tests use disposable local databases and synthetic fixtures. Browser checks run the individual purchase simulation, assigned officer review, workspace switching and sign-out on desktop and phone viewports, including automated accessibility checks. Lao navigation is a labelled preview; forms remain English. CI provisions a disposable PostgreSQL service. Tests do not establish partner certification or production acceptance.
 
 ## Implementation
 
