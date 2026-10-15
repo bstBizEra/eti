@@ -1,4 +1,11 @@
-import type { Application, CaseDetail, Traveller, FieldError, Role } from '../shared/contracts';
+import type {
+  Application,
+  CaseDetail,
+  CaseSummary,
+  Traveller,
+  FieldError,
+  Role,
+} from '../shared/contracts';
 export type Me = {
   userId: string;
   tenantId: string;
@@ -27,6 +34,12 @@ export type Review = {
   };
 };
 export type Actor = { id: string; name: string };
+export type CasePage = {
+  items: CaseSummary[];
+  total: number;
+  offset: number;
+  nextOffset: number | null;
+};
 export class ApiError extends Error {
   constructor(
     public status: number,

@@ -1497,6 +1497,44 @@ main#main-content {
   font-size: 10px;
   color: var(--muted);
 }
+.profile-form {
+  max-width: 640px;
+}
+.profile-form .field {
+  margin: 18px 0;
+}
+.profile-form button {
+  margin-top: 10px;
+}
+.list-filters {
+  display: flex;
+  gap: 12px;
+  align-items: end;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.list-filters label {
+  display: grid;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  min-width: 145px;
+  flex: 1;
+}
+.list-filters input,
+.list-filters select {
+  width: 100%;
+}
+.list-count {
+  color: var(--muted);
+  font-size: 12px;
+}
+.page-controls {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin: 15px 0;
+}
 @media (min-width: 1450px) {
   main#main-content {
     padding-top: 45px;

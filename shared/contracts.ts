@@ -50,6 +50,28 @@ export type Traveller = z.infer<typeof travellerSchema>;
 export type FieldError = { path: string; message: string };
 export type Role = 'customer' | 'preparer' | 'submitter' | 'tourism' | 'security';
 export type Context = { userId: string; tenantId: string; role: Role; name: string };
+export const personalProfileSchema = z
+  .object({
+    displayName: z.string().trim().min(2).max(160),
+    contactEmail: z.email().max(254).or(z.literal('')),
+    contactPhone: z.string().trim().max(40),
+    nationality: z.string().trim().length(2).or(z.literal('')),
+  })
+  .strict();
+export const companyProfileSchema = z
+  .object({
+    legalName: z.string().trim().min(2).max(160),
+    contactEmail: z.email().max(254).or(z.literal('')),
+    contactPhone: z.string().trim().max(40),
+    registrationReference: z.string().trim().max(80),
+  })
+  .strict();
+export type Profile = {
+  kind: 'personal' | 'company';
+  version: number;
+  details: z.infer<typeof personalProfileSchema> | z.infer<typeof companyProfileSchema> | null;
+  updatedAt: string | null;
+};
 export type CaseSummary = {
   id: string;
   reference: string;
@@ -72,6 +94,14 @@ export type CaseDetail = CaseSummary & {
   bind: { status: string } | null;
   audit: { action: string; createdAt: string; actor: string }[];
   errors: FieldError[];
+  imports: {
+    id: string;
+    sourceKind: string;
+    acceptedCount: number;
+    errorCount: number;
+    appliedVersion: number | null;
+    createdAt: string;
+  }[];
 };
 export type Quote = {
   id: string;

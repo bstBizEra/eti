@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { products } from '../shared/products';
 import {
   PlaneTakeoff,
@@ -502,6 +502,20 @@ export function ApplicationDetail({
           )}
           <div className="panel activity">
             <h3>Activity</h3>
+            {d.imports.length > 0 && (
+              <>
+                <h3>Manifest previews</h3>
+                {d.imports.map((batch) => (
+                  <p key={batch.id}>
+                    {batch.sourceKind.toUpperCase()} · {batch.acceptedCount} valid ·{' '}
+                    {batch.errorCount} errors ·{' '}
+                    {batch.appliedVersion
+                      ? `applied in draft v${batch.appliedVersion}`
+                      : 'not applied'}
+                  </p>
+                ))}
+              </>
+            )}
             {d.audit.map((a, i) => (
               <div key={i}>
                 <span className="activity-dot" />
@@ -525,13 +539,88 @@ export function ApplicationDetail({
 function DraftEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetail }) {
   const [p, setP] = useState<Application>(detail.payload),
     [csv, setCsv] = useState(''),
-    [preview, setPreview] = useState<{ rows: Traveller[]; errors: FieldError[] } | null>(null);
-  useEffect(() => setP(detail.payload), [detail]);
-  const updateTraveller = (index: number, key: keyof Traveller, value: string) =>
+    [sourceKind, setSourceKind] = useState<'csv' | 'xlsx'>('csv'),
+    [importBatchId, setImportBatchId] = useState<string | null>(null),
+    [preview, setPreview] = useState<{
+      rows: Traveller[];
+      errors: FieldError[];
+      batchId?: string;
+    } | null>(null);
+  const importGeneration = useRef(0);
+  async function chooseManifest(file: File) {
+    const generation = ++importGeneration.current;
+    setPreview(null);
+    setImportBatchId(null);
+    setCsv('');
+    setSourceKind(/\.xlsx$/i.test(file.name) ? 'xlsx' : 'csv');
+    if (file.size > 512000 || !/\.(csv|xlsx)$/i.test(file.name)) {
+      setPreview({
+        rows: [],
+        errors: [{ path: 'file', message: 'Choose CSV or XLSX smaller than 500 KB.' }],
+      });
+      return;
+    }
+    try {
+      if (/\.csv$/i.test(file.name)) {
+        const text = await file.text();
+        if (generation === importGeneration.current) setCsv(text);
+        return;
+      }
+      const worker = new Worker(new URL('./manifest-worker.ts', import.meta.url), {
+        type: 'module',
+      });
+      try {
+        const buffer = await file.arrayBuffer();
+        const csv = await new Promise<string>((resolve, reject) => {
+          const timeout = setTimeout(() => reject(new Error('XLSX processing timed out.')), 10000);
+          worker.onmessage = (event: MessageEvent<{ csv?: string; error?: string }>) => {
+            clearTimeout(timeout);
+            if (event.data.error) reject(new Error(event.data.error));
+            else if (event.data.csv) resolve(event.data.csv);
+            else reject(new Error('XLSX could not be read.'));
+          };
+          worker.onerror = () => {
+            clearTimeout(timeout);
+            reject(new Error('XLSX could not be read.'));
+          };
+          worker.postMessage(buffer, [buffer]);
+        });
+        if (new Blob([csv]).size > 512000) throw new Error('Converted manifest exceeds 500 KB.');
+        if (generation === importGeneration.current) setCsv(csv);
+      } finally {
+        worker.terminate();
+      }
+    } catch (error) {
+      if (generation !== importGeneration.current) return;
+      setPreview({
+        rows: [],
+        errors: [
+          {
+            path: 'file',
+            message: error instanceof Error ? error.message : 'XLSX could not be read.',
+          },
+        ],
+      });
+    }
+  }
+  useEffect(
+    () => () => {
+      importGeneration.current++;
+    },
+    [],
+  );
+  useEffect(() => {
+    setP(detail.payload);
+    setImportBatchId(null);
+    setPreview(null);
+  }, [detail]);
+  const updateTraveller = (index: number, key: keyof Traveller, value: string) => {
+    setImportBatchId(null);
     setP({
       ...p,
       travellers: p.travellers.map((t, i) => (i === index ? { ...t, [key]: value } : t)),
     });
+  };
   function generateDays() {
     const days: Application['itinerary'] = [];
     for (
@@ -571,7 +660,11 @@ function DraftEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDeta
       onSubmit={(e: FormEvent) => {
         e.preventDefault();
         void act(() =>
-          api(`/cases/${detail.id}`, me, 'PUT', { expectedVersion: detail.version, payload: p }),
+          api(`/cases/${detail.id}`, me, 'PUT', {
+            expectedVersion: detail.version,
+            payload: p,
+            ...(importBatchId ? { importBatchId } : {}),
+          }),
         );
       }}
     >
@@ -621,7 +714,10 @@ function DraftEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDeta
                 type="button"
                 className="icon-button"
                 aria-label={`Remove traveller ${i + 1}`}
-                onClick={() => setP({ ...p, travellers: p.travellers.filter((_, n) => n !== i) })}
+                onClick={() => {
+                  setImportBatchId(null);
+                  setP({ ...p, travellers: p.travellers.filter((_, n) => n !== i) });
+                }}
               >
                 <Trash2 size={16} />
               </button>
@@ -677,88 +773,102 @@ function DraftEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDeta
           type="button"
           className="button secondary"
           disabled={p.travellers.length >= 1000}
-          onClick={() => setP({ ...p, travellers: [...p.travellers, emptyTraveller()] })}
+          onClick={() => {
+            setImportBatchId(null);
+            setP({ ...p, travellers: [...p.travellers, emptyTraveller()] });
+          }}
         >
           <Plus size={17} />
           Add traveller
         </button>
         {p.kind === 'group' && (
-          <details className="import-panel">
-            <summary>
-              <Upload size={16} />
-              Import a CSV manifest
-            </summary>
-            <p>
-              Preview up to 1,000 rows before replacing your draft manifest. Nothing is saved until
-              you choose Save draft.
-            </p>
-            <button type="button" className="text-link" onClick={template}>
-              Download CSV template <Download size={14} />
-            </button>
-            <Field label="CSV file">
-              <input
-                type="file"
-                accept=".csv,text/csv"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (file && file.size <= 512000) void file.text().then(setCsv);
-                  else
-                    setPreview({
-                      rows: [],
-                      errors: [{ path: 'file', message: 'Choose a CSV smaller than 500 KB.' }],
-                    });
+          <>
+            {preview?.errors.length ? (
+              <p className="error-copy" role="alert">
+                Manifest preview: {preview.errors[0].message}
+              </p>
+            ) : null}
+            <details className="import-panel">
+              <summary>
+                <Upload size={16} />
+                Import a CSV or XLSX manifest
+              </summary>
+              <p>
+                Preview up to 1,000 rows before replacing your draft manifest. Nothing is saved
+                until you choose Save draft.
+              </p>
+              <button type="button" className="text-link" onClick={template}>
+                Download CSV template <Download size={14} />
+              </button>
+              <Field label="CSV or XLSX file">
+                <input
+                  type="file"
+                  accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) void chooseManifest(file);
+                  }}
+                />
+              </Field>
+              <Field label="Or paste CSV">
+                <textarea
+                  rows={4}
+                  value={csv}
+                  onChange={(e) => {
+                    importGeneration.current++;
+                    setCsv(e.target.value);
+                    setPreview(null);
+                    setImportBatchId(null);
+                    setSourceKind('csv');
+                  }}
+                  placeholder="name,nationality,birthDate,documentNumber"
+                />
+              </Field>
+              <button
+                type="button"
+                className="button secondary"
+                disabled={!csv || busy}
+                onClick={() => {
+                  const generation = importGeneration.current;
+                  void act(async () => {
+                    const result = await api<{
+                      rows: Traveller[];
+                      errors: FieldError[];
+                      batchId: string;
+                    }>('/imports/preview', me, 'POST', { csv, caseId: detail.id, sourceKind });
+                    if (generation === importGeneration.current) setPreview(result);
+                  }, false);
                 }}
-              />
-            </Field>
-            <Field label="Or paste CSV">
-              <textarea
-                rows={4}
-                value={csv}
-                onChange={(e) => {
-                  setCsv(e.target.value);
-                  setPreview(null);
-                }}
-                placeholder="name,nationality,birthDate,documentNumber"
-              />
-            </Field>
-            <button
-              type="button"
-              className="button secondary"
-              disabled={!csv || busy}
-              onClick={() =>
-                void act(
-                  async () => setPreview(await api('/imports/preview', me, 'POST', { csv })),
-                  false,
-                )
-              }
-            >
-              Preview manifest
-            </button>
-            {preview && (
-              <div role="status">
-                <p>
-                  {preview.rows.length} valid rows · {preview.errors.length} errors
-                </p>
-                {preview.errors.map((e, i) => (
-                  <p className="error-copy" key={i}>
-                    {e.path}: {e.message}
+              >
+                Preview manifest
+              </button>
+              {preview && (
+                <div role="status">
+                  <p>
+                    {preview.rows.length} valid rows · {preview.errors.length} errors
                   </p>
-                ))}
-                {preview.rows.length > 0 && preview.errors.length === 0 && (
-                  <button
-                    type="button"
-                    className="button secondary"
-                    onClick={() => {
-                      setP({ ...p, travellers: preview.rows });
-                      setPreview(null);
-                    }}
-                  >
-                    Replace draft manifest with these rows
-                  </button>
-                )}
-              </div>
-            )}
-          </details>
+                  {preview.errors.map((e, i) => (
+                    <p className="error-copy" key={i}>
+                      {e.path}: {e.message}
+                    </p>
+                  ))}
+                  {preview.rows.length > 0 && preview.errors.length === 0 && (
+                    <button
+                      type="button"
+                      className="button secondary"
+                      onClick={() => {
+                        setP({ ...p, travellers: preview.rows });
+                        setImportBatchId(preview.batchId ?? null);
+                        setPreview(null);
+                      }}
+                    >
+                      Replace draft manifest with these rows
+                    </button>
+                  )}
+                </div>
+              )}
+            </details>
+          </>
         )}
       </div>
       {p.kind === 'group' && (

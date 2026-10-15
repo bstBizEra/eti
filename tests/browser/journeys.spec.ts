@@ -9,6 +9,13 @@ test('individual application to demonstration evidence, responsive and accessibl
   await page.getByLabel('Demonstration account').selectOption({ label: 'Mali · traveller' });
   await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
   await page.screenshot({ path: info.outputPath('overview.png'), fullPage: true });
+  await page.getByRole('link', { name: 'Profile' }).click();
+  await expect(page.getByRole('heading', { name: 'Personal profile' })).toBeVisible();
+  await page.getByLabel('Preferred name').fill('Synthetic Browser Profile');
+  await page.getByLabel('Nationality (two letters)').fill('LA');
+  await page.getByRole('button', { name: 'Save profile' }).click();
+  await expect(page.getByText(/Version [1-9]/)).toBeVisible();
+  await page.getByRole('link', { name: 'Overview' }).click();
   const overviewAudit = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
     .analyze();
@@ -61,6 +68,12 @@ test('individual application to demonstration evidence, responsive and accessibl
   const file = await download;
   const evidence = JSON.parse(await readFile((await file.path())!, 'utf8'));
   expect(evidence.noCoverage).toBe(true);
+  const application = await (await page.request.get(`/api/v1/cases/${caseId}`)).json();
+  await page.getByRole('link', { name: 'All applications' }).click();
+  await page.getByPlaceholder('Search reference').fill(application.reference);
+  await page.getByRole('button', { name: 'Search' }).click();
+  await expect(page.getByText('1 matching applications')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Next' })).toBeDisabled();
   await page.screenshot({ path: info.outputPath('completed.png'), fullPage: true });
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Welcome to eTravel' })).toBeVisible();
@@ -143,9 +156,49 @@ test('assigned officer returns a snapshot without exposing raw identity fields',
   });
   expect(created.ok()).toBe(true);
   const c = await created.json();
+  await page.goto('/#case/' + c.id);
+  await page.getByText('Import a CSV or XLSX manifest').click();
+  await page
+    .getByLabel('CSV or XLSX file')
+    .setInputFiles('tests/fixtures/synthetic-oversized.xlsx');
+  await expect(page.getByRole('alert')).toHaveText(
+    'Manifest preview: XLSX archive exceeds local expansion limits.',
+  );
+  await page.getByLabel('CSV or XLSX file').setInputFiles('tests/fixtures/synthetic-sparse.xlsx');
+  await expect(page.getByRole('alert')).toHaveText(
+    'Manifest preview: XLSX row or column exceeds local limits.',
+  );
+  await page
+    .getByLabel('CSV or XLSX file')
+    .setInputFiles('tests/fixtures/synthetic-custom-path.xlsx');
+  await expect(page.getByRole('alert')).toHaveText(
+    'Manifest preview: XLSX row or column exceeds local limits.',
+  );
+  await page
+    .getByLabel('CSV or XLSX file')
+    .setInputFiles('tests/fixtures/synthetic-prefixed-row.xlsx');
+  await expect(page.getByRole('alert')).toHaveText(
+    'Manifest preview: XLSX row or column exceeds local limits.',
+  );
+  for (const fixture of [
+    'synthetic-bin-target.xlsx',
+    'synthetic-duplicate.xlsx',
+    'synthetic-directory-target.xlsx',
+  ]) {
+    await page.getByLabel('CSV or XLSX file').setInputFiles(`tests/fixtures/${fixture}`);
+    await expect(page.getByRole('alert')).toHaveText(
+      'Manifest preview: XLSX contains a duplicate or unsupported archive entry.',
+    );
+  }
+  await page.getByLabel('CSV or XLSX file').setInputFiles('tests/fixtures/synthetic-manifest.xlsx');
+  await page.getByRole('button', { name: 'Preview manifest' }).click();
+  await expect(page.getByText('1 valid rows · 0 errors')).toBeVisible();
+  await page.getByRole('button', { name: 'Replace draft manifest with these rows' }).click();
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  await expect(page.getByText('Your saved draft passes the application checks.')).toBeVisible();
   const submitted = await page.request.post(`/api/v1/cases/${c.id}/submit`, {
     headers,
-    data: { expectedVersion: 1, idempotencyKey: crypto.randomUUID(), attested: true },
+    data: { expectedVersion: 2, idempotencyKey: crypto.randomUUID(), attested: true },
   });
   expect(submitted.ok()).toBe(true);
   await page
@@ -154,7 +207,7 @@ test('assigned officer returns a snapshot without exposing raw identity fields',
   await expect(page.getByRole('heading', { name: 'Tourism review desk' })).toBeVisible();
   await page.getByRole('button').filter({ hasText: c.reference }).click();
   await expect(page.getByText('Synthetic Group Traveller', { exact: true })).toBeVisible();
-  await expect(page.getByText('TEST-PRIVATE-BROWSER')).toHaveCount(0);
+  await expect(page.getByText('TEST-XLSX')).toHaveCount(0);
   await page.getByLabel('Outcome', { exact: true }).selectOption('RETURNED');
   await page
     .getByLabel('Reason', { exact: true })

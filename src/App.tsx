@@ -7,6 +7,7 @@ import {
   Plus,
   ArrowUpRight,
   UsersRound,
+  UserRound,
   ChevronRight,
   LogOut,
   Globe2,
@@ -15,11 +16,12 @@ import {
   LockKeyhole,
 } from 'lucide-react';
 import type { CaseDetail, CaseSummary } from '../shared/contracts';
-import { api, ApiError, type Me, type Actor, type Review } from './lib';
+import { api, ApiError, type Me, type Actor, type Review, type CasePage } from './lib';
 import { Brand, ErrorBox, PageHeading } from './components';
 import { Overview, ApplicationList } from './Overview';
 import { NewApplication, ApplicationDetail } from './Applications';
 import { ReviewWorkspace } from './Reviews';
+import { ProfileEditor } from './Profile';
 function useRoute() {
   const [route, setRoute] = useState(location.hash.slice(1) || 'overview');
   useEffect(() => {
@@ -37,6 +39,12 @@ export function App() {
     [error, setError] = useState<ApiError | null>(null),
     [busy, setBusy] = useState(false),
     [cases, setCases] = useState<CaseSummary[]>([]),
+    [casePage, setCasePage] = useState<CasePage | null>(null),
+    [searchInput, setSearchInput] = useState(''),
+    [search, setSearch] = useState(''),
+    [kindFilter, setKindFilter] = useState('all'),
+    [stateFilter, setStateFilter] = useState('all'),
+    [offset, setOffset] = useState(0),
     [detail, setDetail] = useState<CaseDetail | null>(null),
     [reviews, setReviews] = useState<Review[]>([]),
     [revision, setRevision] = useState(0),
@@ -88,6 +96,23 @@ export function App() {
       abort.abort();
     };
   }, [me, route, revision]);
+  useEffect(() => {
+    if (!me || route !== 'applications') return;
+    const abort = new AbortController();
+    const query = new URLSearchParams({
+      q: search,
+      kind: kindFilter,
+      state: stateFilter,
+      offset: String(offset),
+    });
+    setCasePage(null);
+    api<CasePage>('/cases/page?' + query, me, 'GET', undefined, abort.signal)
+      .then(setCasePage)
+      .catch((error) => {
+        if (!abort.signal.aborted) setError(error as ApiError);
+      });
+    return () => abort.abort();
+  }, [me, route, revision, search, kindFilter, stateFilter, offset]);
   const actionLock = useRef(false);
   async function act(fn: () => Promise<unknown>, refresh = true) {
     if (actionLock.current) return;
@@ -225,6 +250,7 @@ export function App() {
       name: reviewer ? (lao ? 'ການທົບທວນ' : 'Review queue') : lao ? 'ໃບສະໝັກ' : 'Applications',
       icon: reviewer ? ListChecks : BriefcaseBusiness,
     },
+    ...(!reviewer ? [{ id: 'profile', name: 'Profile', icon: UserRound }] : []),
   ];
   return (
     <div className="shell">
@@ -247,8 +273,10 @@ export function App() {
               }
             >
               <n.icon size={20} />
-              <span lang={lao ? 'lo' : 'en'}>{n.name}</span>
-              {n.id === 'applications' && <span className="nav-count">{cases.length}</span>}
+              <span lang={lao && n.id !== 'profile' ? 'lo' : 'en'}>{n.name}</span>
+              {n.id === 'applications' && (
+                <span className="nav-count">{casePage?.total ?? cases.length}</span>
+              )}
             </a>
           ))}
         </nav>
@@ -346,6 +374,8 @@ export function App() {
           <ErrorBox error={error} clear={() => setError(null)} />
           {reviewer ? (
             <ReviewWorkspace reviews={reviews} me={me} busy={busy} act={act} />
+          ) : route === 'profile' ? (
+            <ProfileEditor key={me.tenantId} me={me} busy={busy} act={act} />
           ) : route === 'new' ? (
             <NewApplication me={me} busy={busy} act={act} />
           ) : route.startsWith('case/') ? (
@@ -369,7 +399,87 @@ export function App() {
                   </a>
                 }
               />
-              <ApplicationList cases={cases} />
+              <form
+                className="panel list-filters"
+                role="search"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  setOffset(0);
+                  setSearch(searchInput);
+                }}
+              >
+                <label>
+                  Reference{' '}
+                  <input
+                    value={searchInput}
+                    maxLength={80}
+                    onChange={(event) => setSearchInput(event.target.value)}
+                    placeholder="Search reference"
+                  />
+                </label>
+                <label>
+                  Type{' '}
+                  <select
+                    value={kindFilter}
+                    onChange={(event) => {
+                      setOffset(0);
+                      setKindFilter(event.target.value);
+                    }}
+                  >
+                    <option value="all">All types</option>
+                    <option value="individual">Individual</option>
+                    <option value="group">Group</option>
+                  </select>
+                </label>
+                <label>
+                  Submission{' '}
+                  <select
+                    value={stateFilter}
+                    onChange={(event) => {
+                      setOffset(0);
+                      setStateFilter(event.target.value);
+                    }}
+                  >
+                    <option value="all">All</option>
+                    <option value="draft">Draft</option>
+                    <option value="submitted">Submitted</option>
+                  </select>
+                </label>
+                <button className="button secondary">Search</button>
+              </form>
+              {casePage ? (
+                <>
+                  <p className="list-count">
+                    {casePage.total} matching applications · showing{' '}
+                    {casePage.items.length ? casePage.offset + 1 : 0}–
+                    {casePage.offset + casePage.items.length}
+                  </p>
+                  <ApplicationList
+                    cases={casePage.items}
+                    filtered={Boolean(search || kindFilter !== 'all' || stateFilter !== 'all')}
+                  />
+                  <div className="page-controls">
+                    <button
+                      className="button secondary"
+                      disabled={offset === 0}
+                      onClick={() => setOffset(Math.max(0, offset - 20))}
+                    >
+                      Previous
+                    </button>
+                    <button
+                      className="button secondary"
+                      disabled={casePage.nextOffset === null}
+                      onClick={() => setOffset(casePage.nextOffset!)}
+                    >
+                      Next
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <div className="panel loading" role="status">
+                  Loading applications…
+                </div>
+              )}
             </>
           ) : (
             <Overview me={me} cases={cases} lao={lao} />

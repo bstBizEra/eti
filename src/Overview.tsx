@@ -72,7 +72,9 @@ export function Overview({ me, cases, lao }: { me: Me; cases: CaseSummary[]; lao
               <span>{c.label}</span>
               <strong>{c.value.toString().padStart(2, '0')}</strong>
             </div>
-            <span className="stat-caption">Your workspace</span>
+            <span className="stat-caption">
+              {cases.length >= 100 ? 'Most recent 100' : 'Your workspace'}
+            </span>
           </div>
         ))}
       </div>
@@ -111,7 +113,13 @@ export function Overview({ me, cases, lao }: { me: Me; cases: CaseSummary[]; lao
     </>
   );
 }
-export function ApplicationList({ cases }: { cases: CaseSummary[] }) {
+export function ApplicationList({
+  cases,
+  filtered = false,
+}: {
+  cases: CaseSummary[];
+  filtered?: boolean;
+}) {
   return (
     <div className="panel application-list">
       {cases.length ? (
@@ -153,12 +161,18 @@ export function ApplicationList({ cases }: { cases: CaseSummary[] }) {
           <span className="empty-icon">
             <Compass size={30} />
           </span>
-          <h3>Your next chapter starts here</h3>
-          <p>When you start an application, your trip and its progress will appear here.</p>
-          <a className="button secondary" href="#new">
-            <Plus size={17} />
-            Create your first application
-          </a>
+          <h3>{filtered ? 'No matching applications' : 'Your next chapter starts here'}</h3>
+          <p>
+            {filtered
+              ? 'Try another reference or filter.'
+              : 'When you start an application, your trip and its progress will appear here.'}
+          </p>
+          {!filtered && (
+            <a className="button secondary" href="#new">
+              <Plus size={17} />
+              Create your first application
+            </a>
+          )}
         </div>
       )}
     </div>

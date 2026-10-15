@@ -20,10 +20,11 @@ Open [http://127.0.0.1:5180](http://127.0.0.1:5180). Choose a labelled demonstra
 npm run verify
 npx playwright install chromium
 npm run test:browser
+npm run db:restore-drill
 npm run format:check
 ```
 
-API tests use disposable local databases and synthetic fixtures. Browser checks run the individual purchase simulation, assigned officer review, workspace switching and sign-out on desktop and phone viewports, including automated accessibility checks. Lao navigation is a labelled preview; forms remain English. CI provisions a disposable PostgreSQL service. Tests do not establish partner certification or production acceptance.
+API tests use disposable local databases and synthetic fixtures. Browser checks run the individual purchase simulation, XLSX import preview, assigned officer review, workspace switching and sign-out on desktop and phone viewports, including automated accessibility checks. Run the restore drill while the local source is quiescent. It creates and removes a separate database on the isolated local PostgreSQL instance, refuses other database targets and fails if source table data changes during the drill. Lao navigation is a labelled preview; forms remain English. CI provisions a disposable PostgreSQL service. Tests do not establish partner certification or production acceptance.
 
 ## Implementation
 

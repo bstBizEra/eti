@@ -1,15 +1,18 @@
 import { products } from '../shared/products.js';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHmac } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import {
   applicationSchema,
+  personalProfileSchema,
+  companyProfileSchema,
   type Application,
   type Context,
   type CaseDetail,
   type CaseSummary,
   type Quote,
   type Payment,
+  type Profile,
 } from '../shared/contracts.js';
 import { Database } from './database.js';
 import { fail } from './auth.js';
@@ -38,7 +41,12 @@ type CaseRow = {
   updated_at: Date;
 };
 type Decision = { stage: string; outcome: string; reason: string; createdAt: string };
-type Snapshot = { application: Application; reference: string; version: number };
+type Snapshot = {
+  application: Application;
+  reference: string;
+  version: number;
+  profile: { tenantId: string; kind: 'personal' | 'company'; ownerId: string; version: number };
+};
 const roles = (ctx: Context, allowed: string[]) => {
   if (!allowed.includes(ctx.role))
     fail(403, 'ROLE_DENIED', 'Your role cannot perform this action.');
@@ -65,6 +73,11 @@ const paymentView = (p: Record<string, unknown>): Payment => ({
 
 export class Platform {
   constructor(readonly db: Database) {}
+  private importDigest(value: unknown) {
+    return createHmac('sha256', Buffer.from(this.db.config.key, 'base64'))
+      .update(contentHash(value))
+      .digest('hex');
+  }
   private demo() {
     if (this.db.config.production || !this.db.config.devLogin)
       fail(
@@ -147,6 +160,67 @@ export class Platform {
       )
     ).rows;
   }
+  private profileIdentity(ctx: Context) {
+    roles(ctx, ['customer', 'preparer', 'submitter']);
+    const kind: 'personal' | 'company' = ctx.role === 'customer' ? 'personal' : 'company';
+    return { kind, owner: kind === 'personal' ? ctx.userId : ctx.tenantId };
+  }
+  private async profileRow(db: PoolClient, ctx: Context, identity = this.profileIdentity(ctx)) {
+    const { kind, owner } = identity;
+    return (
+      await db.query(
+        'SELECT version,payload,created_at FROM profile_versions WHERE tenant_id=$1 AND kind=$2 AND owner_id=$3 ORDER BY version DESC LIMIT 1',
+        [ctx.tenantId, kind, owner],
+      )
+    ).rows[0];
+  }
+  async profile(ctx: Context): Promise<Profile> {
+    const { kind, owner } = this.profileIdentity(ctx);
+    return this.db.tx(ctx, async (db) => {
+      const row = await this.profileRow(db, ctx);
+      return {
+        kind,
+        version: row?.version ?? 0,
+        details: row
+          ? decrypt(
+              row.payload,
+              `${ctx.tenantId}:${kind}:${owner}:${row.version}`,
+              this.db.config.key,
+            )
+          : null,
+        updatedAt: row ? new Date(row.created_at).toISOString() : null,
+      };
+    });
+  }
+  async saveProfile(ctx: Context, input: unknown): Promise<Profile> {
+    const { kind, owner } = this.profileIdentity(ctx);
+    const schema = kind === 'personal' ? personalProfileSchema : companyProfileSchema;
+    const body = z
+      .object({ expectedVersion: z.number().int().min(0), details: schema })
+      .strict()
+      .parse(input);
+    await this.db.tx(ctx, async (db) => {
+      await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [
+        `${ctx.tenantId}:${kind}:${owner}:profile`,
+      ]);
+      const current = await this.profileRow(db, ctx);
+      if ((current?.version ?? 0) !== body.expectedVersion)
+        fail(409, 'PROFILE_CHANGED', 'This profile changed. Refresh before saving.');
+      const version = body.expectedVersion + 1;
+      await db.query(
+        'INSERT INTO profile_versions(tenant_id,kind,owner_id,version,payload,actor_id) VALUES($1,$2,$3,$4,$5,$6)',
+        [
+          ctx.tenantId,
+          kind,
+          owner,
+          version,
+          encrypt(body.details, `${ctx.tenantId}:${kind}:${owner}:${version}`, this.db.config.key),
+          ctx.userId,
+        ],
+      );
+    });
+    return this.profile(ctx);
+  }
   private status(row: CaseRow, decisions: Decision[], bindStatus?: string): string {
     if (row.status === 'DRAFT') return 'DRAFT';
     if (decisions.some((d) => d.outcome === 'REJECTED')) return 'REJECTED';
@@ -195,6 +269,52 @@ export class Platform {
       return result;
     });
   }
+  async page(ctx: Context, input: unknown) {
+    roles(ctx, ['customer', 'preparer', 'submitter']);
+    const params = z
+      .object({
+        q: z.string().trim().max(80).default(''),
+        kind: z.enum(['all', 'individual', 'group']).default('all'),
+        state: z.enum(['all', 'draft', 'submitted']).default('all'),
+        offset: z.coerce.number().int().min(0).max(10000).default(0),
+      })
+      .strict()
+      .parse(input);
+    const condition =
+      "WHERE ($1='' OR position(lower($1) in lower(reference))>0) AND ($2='all' OR kind=$2) AND ($3='all' OR status=upper($3))";
+    return this.db.tx(ctx, async (db) => {
+      const values = [params.q, params.kind, params.state],
+        total = Number(
+          (await db.query(`SELECT count(*) FROM cases ${condition}`, values)).rows[0].count,
+        ),
+        rows = (
+          await db.query(
+            `SELECT * FROM cases ${condition} ORDER BY updated_at DESC,id DESC LIMIT 20 OFFSET $4`,
+            [...values, params.offset],
+          )
+        ).rows as CaseRow[],
+        items: CaseSummary[] = [];
+      for (const row of rows) {
+        const decisions = await this.decisions(db, row.current_snapshot);
+        const bind = (
+          await db.query(
+            'SELECT b.status FROM bind_attempts b JOIN quotes q ON q.id=b.quote_id WHERE q.snapshot_id=$1 ORDER BY q.expires_at DESC LIMIT 1',
+            [row.current_snapshot],
+          )
+        ).rows[0];
+        items.push(this.summary(row, this.payload(row), this.status(row, decisions, bind?.status)));
+      }
+      return {
+        items,
+        total,
+        offset: params.offset,
+        nextOffset:
+          params.offset + items.length < total && params.offset + items.length <= 10000
+            ? params.offset + items.length
+            : null,
+      };
+    });
+  }
   async detail(ctx: Context, id: string): Promise<CaseDetail> {
     roles(ctx, ['customer', 'preparer', 'submitter']);
     return this.db.tx(ctx, async (db) => {
@@ -228,6 +348,12 @@ export class Platform {
           [id],
         )
       ).rows;
+      const imports = (
+        await db.query(
+          'SELECT id,declared_source_kind AS "sourceKind",accepted_count AS "acceptedCount",error_count AS "errorCount",applied_version AS "appliedVersion",created_at AS "createdAt" FROM import_batches WHERE case_id=$1 ORDER BY created_at DESC LIMIT 10',
+          [id],
+        )
+      ).rows;
       return {
         ...this.summary(row, p, this.status(row, decisions, bind?.status)),
         payload: p,
@@ -239,6 +365,7 @@ export class Platform {
         bind,
         audit,
         errors: validateSubmission(p),
+        imports,
       };
     });
   }
@@ -270,7 +397,11 @@ export class Platform {
   async update(ctx: Context, id: string, input: unknown) {
     roles(ctx, ['customer', 'preparer', 'submitter']);
     const body = z
-      .object({ expectedVersion: expected, payload: applicationSchema })
+      .object({
+        expectedVersion: expected,
+        payload: applicationSchema,
+        importBatchId: uuid.optional(),
+      })
       .strict()
       .parse(input);
     await this.db.tx(ctx, async (db) => {
@@ -283,10 +414,38 @@ export class Platform {
         );
       if (body.payload.kind !== row.kind)
         fail(400, 'KIND_IMMUTABLE', 'Application type cannot change.');
+      if (body.importBatchId) {
+        const batch = (
+          await db.query(
+            'SELECT * FROM import_batches WHERE id=$1 AND case_id=$2 AND tenant_id=$3 FOR UPDATE',
+            [body.importBatchId, id, ctx.tenantId],
+          )
+        ).rows[0];
+        if (
+          !batch ||
+          batch.actor_id !== ctx.userId ||
+          batch.applied_version !== null ||
+          batch.error_count !== 0 ||
+          batch.accepted_count !== body.payload.travellers.length ||
+          batch.rows_digest !== this.importDigest(body.payload.travellers)
+        )
+          fail(
+            409,
+            'IMPORT_CHANGED',
+            'Import preview does not match the saved manifest. Preview the current file again.',
+          );
+      }
       await db.query('UPDATE cases SET payload=$1,version=version+1,updated_at=now() WHERE id=$2', [
         encrypt(body.payload, `${ctx.tenantId}:${id}`, this.db.config.key),
         id,
       ]);
+      if (body.importBatchId) {
+        await db.query('UPDATE import_batches SET applied_version=$1 WHERE id=$2', [
+          row.version + 1,
+          body.importBatchId,
+        ]);
+        await this.audit(db, ctx, row, 'manifest.import.applied');
+      }
       await this.audit(db, ctx, row, 'draft.updated');
     });
     return this.detail(ctx, id);
@@ -303,6 +462,8 @@ export class Platform {
         const row = await this.row(db, id, true);
         if (row.status !== 'DRAFT' || row.version !== body.expectedVersion)
           fail(409, 'VERSION_CONFLICT', 'Draft changed or was submitted. Refresh and retry.');
+        if ((row.kind === 'individual') !== (ctx.role === 'customer'))
+          fail(403, 'ROLE_DENIED', 'This workspace cannot submit this application type.');
         const p = this.payload(row),
           errors = validateSubmission(p);
         if (errors.length)
@@ -314,8 +475,23 @@ export class Platform {
             },
             422,
           );
+        const profileIdentity = {
+            kind: row.kind === 'individual' ? ('personal' as const) : ('company' as const),
+            owner: row.kind === 'individual' ? row.owner_id : row.tenant_id,
+          },
+          profile = await this.profileRow(db, ctx, profileIdentity);
         const snapshotId = randomUUID(),
-          payload: Snapshot = { application: p, reference: row.reference, version: row.version };
+          payload: Snapshot = {
+            application: p,
+            reference: row.reference,
+            version: row.version,
+            profile: {
+              tenantId: row.tenant_id,
+              kind: profileIdentity.kind,
+              ownerId: profileIdentity.owner,
+              version: profile?.version ?? 0,
+            },
+          };
         await db.query(
           'INSERT INTO snapshots(id,case_id,tenant_id,version,payload,snapshot_hash,insured_hash) VALUES($1,$2,$3,$4,$5,$6,$7)',
           [
@@ -720,12 +896,33 @@ export class Platform {
       bind: detail.bind?.status,
     };
   }
-  preview(ctx: Context, input: unknown) {
+  async preview(ctx: Context, input: unknown) {
     roles(ctx, ['preparer', 'submitter']);
-    const { csv } = z
-      .object({ csv: z.string().max(512000) })
+    const { csv, caseId, sourceKind } = z
+      .object({ csv: z.string().max(512000), caseId: uuid, sourceKind: z.enum(['csv', 'xlsx']) })
       .strict()
       .parse(input);
-    return parseManifest(csv);
+    const result = parseManifest(csv),
+      id = randomUUID();
+    await this.db.tx(ctx, async (db) => {
+      const row = await this.row(db, caseId);
+      if (row.status !== 'DRAFT')
+        fail(409, 'DRAFT_REQUIRED', 'Import previews require a draft application.');
+      await db.query(
+        'INSERT INTO import_batches(id,tenant_id,case_id,actor_id,declared_source_kind,source_digest,rows_digest,accepted_count,error_count) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)',
+        [
+          id,
+          ctx.tenantId,
+          caseId,
+          ctx.userId,
+          sourceKind,
+          this.importDigest(csv),
+          this.importDigest(result.rows),
+          result.rows.length,
+          result.errors.length,
+        ],
+      );
+    });
+    return { ...result, batchId: id };
   }
 }

@@ -184,6 +184,15 @@ class Api {
   @Get('cases') async list(@Req() req: Request) {
     return this.platform.list(await this.auth.context(req));
   }
+  @Get('cases/page') async page(@Req() req: Request) {
+    return this.platform.page(await this.auth.context(req), req.query);
+  }
+  @Get('profile') async profile(@Req() req: Request) {
+    return this.platform.profile(await this.auth.context(req));
+  }
+  @Put('profile') async saveProfile(@Req() req: Request, @Body() body: unknown) {
+    return this.platform.saveProfile(await this.auth.context(req, true), body);
+  }
   @Post('cases') async create(@Req() req: Request, @Body() body: unknown) {
     return this.platform.create(await this.auth.context(req, true), body);
   }

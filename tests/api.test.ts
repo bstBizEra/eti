@@ -7,6 +7,7 @@ import { createApp } from '../server/app.js';
 import { loadConfig } from '../server/config.js';
 import { Database } from '../server/database.js';
 import type { Application } from '../shared/contracts.js';
+import { decrypt } from '../server/domain.js';
 
 let app: INestApplication, db: Database;
 const origin = 'http://127.0.0.1:5180';
@@ -436,5 +437,206 @@ test('QA-23 payment transition racing revision preserves a single current versio
     record.status === 'SUBMITTED'
       ? record.payment_status === 'SIMULATED_SUCCEEDED'
       : record.payment_status === 'PENDING',
+  );
+});
+
+test('PR-02 versioned profiles enforce membership, encryption, stale writes and frozen references', async () => {
+  const customer = await actor(1),
+    other = await actor(6),
+    operator = await actor(2),
+    preparer = await actor(7);
+  assert.equal((await customer.agent.get('/api/v1/profile').expect(200)).body.version, 0);
+  const details = {
+    displayName: 'Synthetic Mali',
+    contactEmail: 'synthetic@example.test',
+    contactPhone: '000000',
+    nationality: 'LA',
+  };
+  const attempts = await Promise.all([
+    send(customer, 'put', '/profile', { expectedVersion: 0, details }),
+    send(customer, 'put', '/profile', { expectedVersion: 0, details }),
+  ]);
+  assert.deepEqual(attempts.map((r) => r.status).sort(), [200, 409]);
+  const profile = (await customer.agent.get('/api/v1/profile').expect(200)).body;
+  assert.equal(profile.version, 1);
+  assert.deepEqual(profile.details, details);
+  assert.equal((await other.agent.get('/api/v1/profile').expect(200)).body.details, null);
+  await send(other, 'put', '/profile', {
+    expectedVersion: 0,
+    details: { ...details, displayName: 'Other owner' },
+  }).expect(200);
+  await db.tx({ userId: user(6), tenantId: other.tenant }, async (client) =>
+    assert.equal(
+      (
+        await client.query("SELECT 1 FROM profile_versions WHERE owner_id=$1 AND kind='personal'", [
+          user(1),
+        ])
+      ).rowCount,
+      0,
+    ),
+  );
+  const stored = (
+    await db.pool.query(
+      "SELECT payload FROM profile_versions WHERE owner_id=$1 AND kind='personal'",
+      [user(1)],
+    )
+  ).rows[0].payload;
+  assert.ok(!stored.includes('Synthetic Mali'));
+  await assert.rejects(
+    db.pool.query("UPDATE profile_versions SET payload='changed' WHERE owner_id=$1", [user(1)]),
+    /Immutable/,
+  );
+  const company = {
+    legalName: 'Synthetic Mekong Tours',
+    contactEmail: 'office@example.test',
+    contactPhone: '001122',
+    registrationReference: 'DEMO-REG',
+  };
+  await send(preparer, 'put', '/profile', { expectedVersion: 0, details: company }).expect(200);
+  assert.deepEqual((await operator.agent.get('/api/v1/profile').expect(200)).body.details, company);
+  const frozen = await submit(customer, await create(customer));
+  const snapshot = (
+    await db.pool.query('SELECT payload FROM snapshots WHERE id=$1', [frozen.snapshotId])
+  ).rows[0].payload;
+  const frozenProfile = decrypt<{
+    profile: { tenantId: string; kind: string; ownerId: string; version: number };
+  }>(snapshot, `${customer.tenant}:${frozen.snapshotId}`, db.config.key).profile;
+  assert.deepEqual(frozenProfile, {
+    tenantId: customer.tenant,
+    kind: 'personal',
+    ownerId: user(1),
+    version: 1,
+  });
+  await send(customer, 'put', '/profile', {
+    expectedVersion: 1,
+    details: { ...details, displayName: 'Synthetic updated' },
+  }).expect(200);
+  assert.equal(
+    decrypt<{ profile: { version: number } }>(
+      snapshot,
+      `${customer.tenant}:${frozen.snapshotId}`,
+      db.config.key,
+    ).profile.version,
+    1,
+  );
+});
+
+test('role change cannot bind an individual case to a company profile', async () => {
+  const customer = await actor(1),
+    c = await create(customer);
+  await db.pool.query("UPDATE memberships SET role='submitter' WHERE user_id=$1 AND tenant_id=$2", [
+    user(1),
+    customer.tenant,
+  ]);
+  try {
+    const reassigned = await actor(1);
+    await send(reassigned, 'post', `/cases/${c.id}/submit`, {
+      expectedVersion: c.version,
+      idempotencyKey: randomUUID(),
+      attested: true,
+    }).expect(403);
+    assert.equal(
+      (await reassigned.agent.get(`/api/v1/cases/${c.id}`).expect(200)).body.status,
+      'DRAFT',
+    );
+  } finally {
+    await db.pool.query(
+      "UPDATE memberships SET role='customer' WHERE user_id=$1 AND tenant_id=$2",
+      [user(1), customer.tenant],
+    );
+  }
+});
+
+test('application pages filter inside tenant scope without truncating after 100 items', async () => {
+  const own = await actor(6),
+    other = await actor(1);
+  const created = [];
+  for (let i = 0; i < 25; i++) created.push(await create(own));
+  const first = (await own.agent.get('/api/v1/cases/page?state=draft').expect(200)).body;
+  assert.equal(first.items.length, 20);
+  assert.equal(first.nextOffset, 20);
+  const second = (await own.agent.get('/api/v1/cases/page?state=draft&offset=20').expect(200)).body;
+  assert.equal(second.items.length, 5);
+  assert.equal(second.nextOffset, null);
+  assert.equal(
+    new Set([...first.items, ...second.items].map((c: { id: string }) => c.id)).size,
+    25,
+  );
+  const match = (await own.agent.get('/api/v1/cases/page?q=' + created[0].reference).expect(200))
+    .body;
+  assert.equal(match.total, 1);
+  assert.equal(match.items[0].id, created[0].id);
+  assert.equal(
+    (await other.agent.get('/api/v1/cases/page?q=' + created[0].reference).expect(200)).body.total,
+    0,
+  );
+  assert.equal((await own.agent.get('/api/v1/cases/page?q=%25').expect(200)).body.total, 0);
+  await own.agent.get('/api/v1/cases/page?offset=10001').expect(400);
+});
+
+test('PR-06 import preview lineage is scoped, keyed and applied only with matching draft rows', async () => {
+  const operator = await actor(2),
+    preparer = await actor(7),
+    unrelated = await actor(5),
+    c = await create(operator, 'group');
+  const csv =
+    'name,nationality,birthDate,documentNumber\nSynthetic Import,LA,1990-01-01,TEST-IMPORT\n';
+  await send(unrelated, 'post', '/imports/preview', {
+    caseId: c.id,
+    sourceKind: 'csv',
+    csv,
+  }).expect(404);
+  const preview = (
+    await send(preparer, 'post', '/imports/preview', {
+      caseId: c.id,
+      sourceKind: 'csv',
+      csv,
+    }).expect(201)
+  ).body;
+  assert.equal(preview.rows.length, 1);
+  assert.equal(preview.errors.length, 0);
+  const saved = (
+    await send(preparer, 'put', `/cases/${c.id}`, {
+      expectedVersion: 1,
+      payload: { ...c.payload, travellers: preview.rows },
+      importBatchId: preview.batchId,
+    }).expect(200)
+  ).body;
+  assert.equal(saved.imports[0].appliedVersion, 2);
+  assert.equal(saved.imports[0].sourceKind, 'csv');
+  assert.ok(!JSON.stringify(saved.imports).includes('TEST-IMPORT'));
+  const stored = (
+    await db.pool.query('SELECT source_digest,rows_digest FROM import_batches WHERE id=$1', [
+      preview.batchId,
+    ])
+  ).rows[0];
+  assert.ok(!JSON.stringify(stored).includes('TEST-IMPORT'));
+  await assert.rejects(
+    db.pool.query('DELETE FROM import_batches WHERE id=$1', [preview.batchId]),
+    /Immutable/,
+  );
+  await send(preparer, 'put', `/cases/${c.id}`, {
+    expectedVersion: 2,
+    payload: saved.payload,
+    importBatchId: preview.batchId,
+  }).expect(409);
+  const another = await send(operator, 'post', '/imports/preview', {
+    caseId: c.id,
+    sourceKind: 'csv',
+    csv,
+  }).expect(201);
+  await send(operator, 'put', `/cases/${c.id}`, {
+    expectedVersion: 2,
+    payload: { ...saved.payload, travellers: [{ ...preview.rows[0], name: 'Changed row' }] },
+    importBatchId: another.body.batchId,
+  }).expect(409);
+  const after = (await operator.agent.get(`/api/v1/cases/${c.id}`).expect(200)).body;
+  assert.equal(after.version, 2);
+  assert.equal(after.imports[0].appliedVersion, null);
+  await db.tx({ userId: user(5), tenantId: unrelated.tenant }, async (client) =>
+    assert.equal(
+      (await client.query('SELECT 1 FROM import_batches WHERE id=$1', [preview.batchId])).rowCount,
+      0,
+    ),
   );
 });
