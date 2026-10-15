@@ -1,0 +1,40 @@
+# eTravel Insurance Project Agent Instructions
+
+Status: project instructions for `bstBizEra/eti`, 15 October 2026.
+
+## Mission and sources
+
+Build the eTravel Insurance platform for individual travellers and group tours: a customer mobile/mini app and a responsive officer web app. `docs/Document_Register.md` maps the proposed product baselines. The BizTrust demonstrator is reference code and its synthetic payment or insurer results do not establish real coverage.
+
+Follow platform and security controls, the user's scoped request, this file and any closer `AGENTS.md`, then the relevant product documents and tool guidance. When sources conflict, surface the conflict and stop the affected change until it is resolved. The user's scoped request starts local project work.
+
+## Start a task
+
+1. Identify the repository root, branch, HEAD and worktree status. Preserve unrelated changes.
+2. Read `docs/Document_Register.md`, then only the BRD, PRD, FRD, FSD, TRD, ERD, QA and UX sections relevant to the task. Read the closest instruction file.
+3. State the requested outcome, affected files and callers, acceptance criteria, data sensitivity, verification and rollback before editing. Record unresolved decisions in `docs/Decision_Register.md`.
+4. Inspect actual code, migrations, CI and partner contracts before implementation. Product documents are proposals until reconciled with the repository.
+5. Make the smallest complete change and report exact commands, results, commit and environment. Use `PASS`, `FAIL`, `BLOCKED` or `NOT_RUN` precisely.
+
+## Product invariants
+
+- Identity → tenant context → object and field authorization → database isolation → audit evidence. Verify cross-tenant negatives before adding business scope.
+- A submitted tour contract version is immutable. A changed manifest, licence or itinerary needs a new snapshot and applicable ministry review. Never reuse approval from a stale version.
+- Government approval, payment settlement and insurer bind are independent authorities. Timeout, upload, QR display and a simulator result cannot advance them.
+- Real policy issuance requires the current insured-set hash, the applicable approval snapshot for a group, verified successful payment and authoritative insurer bind. Synthetic evidence provides no coverage.
+- Agency reviewers receive case- and purpose-scoped access, not unrestricted operator-tenant membership. Licence uploads alone do not mean ministry verification.
+- Identity documents and medical or insurance data are sensitive. Keep raw IDs, credentials and unapproved personal data out of prompts, logs, fixtures and issues.
+
+## Delivery workflow
+
+Use `DISCOVER → PLAN → BUILD → VERIFY → REVIEW → DELIVER → LEARN`. A user request can authorize local project work; do not invent legal, ministry, payment, insurer or production authority from it. Keep decisions in ADRs, versioned artifacts in Git and runtime facts in observability.
+
+For code changes, work on a feature branch and use a reviewed pull request. Trace requirement → change → test → exact commit and CI result → reviewer decision. Relevant tests cover authorization, tenant isolation, concurrency, idempotency and rollback. A passing local check does not prove a merged, hosted or production state. Do not send external messages, deploy, merge, modify production data or invoke real payment or insurance endpoints without the user's scoped instruction and a verified environment contract.
+
+Skills are procedures, not authority. Prefer existing project or installed capabilities; evaluate a no-skill baseline before creating a new project skill, then run the same scenarios with it. Verify actual Codex and Claude loading before claiming portability. Treat DCAgent as unsupported until its target runtime is observed. Count only distinct executed corrections for a failed criterion; after the third failure, stop editing and perform read-only research before another attempt. Keep learning task-local until a reviewed change improves the project workflow.
+
+For design-system work, use `docs/UX_Flow_Design_System.md`. When UI source is absent, produce a docs-only proposal labeled unimplemented, with Lao text, mobile/responsive, keyboard and contrast checks. Stop dependent component or token implementation on unresolved ADRs.
+
+## Handoff
+
+Report the request and scope, files and commit, checks and exact results, evidence paths, unresolved risks, next action and reviewer status. Label unrun checks `NOT_RUN` and decisions awaiting a person `PENDING`; never claim coverage, release or production acceptance from draft documents or synthetic tests.
