@@ -120,6 +120,16 @@
       .summary th {
         font-size: 0.78rem;
       }
+      .roster {
+        min-width: 680px;
+      }
+      .premium {
+        min-width: 620px;
+      }
+      .benefits th:last-child,
+      .benefits td:last-child {
+        width: 28%;
+      }
       .detail th {
         width: 34%;
       }
@@ -213,7 +223,7 @@
         <div class="brand">eTI SAMPLE<small>eTravel Insurance Project</small></div>
         <div class="heading">
           <span class="lo">Lao title pending review</span>
-          <h1>eTI Project Contract</h1>
+          <h1>eTI Project Contract &amp; Insurance Request Schedule</h1>
         </div>
       </header>
       <strong class="draft">SYNTHETIC SAMPLE · NOT VALID FOR ISSUANCE</strong>
@@ -226,54 +236,80 @@
 
       <section class="section" aria-labelledby="project-title">
         <div id="project-title" class="section-title">
-          <span class="lo">Lao label pending review</span>Project Information
+          <span class="lo">Lao label pending review</span>Title and Request Detail
         </div>
+        <p class="muted">
+          Project contract SAMPLE-ETI-2026-001 · case SAMPLE-CASE-001 · version DRAFT 1 · recorded
+          16 Oct 2026 16:00 Asia/Vientiane (sample) · issuer not approved
+        </p>
         <div class="scroll">
           <table class="summary">
             <thead>
               <tr>
-                <th scope="col">Project contract ID</th>
-                <th scope="col">Version / issue time</th>
-                <th scope="col">Customer or operator</th>
-                <th scope="col">Selected insurer</th>
+                <th scope="col">Insurer policy number</th>
+                <th scope="col">Type of cover</th>
+                <th scope="col">Package</th>
+                <th scope="col">Travel agent name</th>
                 <th scope="col">Border access</th>
               </tr>
             </thead>
             <tbody>
               <tr>
-                <td>SAMPLE-ETI-2026-001</td>
-                <td>DRAFT 1 · Asia/Vientiane (sample)</td>
+                <td>NOT ISSUED</td>
+                <td>Group travel request (demo)</td>
+                <td>Gold demo v1 (unapproved)</td>
                 <td>Example Tour Company (fictional)</td>
-                <td>Insurer A (demo) - Gold demo v1</td>
                 <td>Friendship Bridge 1 (example)</td>
               </tr>
             </tbody>
           </table>
         </div>
+        <p class="muted">
+          Selected insurer: Insurer A (demonstration). The insurer policy number remains pending
+          until authoritative insurer issuance.
+        </p>
       </section>
 
       <section class="section" aria-labelledby="roster-title">
         <div id="roster-title" class="section-title">
-          <span class="lo">Lao label pending review</span>Traveller Request
+          <span class="lo">Lao label pending review</span>Traveller List · Restricted Annex
         </div>
+        <p class="muted">Frozen roster roster-v1 (sample) · DEMO-ONLY · 2 travellers</p>
         <div class="scroll">
-          <table class="detail">
+          <table class="roster">
+            <thead>
+              <tr>
+                <th scope="col">No.</th>
+                <th scope="col">Traveller name</th>
+                <th scope="col">Gender</th>
+                <th scope="col">Passport No.</th>
+                <th scope="col">Date of birth</th>
+                <th scope="col">Nationality</th>
+              </tr>
+            </thead>
             <tbody>
               <tr>
-                <th scope="row">Shared case and roster</th>
-                <td>SAMPLE-CASE-001 · roster-v1 (sample) · DEMO-ONLY</td>
+                <td>1</td>
+                <td>Sample Traveller One</td>
+                <td>F</td>
+                <td>DEMO-PASS-001</td>
+                <td>01 Jan 1990</td>
+                <td>Sample nationality</td>
               </tr>
               <tr>
-                <th scope="row">Traveller count</th>
-                <td>3 fictional travellers</td>
+                <td>2</td>
+                <td>Sample Traveller Two</td>
+                <td>M</td>
+                <td>DEMO-PASS-002</td>
+                <td>02 Feb 1992</td>
+                <td>Sample nationality</td>
               </tr>
             </tbody>
           </table>
         </div>
         <p class="muted">
-          The detailed traveller manifest is a restricted annex linked to this roster version.
-          Passport numbers, birth dates and medical data are excluded from this shared layout, email
-          alerts and public QR.
+          Render identity fields only in an access-controlled annex after privacy approval. Never
+          place passport numbers, birth dates or medical data in email alerts or public QR.
         </p>
       </section>
 
@@ -285,8 +321,16 @@
           <table class="detail">
             <tbody>
               <tr>
-                <th scope="row">Departure and return</th>
-                <td>1 Nov 2026 – 7 Nov 2026 · Asia/Vientiane (sample)</td>
+                <th scope="row">Departure date</th>
+                <td>1 Nov 2026 · Friendship Bridge 1 (example)</td>
+              </tr>
+              <tr>
+                <th scope="row">Requested coverage period</th>
+                <td>1 Nov 2026 – 7 Nov 2026 (7 days) · Asia/Vientiane (sample)</td>
+              </tr>
+              <tr>
+                <th scope="row">Insurer policy issue date</th>
+                <td>NOT ISSUED · no coverage inferred</td>
               </tr>
               <tr>
                 <th scope="row">Route and trip version</th>
@@ -299,29 +343,75 @@
 
       <section class="section" aria-labelledby="payment-title">
         <div id="payment-title" class="section-title">
-          <span class="lo">Lao label pending review</span>Payment Information
+          <span class="lo">Lao label pending review</span>Proposed Premium Information (LAK)
         </div>
         <div class="scroll">
-          <table class="detail">
+          <table class="premium">
             <tbody>
               <tr>
-                <th scope="row">Verified payment status</th>
-                <td>SIMULATED - no provider confirmation · DEMO-PAY-001</td>
+                <th scope="row">Proposed premium per traveller</th>
+                <td>100,000</td>
+                <th scope="row">Duty rate</th>
+                <td>10% (illustrative)</td>
               </tr>
               <tr>
-                <th scope="row">Amount and currency</th>
-                <td>250,000 LAK (illustrative, not charged) · Gold demo quote v1 (unapproved)</td>
+                <th scope="row">Traveller count</th>
+                <td>2</td>
+                <th scope="row">Duty amount</th>
+                <td>20,000</td>
               </tr>
               <tr>
-                <th scope="row">Confirmed at</th>
-                <td>16 Oct 2026, 16:00 Asia/Vientiane (simulated)</td>
+                <th scope="row">Base premium</th>
+                <td>200,000</td>
+                <th scope="row">Registration fee</th>
+                <td>10,000</td>
+              </tr>
+              <tr>
+                <th scope="row" colspan="3">Illustrative total premium (LAK)</th>
+                <td><strong>230,000 (illustrative, not charged)</strong></td>
               </tr>
             </tbody>
           </table>
         </div>
         <p class="muted">
-          This is not a payment-provider receipt. Collection, cancellation and refund rules require
-          approved terms.
+          Quote Gold demo quote v1 (unapproved) · payment SIMULATED; no provider confirmation ·
+          provider reference DEMO-PAY-001 · checked 16 Oct 2026 16:00 Asia/Vientiane (simulated).
+          These figures require insurer and payment approval; this page is not a payment-provider
+          receipt.
+        </p>
+      </section>
+
+      <section class="section" aria-labelledby="benefits-title">
+        <div id="benefits-title" class="section-title">
+          <span class="lo">Lao label pending review</span>Proposed Benefits · Not Effective Cover
+        </div>
+        <div class="scroll">
+          <table class="benefits">
+            <thead>
+              <tr>
+                <th scope="col">Benefit requested</th>
+                <th scope="col">Illustrative limit (LAK)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Emergency medical expense (illustrative)</td>
+                <td>10,000,000</td>
+              </tr>
+              <tr>
+                <td>Accidental death (illustrative)</td>
+                <td>20,000,000</td>
+              </tr>
+              <tr>
+                <td>Baggage loss (illustrative)</td>
+                <td>1,000,000</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="muted">
+          Insurer product, limits, exclusions and policy wording are pending approval. This table
+          does not establish cover.
         </p>
       </section>
 
@@ -372,6 +462,10 @@
                 <th scope="row">Amendment, cancellation and refund</th>
                 <td class="pending">Not approved - cancellation and refund rules pending</td>
               </tr>
+              <tr>
+                <th scope="row">Insurer policy terms</th>
+                <td class="pending">Not supplied - no insurer policy</td>
+              </tr>
             </tbody>
           </table>
         </div>
@@ -379,8 +473,9 @@
 
       <footer class="footer muted">
         <div class="verify">
-          <strong>Verification reference</strong><br />No live verification (sample)<br />QR layout
-          reserved until verifier access and disclosure rules are approved.
+          <strong>Support and verification</strong><br />No live hotline (sample) · No live
+          verification (sample)<br />QR layout reserved until verifier access and disclosure rules
+          are approved.
         </div>
         <div class="signature">
           <span class="pending">No signature - sample only</span><br />eTI issuing entity · not an

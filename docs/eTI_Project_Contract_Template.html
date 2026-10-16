@@ -119,6 +119,16 @@
       .summary th {
         font-size: 0.78rem;
       }
+      .roster {
+        min-width: 680px;
+      }
+      .premium {
+        min-width: 620px;
+      }
+      .benefits th:last-child,
+      .benefits td:last-child {
+        width: 28%;
+      }
       .detail th {
         width: 34%;
       }
@@ -212,7 +222,7 @@
         <div class="brand">[Approved project name]<small>eTravel Insurance Project</small></div>
         <div class="heading">
           <span class="lo">[Approved Lao project-contract title]</span>
-          <h1>eTI Project Contract</h1>
+          <h1>eTI Project Contract &amp; Insurance Request Schedule</h1>
         </div>
       </header>
       <strong class="draft">DRAFT TEMPLATE · NOT VALID FOR ISSUANCE</strong>
@@ -224,54 +234,75 @@
 
       <section class="section" aria-labelledby="project-title">
         <div id="project-title" class="section-title">
-          <span class="lo">[Approved Lao section title]</span>Project Information
+          <span class="lo">[Approved Lao section title]</span>Title and Request Detail
         </div>
+        <p class="muted">
+          Project contract [eTI contract ID] · case [Opaque case ID] · version [Version] · recorded
+          [Record time] · issuer [Approved eTI issuing entity]
+        </p>
         <div class="scroll">
           <table class="summary">
             <thead>
               <tr>
-                <th scope="col">Project contract ID</th>
-                <th scope="col">Version / issue time</th>
-                <th scope="col">Customer or operator</th>
-                <th scope="col">Selected insurer</th>
+                <th scope="col">Insurer policy number</th>
+                <th scope="col">Type of cover</th>
+                <th scope="col">Package</th>
+                <th scope="col">Travel agent name</th>
                 <th scope="col">Border access</th>
               </tr>
             </thead>
             <tbody>
               <tr>
-                <td>[eTI contract ID]</td>
-                <td>[Version] · [Time zone]</td>
+                <td>[Pending insurer policy number]</td>
+                <td>[Requested cover type]</td>
+                <td>[Proposed package and version]</td>
                 <td>[Verified legal name]</td>
-                <td>[Approved legal name and product version]</td>
                 <td>[Trip reference]</td>
               </tr>
             </tbody>
           </table>
         </div>
+        <p class="muted">
+          Selected insurer: [Approved insurer legal name]. The insurer policy number remains pending
+          until authoritative insurer issuance.
+        </p>
       </section>
 
       <section class="section" aria-labelledby="roster-title">
         <div id="roster-title" class="section-title">
-          <span class="lo">[Approved Lao section title]</span>Traveller Request
+          <span class="lo">[Approved Lao section title]</span>Traveller List · Restricted Annex
         </div>
+        <p class="muted">
+          Frozen roster [Frozen roster version] · [Integrity reference] · [Count from frozen roster]
+          travellers
+        </p>
         <div class="scroll">
-          <table class="detail">
-            <tbody>
+          <table class="roster">
+            <thead>
               <tr>
-                <th scope="row">Shared case and roster</th>
-                <td>[Opaque case ID] · [Frozen roster version] · [Integrity reference]</td>
+                <th scope="col">No.</th>
+                <th scope="col">Traveller name</th>
+                <th scope="col">Gender</th>
+                <th scope="col">Passport No.</th>
+                <th scope="col">Date of birth</th>
+                <th scope="col">Nationality</th>
               </tr>
+            </thead>
+            <tbody data-repeat="Traveller_List">
               <tr>
-                <th scope="row">Traveller count</th>
-                <td>[Count from frozen roster]</td>
+                <td>[Traveller number]</td>
+                <td>[Traveller name]</td>
+                <td>[Gender]</td>
+                <td>[Protected passport number]</td>
+                <td>[Date of birth]</td>
+                <td>[Nationality]</td>
               </tr>
             </tbody>
           </table>
         </div>
         <p class="muted">
-          The detailed traveller manifest is a restricted annex linked to this roster version.
-          Passport numbers, birth dates and medical data are excluded from this shared layout, email
-          alerts and public QR.
+          Render identity fields only in an access-controlled annex after privacy approval. Never
+          place passport numbers, birth dates or medical data in email alerts or public QR.
         </p>
       </section>
 
@@ -283,8 +314,16 @@
           <table class="detail">
             <tbody>
               <tr>
-                <th scope="row">Departure and return</th>
-                <td>[Start date] – [End date] · [Time zone]</td>
+                <th scope="row">Departure date</th>
+                <td>[Departure date] · [Border access detail]</td>
+              </tr>
+              <tr>
+                <th scope="row">Requested coverage period</th>
+                <td>[Start date] – [End date] ([Travel days] days) · [Time zone]</td>
+              </tr>
+              <tr>
+                <th scope="row">Insurer policy issue date</th>
+                <td>[Pending insurer issue date] · no coverage inferred</td>
               </tr>
               <tr>
                 <th scope="row">Route and trip version</th>
@@ -297,29 +336,68 @@
 
       <section class="section" aria-labelledby="payment-title">
         <div id="payment-title" class="section-title">
-          <span class="lo">[Approved Lao section title]</span>Payment Information
+          <span class="lo">[Approved Lao section title]</span>Proposed Premium Information
+          ([Currency])
         </div>
         <div class="scroll">
-          <table class="detail">
+          <table class="premium">
             <tbody>
               <tr>
-                <th scope="row">Verified payment status</th>
-                <td>[Provider-confirmed status] · [Provider reference]</td>
+                <th scope="row">Proposed premium per traveller</th>
+                <td>[Premium per traveller]</td>
+                <th scope="row">Duty rate</th>
+                <td>[Duty rate]</td>
               </tr>
               <tr>
-                <th scope="row">Amount and currency</th>
-                <td>[Exact amount] [Currency] · [Accepted quote and terms version]</td>
+                <th scope="row">Traveller count</th>
+                <td>[Count from frozen roster]</td>
+                <th scope="row">Duty amount</th>
+                <td>[Duty amount]</td>
               </tr>
               <tr>
-                <th scope="row">Confirmed at</th>
-                <td>[Date, time and time zone]</td>
+                <th scope="row">Base premium</th>
+                <td>[Base premium]</td>
+                <th scope="row">Registration fee</th>
+                <td>[Registration fee]</td>
+              </tr>
+              <tr>
+                <th scope="row" colspan="3">Illustrative total premium ([Currency])</th>
+                <td><strong>[Total premium]</strong></td>
               </tr>
             </tbody>
           </table>
         </div>
         <p class="muted">
-          This is not a payment-provider receipt. Collection, cancellation and refund rules require
-          approved terms.
+          Quote [Accepted quote and terms version] · payment [Provider-confirmed status] · provider
+          reference [Provider reference] · checked [Date, time and time zone]. These figures require
+          insurer and payment approval; this page is not a payment-provider receipt.
+        </p>
+      </section>
+
+      <section class="section" aria-labelledby="benefits-title">
+        <div id="benefits-title" class="section-title">
+          <span class="lo">[Approved Lao section title]</span>Proposed Benefits · Not Effective
+          Cover
+        </div>
+        <div class="scroll">
+          <table class="benefits">
+            <thead>
+              <tr>
+                <th scope="col">Benefit requested</th>
+                <th scope="col">Illustrative limit ([Currency])</th>
+              </tr>
+            </thead>
+            <tbody data-repeat="Benefits">
+              <tr>
+                <td>[Benefit name]</td>
+                <td>[Illustrative benefit limit]</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="muted">
+          Insurer product, limits, exclusions and policy wording are pending approval. This table
+          does not establish cover.
         </p>
       </section>
 
@@ -373,6 +451,10 @@
                 <th scope="row">Amendment, cancellation and refund</th>
                 <td class="pending">[Approved project and payment rules required]</td>
               </tr>
+              <tr>
+                <th scope="row">Insurer policy terms</th>
+                <td class="pending">[Insurer-issued wording and exclusions pending]</td>
+              </tr>
             </tbody>
           </table>
         </div>
@@ -380,8 +462,9 @@
 
       <footer class="footer muted">
         <div class="verify">
-          <strong>Verification reference</strong><br />[Authenticated eTI portal reference, if
-          approved]<br />QR layout reserved until verifier access and disclosure rules are approved.
+          <strong>Support and verification</strong><br />[Approved support hotline] · [Authenticated
+          eTI portal reference, if approved]<br />QR layout reserved until verifier access and
+          disclosure rules are approved.
         </div>
         <div class="signature">
           <span class="pending">[eTI signer and signature method awaiting approval]</span><br />eTI
