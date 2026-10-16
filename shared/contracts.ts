@@ -51,7 +51,7 @@ export const applicationSchema = z
 export type Application = z.infer<typeof applicationSchema>;
 export type Traveller = z.infer<typeof travellerSchema>;
 export type FieldError = { path: string; message: string };
-export type Role = 'customer' | 'preparer' | 'submitter' | 'tourism' | 'security';
+export type Role = 'customer' | 'preparer' | 'submitter' | 'tourism' | 'security' | 'insurer';
 export type Context = { userId: string; tenantId: string; role: Role; name: string };
 export const personalProfileSchema = z
   .object({
@@ -106,6 +106,8 @@ export type CaseDetail = CaseSummary & {
   quotes: Quote[];
   payments: Payment[];
   bind: { status: string } | null;
+  provisional: { status: string; createdAt: string } | null;
+  insurerTask: { status: string } | null;
   audit: { action: string; createdAt: string; actor: string }[];
   errors: FieldError[];
   imports: {
@@ -137,4 +139,15 @@ export type Payment = {
   amountMinor: number;
   currency: string;
   synthetic: boolean;
+};
+export type InsurerTask = {
+  id: string;
+  caseReference: string;
+  insurerId: string;
+  productName: string;
+  travellerCount: number;
+  amountMinor: number;
+  currency: string;
+  status: 'PRE_REVIEW_DEMO';
+  createdAt: string;
 };

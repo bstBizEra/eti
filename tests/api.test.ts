@@ -603,6 +603,74 @@ test('insurance-first can submit TeleTour after payment while issuance remains p
   assert.equal(result.noCoverage, true);
 });
 
+test('successful group demo payment creates one private insurer pre-review task', async () => {
+  const operator = await actor(2),
+    insurerA = await actor(8),
+    insurerB = await actor(9),
+    insurance = await submit(operator, await create(operator, 'group'));
+  const quoted = (
+    await send(operator, 'post', `/cases/${insurance.id}/quotes`, {
+      productId: 'gold-demo',
+      insurerId: 'demo-a',
+    }).expect(201)
+  ).body;
+  const quote = quoted.quotes[0];
+  await send(operator, 'post', `/quotes/${quote.id}/accept`, {
+    termsVersion: quote.termsVersion,
+    accepted: true,
+  }).expect(201);
+  const payment = (
+    await send(operator, 'post', `/quotes/${quote.id}/payment`, {
+      idempotencyKey: randomUUID(),
+      method: 'card',
+    }).expect(201)
+  ).body;
+  await send(operator, 'post', `/payments/${payment.id}/simulate`, {
+    outcome: 'success',
+  }).expect(201);
+  await send(operator, 'post', `/payments/${payment.id}/simulate`, {
+    outcome: 'success',
+  }).expect(201);
+  const detail = (await operator.agent.get(`/api/v1/cases/${insurance.id}`).expect(200)).body;
+  assert.equal(detail.provisional.status, 'DEMO_PAYMENT_RECEIVED');
+  assert.equal(detail.bind, null);
+  const tasks = (await insurerA.agent.get('/api/v1/insurer/tasks').expect(200)).body;
+  const own = tasks.filter(
+    (task: { caseReference: string }) => task.caseReference === insurance.reference,
+  );
+  assert.equal(own.length, 1);
+  assert.equal(own[0].status, 'PRE_REVIEW_DEMO');
+  assert.equal(own[0].travellerCount, 1);
+  assert.ok(!JSON.stringify(own).includes('Synthetic Traveller'));
+  assert.ok(!JSON.stringify(own).includes('documentNumber'));
+  await insurerB.agent.get(`/api/v1/insurer/tasks/${own[0].id}`).expect(404);
+  assert.ok(
+    !(await insurerB.agent.get('/api/v1/insurer/tasks').expect(200)).body.some(
+      (task: { caseReference: string }) => task.caseReference === insurance.reference,
+    ),
+  );
+  await operator.agent.get('/api/v1/insurer/tasks').expect(403);
+  await db.tx({ userId: user(9), tenantId: insurerB.tenant }, async (client) =>
+    assert.equal(
+      (await client.query('SELECT id FROM insurer_tasks WHERE id=$1', [own[0].id])).rowCount,
+      0,
+    ),
+  );
+  assert.equal(
+    (await db.pool.query('SELECT count(*) FROM insurer_tasks WHERE case_id=$1', [insurance.id]))
+      .rows[0].count,
+    '1',
+  );
+  assert.equal(
+    (
+      await db.pool.query('SELECT count(*) FROM notification_records WHERE case_id=$1', [
+        insurance.id,
+      ])
+    ).rows[0].count,
+    '1',
+  );
+});
+
 test('group QR reports failed payment and terminal synthetic bind outcomes', async () => {
   const operator = await actor(2);
   for (const outcome of ['failure', 'decline', 'unknown'] as const) {

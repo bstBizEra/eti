@@ -15,7 +15,7 @@ import {
   Headphones,
   LockKeyhole,
 } from 'lucide-react';
-import type { CaseDetail, CaseSummary } from '../shared/contracts';
+import type { CaseDetail, CaseSummary, InsurerTask } from '../shared/contracts';
 import { api, ApiError, type Me, type Actor, type Review, type CasePage } from './lib';
 import { Brand, ErrorBox, PageHeading } from './components';
 import { Overview, ApplicationList } from './Overview';
@@ -23,6 +23,7 @@ import { NewApplication, ApplicationDetail } from './Applications';
 import { ReviewWorkspace } from './Reviews';
 import { ProfileEditor } from './Profile';
 import { Verification } from './Verification';
+import { InsurerWorkspace } from './Insurer';
 function useRoute() {
   const [route, setRoute] = useState(location.hash.slice(1) || 'overview');
   useEffect(() => {
@@ -48,6 +49,7 @@ export function App() {
     [offset, setOffset] = useState(0),
     [detail, setDetail] = useState<CaseDetail | null>(null),
     [reviews, setReviews] = useState<Review[]>([]),
+    [insurerTasks, setInsurerTasks] = useState<InsurerTask[]>([]),
     [revision, setRevision] = useState(0),
     [lao, setLao] = useState(false);
   useEffect(() => {
@@ -70,7 +72,16 @@ export function App() {
     setDetail(null);
     const run = async () => {
       try {
-        if (me.role === 'tourism' || me.role === 'security') {
+        if (me.role === 'insurer') {
+          const result = await api<InsurerTask[]>(
+            '/insurer/tasks',
+            me,
+            'GET',
+            undefined,
+            abort.signal,
+          );
+          if (active) setInsurerTasks(result);
+        } else if (me.role === 'tourism' || me.role === 'security') {
           const result = await api<Review[]>('/reviews', me, 'GET', undefined, abort.signal);
           if (active) setReviews(result);
         } else {
@@ -98,7 +109,7 @@ export function App() {
     };
   }, [me, route, revision]);
   useEffect(() => {
-    if (!me || route !== 'applications') return;
+    if (!me || me.role === 'insurer' || route !== 'applications') return;
     const abort = new AbortController();
     const query = new URLSearchParams({
       q: search,
@@ -153,6 +164,7 @@ export function App() {
     });
   }
   const reviewer = me?.role === 'tourism' || me?.role === 'security';
+  const insurer = me?.role === 'insurer';
   if (loading)
     return (
       <div className="initial-loading" role="status">
@@ -245,15 +257,17 @@ export function App() {
         </footer>
       </div>
     );
-  const nav = [
-    { id: 'overview', name: lao ? 'ພາບລວມ' : 'Overview', icon: LayoutDashboard },
-    {
-      id: reviewer ? 'reviews' : 'applications',
-      name: reviewer ? (lao ? 'ການທົບທວນ' : 'Review queue') : lao ? 'ໃບສະໝັກ' : 'Applications',
-      icon: reviewer ? ListChecks : BriefcaseBusiness,
-    },
-    ...(!reviewer ? [{ id: 'profile', name: 'Profile', icon: UserRound }] : []),
-  ];
+  const nav = insurer
+    ? [{ id: 'overview', name: 'Insurer queue', icon: BriefcaseBusiness }]
+    : [
+        { id: 'overview', name: lao ? 'ພາບລວມ' : 'Overview', icon: LayoutDashboard },
+        {
+          id: reviewer ? 'reviews' : 'applications',
+          name: reviewer ? (lao ? 'ການທົບທວນ' : 'Review queue') : lao ? 'ໃບສະໝັກ' : 'Applications',
+          icon: reviewer ? ListChecks : BriefcaseBusiness,
+        },
+        ...(!reviewer ? [{ id: 'profile', name: 'Profile', icon: UserRound }] : []),
+      ];
   return (
     <div className="shell">
       <a className="skip-link" href="#main-content">
@@ -302,7 +316,9 @@ export function App() {
           <div>
             <span className="breadcrumb">Workspace</span>
             <ChevronRight size={14} />
-            <strong>{reviewer ? 'Officer portal' : 'Travel desk'}</strong>
+            <strong>
+              {insurer ? 'Insurer portal' : reviewer ? 'Officer portal' : 'Travel desk'}
+            </strong>
           </div>
           <div className="top-actions">
             <button
@@ -335,6 +351,7 @@ export function App() {
                     const user = await api<Me>('/me', { ...me, tenantId });
                     setCases([]);
                     setReviews([]);
+                    setInsurerTasks([]);
                     setDetail(null);
                     setMe(user);
                     location.hash = 'overview';
@@ -374,7 +391,9 @@ export function App() {
         )}
         <main id="main-content" tabIndex={-1}>
           <ErrorBox error={error} clear={() => setError(null)} />
-          {route.startsWith('verify/') ? (
+          {insurer ? (
+            <InsurerWorkspace tasks={insurerTasks} />
+          ) : route.startsWith('verify/') ? (
             <Verification token={route.slice(7)} me={me} />
           ) : reviewer ? (
             <ReviewWorkspace reviews={reviews} me={me} busy={busy} act={act} />

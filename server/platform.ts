@@ -14,6 +14,7 @@ import {
   type Payment,
   type Profile,
   type Traveller,
+  type InsurerTask,
 } from '../shared/contracts.js';
 import { Database } from './database.js';
 import { fail } from './auth.js';
@@ -59,6 +60,12 @@ const sharedTrip = (p: Application) => ({
   destination: p.destination,
   travellers: p.travellers,
 });
+const demoInsurerTenants: Record<string, string> = Object.fromEntries(
+  ['a', 'b', 'c', 'd', 'e'].map((letter, index) => [
+    `demo-${letter}`,
+    `00000000-0000-4000-8000-${String(index + 201).padStart(12, '0')}`,
+  ]),
+);
 const roles = (ctx: Context, allowed: string[]) => {
   if (!allowed.includes(ctx.role))
     fail(403, 'ROLE_DENIED', 'Your role cannot perform this action.');
@@ -84,6 +91,17 @@ const paymentView = (p: Record<string, unknown>): Payment => ({
   currency: String(p.currency),
   synthetic: Boolean(p.synthetic),
 });
+const insurerTaskView = (row: Record<string, unknown>): InsurerTask => ({
+  id: String(row.id),
+  caseReference: String(row.case_reference),
+  insurerId: String(row.insurer_id),
+  productName: String(row.product_name),
+  travellerCount: Number(row.traveller_count),
+  amountMinor: Number(row.amount_minor),
+  currency: String(row.currency),
+  status: 'PRE_REVIEW_DEMO',
+  createdAt: new Date(row.created_at as string).toISOString(),
+});
 
 export class Platform {
   constructor(readonly db: Database) {}
@@ -93,6 +111,33 @@ export class Platform {
       "INSERT INTO trip_memberships(id,case_id,tenant_id,source) SELECT unnest($1::uuid[]),$2,$3,'case'",
       [ids, caseId, ctx.tenantId],
     );
+  }
+  async insurerTasks(ctx: Context): Promise<InsurerTask[]> {
+    roles(ctx, ['insurer']);
+    this.demo();
+    return this.db.tx(ctx, async (db) =>
+      (
+        await db.query(
+          'SELECT * FROM insurer_tasks WHERE insurer_tenant_id=$1 ORDER BY created_at DESC LIMIT 100',
+          [ctx.tenantId],
+        )
+      ).rows.map(insurerTaskView),
+    );
+  }
+  async insurerTask(ctx: Context, id: string): Promise<InsurerTask> {
+    roles(ctx, ['insurer']);
+    this.demo();
+    uuid.parse(id);
+    return this.db.tx(ctx, async (db) => {
+      const task = (
+        await db.query('SELECT * FROM insurer_tasks WHERE id=$1 AND insurer_tenant_id=$2', [
+          id,
+          ctx.tenantId,
+        ])
+      ).rows[0];
+      if (!task) fail(404, 'NOT_FOUND', 'Insurer task was not found.');
+      return insurerTaskView(task);
+    });
   }
   private groupTravellers(previous: Traveller[], incoming: Traveller[]) {
     const known = new Set(previous.map((row) => row.membershipId).filter(Boolean));
@@ -415,6 +460,19 @@ export class Platform {
             [row.current_snapshot],
           )
         ).rows[0] ?? null;
+      const provisional =
+        (
+          await db.query(
+            'SELECT status,created_at AS "createdAt" FROM provisional_confirmations WHERE snapshot_id=$1',
+            [row.current_snapshot],
+          )
+        ).rows[0] ?? null;
+      const insurerTask =
+        (
+          await db.query('SELECT status FROM insurer_tasks WHERE snapshot_id=$1', [
+            row.current_snapshot,
+          ])
+        ).rows[0] ?? null;
       const snapshot = (
         await db.query('SELECT snapshot_hash FROM snapshots WHERE id=$1', [row.current_snapshot])
       ).rows[0];
@@ -485,6 +543,8 @@ export class Platform {
         quotes,
         payments,
         bind,
+        provisional,
+        insurerTask,
         audit,
         errors: validateInsuranceSubmission(p),
         imports,
@@ -1107,7 +1167,7 @@ export class Platform {
         fail(409, 'SNAPSHOT_CHANGED', 'This payment belongs to a superseded version.');
       const p = (
         await db.query(
-          'SELECT p.*,q.case_id,q.snapshot_id FROM payments p JOIN quotes q ON q.id=p.quote_id JOIN cases c ON c.id=q.case_id AND c.current_snapshot=q.snapshot_id WHERE p.id=$1 FOR UPDATE OF p',
+          'SELECT p.*,q.case_id,q.snapshot_id,q.insurer_id,q.product_name FROM payments p JOIN quotes q ON q.id=p.quote_id JOIN cases c ON c.id=q.case_id AND c.current_snapshot=q.snapshot_id WHERE p.id=$1 FOR UPDATE OF p',
           [id],
         )
       ).rows[0];
@@ -1124,6 +1184,40 @@ export class Platform {
           'payment.' + status.toLowerCase(),
           p.snapshot_id,
         );
+        if (status === 'SIMULATED_SUCCEEDED' && current.kind === 'group') {
+          await db.query(
+            "INSERT INTO provisional_confirmations(id,case_id,tenant_id,snapshot_id,payment_id,status) VALUES($1,$2,$3,$4,$5,'DEMO_PAYMENT_RECEIVED')",
+            [randomUUID(), current.id, ctx.tenantId, p.snapshot_id, p.id],
+          );
+          const insurerTenant = demoInsurerTenants[p.insurer_id];
+          if (insurerTenant) {
+            const taskId = randomUUID();
+            await db.query(
+              "INSERT INTO insurer_tasks(id,case_id,tenant_id,insurer_tenant_id,snapshot_id,quote_id,payment_id,insurer_id,case_reference,product_name,traveller_count,amount_minor,currency,status) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'PRE_REVIEW_DEMO')",
+              [
+                taskId,
+                current.id,
+                ctx.tenantId,
+                insurerTenant,
+                p.snapshot_id,
+                p.quote_id,
+                p.id,
+                p.insurer_id,
+                current.reference,
+                p.product_name,
+                this.payload(current).travellers.length,
+                p.amount_minor,
+                p.currency,
+              ],
+            );
+            await db.query(
+              "INSERT INTO notification_records(id,case_id,tenant_id,task_id,channel,status) VALUES($1,$2,$3,$4,'LOCAL_QUEUE','QUEUED_DEMO')",
+              [randomUUID(), current.id, ctx.tenantId, taskId],
+            );
+            await this.outbox(db, current, 'insurer.pre_review.queued.demo', taskId);
+            await this.audit(db, ctx, current, 'insurer.pre_review.queued.demo', p.snapshot_id);
+          }
+        }
       }
       return { status, synthetic: true, noCoverage: true };
     });

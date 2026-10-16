@@ -501,12 +501,16 @@ export function ApplicationDetail({
                       </span>
                     </div>
                   )}
-                  {d.kind === 'group' && payment?.status === 'SIMULATED_SUCCEEDED' && !d.bind && (
+                  {d.kind === 'group' && d.provisional && !d.bind && (
                     <div className="notice" role="status">
                       <strong>eTI provisional confirmation</strong>
                       <span>
                         Demonstration payment received. Insurance issuance is pending; this is not a
-                        policy or coverage. You can continue TeleTour while review is pending.
+                        policy or coverage.{' '}
+                        {d.insurerTask
+                          ? 'Insurer pre-review is queued in the local portal. External email is not connected.'
+                          : 'Insurer pre-review is not assigned yet.'}{' '}
+                        You can continue TeleTour while review is pending.
                       </span>
                     </div>
                   )}
