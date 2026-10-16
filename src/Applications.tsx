@@ -461,9 +461,7 @@ export function ApplicationDetail({
                             Simulate failure
                           </button>
                         </div>
-                      ) : payment.status === 'SIMULATED_SUCCEEDED' &&
-                        !d.bind &&
-                        (d.kind === 'individual' || d.tour?.status === 'DEMO_APPROVED') ? (
+                      ) : payment.status === 'SIMULATED_SUCCEEDED' && !d.bind && d.demoBindReady ? (
                         <div className="simulation-controls">
                           <Field label="Demonstration insurer outcome">
                             <select

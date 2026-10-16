@@ -474,7 +474,10 @@ export class Platform {
           ])
         ).rows[0] ?? null;
       const snapshot = (
-        await db.query('SELECT snapshot_hash FROM snapshots WHERE id=$1', [row.current_snapshot])
+        await db.query(
+          'SELECT snapshot_hash,insured_hash,legacy_review_required FROM snapshots WHERE id=$1',
+          [row.current_snapshot],
+        )
       ).rows[0];
       const tourRow = row.kind === 'group' ? await this.latestTour(db, id) : null;
       const tourDecisions = tourRow ? await this.decisions(db, tourRow.id) : [];
@@ -537,6 +540,14 @@ export class Platform {
         rosterVersion: Number(row.roster_version),
         snapshotId: row.current_snapshot,
         snapshotHash: snapshot?.snapshot_hash ?? null,
+        demoBindReady: Boolean(
+          row.kind === 'individual' ||
+          snapshot?.legacy_review_required ||
+          (tourRow &&
+            this.tourStatus(tourDecisions) === 'DEMO_APPROVED' &&
+            Number(tourRow.roster_version ?? 1) === Number(row.roster_version) &&
+            tourRow.insured_hash === snapshot?.insured_hash),
+        ),
         decisions,
         tour,
         verification,

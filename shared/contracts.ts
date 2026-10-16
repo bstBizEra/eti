@@ -92,6 +92,7 @@ export type CaseDetail = CaseSummary & {
   rosterVersion: number;
   snapshotId: string | null;
   snapshotHash: string | null;
+  demoBindReady: boolean;
   decisions: { stage: string; outcome: string; reason: string; createdAt: string }[];
   tour: {
     snapshotId: string;

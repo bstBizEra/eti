@@ -49,7 +49,11 @@ export function App() {
     [offset, setOffset] = useState(0),
     [detail, setDetail] = useState<CaseDetail | null>(null),
     [reviews, setReviews] = useState<Review[]>([]),
-    [insurerTasks, setInsurerTasks] = useState<InsurerTask[]>([]),
+    [insurerQueue, setInsurerQueue] = useState<{
+      key: string;
+      tasks: InsurerTask[];
+      failed?: boolean;
+    } | null>(null),
     [revision, setRevision] = useState(0),
     [lao, setLao] = useState(false);
   useEffect(() => {
@@ -70,6 +74,7 @@ export function App() {
     const abort = new AbortController();
     let active = true;
     setDetail(null);
+    const queueKey = `${me.userId}:${me.tenantId}:${me.role}`;
     const run = async () => {
       try {
         if (me.role === 'insurer') {
@@ -80,7 +85,7 @@ export function App() {
             undefined,
             abort.signal,
           );
-          if (active) setInsurerTasks(result);
+          if (active) setInsurerQueue({ key: queueKey, tasks: result });
         } else if (me.role === 'tourism' || me.role === 'security') {
           const result = await api<Review[]>('/reviews', me, 'GET', undefined, abort.signal);
           if (active) setReviews(result);
@@ -99,7 +104,10 @@ export function App() {
           }
         }
       } catch (e) {
-        if (active) setError(e as ApiError);
+        if (active) {
+          if (me.role === 'insurer') setInsurerQueue({ key: queueKey, tasks: [], failed: true });
+          setError(e as ApiError);
+        }
       }
     };
     void run();
@@ -146,6 +154,11 @@ export function App() {
       const verificationRoute = location.hash.startsWith('#verify/');
       await api('/auth/dev', null, 'POST', { userId: id });
       const user = await api<Me>('/me', null);
+      setCases([]);
+      setCasePage(null);
+      setReviews([]);
+      setDetail(null);
+      setInsurerQueue(null);
       setMe(user);
       if (!verificationRoute) location.hash = 'overview';
     });
@@ -160,6 +173,11 @@ export function App() {
         if (!(error instanceof ApiError) || error.status !== 401) throw error;
       }
       await api('/auth/session', credentials, 'DELETE');
+      setCases([]);
+      setCasePage(null);
+      setReviews([]);
+      setDetail(null);
+      setInsurerQueue(null);
       setMe(null);
     });
   }
@@ -351,7 +369,7 @@ export function App() {
                     const user = await api<Me>('/me', { ...me, tenantId });
                     setCases([]);
                     setReviews([]);
-                    setInsurerTasks([]);
+                    setInsurerQueue(null);
                     setDetail(null);
                     setMe(user);
                     location.hash = 'overview';
@@ -392,7 +410,19 @@ export function App() {
         <main id="main-content" tabIndex={-1}>
           <ErrorBox error={error} clear={() => setError(null)} />
           {insurer ? (
-            <InsurerWorkspace tasks={insurerTasks} />
+            insurerQueue?.key === `${me.userId}:${me.tenantId}:${me.role}` ? (
+              insurerQueue.failed ? (
+                <div className="panel" role="status">
+                  Insurer queue could not be loaded.
+                </div>
+              ) : (
+                <InsurerWorkspace tasks={insurerQueue.tasks} />
+              )
+            ) : (
+              <div className="panel loading" role="status">
+                Loading insurer queue…
+              </div>
+            )
           ) : route.startsWith('verify/') ? (
             <Verification token={route.slice(7)} me={me} />
           ) : reviewer ? (

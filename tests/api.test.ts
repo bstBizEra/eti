@@ -313,6 +313,7 @@ test('QA-11/13/16/17/18/22 scoped group review and demonstration fulfilment pres
   await send(operator, 'post', `/cases/${c.id}/simulate-bind`, bind).expect(409);
   const tour = (await submitTour(operator, frozen)).tour;
   const prepared = (await operator.agent.get(`/api/v1/cases/${c.id}`).expect(200)).body;
+  assert.equal(prepared.demoBindReady, false);
   assert.equal(prepared.verification.length, 2);
   assert.notEqual(prepared.verification[0].token, prepared.verification[1].token);
   const token = prepared.verification[0].token;
@@ -341,6 +342,10 @@ test('QA-11/13/16/17/18/22 scoped group review and demonstration fulfilment pres
   await send(tourism, 'post', `/reviews/${tour.snapshotId}/decisions`, decision).expect(409);
   await send(operator, 'post', `/cases/${c.id}/simulate-bind`, bind).expect(409);
   await send(security, 'post', `/reviews/${tour.snapshotId}/decisions`, decision).expect(201);
+  assert.equal(
+    (await operator.agent.get(`/api/v1/cases/${c.id}`).expect(200)).body.demoBindReady,
+    true,
+  );
   const bound = (await send(operator, 'post', `/cases/${c.id}/simulate-bind`, bind).expect(201))
     .body;
   assert.equal(bound.noCoverage, true);
@@ -1009,6 +1014,10 @@ test('pre-migration immutable group review remains decidable without new TeleTou
   assert.equal(
     (await operator.agent.get(`/api/v1/cases/${group.id}`).expect(200)).body.status,
     'READY_FOR_QUOTE',
+  );
+  assert.equal(
+    (await operator.agent.get(`/api/v1/cases/${group.id}`).expect(200)).body.demoBindReady,
+    true,
   );
   await send(operator, 'post', `/cases/${group.id}/quotes`, {
     productId: 'gold-demo',

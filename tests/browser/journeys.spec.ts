@@ -251,11 +251,23 @@ test('insurer portal shows only its assigned synthetic pre-review summaries', as
   await expect(page.getByRole('heading', { name: 'Insurer pre-review queue' })).toBeVisible();
   await expect(page.getByText(c.reference)).toBeVisible();
   await expect(page.locator('#main-content')).not.toContainText('Synthetic Insurer Traveller');
+  await page.route('**/api/v1/insurer/tasks', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 350));
+    await route.fulfill({
+      status: 503,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: { message: 'Synthetic insurer queue unavailable' } }),
+    });
+  });
   await page
     .getByLabel('Switch demonstration account')
     .selectOption({ label: 'Insurer B · demo portal' });
-  await expect(page.getByRole('heading', { name: 'Insurer pre-review queue' })).toBeVisible();
   await expect(page.locator('#main-content')).not.toContainText(c.reference);
+  await expect(page.getByText('Synthetic insurer queue unavailable')).toBeVisible();
+  await expect(page.getByText('Insurer queue could not be loaded.')).toBeVisible();
+  await expect(page.getByText('No pre-review tasks')).toHaveCount(0);
+  await expect(page.locator('#main-content')).not.toContainText(c.reference);
+  await page.unroute('**/api/v1/insurer/tasks');
 });
 
 test('workspace choice and partial Lao language stay explicit, with sign-out on both layouts', async ({
@@ -408,6 +420,14 @@ test('assigned officer returns a snapshot without exposing raw identity fields',
       })
     ).ok(),
   ).toBe(true);
+  const casePattern = `**/api/v1/cases/${c.id}`;
+  await page.route(casePattern, async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), demoBindReady: true } });
+  });
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Run demonstration bind' })).toBeVisible();
+  await page.unroute(casePattern);
   expect(
     (
       await page.request.post(`/api/v1/cases/${c.id}/simulate-bind`, {
