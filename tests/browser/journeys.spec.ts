@@ -420,14 +420,8 @@ test('assigned officer returns a snapshot without exposing raw identity fields',
       })
     ).ok(),
   ).toBe(true);
-  const casePattern = `**/api/v1/cases/${c.id}`;
-  await page.route(casePattern, async (route) => {
-    const response = await route.fetch();
-    await route.fulfill({ response, json: { ...(await response.json()), demoBindReady: true } });
-  });
   await page.reload();
-  await expect(page.getByRole('button', { name: 'Run demonstration bind' })).toBeVisible();
-  await page.unroute(casePattern);
+  await expect(page.getByRole('button', { name: 'Run demonstration bind' })).toHaveCount(0);
   expect(
     (
       await page.request.post(`/api/v1/cases/${c.id}/simulate-bind`, {
