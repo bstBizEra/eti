@@ -66,6 +66,7 @@ async function fingerprint(url: string) {
     'quotes',
     'payments',
     'bind_attempts',
+    'trip_memberships',
     'verification_handles',
     'audit_events',
     'outbox_events',

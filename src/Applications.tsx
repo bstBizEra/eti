@@ -571,13 +571,14 @@ export function ApplicationDetail({
                   <p>Ask a submitter in this workspace to prepare the traveller QR.</p>
                 ))}
               <div className="verification-grid">
-                {d.verification.map(({ token, travellerIndex }) => (
+                {d.verification.map(({ token, travellerIndex, membershipId }) => (
                   <TravellerQR
                     key={token}
                     token={token}
                     name={
-                      d.payload.travellers[travellerIndex]?.name ??
-                      `Traveller ${travellerIndex + 1}`
+                      d.payload.travellers.find(
+                        (traveller) => traveller.membershipId === membershipId,
+                      )?.name ?? `Traveller ${travellerIndex + 1}`
                     }
                   />
                 ))}

@@ -257,6 +257,7 @@ test('QA-11/13/16/17/18/22 scoped group review and demonstration fulfilment pres
             ...c.payload.travellers[0],
             name: 'Second Synthetic Traveller',
             documentNumber: 'TEST-SECOND',
+            membershipId: undefined,
           },
         ],
       },
@@ -449,6 +450,120 @@ test('TeleTour-first freezes the shared roster and insurance can follow during r
   assert.equal(paid.insurance.status, 'ISSUANCE_PENDING');
   assert.equal(paid.teletour.status, 'TOURISM_REVIEW');
   assert.equal(paid.noCoverage, true);
+});
+
+test('group membership IDs survive draft reorder and bind each QR to the same traveller', async () => {
+  const operator = await actor(2);
+  const payload = draft('group');
+  payload.travellers.push({
+    ...payload.travellers[0],
+    name: 'Second Synthetic Traveller',
+    documentNumber: 'TEST-' + randomUUID().slice(0, 8),
+  });
+  const created = (await send(operator, 'post', '/cases', payload).expect(201)).body;
+  const [firstId, secondId] = created.payload.travellers.map(
+    (traveller: { membershipId: string }) => traveller.membershipId,
+  );
+  assert.match(firstId, /^[0-9a-f-]{36}$/);
+  assert.match(secondId, /^[0-9a-f-]{36}$/);
+  assert.notEqual(firstId, secondId);
+  const reordered = (
+    await send(operator, 'put', `/cases/${created.id}`, {
+      expectedVersion: created.version,
+      payload: {
+        ...created.payload,
+        travellers: [...created.payload.travellers].reverse(),
+      },
+    }).expect(200)
+  ).body;
+  assert.deepEqual(
+    reordered.payload.travellers.map(
+      (traveller: { membershipId: string }) => traveller.membershipId,
+    ),
+    [secondId, firstId],
+  );
+  const tour = await submitTour(operator, reordered);
+  assert.deepEqual(
+    tour.verification.map((handle: { membershipId: string }) => handle.membershipId),
+    [secondId, firstId],
+  );
+  const checked = (
+    await send(operator, 'post', '/verification/check', {
+      token: tour.verification[0].token,
+    }).expect(201)
+  ).body;
+  assert.equal(checked.insurance.status, 'NOT_STARTED');
+  assert.equal(checked.teletour.status, 'TOURISM_REVIEW');
+});
+
+test('group import preserves unchanged membership IDs and rejects foreign or duplicate IDs', async () => {
+  const operator = await actor(2),
+    other = await actor(5);
+  const payload = draft('group');
+  payload.travellers.push({
+    ...payload.travellers[0],
+    name: 'Second Synthetic Traveller',
+    documentNumber: 'TEST-' + randomUUID().slice(0, 8),
+  });
+  const created = (await send(operator, 'post', '/cases', payload).expect(201)).body;
+  const foreign = await create(other, 'group');
+  await send(operator, 'put', `/cases/${created.id}`, {
+    expectedVersion: created.version,
+    payload: {
+      ...created.payload,
+      travellers: [
+        {
+          ...created.payload.travellers[0],
+          membershipId: foreign.payload.travellers[0].membershipId,
+        },
+        created.payload.travellers[1],
+      ],
+    },
+  }).expect(409);
+  await send(operator, 'put', `/cases/${created.id}`, {
+    expectedVersion: created.version,
+    payload: {
+      ...created.payload,
+      travellers: [
+        created.payload.travellers[0],
+        {
+          ...created.payload.travellers[1],
+          membershipId: created.payload.travellers[0].membershipId,
+        },
+      ],
+    },
+  }).expect(409);
+  const csv = [
+    'name,nationality,birthDate,documentNumber',
+    ...[...payload.travellers]
+      .reverse()
+      .map((row) => `${row.name},${row.nationality},${row.birthDate},${row.documentNumber}`),
+  ].join('\n');
+  const preview = (
+    await send(operator, 'post', '/imports/preview', {
+      caseId: created.id,
+      sourceKind: 'csv',
+      csv,
+    }).expect(201)
+  ).body;
+  const imported = (
+    await send(operator, 'put', `/cases/${created.id}`, {
+      expectedVersion: created.version,
+      payload: { ...created.payload, travellers: preview.rows },
+      importBatchId: preview.batchId,
+    }).expect(200)
+  ).body;
+  assert.deepEqual(
+    imported.payload.travellers.map((row: { membershipId: string }) => row.membershipId),
+    created.payload.travellers.map((row: { membershipId: string }) => row.membershipId).reverse(),
+  );
+  await db.tx({ userId: user(5), tenantId: other.tenant }, async (client) =>
+    assert.equal(
+      (await client.query('SELECT id FROM trip_memberships WHERE case_id=$1', [created.id]))
+        .rowCount,
+      0,
+    ),
+  );
 });
 
 test('insurance-first can submit TeleTour after payment while issuance remains pending', async () => {

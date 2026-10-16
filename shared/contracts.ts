@@ -17,6 +17,7 @@ export const travellerSchema = z
       .transform((v) => v.toUpperCase()),
     birthDate: date,
     documentNumber: z.string().trim().min(3).max(40),
+    membershipId: z.uuid().optional(),
   })
   .strict();
 const licence = z.object({ number: z.string().trim().min(2).max(80), expiresOn: date }).strict();
@@ -99,7 +100,7 @@ export type CaseDetail = CaseSummary & {
     payload: Application;
     decisions: { stage: string; outcome: string; reason: string; createdAt: string }[];
   } | null;
-  verification: { token: string; travellerIndex: number }[];
+  verification: { token: string; travellerIndex: number; membershipId: string }[];
   quotes: Quote[];
   payments: Payment[];
   bind: { status: string } | null;

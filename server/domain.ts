@@ -20,7 +20,7 @@ function canonical(value: unknown): string {
 export const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 export const contentHash = (value: unknown) => hash(canonical(value));
 export const insuredHash = (rows: Traveller[]) =>
-  contentHash(rows.map((row) => canonical(row)).sort());
+  contentHash(rows.map(({ membershipId: _membershipId, ...row }) => canonical(row)).sort());
 export function encrypt(value: unknown, aad: string, key: string): string {
   const iv = randomBytes(12);
   const cipher = createCipheriv('aes-256-gcm', Buffer.from(key, 'base64'), iv);

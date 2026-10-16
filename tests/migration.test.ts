@@ -71,6 +71,21 @@ test('007 to 008 upgrade marks old group snapshots even when review grants are i
         [newSnapshot, false],
       ],
     );
+    const handle = '10000000-0000-4000-8000-000000000401';
+    await client.query(
+      "INSERT INTO verification_handles(id,case_id,tenant_id,traveller_index,insured_hash,token_hash,token_cipher) VALUES($1,$2,$3,0,'insured','legacy-token','sealed')",
+      [handle, oldCase, tenant],
+    );
+    await client.query(await readFile('server/migrations/009_trip_memberships.sql', 'utf8'));
+    const migrated = (
+      await client.query(
+        'SELECT h.membership_id,m.source,m.legacy_anchor_id FROM verification_handles h JOIN trip_memberships m ON m.id=h.membership_id WHERE h.id=$1',
+        [handle],
+      )
+    ).rows[0];
+    assert.match(migrated.membership_id, /^[0-9a-f-]{36}$/);
+    assert.equal(migrated.source, 'legacy_qr');
+    assert.equal(migrated.legacy_anchor_id, oldSnapshot);
     await assert.rejects(
       client.query("UPDATE snapshots SET payload='changed' WHERE id=$1", [oldSnapshot]),
       /Immutable/,
