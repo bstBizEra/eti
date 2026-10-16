@@ -6,7 +6,7 @@ Version 1.1 · 16 October 2026 · Proposed design baseline.
 
 1. Welcome and OIDC/social sign-in → choose individual or authorised company context.
 2. Individual purchase: a traveller may buy cover for themself and named friends in one checkout. Enter trip dates and each insured person's details → compare eligible products/insurers and per-person coverage → accept the exact quote and terms → pay → track each insurer outcome → download each authoritative policy/certificate when issued. The purchaser and insured people are distinct records; one purchaser does not gain blanket access to a friend's private claims or medical data. Individual purchases do not enter TeleTour, regardless of the number of insured people.
-3. Tour-group insurance flow: an authorised operator chooses trip dates and an eligible insurer package → imports CSV/XLSX or enters the group roster once → reviews each person's coverage and the exact total → accepts terms → selects a payment method → waits for verified payment and authoritative insurer issuance → downloads only insurer-issued ePolicies/certificates. Payment confirmation alone is not coverage. This flow has its own quote, payment and insurer statuses; TeleTour approval never substitutes for them. Pre-permit group issuance remains subject to ADR-011; if the insurer contract requires a permit, show the paid request as pending rather than issued.
+3. Tour-group insurance flow: an authorised operator chooses trip dates and an eligible insurer package → imports CSV/XLSX or enters the group roster once → reviews each person's coverage and the exact total → accepts terms → selects a payment method → tracks verified payment and authoritative insurer issuance → downloads only insurer-issued ePolicies/certificates. Payment confirmation alone is not coverage. This flow has its own quote, payment and insurer statuses; TeleTour approval never substitutes for them. Pre-permit group issuance remains subject to ADR-011; if the insurer contract requires a permit, show the paid request as pending rather than issued.
 4. Separate TeleTour flow for tour groups only: after the insurance journey, the authorised operator opens the TeleTour Contract tab using the same trip and traveller records, then adds entry/exit points, travel plan, guide, stays and vehicle assignments. Preview the exact roster and evidence, submit a frozen version, track each authorized review, and create a new version when a material detail changes. TeleTour owns its application, version and authority decisions; it does not reuse insurance status as approval. Do not copy or silently alter insured people; changed dates or roster may also require insurer endorsement, requoting or cancellation under the contracted rules. Hide this tab for individual purchases, including purchases for friends.
 5. Refund, Claim, SOS Center and Hospitals are separate service tasks. A refund shows insurer cancellation and money return independently. Claims attach to the relevant certificate and insurer. SOS intake remains reachable without confirmed coverage. Hospital listings identify the insurer network and source freshness; clinical acceptance and insurer payment guarantee are separate decisions.
 6. Every pending or failed external step displays its real status, last update, next action and support reference. A payment screen or QR never says covered. If the mini app host limits upload, identity or payment, launch an approved secure web handoff and return to the same case.
@@ -26,8 +26,9 @@ flowchart TD
     F --> G{ADR-011 permits insurer bind before permit?}
     G -- Approved by insurer and authority --> H[Verify insurer bind; release insurer-issued certificates]
     G -- No or unresolved --> I[Show payment received, insurance issuance pending; no certificate]
-    H --> J[Open separate TeleTour tab with frozen trip and roster]
-    I --> J
+    H --> V[Create one QR per traveller; insurance state verified, TeleTour not applied]
+    I --> V
+    V --> J[Open separate TeleTour tab with frozen trip and roster]
     J --> K[Add entry and exit, plan, guide, stays, vehicle and licence evidence]
     K --> L[Preview and submit immutable TeleTour version]
     L --> M[Assigned Tourism and Public Security review]
@@ -56,7 +57,7 @@ The pre-permit bind branch is a **decision option, not an implemented or approve
 | Traveller roster, trip dates or cover changed | Recheck eligibility and insured-set hash; obtain the insurer's re-quote, endorsement or cancellation decision before showing revised cover. | Submit a new version for applicable review; do not attach old approval to the changed group. |
 | Partner response missing or conflicting | **Cannot confirm**; reconcile against the insurer and payment provider before changing status. | **Cannot confirm** for the affected authority result; preserve the last verified decision and reference. |
 
-Before replacing placeholder insurers A–E, obtain each insurer's approved product and rate version, eligibility, group certificate model, effective-date and pre-permit rule, cancellation/refund terms, signed quote/bind contract and written permission for the exact logo assets and usage. The 11 June workbook is labelled a proposal, and a local policy-style file or logo asset does not establish those approvals.
+Before replacing placeholder insurers A–E, obtain each insurer's approved **inbound travel** product and rate version, eligibility, group certificate model, effective-date and pre-permit rule, cancellation/refund terms, signed quote/bind contract and written permission for the exact logo assets and usage. An outbound travel listing does not establish an inbound eTravel offer. The 11 June workbook is labelled a proposal, and a local policy-style file or logo asset does not establish those approvals.
 
 ## One QR, two independent status results
 
