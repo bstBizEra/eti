@@ -737,6 +737,55 @@ test('separate TeleTour versions reject changed rosters, stale writes and reuse 
   );
 });
 
+test('returned TeleTour permits a versioned roster amendment without reassigning its QR', async () => {
+  const operator = await actor(2),
+    tourism = await actor(3),
+    group = await create(operator, 'group');
+  const first = await submitTour(operator, group);
+  const token = first.verification[0].token;
+  await send(tourism, 'post', `/reviews/${first.tour.snapshotId}/decisions`, {
+    snapshotHash: first.tour.snapshotHash,
+    outcome: 'RETURNED',
+    reason: 'Correct the shared roster',
+  }).expect(201);
+  const amended = (
+    await send(operator, 'put', `/cases/${group.id}`, {
+      expectedVersion: group.version,
+      payload: {
+        ...group.payload,
+        travellers: [{ ...group.payload.travellers[0], name: 'Corrected Synthetic Traveller' }],
+      },
+    }).expect(200)
+  ).body;
+  assert.equal(amended.rosterVersion, 2);
+  assert.equal(
+    amended.payload.travellers[0].membershipId,
+    group.payload.travellers[0].membershipId,
+  );
+  const stale = (await send(operator, 'post', '/verification/check', { token }).expect(201)).body;
+  assert.equal(stale.insurance.status, 'CANNOT_CONFIRM');
+  assert.equal(stale.teletour.status, 'CANNOT_CONFIRM');
+  await send(operator, 'post', `/cases/${group.id}/submit`, {
+    expectedVersion: amended.version,
+    idempotencyKey: randomUUID(),
+    attested: true,
+  }).expect(409);
+  const next = (
+    await send(operator, 'post', `/cases/${group.id}/teletour`, {
+      expectedVersion: first.tour.version,
+      idempotencyKey: randomUUID(),
+      attested: true,
+      payload: tourPayload(amended),
+    }).expect(201)
+  ).body;
+  assert.equal(next.tour.version, 2);
+  assert.equal(next.tour.rosterVersion, 2);
+  assert.equal(next.verification[0].token, token);
+  const current = (await send(operator, 'post', '/verification/check', { token }).expect(201)).body;
+  assert.equal(current.insurance.status, 'NOT_STARTED');
+  assert.equal(current.teletour.status, 'TOURISM_REVIEW');
+});
+
 test('pre-migration confirmed groups can prepare QR handles without changing their bind', async () => {
   const operator = await actor(2),
     preparer = await actor(7),

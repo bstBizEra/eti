@@ -86,6 +86,17 @@ test('007 to 008 upgrade marks old group snapshots even when review grants are i
     assert.match(migrated.membership_id, /^[0-9a-f-]{36}$/);
     assert.equal(migrated.source, 'legacy_qr');
     assert.equal(migrated.legacy_anchor_id, oldSnapshot);
+    await client.query(await readFile('server/migrations/010_roster_versions.sql', 'utf8'));
+    assert.equal(
+      (await client.query('SELECT roster_version FROM cases WHERE id=$1', [oldCase])).rows[0]
+        .roster_version,
+      1,
+    );
+    assert.equal(
+      (await client.query('SELECT roster_version FROM snapshots WHERE id=$1', [oldSnapshot]))
+        .rows[0].roster_version,
+      null,
+    );
     await assert.rejects(
       client.query("UPDATE snapshots SET payload='changed' WHERE id=$1", [oldSnapshot]),
       /Immutable/,

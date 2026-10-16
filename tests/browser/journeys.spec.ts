@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, request } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { readFile } from 'node:fs/promises';
 
@@ -108,9 +108,7 @@ test('retail dates highlight proposed bands and friends can be imported without 
   await expect(page.getByText('TeleTour Contract')).toHaveCount(0);
 });
 
-test('group operator can submit TeleTour before insurance on desktop and phone', async ({
-  page,
-}) => {
+test('group operator can submit and amend TeleTour on desktop and phone', async ({ page }) => {
   await page.goto('/');
   await page.getByLabel('Demonstration account').selectOption({ label: 'Sone · tour operator' });
   await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
@@ -164,6 +162,35 @@ test('group operator can submit TeleTour before insurance on desktop and phone',
     .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
     .analyze();
   expect(audit.violations.map((v) => v.id)).toEqual([]);
+  const first = await (await page.request.get(`/api/v1/cases/${c.id}`)).json();
+  const reviewer = await request.newContext({ baseURL: 'http://127.0.0.1:5182' });
+  try {
+    await reviewer.post('/api/v1/auth/dev', {
+      headers: { Origin: 'http://127.0.0.1:5182' },
+      data: { userId: '00000000-0000-4000-8000-000000000003' },
+    });
+    const reviewerMe = await (await reviewer.get('/api/v1/me')).json();
+    const returned = await reviewer.post(`/api/v1/reviews/${first.tour.snapshotId}/decisions`, {
+      headers: { Origin: 'http://127.0.0.1:5182', 'X-CSRF-Token': reviewerMe.csrf },
+      data: {
+        snapshotHash: first.tour.snapshotHash,
+        outcome: 'RETURNED',
+        reason: 'Correct the roster',
+      },
+    });
+    expect(returned.ok(), await returned.text()).toBe(true);
+  } finally {
+    await reviewer.dispose();
+  }
+  await page.goto('/#case/' + c.id);
+  await page.getByLabel('Full name', { exact: true }).fill('Corrected Group Traveller');
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  await expect(page.getByText('Corrected Group Traveller')).toBeVisible();
+  await tour.getByRole('button', { name: 'Submit TeleTour version' }).click();
+  await expect(tour.getByText('TeleTour version 2')).toBeVisible();
+  const amended = await (await page.request.get(`/api/v1/cases/${c.id}`)).json();
+  expect(amended.tour.payload.travellers[0].name).toBe('Corrected Group Traveller');
+  expect(amended.verification[0].token).toBe(first.verification[0].token);
 });
 
 test('workspace choice and partial Lao language stay explicit, with sign-out on both layouts', async ({

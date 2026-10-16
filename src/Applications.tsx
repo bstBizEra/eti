@@ -182,7 +182,7 @@ export function ApplicationDetail({
       <div className="detail-layout">
         <section>
           {d.status === 'DRAFT' ? (
-            d.tour ? (
+            d.tour && !['RETURNED', 'REJECTED'].includes(d.tour.status) ? (
               <div className="panel frozen-summary">
                 <h2>Shared trip and roster frozen</h2>
                 <p>
@@ -1035,6 +1035,10 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
   const [p, setP] = useState<Application>(() => ({
     ...detail.payload,
     ...tour?.payload,
+    startDate: detail.payload.startDate,
+    endDate: detail.payload.endDate,
+    destination: detail.payload.destination,
+    travellers: detail.payload.travellers,
     itinerary: tour?.payload.itinerary ?? detail.payload.itinerary,
   }));
   const editable =

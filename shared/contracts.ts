@@ -89,6 +89,7 @@ export type CaseSummary = {
 };
 export type CaseDetail = CaseSummary & {
   payload: Application;
+  rosterVersion: number;
   snapshotId: string | null;
   snapshotHash: string | null;
   decisions: { stage: string; outcome: string; reason: string; createdAt: string }[];
@@ -96,6 +97,7 @@ export type CaseDetail = CaseSummary & {
     snapshotId: string;
     snapshotHash: string;
     version: number;
+    rosterVersion: number | null;
     status: string;
     payload: Application;
     decisions: { stage: string; outcome: string; reason: string; createdAt: string }[];

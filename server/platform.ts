@@ -40,6 +40,7 @@ type CaseRow = {
   kind: 'individual' | 'group';
   status: string;
   version: number;
+  roster_version: number;
   payload: string;
   current_snapshot: string | null;
   updated_at: Date;
@@ -424,6 +425,7 @@ export class Platform {
             snapshotId: tourRow.id as string,
             snapshotHash: tourRow.snapshot_hash as string,
             version: Number(tourRow.version),
+            rosterVersion: tourRow.roster_version === null ? null : Number(tourRow.roster_version),
             status: this.tourStatus(tourDecisions),
             payload: decrypt<Snapshot>(
               tourRow.payload,
@@ -474,6 +476,7 @@ export class Platform {
       return {
         ...this.summary(row, p, await this.status(db, row, decisions, bind?.status)),
         payload: p,
+        rosterVersion: Number(row.roster_version),
         snapshotId: row.current_snapshot,
         snapshotHash: snapshot?.snapshot_hash ?? null,
         decisions,
@@ -534,8 +537,11 @@ export class Platform {
           'VERSION_CONFLICT',
           'This application changed or is frozen. Refresh before editing.',
         );
-      // shortcut: a submitted tour freezes the shared roster until versioned amendments exist.
-      if (row.kind === 'group' && (await this.latestTour(db, id)))
+      const tour = row.kind === 'group' ? await this.latestTour(db, id) : null;
+      if (
+        tour &&
+        !['RETURNED', 'REJECTED'].includes(this.tourStatus(await this.decisions(db, tour.id)))
+      )
         fail(409, 'TOUR_ROSTER_FROZEN', 'The submitted TeleTour trip and roster are frozen.');
       if (body.payload.kind !== row.kind)
         fail(400, 'KIND_IMMUTABLE', 'Application type cannot change.');
@@ -560,16 +566,22 @@ export class Platform {
             'Import preview does not match the saved manifest. Preview the current file again.',
           );
       }
+      const previous = this.payload(row);
       const members =
         row.kind === 'group'
-          ? this.groupTravellers(this.payload(row).travellers, body.payload.travellers)
+          ? this.groupTravellers(previous.travellers, body.payload.travellers)
           : null;
       const stored = members ? { ...body.payload, travellers: members.rows } : body.payload;
+      const rosterChanged =
+        row.kind === 'group' &&
+        contentHash(sharedTrip(previous)) !== contentHash(sharedTrip(stored));
       if (members) await this.recordMemberships(db, ctx, id, members.created);
-      await db.query('UPDATE cases SET payload=$1,version=version+1,updated_at=now() WHERE id=$2', [
-        encrypt(stored, `${ctx.tenantId}:${id}`, this.db.config.key),
-        id,
-      ]);
+      await db.query(
+        'UPDATE cases SET payload=$1,version=version+1,roster_version=roster_version+$3,updated_at=now() WHERE id=$2',
+        [encrypt(stored, `${ctx.tenantId}:${id}`, this.db.config.key), id, rosterChanged ? 1 : 0],
+      );
+      if (tour)
+        await db.query('UPDATE review_grants SET active=false WHERE snapshot_id=$1', [tour.id]);
       if (body.importBatchId) {
         await db.query('UPDATE import_batches SET applied_version=$1 WHERE id=$2', [
           row.version + 1,
@@ -652,7 +664,7 @@ export class Platform {
             },
           };
         await db.query(
-          'INSERT INTO snapshots(id,case_id,tenant_id,version,payload,snapshot_hash,insured_hash) VALUES($1,$2,$3,$4,$5,$6,$7)',
+          'INSERT INTO snapshots(id,case_id,tenant_id,version,payload,snapshot_hash,insured_hash,roster_version) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',
           [
             snapshotId,
             id,
@@ -661,6 +673,7 @@ export class Platform {
             encrypt(payload, `${ctx.tenantId}:${snapshotId}`, this.db.config.key),
             contentHash(payload),
             insuredHash(p.travellers),
+            row.roster_version,
           ],
         );
         await db.query(
@@ -749,7 +762,7 @@ export class Platform {
             },
           };
         await db.query(
-          "INSERT INTO snapshots(id,case_id,tenant_id,version,payload,snapshot_hash,insured_hash,purpose) VALUES($1,$2,$3,$4,$5,$6,$7,'teletour')",
+          "INSERT INTO snapshots(id,case_id,tenant_id,version,payload,snapshot_hash,insured_hash,purpose,roster_version) VALUES($1,$2,$3,$4,$5,$6,$7,'teletour',$8)",
           [
             snapshotId,
             id,
@@ -758,6 +771,7 @@ export class Platform {
             encrypt(snapshot, `${ctx.tenantId}:${snapshotId}`, this.db.config.key),
             contentHash(snapshot),
             insuredHash(body.payload.travellers),
+            row.roster_version,
           ],
         );
         await this.ensureVerificationHandles(
@@ -1344,7 +1358,7 @@ export class Platform {
       const snapshot = row.current_snapshot
         ? (
             await db.query(
-              'SELECT id,insured_hash,payload FROM snapshots WHERE id=$1 AND purpose=$2',
+              'SELECT id,insured_hash,payload,roster_version FROM snapshots WHERE id=$1 AND purpose=$2',
               [row.current_snapshot, 'insurance'],
             )
           ).rows[0]
@@ -1379,11 +1393,17 @@ export class Platform {
             ).application.travellers.some(
               (traveller) => traveller.membershipId === handle.membership_id,
             ));
-      const matching = snapshot?.insured_hash === handle.insured_hash && memberMatches(snapshot);
+      const currentSource = (
+        source: { roster_version: number | null; insured_hash: string } | null,
+      ) =>
+        source &&
+        Number(source.roster_version ?? 1) === Number(row.roster_version) &&
+        (handle.source !== 'legacy_qr' || source.insured_hash === handle.insured_hash);
+      const matching = currentSource(snapshot) && memberMatches(snapshot);
       return {
         insurance: {
           status: !snapshot
-            ? tourRow?.insured_hash === handle.insured_hash && memberMatches(tourRow)
+            ? currentSource(tourRow) && memberMatches(tourRow)
               ? 'NOT_STARTED'
               : 'CANNOT_CONFIRM'
             : !matching
@@ -1404,7 +1424,7 @@ export class Platform {
         },
         teletour: {
           status: tourRow
-            ? tourRow.insured_hash === handle.insured_hash && memberMatches(tourRow)
+            ? currentSource(tourRow) && memberMatches(tourRow)
               ? this.tourStatus(tourDecisions)
               : 'CANNOT_CONFIRM'
             : 'NOT_SUBMITTED',
