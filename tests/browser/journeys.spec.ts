@@ -108,6 +108,64 @@ test('retail dates highlight proposed bands and friends can be imported without 
   await expect(page.getByText('TeleTour Contract')).toHaveCount(0);
 });
 
+test('group operator can submit TeleTour before insurance on desktop and phone', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByLabel('Demonstration account').selectOption({ label: 'Sone · tour operator' });
+  await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
+  const me = await (await page.request.get('/api/v1/me')).json();
+  const created = await page.request.post('/api/v1/cases', {
+    headers: { Origin: 'http://127.0.0.1:5182', 'X-CSRF-Token': me.csrf },
+    data: {
+      kind: 'group',
+      destination: 'TeleTour-first browser journey',
+      startDate: '2026-12-01',
+      endDate: '2026-12-01',
+      travellers: [
+        {
+          name: 'Synthetic Group Traveller',
+          nationality: 'LA',
+          birthDate: '1990-01-01',
+          documentNumber: 'TEST-TOUR-FIRST',
+        },
+      ],
+      itinerary: [
+        {
+          date: '2026-12-01',
+          route: 'Vientiane to Luang Prabang',
+          meals: 'Lunch',
+          stay: 'Guesthouse',
+          shopping: 'None',
+        },
+      ],
+      companyLicence: { number: 'TEST-COMPANY', expiresOn: '2027-01-01' },
+      guideLicence: { number: 'TEST-GUIDE', expiresOn: '2027-01-01' },
+      vehicleLicence: { number: 'TEST-CAR', expiresOn: '2027-01-01', capacity: 10 },
+    },
+  });
+  expect(created.ok(), await created.text()).toBe(true);
+  const c = await created.json();
+  await page.goto('/#case/' + c.id);
+  const tour = page.locator('#teletour');
+  await expect(tour.getByRole('heading', { name: 'TeleTour Contract' })).toBeVisible();
+  await tour.getByLabel('Entry point').fill('Wattay airport');
+  await tour.getByLabel('Exit point').fill('Friendship Bridge');
+  await tour.getByRole('button', { name: 'Submit TeleTour version' }).click();
+  await expect(tour.getByText('TeleTour version 1')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Shared trip and roster frozen' })).toBeVisible();
+  await expect(page.locator('#verification img')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.locator('#verification a').first().click();
+  await expect(page.getByRole('heading', { name: 'Insurance status' })).toBeVisible();
+  await expect(page.getByText('Not started')).toBeVisible();
+  await expect(page.getByText('No real coverage or permit')).toBeVisible();
+  const audit = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  expect(audit.violations.map((v) => v.id)).toEqual([]);
+});
+
 test('workspace choice and partial Lao language stay explicit, with sign-out on both layouts', async ({
   page,
 }) => {
