@@ -146,4 +146,14 @@ test('reviewed legacy group can complete the browser demonstration bind', async 
     teletour: { status: 'NOT_SUBMITTED' },
     noCoverage: true,
   });
+  await page.locator('#verification a').first().click();
+  await expect(page.getByRole('heading', { name: 'Insurance status' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'TeleTour status' })).toBeVisible();
+  await expect(page.locator('.verification-grid section').first().locator('.badge')).toHaveText(
+    'demo confirmed',
+  );
+  await expect(page.locator('.verification-grid section').last().locator('.badge')).toHaveText(
+    'Not submitted',
+  );
+  await expect(page.getByText('No real coverage or permit')).toBeVisible();
 });
