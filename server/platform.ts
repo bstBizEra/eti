@@ -1253,6 +1253,21 @@ export class Platform {
           ).rowCount;
           if (!payment)
             fail(409, 'PAYMENT_REQUIRED', 'A confirmed demonstration payment is required first.');
+          if (row.kind === 'group' && !snapshot.legacy_review_required) {
+            const tour = await this.latestTour(db, id);
+            const approved =
+              tour && this.tourStatus(await this.decisions(db, tour.id)) === 'DEMO_APPROVED';
+            if (
+              !approved ||
+              Number(tour.roster_version ?? 1) !== Number(row.roster_version) ||
+              tour.insured_hash !== snapshot.insured_hash
+            )
+              fail(
+                409,
+                'PERMIT_REVIEW_REQUIRED',
+                'Complete the current TeleTour review before the demonstration insurer response.',
+              );
+          }
           const prior = (
             await db.query('SELECT id,status FROM bind_attempts WHERE quote_id=$1', [q.id])
           ).rows[0];
@@ -1511,7 +1526,10 @@ export class Platform {
                     : payment?.status === 'SIMULATED_FAILED'
                       ? 'PAYMENT_FAILED'
                       : payment?.status === 'SIMULATED_SUCCEEDED'
-                        ? 'ISSUANCE_PENDING'
+                        ? tourRow &&
+                          ['RETURNED', 'REJECTED'].includes(this.tourStatus(tourDecisions))
+                          ? 'ISSUANCE_BLOCKED_PERMIT'
+                          : 'ISSUANCE_PENDING'
                         : 'PAYMENT_PENDING',
           source: 'local synthetic insurance',
           lastCheckedAt,

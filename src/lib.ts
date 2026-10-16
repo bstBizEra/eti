@@ -96,6 +96,7 @@ export const label = (value: string) =>
     PAYMENT_PENDING: 'Payment pending',
     PAYMENT_FAILED: 'Payment failed (demo)',
     ISSUANCE_PENDING: 'Insurance issuance pending',
+    ISSUANCE_BLOCKED_PERMIT: 'Insurance issuance blocked by TeleTour decision',
     PRE_REVIEW_DEMO: 'Pre-review (demo)',
   })[value] ?? value.replaceAll('_', ' ').toLowerCase();
 export const money = (amount: number, currency: string) =>

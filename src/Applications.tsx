@@ -461,7 +461,9 @@ export function ApplicationDetail({
                             Simulate failure
                           </button>
                         </div>
-                      ) : payment.status === 'SIMULATED_SUCCEEDED' && !d.bind ? (
+                      ) : payment.status === 'SIMULATED_SUCCEEDED' &&
+                        !d.bind &&
+                        (d.kind === 'individual' || d.tour?.status === 'DEMO_APPROVED') ? (
                         <div className="simulation-controls">
                           <Field label="Demonstration insurer outcome">
                             <select
@@ -510,7 +512,9 @@ export function ApplicationDetail({
                         {d.insurerTask
                           ? 'Insurer pre-review is queued in the local portal. External email is not connected.'
                           : 'Insurer pre-review is not assigned yet.'}{' '}
-                        You can continue TeleTour while review is pending.
+                        {d.tour && ['RETURNED', 'REJECTED'].includes(d.tour.status)
+                          ? 'TeleTour needs correction or has been rejected. Insurance issuance is blocked; payment cancellation or refund needs a separate assessment.'
+                          : 'You can continue TeleTour while review is pending.'}
                       </span>
                     </div>
                   )}

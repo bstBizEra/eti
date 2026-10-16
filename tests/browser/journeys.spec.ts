@@ -414,16 +414,11 @@ test('assigned officer returns a snapshot without exposing raw identity fields',
         headers,
         data: { quoteId: quote.id, idempotencyKey: crypto.randomUUID(), outcome: 'confirm' },
       })
-    ).ok(),
-  ).toBe(true);
+    ).status(),
+  ).toBe(409);
   await page.reload();
   await expect(page.getByRole('heading', { name: 'TeleTour Contract' })).toBeVisible();
-  await expect(page.locator('#verification img')).toBeVisible();
-  await page.locator('#verification a').first().click();
-  await expect(page.getByRole('heading', { name: 'Insurance status' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'TeleTour status' })).toBeVisible();
-  await expect(page.getByText('No real coverage or permit')).toBeVisible();
-  await page.goto('/#case/' + c.id);
+  await expect(page.locator('#verification img')).toHaveCount(0);
   const tour = page.locator('#teletour');
   await tour.getByLabel('Entry point').fill('Wattay airport');
   await tour.getByLabel('Exit point').fill('Friendship Bridge');
@@ -433,6 +428,12 @@ test('assigned officer returns a snapshot without exposing raw identity fields',
   await tour.getByLabel('Accommodation').fill('Guesthouse');
   await tour.getByRole('button', { name: 'Submit TeleTour version' }).click();
   await expect(tour.getByText('TeleTour version 1')).toBeVisible();
+  await expect(page.locator('#verification img')).toBeVisible();
+  await page.locator('#verification a').first().click();
+  await expect(page.getByRole('heading', { name: 'Insurance status' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'TeleTour status' })).toBeVisible();
+  await expect(page.getByText('No real coverage or permit')).toBeVisible();
+  await page.goto('/#case/' + c.id);
   await page
     .getByLabel('Switch demonstration account')
     .selectOption({ label: 'Noy · tourism reviewer' });
@@ -449,6 +450,17 @@ test('assigned officer returns a snapshot without exposing raw identity fields',
   await page.getByRole('button', { name: 'Record immutable decision' }).click();
   await expect(
     page.getByText('An immutable decision has been recorded for this stage.'),
+  ).toBeVisible();
+  await page
+    .getByLabel('Switch demonstration account')
+    .selectOption({ label: 'Sone · tour operator' });
+  await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
+  await page.goto('/#case/' + c.id);
+  await expect(page.getByRole('heading', { name: /Officer browser journey/ })).toBeVisible();
+  await expect(
+    page.getByText(
+      /Insurance issuance is blocked; payment cancellation or refund needs a separate assessment/,
+    ),
   ).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   const audit = await new AxeBuilder({ page })
