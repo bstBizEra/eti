@@ -1,6 +1,6 @@
 # eTravel Insurance Document Register
 
-Version 1.0 · 15 October 2026 · Proposed review baselines for individual and group tour insurance.
+Version 1.1 · 16 October 2026 · Proposed review baselines for individual and group tour insurance.
 
 | Artifact | File | Primary decision or usage |
 | --- | --- | --- |
@@ -12,6 +12,7 @@ Version 1.0 · 15 October 2026 · Proposed review baselines for individual and g
 | Entity relationship model | `eTravel_Insurance_ERD_Individual_Group_Tour_v1_0.md` | Logical relationships and constraints, with Mermaid diagrams. |
 | Test plan and QA | `eTravel_Insurance_Test_Plan_QA_Individual_Group_Tour_v1_0.docx` | Test cases QA-01–QA-34 and release evidence gates. |
 | UX flow and design system | `UX_Flow_Design_System.md` | Customer and officer navigation, responsive behavior and initial tokens. |
+| eTI project-contract draft | `eTI_Project_Contract_Template.html` | Print-ready, insurer-neutral layout for owner review; placeholders are not approved legal wording or issuance authority. |
 | Decision register | `Decision_Register.md` | Architecture, partner and legal choices before implementation freeze. |
 | Engineering plan | `ENGINEERING.md` | Implemented stages, test trace and remaining production requirements. |
 

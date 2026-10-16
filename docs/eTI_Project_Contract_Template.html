@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>eTI project contract — draft template</title>
+    <style>
+      :root {
+        color: #252c34;
+        background: #f5f8f7;
+        font:
+          15px/1.45 Arial,
+          sans-serif;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+      }
+      main {
+        width: min(100%, 210mm);
+        min-height: 297mm;
+        margin: 1.5rem auto;
+        padding: 18mm;
+        background: white;
+        box-shadow: 0 2px 20px #182b2b1c;
+      }
+      header {
+        border-bottom: 4px solid #0b9275;
+        padding-bottom: 1rem;
+      }
+      .eyebrow {
+        color: #08735e;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+      h1 {
+        margin: 0.25rem 0;
+        font-size: 1.7rem;
+        line-height: 1.15;
+      }
+      h2 {
+        margin: 1.15rem 0 0.45rem;
+        font-size: 1rem;
+      }
+      p {
+        margin: 0.4rem 0;
+      }
+      .draft {
+        display: inline-block;
+        margin-top: 0.65rem;
+        padding: 0.3rem 0.65rem;
+        border: 2px solid #a52a2a;
+        color: #8d2525;
+        font-weight: 700;
+      }
+      .notice {
+        margin: 1rem 0;
+        padding: 0.8rem 1rem;
+        border-left: 4px solid #a52a2a;
+        background: #fff4f1;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.5rem 1.2rem;
+      }
+      .field {
+        border-bottom: 1px solid #d2dedb;
+        padding: 0.35rem 0 0.55rem;
+        overflow-wrap: anywhere;
+      }
+      .label {
+        display: block;
+        color: #51636a;
+        font-size: 0.79rem;
+        font-weight: 700;
+        text-transform: uppercase;
+      }
+      .value {
+        display: block;
+        padding-top: 0.2rem;
+      }
+      .table-scroll {
+        overflow-x: auto;
+      }
+      table {
+        width: 100%;
+        min-width: 450px;
+        border-collapse: collapse;
+      }
+      th,
+      td {
+        border: 1px solid #b8cbc6;
+        padding: 0.42rem 0.5rem;
+        text-align: left;
+        vertical-align: top;
+        overflow-wrap: anywhere;
+      }
+      th {
+        background: #e9f3f0;
+      }
+      .small {
+        font-size: 0.83rem;
+        color: #42545a;
+      }
+      .pending {
+        color: #87520a;
+        font-weight: 700;
+      }
+      footer {
+        margin-top: 1.25rem;
+        padding-top: 0.75rem;
+        border-top: 1px solid #b8cbc6;
+      }
+      @media (max-width: 600px) {
+        main {
+          min-height: 0;
+          margin: 0;
+          padding: 1rem;
+          box-shadow: none;
+        }
+        .grid {
+          grid-template-columns: 1fr;
+        }
+        table {
+          font-size: 1rem;
+        }
+      }
+      @page {
+        size: A4;
+        margin: 0;
+      }
+      @media print {
+        :root {
+          background: white;
+        }
+        main {
+          margin: 0;
+          padding: 10mm;
+          font-size: 12px;
+          line-height: 1.3;
+          box-shadow: none;
+        }
+        header {
+          padding-bottom: 0.45rem;
+        }
+        h1 {
+          font-size: 1.4rem;
+        }
+        h2 {
+          margin: 0.5rem 0 0.2rem;
+        }
+        .draft {
+          margin-top: 0.25rem;
+          padding: 0.15rem 0.4rem;
+        }
+        .notice {
+          margin: 0.5rem 0;
+          padding: 0.45rem 0.7rem;
+        }
+        .field {
+          padding: 0.15rem 0 0.25rem;
+        }
+        th,
+        td {
+          padding: 0.25rem 0.35rem;
+        }
+        footer {
+          margin-top: 0.5rem;
+          padding-top: 0.4rem;
+        }
+        h2,
+        tr,
+        .notice,
+        footer {
+          break-inside: avoid;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div class="eyebrow">eTravel Insurance Project · document design</div>
+        <h1>eTI Project Contract</h1>
+        <p>
+          One eTI layout for every approved insurer · project transaction and insurance request
+          record
+        </p>
+        <span class="draft">DRAFT TEMPLATE · NOT VALID FOR ISSUANCE</span>
+      </header>
+
+      <div class="notice" role="note">
+        This project document is separate from the insurer's policy and the TeleTour permit. It does
+        not confirm insurance coverage, insurer bind, government approval or a refund right.
+      </div>
+
+      <h2>Project record</h2>
+      <div class="grid">
+        <div class="field">
+          <span class="label">Project contract ID</span><span class="value">[Assigned by eTI]</span>
+        </div>
+        <div class="field">
+          <span class="label">Version / issued at</span
+          ><span class="value">[Immutable version] · [Date, time and timezone]</span>
+        </div>
+        <div class="field">
+          <span class="label">eTI issuing legal entity</span
+          ><span class="value pending">[Awaiting approval]</span>
+        </div>
+        <div class="field">
+          <span class="label">Customer / authorised operator</span
+          ><span class="value">[Legal name and verified organisation reference]</span>
+        </div>
+        <div class="field">
+          <span class="label">Shared case reference</span
+          ><span class="value">[Opaque case ID]</span>
+        </div>
+        <div class="field">
+          <span class="label">Current roster version</span
+          ><span class="value">[Version and integrity reference]</span>
+        </div>
+      </div>
+
+      <h2>Trip and submitted request</h2>
+      <div class="grid">
+        <div class="field">
+          <span class="label">Travel period</span
+          ><span class="value">[Start date] – [End date] · [Timezone]</span>
+        </div>
+        <div class="field">
+          <span class="label">Route / border point</span
+          ><span class="value">[Trip reference or approved description]</span>
+        </div>
+        <div class="field">
+          <span class="label">Traveller count</span
+          ><span class="value">[Count from frozen roster]</span>
+        </div>
+        <div class="field">
+          <span class="label">Selected insurer / requested product</span
+          ><span class="value">[Approved insurer legal name and product version]</span>
+        </div>
+      </div>
+      <p class="small">
+        The detailed traveller manifest is a restricted annex bound to this case and roster version.
+        Do not place passport numbers, birth dates or medical data in an email alert or public QR.
+      </p>
+
+      <h2>Payment record</h2>
+      <div class="grid">
+        <div class="field">
+          <span class="label">Verified payment status</span
+          ><span class="value">[Provider-confirmed status]</span>
+        </div>
+        <div class="field">
+          <span class="label">Provider reference / confirmed at</span
+          ><span class="value">[Reference] · [Date, time and timezone]</span>
+        </div>
+        <div class="field">
+          <span class="label">Amount and currency</span
+          ><span class="value">[Exact amount] [Currency]</span>
+        </div>
+        <div class="field">
+          <span class="label">Quote and terms version</span
+          ><span class="value">[Accepted quote ID and version]</span>
+        </div>
+      </div>
+      <p class="small">
+        Payment collection, cancellation and refund terms require an approved partner contract. This
+        page is not a provider payment receipt.
+      </p>
+
+      <h2>Independent status at issue time</h2>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Project contract</th>
+              <th scope="col">Insurer policy</th>
+              <th scope="col">TeleTour permit · group only</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>[Draft / issued / superseded]</td>
+              <td>[Not issued / pending / verified issued] · [source and check time]</td>
+              <td>
+                [Not applied / under review / approved / other verified state] · [version and check
+                time]
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="small">
+        The document layout is identical for every insurer. Only approved insurer identity, product
+        and verified status data vary. A later permit, insurer or payment decision does not rewrite
+        this immutable version.
+      </p>
+
+      <h2>Terms and authorization reserved for approval</h2>
+      <div class="table-scroll">
+        <table>
+          <tbody>
+            <tr>
+              <th scope="row">Project obligations and customer consent</th>
+              <td class="pending">
+                [Insert approved wording and version; no terms inferred from the APA policy
+                schedule]
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Effective event and signature authority</th>
+              <td class="pending">
+                [Insert approved rule, signer or approved electronic-signature method]
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Amendment, cancellation and refund</th>
+              <td class="pending">[Insert approved project and payment rules]</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <footer class="small">
+        Verification reference: [Authenticated portal reference, if approved]. A QR layout is
+        reserved until verifier access and disclosure rules are approved. Lao and other language
+        versions require legal and linguistic review.
+      </footer>
+    </main>
+  </body>
+</html>
