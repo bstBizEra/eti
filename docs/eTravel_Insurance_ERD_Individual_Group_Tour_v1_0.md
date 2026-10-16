@@ -1,12 +1,12 @@
 # eTravel Insurance Entity Relationship Diagram
 
-**Individual travellers and group tours · Logical data model v1.0 · 15 October 2026**
+**Individual travellers and group tours · Logical data model v1.0 with two-entry review · 16 October 2026**
 
-**Status:** proposed logical model aligned to the BRD, PRD, FRD, FSD and TRD v1.0. Current eTravel tables are defined by `server/migrations/`. The separate `bstBizEra/biztrust_ib` reference demonstrator uses synthetic payment and insurer outcomes that provide no coverage.
+**Status:** proposed logical model derived from the BRD, PRD, FRD, FSD and TRD v1.0, updated for the selected two-entry journey where those baselines differ. Current eTravel tables are defined by `server/migrations/`. The separate `bstBizEra/biztrust_ib` reference demonstrator uses synthetic payment and insurer outcomes that provide no coverage.
 
 ## 1. Model boundary
 
-The system stores one application per retail insurance purchase or tour-group contract version. A retail purchaser may insure several named people, including friends, without creating a TeleTour case; purchaser identity, each insured membership and each person's private-service access remain distinct (ADR-012). For tour groups only, the user-selected experience begins with insurance and payment, then opens TeleTour using the same trip and traveller list. The current logical group-policy guard still requires an applicable approval snapshot; ADR-011 must determine whether pre-permit insurer-issued certificates are allowed or group issuance remains pending. A group contract is prepared from the shared manifest, company and guide/vehicle evidence, and day-by-day itinerary. Submission freezes a version. Ministry decisions attach to that exact version. A quote and accepted terms identify an exact insured set. Payment and insurer bind are independent prerequisites for a real policy. The applicant's organisation owns the business case; agency reviewers receive a scoped grant to a submitted snapshot rather than becoming members of that organisation.
+The system stores a shared trip and roster independently of its insurance application and TeleTour contract. A retail purchaser may insure several named people, including friends, without creating a TeleTour case; purchaser identity, each insured membership and each person's private-service access remain distinct (ADR-012). For tour groups, the operator may begin with either insurance or TeleTour. Each path references the same stable trip and traveller memberships, and freezes the relevant roster version on quote or TeleTour submission. TeleTour submission also freezes company, guide/vehicle evidence and itinerary. Ministry decisions attach to that exact version. A quote and accepted terms identify an exact insured set. Verified payment produces only a provisional confirmation before applicable permit approval and authoritative insurer bind; no signed pre-permit issuance exception exists (ADR-011). The applicant's organisation owns the business case; agency reviewers receive a scoped grant to a submitted snapshot rather than becoming members of that organisation.
 
 Insurance and TeleTour keep separate records, state machines and decision authorities; they share stable trip and traveller references rather than one status or mutable roster copy. The proposed verification handle belongs to one traveller-trip membership. For a tour group, the same handle resolves current insurer and TeleTour source records and returns their statuses separately with freshness and permitted disclosure. The opaque QR value is not a certificate, permit or authorization token; a scan does not change either source status or confirm an entry event. Individual purchases have no TeleTour application even when the purchaser insures several friends. QR schema, source contracts and privacy rules remain proposed, not implemented.
 
@@ -80,23 +80,38 @@ erDiagram
 
 ```mermaid
 erDiagram
-    ORGANISATION ||--o{ TOUR_CONTRACT : operates
+    ORGANISATION ||--o{ TRIP : operates
+    TRIP ||--o| TOUR_CONTRACT : may_apply
+    TRIP ||--o{ TRIP_TRAVELLER : includes
+    INDIVIDUAL_PROFILE ||--o{ TRIP_TRAVELLER : identifies
     TOUR_CONTRACT ||--|{ CONTRACT_VERSION : snapshots
-    CONTRACT_VERSION ||--o{ TOUR_TRAVELLER : lists
-    INDIVIDUAL_PROFILE ||--o{ TOUR_TRAVELLER : identifies
+    CONTRACT_VERSION ||--|{ CONTRACT_ROSTER_MEMBER : freezes
+    TRIP_TRAVELLER ||--o{ CONTRACT_ROSTER_MEMBER : referenced_by
     CONTRACT_VERSION ||--|{ ITINERARY_DAY : schedules
     CONTRACT_VERSION ||--o{ GUIDE_ASSIGNMENT : assigns
     CONTRACT_VERSION ||--o{ VEHICLE_ASSIGNMENT : assigns
     CONTRACT_VERSION ||--o{ REVIEW_STAGE : routes
     REVIEW_STAGE ||--o{ REVIEW_DECISION : records
 
-    TOUR_CONTRACT {
-        uuid contract_id PK
+    TRIP {
+        uuid trip_id PK
         uuid tenant_id FK
         uuid operator_org_id FK
-        text reference
         date departure_date
         date return_date
+        integer roster_version
+    }
+    TRIP_TRAVELLER {
+        uuid trip_traveller_id PK
+        uuid trip_id FK
+        uuid profile_id FK
+        text participation_status
+    }
+    TOUR_CONTRACT {
+        uuid contract_id PK
+        uuid trip_id FK
+        uuid tenant_id FK
+        text reference
         integer current_version
         text status
     }
@@ -110,10 +125,10 @@ erDiagram
         text snapshot_hash
         timestamptz submitted_at
     }
-    TOUR_TRAVELLER {
-        uuid tour_traveller_id PK
+    CONTRACT_ROSTER_MEMBER {
+        uuid roster_member_id PK
         uuid version_id FK
-        uuid profile_id FK
+        uuid trip_traveller_id FK
         text identity_digest
         text inclusion_status
     }
@@ -156,14 +171,17 @@ erDiagram
     }
 ```
 
-The manifest import is a preview/commit workflow. Invalid rows remain in `IMPORT_BATCH` and `IMPORT_ROW_ERROR` staging records and do not appear in `TOUR_TRAVELLER` until an authorised commit. Each submitted `CONTRACT_VERSION` references frozen profile and evidence versions. The Ministry of Culture and Tourism and Ministry of Public Security have separate `REVIEW_STAGE` records with configured ordering and jurisdiction. A corrected tour creates a new version; decisions on an earlier version cannot approve the changed manifest, licences or itinerary. `REVIEW_DECISION` is append-only, including return-for-correction and revocation. Guide and vehicle details require their own master records or verified external references before physical migration design.
+The manifest import is a preview/commit workflow. Invalid rows remain in staging and do not appear in `TRIP_TRAVELLER` until an authorised commit. A committed import increments the shared roster version; each submitted `CONTRACT_VERSION` references the exact membership IDs and frozen profile/evidence versions. The Ministry of Culture and Tourism and Ministry of Public Security have separate `REVIEW_STAGE` records with configured ordering and jurisdiction. A corrected tour creates a new version; decisions on an earlier version cannot approve the changed manifest, licences or itinerary. `REVIEW_DECISION` is append-only, including return-for-correction and revocation. Guide and vehicle details require their own master records or verified external references before physical migration design.
 
 ## 4. Product, payment and policy
 
 ```mermaid
 erDiagram
     INSURER ||--o{ PRODUCT_VERSION : offers
+    TRIP ||--o{ INSURANCE_APPLICATION : requests
     INSURANCE_APPLICATION ||--o{ QUOTE : requests
+    INSURANCE_APPLICATION ||--o{ APPLICATION_INSURED : freezes
+    TRIP_TRAVELLER ||--o{ APPLICATION_INSURED : included_in
     PRODUCT_VERSION ||--o{ QUOTE : prices
     QUOTE ||--o| TERMS_ACCEPTANCE : accepts
     TERMS_ACCEPTANCE ||--o{ PAYMENT : initiates
@@ -188,17 +206,24 @@ erDiagram
     }
     INSURANCE_APPLICATION {
         uuid application_id PK
+        uuid trip_id FK
         uuid tenant_id FK
         uuid applicant_user_id FK
-        uuid contract_version_id FK
         text application_kind
         text insured_set_hash
         text status
+    }
+    APPLICATION_INSURED {
+        uuid application_id FK
+        uuid trip_traveller_id FK
+        text insured_identity_digest
+        text inclusion_status
     }
     QUOTE {
         uuid quote_id PK
         uuid application_id FK
         uuid product_version_id FK
+        integer roster_version
         text insured_set_hash
         bigint premium_minor
         text currency
@@ -230,6 +255,7 @@ erDiagram
         uuid bind_id PK
         uuid application_id FK
         uuid payment_id FK
+        uuid approved_contract_version_id FK
         text idempotency_key
         text insurer_ref
         text status
@@ -244,7 +270,7 @@ erDiagram
     CERTIFICATE {
         uuid certificate_id PK
         uuid policy_id FK
-        uuid insured_profile_id FK
+        uuid trip_traveller_id FK
         text object_key
     }
     OUTBOX_EVENT {
@@ -256,7 +282,7 @@ erDiagram
     }
 ```
 
-An `INSURANCE_APPLICATION` is either `INDIVIDUAL` for a retail purchase with one purchaser and one or more insured people, or `GROUP` for an authorized tour operator with a non-null `contract_version_id` under the current group-policy model; enforce the branch through a check or subtype tables. An individual purchase never requires or creates a TeleTour version solely because several friends are insured. The requested tour-group insurance-first sequence needs a shared trip and traveller membership that can exist before `contract_version_id`, then link to a later TeleTour version without copying the roster. ADR-011 must resolve whether pre-permit tour-group insurance is represented by separate individual policies or a pending group request before this physical relationship changes. Model insured persons with an `APPLICATION_INSURED` join table (`application_id`, `profile_id`, inclusion state) and calculate a canonical insured-set hash over that frozen set. A `POLICY` represents real insurer-confirmed coverage only. The demo's synthetic evidence remains a separate record type and never populates this proposed real `POLICY` table. A payment may be retried, but a successful group bind must reference a verified settled payment and an approval snapshot for the same active contract version under the current guard. Certificates may be per traveller according to the insurer contract; `POLICY ||--|{ CERTIFICATE` is the target for a fully issued group and should be relaxed if a provider only delivers a master policy.
+An `INSURANCE_APPLICATION` is either `INDIVIDUAL` for a retail purchase with one purchaser and one or more insured people, or `GROUP` for an authorized tour operator. Both reference a trip; a group application may start before any TeleTour contract version exists. The applicable approved version is referenced by the later `BIND_ATTEMPT`, without mutating a submitted insurance application. An individual purchase never requires or creates a TeleTour version solely because several friends are insured. `APPLICATION_INSURED` freezes stable trip-traveller membership IDs, their identity digests and inclusion state for the quote; the canonical insured-set hash covers this exact set. A provisional payment confirmation is a distinct record or view of verified payment and issuance-request state, never a `POLICY`. A `POLICY` represents real insurer-confirmed coverage only. The demo's synthetic evidence remains separate and never populates this proposed real `POLICY` table. A successful group bind must reference verified settled payment, the current insured-set hash and the applicable approved TeleTour version under the current guard. A later roster or material itinerary change requires a new version and explicit insurer impact assessment, not relinking an old approval. Certificates may be per traveller according to the insurer contract; `POLICY ||--|{ CERTIFICATE` is the target for a fully issued group and should be relaxed if a provider only delivers a master policy.
 
 ## 5. Relational constraints and indexes
 
@@ -264,12 +290,12 @@ An `INSURANCE_APPLICATION` is either `INDIVIDUAL` for a retail purchase with one
 | --- | --- |
 | Tenant isolation | Include `tenant_id` in each owned table and enforce composite foreign keys such as `(quote_id, tenant_id, owner_id)` where applicable; forced RLS and server-side object checks. |
 | Version uniqueness | `UNIQUE(contract_id, version_no)` and one current version pointer; submitted version rows and referenced evidence snapshots cannot be updated. |
-| Manifest identity | `UNIQUE(version_id, identity_digest)` after documented normalisation; retain import row provenance and resolve legitimate duplicate identity cases explicitly. |
+| Manifest identity | Use immutable `trip_traveller_id` across both workflows and `UNIQUE(version_id, trip_traveller_id)` for frozen membership; retain import row provenance and resolve legitimate duplicate identity cases explicitly. A row position or document number is not a stable membership key. |
 | Itinerary completeness | `UNIQUE(version_id, travel_date)` and transactional validation for every tour date before submission. |
 | Review authority | `UNIQUE(version_id, ministry_kind, jurisdiction)` for active stages, with assigned agency and append-only decisions. No inferred approval from silence or timeout. |
 | Quote validity | Preserve product version, price, currency, terms digest, insured-set hash, expiry and snapshot hash. Acceptance must match the exact unexpired quote. |
 | Event idempotency | Unique provider event ID, payment provider reference, bind idempotency key and insurer policy reference within partner scope. Replays with changed payload conflict. |
-| Issuance guard | Transactionally verify current version, both required approvals, settled payment, exact insured-set hash and authoritative insurer bind before creating a policy. |
+| Issuance guard | Transactionally verify the applicable approved TeleTour version for a group, settled payment, exact insured-set hash and authoritative insurer bind before creating a policy. Individual purchases follow their applicable insurer guard without TeleTour. |
 | Operational access | Index `(tenant_id, status, created_at)`, `(contract_id, version_no)`, `(agency_org_id, status, submitted_at)`, `(payment_id, received_at)`, and `(status, created_at)` on the outbox, adapting after query plans. |
 
 Sensitive identity attributes should be encrypted or tokenised according to the threat model. Store money in integer minor units with an explicit currency, and all event times as timezone-aware UTC. Evidence object keys point to private storage; database rows retain checksum, provenance, verification method, expiry and access history. Retention periods await legal and ministry decisions.
@@ -290,7 +316,7 @@ The separate `bstBizEra/biztrust_ib` demonstrator describes React/Vite, Express/
 
 ## 7. Physical-design decisions to close
 
-1. Select whether eTravel extends the existing BizTrust database/tenancy or uses a separately governed database and API, with migration and isolation proof.
+1. Define a compatible eTravel migration from `cases.payload` and index-based `verification_handles` to stable trip membership and per-workflow snapshots, preserving synthetic history and tenant isolation.
 2. Define government case-sharing legal basis, ministry identity and jurisdiction, authoritative licence source and approval/revocation semantics.
 3. Confirm insurer product/quote/bind/certificate contract and whether one group policy covers all travellers or produces individual policies.
 4. Confirm provider payment settlement, refunds and reconciliation model; never equate QR display with paid status.
