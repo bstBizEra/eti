@@ -1,54 +1,60 @@
 # UX Flow and Design System
 
-Version 1.3 · 16 October 2026 · Proposed design baseline.
+Version 1.4 · 16 October 2026 · Proposed design baseline.
 
 ## Customer mobile and mini app
 
 1. Welcome and OIDC/social sign-in → choose individual or authorised company context.
 2. Individual purchase: a traveller may buy cover for themself and named friends in one checkout. Enter trip dates and each insured person's details → compare eligible products/insurers and per-person coverage → accept the exact quote and terms → pay → track each insurer outcome → download each authoritative policy/certificate when issued. The purchaser and insured people are distinct records; one purchaser does not gain blanket access to a friend's private claims or medical data. Individual purchases do not enter TeleTour, regardless of the number of insured people.
-3. Tour-group insurance flow: an authorised operator chooses trip dates and an eligible insurer package → imports CSV/XLSX or enters the group roster once → reviews each person's coverage and the exact total → accepts terms → selects a payment method → tracks verified payment. eTI then provides a **provisional payment/insurance-request confirmation**, explicitly labelled **not a policy or coverage**, and notifies the assigned insurer's eTI portal account plus its registered email address. The email contains a case reference and secure portal link, not traveller or policy data. The insurer may pre-review the request while TeleTour proceeds. A real group policy remains **insurance issuance pending** until the applicable TeleTour permit is approved and the insurer confirms bind for the matching insured set; only then may the operator download insurer-issued ePolicies/certificates.
-4. Separate TeleTour flow for tour groups only: immediately after verified payment, the authorised operator may open and complete the TeleTour Contract tab using the same trip and traveller records while insurer pre-review is pending. Add entry/exit points, travel plan, guide, stays and vehicle assignments; preview the exact roster and evidence, submit a frozen version, track each authorized review, and create a new version when a material detail changes. TeleTour owns its application, version and authority decisions; it does not reuse insurance status as approval. Do not copy or silently alter insured people; changed dates or roster may also require insurer endorsement, requoting or cancellation under the contracted rules. Hide this tab for individual purchases, including purchases for friends.
+3. Tour-group insurance may be the **first** task or start while TeleTour is under review. Reuse the same case, trip and traveller roster: choose an eligible insurer package → review each person's terms and exact total → accept terms → select a payment method → track verified payment. eTI then provides a **provisional payment/insurance-request confirmation**, explicitly labelled **not a policy or coverage**, and notifies the assigned insurer's eTI portal account plus its registered email address. The email contains a case reference and secure portal link, not traveller or policy data. The insurer may pre-review the request while TeleTour proceeds. A real group policy remains **insurance issuance pending** until the applicable TeleTour permit is approved and the insurer confirms bind for the matching insured set; only then may the operator download insurer-issued ePolicies/certificates.
+4. Separate TeleTour may be the **first** task for an authorised tour operator, or open after insurance checkout. Reuse the same trip and traveller records; add entry/exit points, travel plan, guide, stays and vehicle assignments; preview the exact roster and evidence, submit a frozen version, and track each authorised review. While approval is pending, the operator may open insurance and complete its separate checkout using the current shared data. A material change creates a new TeleTour version and may require insurance re-quote or endorsement; never reuse an old approval for a changed roster or itinerary. Hide TeleTour for individual purchases, including purchases for friends.
 5. Refund, Claim, SOS Center and Hospitals are separate service tasks. A refund shows insurer cancellation and money return independently. Claims attach to the relevant certificate and insurer. SOS intake remains reachable without confirmed coverage. Hospital listings identify the insurer network and source freshness; clinical acceptance and insurer payment guarantee are separate decisions.
 6. Every pending or failed external step displays its real status, last update, next action and support reference. A payment screen or QR never says covered. If the mini app host limits upload, identity or payment, launch an approved secure web handoff and return to the same case.
 
 ## ADR-011 group user flow for owner review
 
-**PROPOSED, not authorised for live use.** After verified payment, eTI provides a provisional confirmation and opens the separate TeleTour application; insurer pre-review and TeleTour preparation may run in parallel against the same frozen trip and roster. eTI notifies the assigned insurer account in its case-scoped portal and sends a minimal email alert. Neither the confirmation nor insurer pre-review is a policy or coverage. After the applicable government permit is approved, eTI adds its reference and matching policy-request snapshot to the insurer case. The insurer's verified bind response is required before any real certificate is released. This retains the BRD/PRD/FRD/FSD issue guard while changing their proposed review-before-quote order; payment before permit still needs signed collection, cancellation and refund terms. A–E, Gold/Platinum rates and all current payment, bind and review outcomes remain demonstrations.
+**PROPOSED, not authorised for live use.** An authorised group operator may start with insurance or TeleTour; each uses the same case, trip and traveller records but has independent statuses and immutable submitted versions. Insurer pre-review and TeleTour review may run in parallel. After verified payment, eTI provides a provisional confirmation, notifies the assigned insurer account in its case-scoped portal and sends a minimal email alert. The user requested an eTI-issued ePolicy immediately after payment, including before permit approval, but confirmed that the signed insurer delegation and pre-permit exception do not yet exist. That requested issuance step is **unresolved and excluded from the real-policy path**. After the applicable government permit is approved, eTI adds its reference and matching policy-request snapshot to the insurer case. The insurer's verified bind response is required before any real certificate is released. This retains the BRD/PRD/FRD/FSD issue guard; payment before permit still needs signed collection, cancellation and refund terms. A–E, Gold/Platinum rates and all current payment, bind and review outcomes remain demonstrations.
 
 ```mermaid
 flowchart TD
-    A[Authorised operator selects company] --> B[Set dates and enter or import traveller roster]
-    B --> C[Choose approved insurer product and inspect each person's terms]
-    C --> D[Confirm exact insured set, total and consent]
-    D --> E{Payment collection and post-permit insurer terms approved?}
+    A[Authorised operator selects company] --> B[Create shared trip and traveller roster]
+    B --> V[Create one QR per traveller; show independent statuses]
+    V --> C{Which task first?}
+    C -- Insurance --> D[Choose approved insurer product; inspect terms and total]
+    C -- TeleTour --> J[Open or resume TeleTour with shared trip and roster]
+    D --> E{Payment collection terms approved?}
     E -- No --> X[Stop before real payment; show next action]
     E -- Yes --> F[Verify payment with provider]
     F --> G[eTI provisional confirmation; insurance pending, no policy]
     G --> U[Notify assigned insurer portal account and send minimal email alert]
     U --> W[Insurer may pre-review; no bind before permit]
-    G --> V[Create one QR per traveller; insurance pending, TeleTour not applied]
-    V --> J[Open separate TeleTour tab with frozen trip and roster]
+    G --> J
     J --> K[Add entry and exit, plan, guide, stays, vehicle and licence evidence]
     K --> L[Preview and submit immutable TeleTour version]
     L --> M[Assigned Tourism and Public Security review]
+    L -->|Insurance can start during review| D
     M -->|Approved| N[Verify approved version and show permit approved]
     M -->|Correction| O[Create new version; reassess permit and insurer impact]
     M -->|Rejected| P[Show permit rejected; request insurer cancellation and payment refund assessment]
-    N --> Y[Update insurer portal case with approved permit and policy-request snapshot]
+    G --> H{Verified payment and current permit approved?}
+    N --> H
+    H -- No --> T[Show current payment and permit statuses; no real policy]
+    H -- Yes --> Y[Update insurer portal case with approved permit and policy-request snapshot]
     Y --> R{Insurer bind confirmed for matching insured set and permit?}
-    R -- Yes --> S[Release insurer-issued certificates]
-    R -- No or unresolved --> T[Show payment received, insurance issuance pending; no certificate]
+    R -- Yes --> S[Release insurer-issued ePolicy and certificates]
+    R -- No or unresolved --> T
     S --> Q[Per-traveller QR shows insurance and permit separately]
     T --> Q
     O --> Q
     P --> Q
 ```
 
-The selected design has **no pre-permit insurer bind**. eTI's post-payment confirmation is provisional and cannot be labelled an insurance policy, certificate or evidence of coverage. The insurer portal receives an assigned, purpose-scoped pre-review task immediately after verified payment, then the approved permit reference after government approval; the email is only a notification to sign in. Insurer users may access only assigned cases and required fields. If the applicable payment, cancellation and refund rules are not agreed, keep the quote pending and do not collect. TeleTour remains available only to the authorised group operator, never to individual purchases, including purchases for friends. The flow must show text statuses and next actions on phone and desktop; final Lao copy requires product and linguistic review.
+Both starting paths are selected for the design; **pre-permit real policy issuance is still unresolved**. Without the missing signed authority, eTI's post-payment confirmation cannot be labelled an insurance policy, certificate or evidence of coverage. The insurer portal receives an assigned, purpose-scoped pre-review task after verified payment, then the approved permit reference after government approval; the email is only a notification to sign in. Insurer users may access only assigned cases and required fields. If the applicable payment, cancellation and refund rules are not agreed, keep the quote pending and do not collect. TeleTour remains available only to the authorised group operator, never to individual purchases, including purchases for friends. The flow must show text statuses and next actions on phone and desktop; final Lao copy requires product and linguistic review.
 
 | Event | Insurance result | TeleTour result and operator action |
 | --- | --- | --- |
 | Insurance checkout completed, TeleTour not opened | Show verified payment and the provisional confirmation separately; insurer pre-review may be pending, but there is no policy or certificate. | **Not applied**; the operator may immediately open the separate TeleTour form with the frozen roster. |
+| TeleTour submitted before insurance checkout | **Not started**; the operator may use the same trip and roster to choose a product and pay while permit review is pending, subject to approved collection and refund terms. | Keep the submitted version and its actual review status; insurance checkout does not approve it. |
 | Insurer pre-review declines while TeleTour is in progress | No policy or coverage; show the insurer's verified reason and start the agreed alternative-quote or refund assessment. | Keep the separate TeleTour state; changed insured people or dates require a new snapshot and applicable review. |
 | TeleTour returned for correction | Keep the insurer's last verified state; assess endorsement, re-quote or cancellation if insured people, dates or cover change. | Create and submit a new immutable version; earlier decisions do not approve it. |
 | TeleTour rejected before bind | No certificate; reconcile any collected payment and start the contractually permitted refund or reversal. | **Rejected** with reason, reference and next action. |
@@ -62,7 +68,7 @@ Before replacing placeholder insurers A–E, obtain each insurer's approved **in
 
 ## One QR, two independent status results
 
-For a tour group, issue one opaque QR reference per traveller-trip membership, not one QR for the whole group. The same QR resolves the two independent workflows through their shared trip and traveller reference; it contains no passport, policy or permit data. A permitted scan displays **Insurance** (for example: payment pending, insurer issuance pending, issued future, active, expired, cancelled or cannot confirm) and **TeleTour permit** (not applied, draft, submitted, under review, approved, returned, rejected, revoked or cannot confirm) as separate labelled results, with source and last-checked time. Before the operator applies for TeleTour, its result is **Not applied** while group insurance issuance remains pending. A group QR never turns permit approval into coverage, or coverage into permit approval. A stale, missing or conflicting source yields **Cannot confirm** for the affected result, not a green combined badge. Show the next action for each result; authenticated officers receive only their purpose- and case-scoped fields. An individual purchase, including insurance bought for friends, has insurance verification only and no TeleTour workflow. Scanning never records border entry or exit by itself; an authorized officer confirms an actual event separately.
+For a tour group, issue one opaque QR reference per traveller-trip membership, not one QR for the whole group. The same QR resolves the two independent workflows through their shared trip and traveller reference; it contains no passport, policy or permit data. A permitted scan displays **Insurance** (for example: not started, payment pending, insurer issuance pending, issued future, active, expired, cancelled or cannot confirm) and **TeleTour permit** (not applied, draft, submitted, under review, approved, returned, rejected, revoked or cannot confirm) as separate labelled results, with source and last-checked time. When insurance starts first, TeleTour shows **Not applied** until opened; when TeleTour starts first, insurance shows **Not started** until checkout begins. A group QR never turns permit approval into coverage, or coverage into permit approval. A stale, missing or conflicting source yields **Cannot confirm** for the affected result, not a green combined badge. Show the next action for each result; authenticated officers receive only their purpose- and case-scoped fields. An individual purchase, including insurance bought for friends, has insurance verification only and no TeleTour workflow. Scanning never records border entry or exit by itself; an authorized officer confirms an actual event separately.
 
 Local demonstration: the QR carries a random lookup token in the browser fragment. A signed-in case owner or operator can request separate synthetic statuses; the lookup token alone grants no access. Officer/public scanning, official source freshness and real policy/permit states are pending partner and authority contracts.
 
