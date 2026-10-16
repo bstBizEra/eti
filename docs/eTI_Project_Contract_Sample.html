@@ -1,0 +1,392 @@
+<!doctype html>
+<!-- shortcut: static sample copy, regenerate from the template when its layout changes. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Draft eTI project contract layout shared by all insurers" />
+    <title>eTI Project Contract · Synthetic Sample</title>
+    <style>
+      :root {
+        font:
+          14px/1.4 'Noto Sans Lao',
+          'Noto Sans',
+          'Lao UI',
+          Arial,
+          sans-serif;
+        color: #25332b;
+        background: #eef0f1;
+        --green: #70b977;
+        --mint: #d8f3e4;
+        --line: #789187;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 20px;
+      }
+      main {
+        width: min(100%, 210mm);
+        min-height: 297mm;
+        margin: auto;
+        padding: 12mm 10mm 9mm;
+        background: #fff;
+        box-shadow: 0 2px 14px #0002;
+      }
+      .masthead {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        align-items: center;
+        gap: 12px;
+        border-bottom: 5px solid var(--green);
+        padding-bottom: 7px;
+        margin-bottom: 10px;
+      }
+      .brand {
+        color: #367c42;
+        font-size: 1.15rem;
+        font-weight: 700;
+      }
+      .brand small {
+        display: block;
+        font-size: 0.75rem;
+      }
+      .heading {
+        text-align: right;
+      }
+      .heading .lo {
+        display: block;
+        font-size: 0.8rem;
+      }
+      h1 {
+        margin: 0;
+        font-size: 1.2rem;
+        line-height: 1.2;
+      }
+      .draft {
+        display: inline-block;
+        margin: 0 0 9px;
+        padding: 3px 7px;
+        border: 2px solid #a52a2a;
+        color: #8d2525;
+        font-weight: 700;
+      }
+      .notice {
+        margin: 0 0 10px;
+        padding: 7px 9px;
+        border-left: 4px solid #a52a2a;
+        background: #fff4f1;
+      }
+      .section {
+        margin: 9px 0 11px;
+      }
+      .section-title {
+        border: 1px solid #79be8a;
+        padding: 4px 6px;
+        background: linear-gradient(100deg, #66b56d, #a6dfb8 58%, var(--mint));
+        color: #173e2d;
+        text-align: center;
+        font-weight: 700;
+      }
+      .section-title .lo {
+        display: block;
+        font-size: 0.78rem;
+      }
+      .scroll {
+        overflow-x: auto;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        table-layout: fixed;
+      }
+      th,
+      td {
+        border: 1px solid var(--line);
+        padding: 4px 5px;
+        vertical-align: top;
+        overflow-wrap: anywhere;
+      }
+      th {
+        background: #f1faf4;
+        font-weight: 700;
+      }
+      .summary {
+        min-width: 590px;
+        text-align: center;
+      }
+      .summary th {
+        font-size: 0.78rem;
+      }
+      .detail th {
+        width: 34%;
+      }
+      .status {
+        min-width: 530px;
+      }
+      .status th {
+        width: 29%;
+      }
+      p {
+        margin: 5px 0;
+      }
+      .muted {
+        color: #42574b;
+        font-size: 0.82rem;
+      }
+      .pending {
+        color: #87520a;
+        font-weight: 700;
+      }
+      .footer {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 16px;
+        align-items: end;
+        margin-top: 12px;
+      }
+      .verify {
+        border: 1px dashed var(--line);
+        min-height: 54px;
+        padding: 7px;
+      }
+      .signature {
+        border-top: 1px dotted var(--line);
+        padding-top: 5px;
+        text-align: center;
+      }
+      @media (max-width: 760px) {
+        :root {
+          font-size: 16px;
+        }
+        body {
+          padding: 0;
+          background: #fff;
+        }
+        main {
+          min-height: 0;
+          padding: 14px 10px;
+          box-shadow: none;
+        }
+        .masthead {
+          grid-template-columns: 1fr;
+        }
+        .heading {
+          text-align: left;
+        }
+        .footer {
+          grid-template-columns: 1fr;
+        }
+      }
+      @page {
+        size: A4;
+        margin: 0;
+      }
+      @media print {
+        :root {
+          font-size: 11px;
+          background: #fff;
+        }
+        body {
+          padding: 0;
+        }
+        main {
+          width: 210mm;
+          min-height: 297mm;
+          padding: 10mm;
+          box-shadow: none;
+        }
+        .section,
+        .masthead,
+        .notice,
+        .footer {
+          break-inside: avoid;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main aria-label="Draft eTI project contract">
+      <header class="masthead">
+        <div class="brand">eTI SAMPLE<small>eTravel Insurance Project</small></div>
+        <div class="heading">
+          <span class="lo">Lao title pending review</span>
+          <h1>eTI Project Contract</h1>
+        </div>
+      </header>
+      <strong class="draft">SYNTHETIC SAMPLE · NOT VALID FOR ISSUANCE</strong>
+      <p class="notice" role="note">
+        This records a proposed eTI project transaction and insurance request. It is separate from
+        the insurer policy and TeleTour permit. It does not confirm insurance coverage, insurer
+        bind, government approval or a refund right. All values are fictional; no payment was
+        collected.
+      </p>
+
+      <section class="section" aria-labelledby="project-title">
+        <div id="project-title" class="section-title">
+          <span class="lo">Lao label pending review</span>Project Information
+        </div>
+        <div class="scroll">
+          <table class="summary">
+            <thead>
+              <tr>
+                <th scope="col">Project contract ID</th>
+                <th scope="col">Version / issue time</th>
+                <th scope="col">Customer or operator</th>
+                <th scope="col">Selected insurer</th>
+                <th scope="col">Border access</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>SAMPLE-ETI-2026-001</td>
+                <td>DRAFT 1 · Asia/Vientiane (sample)</td>
+                <td>Example Tour Company (fictional)</td>
+                <td>Insurer A (demo) - Gold demo v1</td>
+                <td>Friendship Bridge 1 (example)</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="roster-title">
+        <div id="roster-title" class="section-title">
+          <span class="lo">Lao label pending review</span>Traveller Request
+        </div>
+        <div class="scroll">
+          <table class="detail">
+            <tbody>
+              <tr>
+                <th scope="row">Shared case and roster</th>
+                <td>SAMPLE-CASE-001 · roster-v1 (sample) · DEMO-ONLY</td>
+              </tr>
+              <tr>
+                <th scope="row">Traveller count</th>
+                <td>3 fictional travellers</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="muted">
+          The detailed traveller manifest is a restricted annex linked to this roster version.
+          Passport numbers, birth dates and medical data are excluded from this shared layout, email
+          alerts and public QR.
+        </p>
+      </section>
+
+      <section class="section" aria-labelledby="trip-title">
+        <div id="trip-title" class="section-title">
+          <span class="lo">Lao label pending review</span>Travel Schedule
+        </div>
+        <div class="scroll">
+          <table class="detail">
+            <tbody>
+              <tr>
+                <th scope="row">Departure and return</th>
+                <td>1 Nov 2026 – 7 Nov 2026 · Asia/Vientiane (sample)</td>
+              </tr>
+              <tr>
+                <th scope="row">Route and trip version</th>
+                <td>Vientiane to Vang Vieng to Luang Prabang (example) · trip-v1 (sample)</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="payment-title">
+        <div id="payment-title" class="section-title">
+          <span class="lo">Lao label pending review</span>Payment Information
+        </div>
+        <div class="scroll">
+          <table class="detail">
+            <tbody>
+              <tr>
+                <th scope="row">Verified payment status</th>
+                <td>SIMULATED - no provider confirmation · DEMO-PAY-001</td>
+              </tr>
+              <tr>
+                <th scope="row">Amount and currency</th>
+                <td>250,000 LAK (illustrative, not charged) · Gold demo quote v1 (unapproved)</td>
+              </tr>
+              <tr>
+                <th scope="row">Confirmed at</th>
+                <td>16 Oct 2026, 16:00 Asia/Vientiane (simulated)</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="muted">
+          This is not a payment-provider receipt. Collection, cancellation and refund rules require
+          approved terms.
+        </p>
+      </section>
+
+      <section class="section" aria-labelledby="status-title">
+        <div id="status-title" class="section-title">
+          <span class="lo">Lao label pending review</span>Independent Status at Issue Time
+        </div>
+        <div class="scroll">
+          <table class="status">
+            <tbody>
+              <tr>
+                <th scope="row">eTI project contract</th>
+                <td>DRAFT SAMPLE - not issued · sample v1 - no authoritative source</td>
+              </tr>
+              <tr>
+                <th scope="row">Insurer policy</th>
+                <td>NOT ISSUED - no insurer bind · none (sample)</td>
+              </tr>
+              <tr>
+                <th scope="row">TeleTour permit · group only</th>
+                <td>UNDER REVIEW (demo only) · sample permit v1 - no authority check</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="muted">
+          The same eTI layout applies to every insurer. Only approved insurer identity and product
+          data vary. Later decisions produce new status evidence; they do not rewrite this version.
+        </p>
+      </section>
+
+      <section class="section" aria-labelledby="terms-title">
+        <div id="terms-title" class="section-title">
+          <span class="lo">Lao label pending review</span>Project Terms and Authorization
+        </div>
+        <div class="scroll">
+          <table class="detail">
+            <tbody>
+              <tr>
+                <th scope="row">Issuer and project obligations</th>
+                <td class="pending">Not approved - issuer and wording pending</td>
+              </tr>
+              <tr>
+                <th scope="row">Customer consent and effective event</th>
+                <td class="pending">Not approved - consent and effective event pending</td>
+              </tr>
+              <tr>
+                <th scope="row">Amendment, cancellation and refund</th>
+                <td class="pending">Not approved - cancellation and refund rules pending</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <footer class="footer muted">
+        <div class="verify">
+          <strong>Verification reference</strong><br />No live verification (sample)<br />QR layout
+          reserved until verifier access and disclosure rules are approved.
+        </div>
+        <div class="signature">
+          <span class="pending">No signature - sample only</span><br />eTI issuing entity · not an
+          insurer signature
+        </div>
+      </footer>
+    </main>
+  </body>
+</html>
