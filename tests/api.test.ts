@@ -470,6 +470,38 @@ test('TeleTour-first freezes the shared roster and insurance can follow during r
   assert.equal(paid.noCoverage, true);
 });
 
+test('officer queue reaches assignments beyond the first hundred without exposing identity fields', async () => {
+  const operator = await actor(2),
+    tourism = await actor(3),
+    created: string[] = [];
+  for (let i = 0; i < 102; i++) {
+    const group = await create(operator, 'group');
+    created.push((await submitTour(operator, group)).tour.snapshotId);
+  }
+  const first = (await tourism.agent.get('/api/v1/reviews/page?offset=0').expect(200)).body;
+  const second = (await tourism.agent.get('/api/v1/reviews/page?offset=20').expect(200)).body;
+  const beyondHundred = (await tourism.agent.get('/api/v1/reviews/page?offset=100').expect(200))
+    .body;
+  assert.equal(first.items.length, 20);
+  assert.equal(first.nextOffset, 20);
+  assert.ok(first.total >= 102);
+  assert.equal(second.offset, 20);
+  assert.equal(second.items.length, 20);
+  assert.equal(beyondHundred.offset, 100);
+  assert.ok(beyondHundred.items.some((item) => item.id === created[0]));
+  assert.ok(
+    !JSON.stringify([...first.items, ...second.items, ...beyondHundred.items]).includes(
+      'documentNumber',
+    ),
+  );
+  const beyond = (await tourism.agent.get('/api/v1/reviews/page?offset=10000').expect(200)).body;
+  assert.equal(beyond.total, first.total);
+  assert.deepEqual(beyond.items, []);
+  assert.equal(beyond.nextOffset, null);
+  await tourism.agent.get('/api/v1/reviews/page?offset=-1').expect(400);
+  await operator.agent.get('/api/v1/reviews/page?offset=0').expect(403);
+});
+
 test('group membership IDs survive draft reorder and bind each QR to the same traveller', async () => {
   const operator = await actor(2);
   const payload = draft('group');
@@ -1352,6 +1384,14 @@ test('QA-22/26 officer grants enforce the active role and selected agency at API
       (await tourism.agent.get('/api/v1/reviews').set('X-Tenant-ID', tenantId).expect(200)).body,
       [],
     );
+    const page = (
+      await tourism.agent
+        .get('/api/v1/reviews/page?offset=0')
+        .set('X-Tenant-ID', tenantId)
+        .expect(200)
+    ).body;
+    assert.equal(page.total, 0);
+    assert.deepEqual(page.items, []);
     await send(tourism, 'post', `/reviews/${tour.snapshotId}/decisions`, decision)
       .set('X-Tenant-ID', tenantId)
       .expect(404);
@@ -1382,6 +1422,13 @@ test('QA-22/26 officer grants enforce the active role and selected agency at API
       await tourism.agent.get('/api/v1/reviews').set('X-Tenant-ID', tourism.tenant).expect(200)
     ).body;
     assert.ok(queue.some((r: { id: string }) => r.id === tour.snapshotId));
+    const page = (
+      await tourism.agent
+        .get('/api/v1/reviews/page?offset=0')
+        .set('X-Tenant-ID', tourism.tenant)
+        .expect(200)
+    ).body;
+    assert.ok(page.items.some((r: { id: string }) => r.id === tour.snapshotId));
     await send(tourism, 'post', `/reviews/${tour.snapshotId}/decisions`, decision)
       .set('X-Tenant-ID', tourism.tenant)
       .expect(201);

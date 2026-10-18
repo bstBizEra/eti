@@ -248,6 +248,9 @@ class Api {
   @Get('reviews') async reviews(@Req() req: Request) {
     return this.platform.reviews(await this.auth.context(req));
   }
+  @Get('reviews/page') async reviewPage(@Req() req: Request) {
+    return this.platform.reviewPage(await this.auth.context(req), req.query);
+  }
   @Post('reviews/:id/decisions') async decide(
     @Req() req: Request,
     @Param('id') id: string,

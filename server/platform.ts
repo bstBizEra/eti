@@ -960,23 +960,67 @@ export class Platform {
           [ctx.userId, ctx.role, ctx.tenantId],
         )
       ).rows;
-      const result = [];
-      for (const row of rows) {
-        const p = decrypt<Snapshot>(row.payload, `${row.tenant_id}:${row.id}`, this.db.config.key),
-          decisions = await this.decisions(db, row.id);
-        result.push({
-          id: row.id,
-          caseId: row.case_id,
-          reference: p.reference,
-          version: row.version,
-          stage: row.stage,
-          payload: reviewerProjection(p.application),
-          snapshotHash: row.snapshot_hash,
-          decisions,
-        });
-      }
-      return result;
+      return this.reviewItems(db, rows);
     });
+  }
+  async reviewPage(ctx: Context, input: unknown) {
+    roles(ctx, ['tourism', 'security']);
+    // shortcut: offset paging matches case lists; use a cursor when live assignment churn is supported.
+    const { offset } = z
+      .object({ offset: z.coerce.number().int().min(0).max(10000).default(0) })
+      .strict()
+      .parse(input);
+    return this.db.tx(ctx, async (db) => {
+      const scope =
+        'FROM snapshots s JOIN review_grants g ON g.snapshot_id=s.id WHERE g.reviewer_id=$1 AND g.active AND g.stage=$2 AND g.reviewer_tenant_id=$3';
+      const values = [ctx.userId, ctx.role, ctx.tenantId];
+      const total = Number((await db.query(`SELECT count(*) ${scope}`, values)).rows[0].count);
+      const rows = (
+        await db.query(
+          `SELECT s.*,g.stage ${scope} ORDER BY s.created_at DESC,s.id DESC LIMIT 20 OFFSET $4`,
+          [...values, offset],
+        )
+      ).rows;
+      const items = await this.reviewItems(db, rows);
+      return {
+        items,
+        total,
+        offset,
+        nextOffset:
+          offset + items.length < total && offset + items.length <= 10000
+            ? offset + items.length
+            : null,
+      };
+    });
+  }
+  private async reviewItems(
+    db: PoolClient,
+    rows: {
+      id: string;
+      tenant_id: string;
+      case_id: string;
+      version: number;
+      stage: string;
+      payload: string;
+      snapshot_hash: string;
+    }[],
+  ) {
+    const result = [];
+    for (const row of rows) {
+      const p = decrypt<Snapshot>(row.payload, `${row.tenant_id}:${row.id}`, this.db.config.key),
+        decisions = await this.decisions(db, row.id);
+      result.push({
+        id: row.id,
+        caseId: row.case_id,
+        reference: p.reference,
+        version: row.version,
+        stage: row.stage,
+        payload: reviewerProjection(p.application),
+        snapshotHash: row.snapshot_hash,
+        decisions,
+      });
+    }
+    return result;
   }
   async decide(ctx: Context, id: string, input: unknown) {
     roles(ctx, ['tourism', 'security']);

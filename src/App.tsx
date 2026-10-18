@@ -20,7 +20,7 @@ import {
   Settings,
 } from 'lucide-react';
 import type { CaseDetail, CaseSummary, InsurerTask } from '../shared/contracts';
-import { api, ApiError, type Me, type Actor, type Review, type CasePage } from './lib';
+import { api, ApiError, type Me, type Actor, type ReviewPage, type CasePage } from './lib';
 import { Brand, ErrorBox, PageHeading } from './components';
 import { Overview, ApplicationList } from './Overview';
 import { NewApplication, ApplicationDetail, TourDetail } from './Applications';
@@ -56,7 +56,8 @@ export function App() {
     [stateFilter, setStateFilter] = useState('all'),
     [offset, setOffset] = useState(0),
     [detail, setDetail] = useState<CaseDetail | null>(null),
-    [reviews, setReviews] = useState<Review[]>([]),
+    [reviewOffset, setReviewOffset] = useState(0),
+    [reviewPage, setReviewPage] = useState<(ReviewPage & { key: string }) | null>(null),
     [insurerQueue, setInsurerQueue] = useState<{
       key: string;
       tasks: InsurerTask[];
@@ -95,8 +96,14 @@ export function App() {
           );
           if (active) setInsurerQueue({ key: queueKey, tasks: result });
         } else if (me.role === 'tourism' || me.role === 'security') {
-          const result = await api<Review[]>('/reviews', me, 'GET', undefined, abort.signal);
-          if (active) setReviews(result);
+          const result = await api<ReviewPage>(
+            `/reviews/page?offset=${reviewOffset}`,
+            me,
+            'GET',
+            undefined,
+            abort.signal,
+          );
+          if (active) setReviewPage({ ...result, key: queueKey });
         } else {
           const result = await api<CaseSummary[]>('/cases', me, 'GET', undefined, abort.signal);
           if (active) setCases(result);
@@ -123,7 +130,7 @@ export function App() {
       active = false;
       abort.abort();
     };
-  }, [me, route, revision]);
+  }, [me, route, revision, reviewOffset]);
   useEffect(() => {
     if (!me || me.role === 'insurer' || route !== 'applications') return;
     const abort = new AbortController();
@@ -182,7 +189,8 @@ export function App() {
       setCases([]);
       setCasePage(null);
       setTourPage(null);
-      setReviews([]);
+      setReviewPage(null);
+      setReviewOffset(0);
       setDetail(null);
       setInsurerQueue(null);
       setMe(user);
@@ -202,7 +210,8 @@ export function App() {
       setCases([]);
       setCasePage(null);
       setTourPage(null);
-      setReviews([]);
+      setReviewPage(null);
+      setReviewOffset(0);
       setDetail(null);
       setInsurerQueue(null);
       setMe(null);
@@ -441,7 +450,8 @@ export function App() {
                   void act(async () => {
                     const user = await api<Me>('/me', { ...me, tenantId });
                     setCases([]);
-                    setReviews([]);
+                    setReviewPage(null);
+                    setReviewOffset(0);
                     setInsurerQueue(null);
                     setDetail(null);
                     setMe(user);
@@ -499,7 +509,21 @@ export function App() {
           ) : route.startsWith('verify/') ? (
             <Verification token={route.slice(7)} me={me} />
           ) : reviewer ? (
-            <ReviewWorkspace reviews={reviews} me={me} busy={busy} act={act} />
+            reviewPage?.key === `${me.userId}:${me.tenantId}:${me.role}` &&
+            reviewPage.offset === reviewOffset ? (
+              <ReviewWorkspace
+                key={`${reviewPage.key}:${reviewPage.offset}`}
+                page={reviewPage}
+                onPage={setReviewOffset}
+                me={me}
+                busy={busy}
+                act={act}
+              />
+            ) : (
+              <div className="panel loading" role="status">
+                Loading assigned queue…
+              </div>
+            )
           ) : route === 'profile' || route === 'settings' ? (
             <ProfileEditor key={me.tenantId} me={me} busy={busy} act={act} />
           ) : route === 'tele-tour' && groupOperator ? (

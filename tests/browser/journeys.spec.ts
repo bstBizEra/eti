@@ -641,10 +641,40 @@ test('assigned officer returns a snapshot without exposing raw identity fields',
   await expect(page.getByRole('heading', { name: 'TeleTour status' })).toBeVisible();
   await expect(page.getByText('No real coverage or permit')).toBeVisible();
   await page.goto('/#case/' + c.id);
+  const base = await (await page.request.get(`/api/v1/cases/${c.id}`)).json();
+  const roster = base.payload.travellers.map(
+    ({ membershipId: _membershipId, ...traveller }: { membershipId: string }) => traveller,
+  );
+  for (let i = 0; i < 20; i++) {
+    const added = await page.request.post('/api/v1/cases', {
+      headers,
+      data: { ...base.payload, destination: `Paged officer case ${i}`, travellers: roster },
+    });
+    expect(added.ok(), await added.text()).toBe(true);
+    const next = await added.json();
+    const tourVersion = await page.request.post(`/api/v1/cases/${next.id}/teletour`, {
+      headers,
+      data: {
+        expectedVersion: 0,
+        idempotencyKey: crypto.randomUUID(),
+        attested: true,
+        payload: {
+          ...next.payload,
+          entryPoint: 'Wattay airport',
+          exitPoint: 'Friendship Bridge',
+        },
+      },
+    });
+    expect(tourVersion.ok(), await tourVersion.text()).toBe(true);
+  }
   await page
     .getByLabel('Switch demonstration account')
     .selectOption({ label: 'Noy · tourism reviewer' });
   await expect(page.getByRole('heading', { name: 'Tourism review desk' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Previous' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Next' }).click();
+  await expect(page.getByRole('button', { name: 'Previous' })).toBeEnabled();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.getByRole('button').filter({ hasText: c.reference }).click();
   await expect(page.getByText('Synthetic Group Traveller', { exact: true })).toBeVisible();
   await expect(page.getByText('Planned entry Border of Access: Wattay airport')).toBeVisible();

@@ -1,13 +1,19 @@
 import { useEffect, useState } from 'react';
 import { ListChecks, ChevronRight, Check, ArrowLeft, FileCheck2 } from 'lucide-react';
-import { api, date, type Review, type ActionProps } from './lib';
+import { api, date, type ReviewPage, type ActionProps } from './lib';
 import { Field, Badge, PageHeading } from './components';
-export function ReviewWorkspace({ reviews, me, busy, act }: ActionProps & { reviews: Review[] }) {
+export function ReviewWorkspace({
+  page,
+  onPage,
+  me,
+  busy,
+  act,
+}: ActionProps & { page: ReviewPage; onPage: (offset: number) => void }) {
+  const reviews = page.items;
   const [selected, setSelected] = useState<string | null>(null),
     [reason, setReason] = useState(''),
     [outcome, setOutcome] = useState('DEMO_APPROVED');
-  const review = reviews.find((r) => r.id === selected),
-    pending = reviews.filter((r) => !r.decisions.some((d) => d.stage === me.role));
+  const review = reviews.find((r) => r.id === selected);
   useEffect(() => {
     setReason('');
     setOutcome('DEMO_APPROVED');
@@ -21,7 +27,7 @@ export function ReviewWorkspace({ reviews, me, busy, act }: ActionProps & { revi
       <PageHeading
         eyebrow="ASSIGNED CASES ONLY"
         title={me.role === 'tourism' ? 'Tourism review desk' : 'Security review desk'}
-        subtitle={`${pending.length} pending ${pending.length === 1 ? 'review' : 'reviews'}. Each decision applies to one frozen version.`}
+        subtitle={`${page.total} assigned versions · ${reviews.length ? `showing ${page.offset + 1}–${page.offset + reviews.length}` : 'none on this page'}. Each decision applies to one frozen version.`}
       />
       {review ? (
         <>
@@ -183,10 +189,30 @@ export function ReviewWorkspace({ reviews, me, busy, act }: ActionProps & { revi
               <span className="empty-icon">
                 <ListChecks size={29} />
               </span>
-              <h3>You’re all caught up</h3>
-              <p>Assigned submitted snapshots will appear here. Unassigned cases remain private.</p>
+              <h3>{page.total ? 'No versions on this page' : 'You’re all caught up'}</h3>
+              <p>
+                {page.total
+                  ? 'Use Previous to return to assigned versions.'
+                  : 'Assigned submitted snapshots will appear here. Unassigned cases remain private.'}
+              </p>
             </div>
           )}
+          <div className="page-controls">
+            <button
+              className="button secondary"
+              disabled={page.offset === 0}
+              onClick={() => onPage(Math.max(0, page.offset - 20))}
+            >
+              Previous
+            </button>
+            <button
+              className="button secondary"
+              disabled={page.nextOffset === null}
+              onClick={() => onPage(page.nextOffset!)}
+            >
+              Next
+            </button>
+          </div>
         </div>
       )}
     </>

@@ -40,6 +40,12 @@ export type CasePage = {
   offset: number;
   nextOffset: number | null;
 };
+export type ReviewPage = {
+  items: Review[];
+  total: number;
+  offset: number;
+  nextOffset: number | null;
+};
 export class ApiError extends Error {
   constructor(
     public status: number,
