@@ -81,6 +81,8 @@ Independent source review of `6dbf4ad2a563df5f5762e54778dc82442fbd5a26` requeste
 
 Independent source review of the local group-flow candidate over `2d56742beb9111cf8277d1d048b8001fefae8be0` found no remaining Important defect for the synthetic scope after legacy grant, role, CSRF and QR preparation corrections. The reviewer did not rerun tests, browser checks or restore; the local results above are the implementation verification. Hosted CI and accountable product acceptance remain separate.
 
+[PR #1](https://github.com/bstBizEra/eti/pull/1) merged into `main` at `29ea18dca096edecd30e5ff5beea296cb5c3e6c3` on `2026-10-15T18:15:29Z`. The [PR verify run](https://github.com/bstBizEra/eti/actions/runs/38783424469) passed on `a2dffab7e714f3eff3fc9f57172cbd827ef0d55e`; the [post-merge `main` verify run](https://github.com/bstBizEra/eti/actions/runs/38784122535) passed on the merge commit, including migration, formatting, type/test/build, audit and browser steps. These are hosted CI results, not production deployment or accountable product acceptance.
+
 The maintained documentation is now this plan, README, project instructions, decision/register/UX files and the original product references. Redundant agent-team designs, skill-pilot plans and installation companions were removed. Their committed history remains in Git; the unfinished pilot patch was preserved in ignored `.local/history/`.
 
 ## Remaining production requirements
