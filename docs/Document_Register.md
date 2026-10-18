@@ -1,6 +1,8 @@
 # eTravel Insurance Document Register
 
-Version 1.2 · 16 October 2026 · Proposed review baselines for individual and group tour insurance.
+Version 1.3 · 18 October 2026 · Proposed review baselines for individual and group tour insurance.
+
+**Current operating-model target:** The user describes a government travel service led by the Ministry of Culture and Tourism and Ministry of Public Security, with a Ministry of Finance governed central insurance package and common coverage terms per tier. eTravel intends to issue/publish the ePolicy; the selected insurer bears the risk. ADR-011, the UX flow and engineering plan capture this clarification. The earlier Word baselines and policy-style samples have not been silently revised. Ministry instruments, approved terms/rates and insurer issuance delegation remain pending evidence.
 
 | Artifact | File | Primary decision or usage |
 | --- | --- | --- |

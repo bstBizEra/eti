@@ -2,7 +2,9 @@
 
 Standalone customer and officer web application for individual travel and group tours. Built with React, NestJS and PostgreSQL. The local environment uses synthetic accounts and explicit payment/insurer simulation. It creates no real insurance coverage or official ministry decisions.
 
-Group demonstration: submit the insurance roster, choose a placeholder insurer and proposed package, simulate payment and bind, then submit a separate versioned TeleTour plan for local officer review. Each group traveller receives a case-scoped QR with independent synthetic insurance and TeleTour statuses. The QR does not prove coverage or a permit.
+Target operating model: a Lao government travel service led by the Ministry of Culture and Tourism and Ministry of Public Security, using a Ministry of Finance governed central insurance package with common coverage terms. eTravel intends to issue the ePolicy after authoritative bind; the traveller's selected insurer bears the risk. The governing instruments, approved terms and issuance delegation remain pending (see [ADR-011](docs/Decision_Register.md)).
+
+Group demonstration: start with insurance or a separate versioned TeleTour plan using one shared roster. Choose a placeholder insurer and proposed package, simulate payment, and submit the TeleTour plan for local officer review; synthetic bind is available only after the current review stages approve the matching roster. Each group traveller receives a case-scoped QR with independent synthetic insurance and TeleTour statuses. The QR does not prove coverage or a permit.
 
 ## Run locally
 
