@@ -149,7 +149,8 @@ test('group operator can submit and amend TeleTour on desktop and phone', async 
   await expect(tour.getByRole('heading', { name: 'TeleTour Contract' })).toBeVisible();
   await tour.getByLabel('Entry point').fill('Wattay airport');
   await tour.getByLabel('Exit point').fill('Friendship Bridge');
-  await tour.getByRole('button', { name: 'Submit TeleTour version' }).click();
+  await tour.getByRole('button', { name: 'Review TeleTour version' }).click();
+  await tour.getByRole('button', { name: 'Confirm and submit version' }).click();
   await expect(tour.getByText('TeleTour version 1')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Shared trip and roster frozen' })).toBeVisible();
   await expect(page.locator('#verification img')).toBeVisible();
@@ -186,7 +187,8 @@ test('group operator can submit and amend TeleTour on desktop and phone', async 
   await page.getByLabel('Full name', { exact: true }).fill('Corrected Group Traveller');
   await page.getByRole('button', { name: 'Save draft' }).click();
   await expect(page.getByText('Corrected Group Traveller')).toBeVisible();
-  await tour.getByRole('button', { name: 'Submit TeleTour version' }).click();
+  await tour.getByRole('button', { name: 'Review TeleTour version' }).click();
+  await tour.getByRole('button', { name: 'Confirm and submit version' }).click();
   await expect(tour.getByText('TeleTour version 2')).toBeVisible();
   const amended = await (await page.request.get(`/api/v1/cases/${c.id}`)).json();
   expect(amended.tour.payload.travellers[0].name).toBe('Corrected Group Traveller');
@@ -440,7 +442,8 @@ test('assigned officer returns a snapshot without exposing raw identity fields',
   await tour.getByLabel('Route').fill('Vientiane to Luang Prabang');
   await tour.getByLabel('Meals').fill('Lunch');
   await tour.getByLabel('Accommodation').fill('Guesthouse');
-  await tour.getByRole('button', { name: 'Submit TeleTour version' }).click();
+  await tour.getByRole('button', { name: 'Review TeleTour version' }).click();
+  await tour.getByRole('button', { name: 'Confirm and submit version' }).click();
   await expect(tour.getByText('TeleTour version 1')).toBeVisible();
   await expect(page.locator('#verification img')).toBeVisible();
   await page.locator('#verification a').first().click();

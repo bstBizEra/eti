@@ -547,7 +547,7 @@ export function ApplicationDetail({
               d.status,
             ) && (
               <TourEditor
-                key={`${d.id}-${d.tour?.version ?? 0}-${d.tour?.status ?? ''}`}
+                key={`${d.id}-${d.rosterVersion}-${d.tour?.version ?? 0}-${d.tour?.status ?? ''}`}
                 detail={d}
                 me={me}
                 busy={busy}
@@ -1038,6 +1038,10 @@ function DraftEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDeta
 
 function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetail }) {
   const tour = detail.tour;
+  const [reviewing, setReviewing] = useState(false);
+  const reviewHeading = useRef<HTMLHeadingElement>(null);
+  const entryInput = useRef<HTMLInputElement>(null);
+  const reviewed = useRef(false);
   const [p, setP] = useState<Application>(() => ({
     ...detail.payload,
     ...tour?.payload,
@@ -1047,6 +1051,12 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
     travellers: detail.payload.travellers,
     itinerary: tour?.payload.itinerary ?? detail.payload.itinerary,
   }));
+  useEffect(() => {
+    if (reviewing) {
+      reviewed.current = true;
+      reviewHeading.current?.focus();
+    } else if (reviewed.current) entryInput.current?.focus();
+  }, [reviewing]);
   const editable =
     me.role === 'submitter' && (!tour || ['RETURNED', 'REJECTED'].includes(tour.status));
   function generateDays() {
@@ -1108,23 +1118,17 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
       {me.role === 'preparer' && (
         <p>Only a submitter in this workspace can submit a TeleTour version.</p>
       )}
-      {editable && (
+      {editable && !reviewing && (
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            void act(() =>
-              api(`/cases/${detail.id}/teletour`, me, 'POST', {
-                expectedVersion: tour?.version ?? 0,
-                idempotencyKey: crypto.randomUUID(),
-                attested: true,
-                payload: p,
-              }),
-            );
+            setReviewing(true);
           }}
         >
           <div className="form-grid">
             <Field label="Entry point">
               <input
+                ref={entryInput}
                 required
                 minLength={2}
                 maxLength={160}
@@ -1261,10 +1265,106 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
               </div>
             </fieldset>
           ))}
-          <button className="button primary" disabled={busy || p.itinerary.length === 0}>
-            Submit TeleTour version <ArrowUpRight size={16} />
+          <button
+            className="button primary"
+            disabled={busy || p.itinerary.length !== travelDays(p.startDate, p.endDate)}
+          >
+            Review TeleTour version <ArrowUpRight size={16} />
           </button>
         </form>
+      )}
+      {editable && reviewing && (
+        <div role="region" aria-labelledby="tour-review-title">
+          <h3 id="tour-review-title" ref={reviewHeading} tabIndex={-1}>
+            Review TeleTour version {(tour?.version ?? 0) + 1}
+          </h3>
+          <p className="muted">
+            Confirm the shared trip, roster and declared evidence. Submission freezes this version
+            for separate Tourism and Public Security demonstration review.
+          </p>
+          <dl className="summary-grid">
+            <div>
+              <dt>Trip and dates</dt>
+              <dd>
+                {p.destination} · {date(p.startDate)} – {date(p.endDate)}
+              </dd>
+            </div>
+            <div>
+              <dt>Entry and exit</dt>
+              <dd>
+                {p.entryPoint} → {p.exitPoint}
+              </dd>
+            </div>
+          </dl>
+          <h4>Traveller roster · {p.travellers.length}</h4>
+          <div className="traveller-summary" role="list">
+            {p.travellers.map((traveller, index) => (
+              <div key={traveller.membershipId ?? index} role="listitem">
+                <span className="mini-avatar">{index + 1}</span>
+                <strong>{traveller.name}</strong>
+                <span>
+                  {traveller.nationality} · document ending {traveller.documentNumber.slice(-3)}
+                </span>
+              </div>
+            ))}
+          </div>
+          <h4>Licence declarations · unverified</h4>
+          <dl className="summary-grid">
+            {(['companyLicence', 'guideLicence', 'vehicleLicence'] as const).map((key) => (
+              <div key={key}>
+                <dt>
+                  {key === 'companyLicence'
+                    ? 'Company'
+                    : key === 'guideLicence'
+                      ? 'Guide'
+                      : 'Vehicle'}
+                </dt>
+                <dd>
+                  {p[key]?.number} · valid until {p[key]?.expiresOn}
+                  {key === 'vehicleLicence' ? ` · ${p.vehicleLicence?.capacity} seats` : ''}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <h4>Daily travel plan</h4>
+          <div role="list">
+            {p.itinerary.map((day) => (
+              <div className="itinerary-day" key={day.date} role="listitem">
+                <strong>{date(day.date)}</strong>
+                <p>Route: {day.route}</p>
+                <p>Meals: {day.meals}</p>
+                <p>Accommodation: {day.stay}</p>
+                <p>Shopping: {day.shopping}</p>
+              </div>
+            ))}
+          </div>
+          <div className="notice" role="note">
+            This is a local demonstration submission. Licence declarations and reviewer decisions
+            are not government verification or a permit.
+          </div>
+          <div className="form-actions">
+            <button className="button secondary" type="button" onClick={() => setReviewing(false)}>
+              Edit details
+            </button>
+            <button
+              className="button primary"
+              type="button"
+              disabled={busy}
+              onClick={() =>
+                void act(() =>
+                  api(`/cases/${detail.id}/teletour`, me, 'POST', {
+                    expectedVersion: tour?.version ?? 0,
+                    idempotencyKey: crypto.randomUUID(),
+                    attested: true,
+                    payload: p,
+                  }),
+                )
+              }
+            >
+              Confirm and submit version <ArrowUpRight size={16} />
+            </button>
+          </div>
+        </div>
       )}
     </section>
   );
