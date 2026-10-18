@@ -52,7 +52,7 @@ export function ProfileEditor({ me, busy, act }: ActionProps) {
     <>
       <PageHeading
         eyebrow="YOUR WORKSPACE"
-        title={company ? 'Company profile' : 'Personal profile'}
+        title="Settings"
         subtitle="Keep contact details current. Declarations are not verified documents."
       />
       <div className="panel profile-form">

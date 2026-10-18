@@ -9,8 +9,8 @@ test('individual application to demonstration evidence, responsive and accessibl
   await page.getByLabel('Demonstration account').selectOption({ label: 'Mali · traveller' });
   await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
   await page.screenshot({ path: info.outputPath('overview.png'), fullPage: true });
-  await page.getByRole('link', { name: 'Profile' }).click();
-  await expect(page.getByRole('heading', { name: 'Personal profile' })).toBeVisible();
+  await page.getByRole('link', { name: 'Settings' }).click();
+  await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
   await page.getByLabel('Preferred name').fill('Synthetic Browser Profile');
   await page.getByLabel('Nationality (two letters)').fill('LA');
   await page.getByRole('button', { name: 'Save profile' }).click();

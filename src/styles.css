@@ -333,6 +333,7 @@ code {
   flex-direction: column;
   padding: 37px 22px 0;
   z-index: 5;
+  overflow-y: auto;
 }
 .sidebar .brand {
   margin: 0 7px 48px;
@@ -1794,14 +1795,18 @@ main#main-content {
     display: none;
   }
   .sidebar nav {
-    margin-left: auto;
+    flex: 1 0 100%;
+    margin-left: 0;
     flex-direction: row;
     margin-bottom: 17px;
+    overflow-x: auto;
   }
   .sidebar nav a {
     padding: 9px 13px;
     font-size: 12px;
     min-height: 40px;
+    flex: none;
+    white-space: nowrap;
   }
   .shell {
     display: block;

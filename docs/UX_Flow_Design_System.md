@@ -1,6 +1,6 @@
 # UX Flow and Design System
 
-Version 1.6 · 18 October 2026 · Proposed design baseline.
+Version 1.7 · 18 October 2026 · Proposed design baseline.
 
 ## Customer mobile and mini app
 
@@ -10,6 +10,10 @@ Version 1.6 · 18 October 2026 · Proposed design baseline.
 4. Separate TeleTour may be the **first** task for an authorised tour operator, or open after insurance checkout. Reuse the same trip and traveller records; add planned entry and exit **Border of Access** checkpoints, travel plan, guide, stays and vehicle assignments. For Lao destinations and stays, select **Province → District → Village** in that order, showing Lao and English names; changing a parent clears its child selections. Border of Access is a separate planned crossing selection, not a village or proof of actual entry. Preview the exact roster, locations, access points and evidence, submit a frozen version, and track each authorised review. While approval is pending, the operator may open insurance and complete its separate checkout using the current shared data. A material change creates a new TeleTour version and may require insurance re-quote or endorsement; never reuse an old approval for a changed roster or itinerary. Hide TeleTour for individual purchases, including purchases for friends.
 5. Refund, Claim, SOS Center and Hospitals are separate service tasks. A refund shows insurer cancellation and money return independently. Claims attach to the relevant certificate and insurer. SOS intake remains reachable without confirmed coverage. Hospital listings identify the insurer network and source freshness; clinical acceptance and insurer payment guarantee are separate decisions.
 6. Every pending or failed external step displays its real status, last update, next action and support reference. A payment screen or QR never says covered. If the mini app host limits upload, identity or payment, launch an approved secure web handoff and return to the same case.
+
+### Workspace menu
+
+Customer and group-operator navigation follows **Overview → Insure Application → Tele Tour Contract (group operators only) → Refund → Claim → SOS → Hospital Directory → Settings**. Insure Application opens the existing case list and checkout; Tele Tour Contract lists group cases and opens the shared case for its separate tour submission. Settings opens the existing profile editor. Refund, Claim, SOS and Hospital Directory have distinct informational screens in the local demonstration; they do not submit a request, contact emergency services or assert a verified provider network. Officer review and insurer workspaces keep their purpose-scoped menus. At tablet and phone widths, the menu scrolls horizontally so every item remains reachable by touch and keyboard.
 
 ### Insurance checkout screen structure
 

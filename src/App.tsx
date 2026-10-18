@@ -7,13 +7,17 @@ import {
   Plus,
   ArrowUpRight,
   UsersRound,
-  UserRound,
   ChevronRight,
   LogOut,
   Globe2,
   Compass,
   Headphones,
   LockKeyhole,
+  RotateCcw,
+  ClipboardPlus,
+  Siren,
+  Hospital,
+  Settings,
 } from 'lucide-react';
 import type { CaseDetail, CaseSummary, InsurerTask } from '../shared/contracts';
 import { api, ApiError, type Me, type Actor, type Review, type CasePage } from './lib';
@@ -275,17 +279,53 @@ export function App() {
         </footer>
       </div>
     );
+  const groupOperator = me.role === 'preparer' || me.role === 'submitter';
+  const servicePages: Record<string, { title: string; message: string }> = {
+    refund: {
+      title: 'Refund',
+      message:
+        'Refund requests are not available here yet. Payment return and insurance cancellation require separate verified decisions.',
+    },
+    claim: {
+      title: 'Claim',
+      message:
+        'Claims cannot be submitted here yet. If you hold a real policy, follow the verified claims instructions from its insurer.',
+    },
+    sos: {
+      title: 'SOS',
+      message:
+        'This page is not connected to emergency services. For an immediate emergency, contact local emergency services directly.',
+    },
+    hospitals: {
+      title: 'Hospital Directory',
+      message:
+        'No verified insurer hospital network is connected. Confirm a facility and its coverage directly with your insurer.',
+    },
+  };
+  const servicePage = Object.hasOwn(servicePages, route) ? servicePages[route] : null;
   const nav = insurer
     ? [{ id: 'overview', name: 'Insurer queue', icon: BriefcaseBusiness }]
-    : [
-        { id: 'overview', name: lao ? 'ພາບລວມ' : 'Overview', icon: LayoutDashboard },
-        {
-          id: reviewer ? 'reviews' : 'applications',
-          name: reviewer ? (lao ? 'ການທົບທວນ' : 'Review queue') : lao ? 'ໃບສະໝັກ' : 'Applications',
-          icon: reviewer ? ListChecks : BriefcaseBusiness,
-        },
-        ...(!reviewer ? [{ id: 'profile', name: 'Profile', icon: UserRound }] : []),
-      ];
+    : reviewer
+      ? [
+          { id: 'overview', name: lao ? 'ພາບລວມ' : 'Overview', icon: LayoutDashboard },
+          { id: 'reviews', name: lao ? 'ການທົບທວນ' : 'Review queue', icon: ListChecks },
+        ]
+      : [
+          { id: 'overview', name: lao ? 'ພາບລວມ' : 'Overview', icon: LayoutDashboard },
+          {
+            id: 'applications',
+            name: lao ? 'ໃບສະໝັກ' : 'Insure Application',
+            icon: BriefcaseBusiness,
+          },
+          ...(groupOperator
+            ? [{ id: 'tele-tour', name: 'Tele Tour Contract', icon: UsersRound }]
+            : []),
+          { id: 'refund', name: 'Refund', icon: RotateCcw },
+          { id: 'claim', name: 'Claim', icon: ClipboardPlus },
+          { id: 'sos', name: 'SOS', icon: Siren },
+          { id: 'hospitals', name: 'Hospital Directory', icon: Hospital },
+          { id: 'settings', name: 'Settings', icon: Settings },
+        ];
   return (
     <div className="shell">
       <a className="skip-link" href="#main-content">
@@ -294,31 +334,40 @@ export function App() {
       <aside className="sidebar">
         <Brand />
         <div className="workspace-label">YOUR WORKSPACE</div>
-        <nav>
-          {nav.map((n) => (
-            <a
-              key={n.id}
-              href={'#' + n.id}
-              className={
-                route === n.id ||
-                (n.id === 'applications' && (route === 'new' || route.startsWith('case/')))
-                  ? 'active'
-                  : ''
-              }
-            >
-              <n.icon size={20} />
-              <span lang={lao && n.id !== 'profile' ? 'lo' : 'en'}>{n.name}</span>
-              {n.id === 'applications' && (
-                <span className="nav-count">{casePage?.total ?? cases.length}</span>
-              )}
-            </a>
-          ))}
+        <nav aria-label="Workspace navigation">
+          {nav.map((n) => {
+            const active =
+              route === n.id ||
+              (n.id === 'settings' && route === 'profile') ||
+              (n.id === 'applications' && (route === 'new' || route.startsWith('case/')));
+            return (
+              <a
+                key={n.id}
+                href={'#' + n.id}
+                className={active ? 'active' : ''}
+                aria-current={active ? 'page' : undefined}
+              >
+                <n.icon size={20} />
+                <span
+                  lang={lao && ['overview', 'applications', 'reviews'].includes(n.id) ? 'lo' : 'en'}
+                >
+                  {n.name}
+                </span>
+                {n.id === 'applications' && (
+                  <span className="nav-count">{casePage?.total ?? cases.length}</span>
+                )}
+              </a>
+            );
+          })}
         </nav>
         <div className="sidebar-bottom">
           <div className="support-card">
             <Headphones size={24} />
             <strong>A little guidance?</strong>
-            <p>For claims or emergencies, use the contact on your insurer-issued policy.</p>
+            <p>
+              For emergencies, contact local emergency services. Claims need verified insurer
+              details.
+            </p>
           </div>
           <div className="profile">
             <span className="avatar">{me.name[0]}</span>
@@ -427,8 +476,39 @@ export function App() {
             <Verification token={route.slice(7)} me={me} />
           ) : reviewer ? (
             <ReviewWorkspace reviews={reviews} me={me} busy={busy} act={act} />
-          ) : route === 'profile' ? (
+          ) : route === 'profile' || route === 'settings' ? (
             <ProfileEditor key={me.tenantId} me={me} busy={busy} act={act} />
+          ) : route === 'tele-tour' && groupOperator ? (
+            <>
+              <PageHeading
+                eyebrow="GROUP TRAVEL"
+                title="Tele Tour Contract"
+                subtitle="Open a group case to prepare or review its separate TeleTour submission."
+                action={
+                  <a className="button primary" href="#new">
+                    <Plus size={18} /> New group trip
+                  </a>
+                }
+              />
+              {cases.some((c) => c.kind === 'group') ? (
+                <ApplicationList cases={cases.filter((c) => c.kind === 'group')} filtered />
+              ) : (
+                <div className="panel" role="status">
+                  No group trips yet. Start a group application to create a shared trip and roster.
+                </div>
+              )}
+            </>
+          ) : servicePage ? (
+            <>
+              <PageHeading
+                eyebrow="TRAVEL SERVICES"
+                title={servicePage.title}
+                subtitle="Service information only."
+              />
+              <div className="panel" role="status">
+                {servicePage.message}
+              </div>
+            </>
           ) : route === 'new' ? (
             <NewApplication me={me} busy={busy} act={act} />
           ) : route.startsWith('case/') ? (
@@ -443,7 +523,7 @@ export function App() {
             <>
               <PageHeading
                 eyebrow="YOUR TRAVEL DESK"
-                title="Applications"
+                title="Insure Application"
                 subtitle="One place for every trip, traveller, and next step."
                 action={
                   <a className="button primary" href="#new">
