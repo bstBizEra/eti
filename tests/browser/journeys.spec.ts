@@ -114,6 +114,37 @@ test('retail dates highlight proposed bands and friends can be imported without 
   await expect(page.getByText('TeleTour Contract')).toHaveCount(0);
 });
 
+test('TeleTour chooser pages group cases and finds an older reference', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel('Demonstration account').selectOption({ label: 'Sone · tour operator' });
+  await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
+  const me = await (await page.request.get('/api/v1/me')).json();
+  let olderReference = '';
+  for (let index = 0; index < 21; index++) {
+    const response = await page.request.post('/api/v1/cases', {
+      headers: { Origin: 'http://127.0.0.1:5182', 'X-CSRF-Token': me.csrf },
+      data: {
+        kind: 'group',
+        destination: `Synthetic pagination trip ${index}`,
+        startDate: '2026-12-01',
+        endDate: '2026-12-01',
+        travellers: [],
+        itinerary: [],
+      },
+    });
+    expect(response.ok(), await response.text()).toBe(true);
+    if (index === 0) olderReference = (await response.json()).reference;
+  }
+  await page.getByRole('link', { name: 'Tele Tour Contract', exact: true }).click();
+  await expect(page.getByText(/matching group trips · showing 1–20/)).toBeVisible();
+  await page.getByRole('button', { name: 'Next' }).click();
+  await expect(page.getByText(/matching group trips · showing 21–/)).toBeVisible();
+  await page.getByPlaceholder('Search case reference').fill(olderReference);
+  await page.getByRole('button', { name: 'Search' }).click();
+  await expect(page.getByText('1 matching group trips · showing 1–1')).toBeVisible();
+  await expect(page.getByText(olderReference)).toBeVisible();
+});
+
 test('group operator can submit and amend TeleTour on desktop and phone', async ({ page }) => {
   await page.goto('/');
   await page.getByLabel('Demonstration account').selectOption({ label: 'Sone · tour operator' });

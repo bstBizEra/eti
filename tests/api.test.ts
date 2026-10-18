@@ -429,6 +429,17 @@ test('TeleTour-first freezes the shared roster and insurance can follow during r
   const insurance = await submit(operator, first);
   assert.equal(insurance.tour.snapshotId, first.tour.snapshotId);
   assert.equal(insurance.snapshotId !== null, true);
+  const tourFirstSnapshot = (
+    await db.pool.query('SELECT payload FROM snapshots WHERE id=$1', [insurance.snapshotId])
+  ).rows[0].payload;
+  assert.equal(
+    decrypt<{ application: Application }>(
+      tourFirstSnapshot,
+      `${operator.tenant}:${insurance.snapshotId}`,
+      db.config.key,
+    ).application.entryPoint,
+    'Wattay airport',
+  );
   const quoted = (
     await send(operator, 'post', `/cases/${group.id}/quotes`, {
       productId: 'gold-demo',
@@ -575,7 +586,24 @@ test('group import preserves unchanged membership IDs and rejects foreign or dup
 
 test('insurance-first can submit TeleTour after payment while issuance remains pending', async () => {
   const operator = await actor(2),
-    insurance = await submit(operator, await create(operator, 'group'));
+    group = (
+      await send(operator, 'post', '/cases', {
+        ...draft('group'),
+        entryPoint: 'Friendship Bridge',
+      }).expect(201)
+    ).body,
+    insurance = await submit(operator, group);
+  const insuranceFirstSnapshot = (
+    await db.pool.query('SELECT payload FROM snapshots WHERE id=$1', [insurance.snapshotId])
+  ).rows[0].payload;
+  assert.equal(
+    decrypt<{ application: Application }>(
+      insuranceFirstSnapshot,
+      `${operator.tenant}:${insurance.snapshotId}`,
+      db.config.key,
+    ).application.entryPoint,
+    'Friendship Bridge',
+  );
   const quoted = (
     await send(operator, 'post', `/cases/${insurance.id}/quotes`, {
       productId: 'gold-demo',
