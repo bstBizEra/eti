@@ -20,10 +20,14 @@ import {
 import type { Application, CaseDetail, Traveller, FieldError } from '../shared/contracts';
 import { api, label, money, date, emptyTraveller, type ActionProps } from './lib';
 import { Field, Badge, PageHeading } from './components';
+import { BorderPicker, PlacePicker, useLaoReferences } from './references';
 export function NewApplication({ me, busy, act }: ActionProps) {
   const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
   const [startDate, setStartDate] = useState(tomorrow);
   const [endDate, setEndDate] = useState(tomorrow);
+  const [destination, setDestination] = useState('');
+  const [destinationPlace, setDestinationPlace] = useState<Application['destinationPlace']>();
+  const { catalog, error: referenceError } = useLaoReferences();
   const days = travelDays(startDate, endDate);
   return (
     <>
@@ -45,6 +49,7 @@ export function NewApplication({ me, busy, act }: ActionProps) {
             const c = await api<CaseDetail>('/cases', me, 'POST', {
               kind: me.role === 'customer' ? 'individual' : 'group',
               destination: f.get('destination'),
+              ...(destinationPlace ? { destinationPlace } : {}),
               startDate: f.get('startDate'),
               endDate: f.get('endDate'),
               travellers: [],
@@ -71,11 +76,32 @@ export function NewApplication({ me, busy, act }: ActionProps) {
           <input
             name="destination"
             placeholder="e.g. Luang Prabang, Laos"
+            value={destination}
+            onChange={(e) => {
+              setDestination(e.target.value);
+              setDestinationPlace(undefined);
+            }}
             required
             minLength={2}
             maxLength={160}
           />
         </Field>
+        <PlacePicker
+          key={destination}
+          title="Destination"
+          catalog={catalog}
+          error={referenceError}
+          value={destinationPlace}
+          onChange={(place) => {
+            setDestinationPlace(place);
+            if (place) setDestination(`${place.village.en}, ${place.province.en}`);
+          }}
+        />
+        {referenceError && (
+          <p className="muted" role="status">
+            Place references are unavailable. Enter a destination manually.
+          </p>
+        )}
         <div className="form-grid">
           <Field label="Departure date">
             <input
@@ -709,6 +735,7 @@ function TravellerQR({ token, name }: { token: string; name: string }) {
 }
 
 function DraftEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetail }) {
+  const { catalog, error: referenceError } = useLaoReferences();
   const [p, setP] = useState<Application>(detail.payload),
     [csv, setCsv] = useState(''),
     [sourceKind, setSourceKind] = useState<'csv' | 'xlsx'>('csv'),
@@ -826,10 +853,32 @@ function DraftEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDeta
           <input
             required
             minLength={2}
+            maxLength={160}
             value={p.destination}
-            onChange={(e) => setP({ ...p, destination: e.target.value })}
+            onChange={(e) =>
+              setP({ ...p, destination: e.target.value, destinationPlace: undefined })
+            }
           />
         </Field>
+        <PlacePicker
+          key={`${detail.version}:${p.destination}`}
+          title="Destination"
+          catalog={catalog}
+          error={referenceError}
+          value={p.destinationPlace}
+          onChange={(place) =>
+            setP({
+              ...p,
+              destinationPlace: place,
+              destination: place ? `${place.village.en}, ${place.province.en}` : p.destination,
+            })
+          }
+        />
+        {referenceError && (
+          <p className="muted" role="status">
+            Place references are unavailable. Enter a destination manually.
+          </p>
+        )}
         <div className="form-grid">
           <Field label="Departure">
             <input
@@ -1038,6 +1087,7 @@ function DraftEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDeta
 
 function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetail }) {
   const tour = detail.tour;
+  const { catalog, error: referenceError } = useLaoReferences();
   const [reviewing, setReviewing] = useState(false);
   const reviewHeading = useRef<HTMLHeadingElement>(null);
   const entryInput = useRef<HTMLInputElement>(null);
@@ -1048,6 +1098,7 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
     startDate: detail.payload.startDate,
     endDate: detail.payload.endDate,
     destination: detail.payload.destination,
+    destinationPlace: detail.payload.destinationPlace,
     travellers: detail.payload.travellers,
     itinerary: tour?.payload.itinerary ?? detail.payload.itinerary,
   }));
@@ -1126,26 +1177,27 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
           }}
         >
           <div className="form-grid">
-            <Field label="Entry point">
-              <input
-                ref={entryInput}
-                required
-                minLength={2}
-                maxLength={160}
-                value={p.entryPoint ?? ''}
-                onChange={(e) => setP({ ...p, entryPoint: e.target.value })}
-              />
-            </Field>
-            <Field label="Exit point">
-              <input
-                required
-                minLength={2}
-                maxLength={160}
-                value={p.exitPoint ?? ''}
-                onChange={(e) => setP({ ...p, exitPoint: e.target.value })}
-              />
-            </Field>
+            <BorderPicker
+              title="Entry"
+              catalog={catalog}
+              value={p.entryBorder}
+              text={p.entryPoint ?? ''}
+              inputRef={entryInput}
+              onChange={(entryPoint, entryBorder) => setP({ ...p, entryPoint, entryBorder })}
+            />
+            <BorderPicker
+              title="Exit"
+              catalog={catalog}
+              value={p.exitBorder}
+              text={p.exitPoint ?? ''}
+              onChange={(exitPoint, exitBorder) => setP({ ...p, exitPoint, exitBorder })}
+            />
           </div>
+          {referenceError && (
+            <p className="muted" role="status">
+              Border references are unavailable. Enter checkpoint details manually.
+            </p>
+          )}
           <div className="notice">
             <strong>Licence declarations · unverified</strong>
             <span>
@@ -1255,7 +1307,13 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
                         setP({
                           ...p,
                           itinerary: p.itinerary.map((row, n) =>
-                            n === i ? { ...row, [key]: e.target.value } : row,
+                            n === i
+                              ? {
+                                  ...row,
+                                  [key]: e.target.value,
+                                  ...(key === 'stay' ? { stayPlace: undefined } : {}),
+                                }
+                              : row,
                           ),
                         })
                       }
@@ -1263,6 +1321,26 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
                   </Field>
                 ))}
               </div>
+              <PlacePicker
+                key={`${day.date}:${day.stay}`}
+                title="Accommodation location"
+                catalog={catalog}
+                error={referenceError}
+                value={day.stayPlace}
+                onChange={(place) =>
+                  setP({
+                    ...p,
+                    itinerary: p.itinerary.map((row, n) =>
+                      n === i
+                        ? {
+                            ...row,
+                            stayPlace: place,
+                          }
+                        : row,
+                    ),
+                  })
+                }
+              />
             </fieldset>
           ))}
           <button
@@ -1287,12 +1365,26 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
               <dt>Trip and dates</dt>
               <dd>
                 {p.destination} · {date(p.startDate)} – {date(p.endDate)}
+                {p.destinationPlace && (
+                  <small>
+                    {' '}
+                    · {p.destinationPlace.province.en} / {p.destinationPlace.district.en} /{' '}
+                    {p.destinationPlace.village.en}
+                  </small>
+                )}
               </dd>
             </div>
             <div>
-              <dt>Entry and exit</dt>
+              <dt>Border of Access · planned entry and exit</dt>
               <dd>
                 {p.entryPoint} → {p.exitPoint}
+                {(p.entryBorder || p.exitBorder) && (
+                  <small>
+                    {' '}
+                    · reference IDs {p.entryBorder?.id ?? 'manual'} → {p.exitBorder?.id ?? 'manual'}
+                    ; catalog only
+                  </small>
+                )}
               </dd>
             </div>
           </dl>
@@ -1334,6 +1426,12 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
                 <p>Route: {day.route}</p>
                 <p>Meals: {day.meals}</p>
                 <p>Accommodation: {day.stay}</p>
+                {day.stayPlace && (
+                  <p>
+                    Location: {day.stayPlace.province.en} / {day.stayPlace.district.en} /{' '}
+                    {day.stayPlace.village.en} · reference {day.stayPlace.village.id}
+                  </p>
+                )}
                 <p>Shopping: {day.shopping}</p>
               </div>
             ))}

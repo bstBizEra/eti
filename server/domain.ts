@@ -7,6 +7,7 @@ import {
   type Traveller,
   type FieldError,
 } from '../shared/contracts.js';
+import { referenceErrors } from './references.js';
 
 function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
@@ -48,6 +49,7 @@ function validate(input: unknown, requireTour: boolean, requireEntry: boolean): 
     return parsed.error.issues.map((e) => ({ path: e.path.join('.'), message: e.message }));
   const p = parsed.data,
     errors: FieldError[] = [];
+  errors.push(...referenceErrors(p, requireTour));
   if (p.endDate < p.startDate)
     errors.push({ path: 'endDate', message: 'End date must follow the start date.' });
   if (!p.travellers.length)

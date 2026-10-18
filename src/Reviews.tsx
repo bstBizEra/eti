@@ -35,11 +35,31 @@ export function ReviewWorkspace({ reviews, me, busy, act }: ActionProps & { revi
                 {review.reference} · VERSION {review.version}
               </span>
               <h2>{review.payload.destination}</h2>
+              {review.payload.destinationPlace && (
+                <p>
+                  Destination: {review.payload.destinationPlace.province.en} /{' '}
+                  {review.payload.destinationPlace.district.en} /{' '}
+                  {review.payload.destinationPlace.village.en} · reference{' '}
+                  {review.payload.destinationPlace.catalogVersion}
+                </p>
+              )}
               <p>
                 {date(review.payload.startDate)} – {date(review.payload.endDate)}
               </p>
-              {review.payload.entryPoint && <p>Entry point: {review.payload.entryPoint}</p>}
-              {review.payload.exitPoint && <p>Exit point: {review.payload.exitPoint}</p>}
+              {review.payload.entryPoint && (
+                <p>
+                  Planned entry Border of Access: {review.payload.entryPoint}
+                  {review.payload.entryBorder &&
+                    ` · ${review.payload.entryBorder.crossingType}, ${review.payload.entryBorder.province} · reference ${review.payload.entryBorder.catalogVersion}`}
+                </p>
+              )}
+              {review.payload.exitPoint && (
+                <p>
+                  Planned exit Border of Access: {review.payload.exitPoint}
+                  {review.payload.exitBorder &&
+                    ` · ${review.payload.exitBorder.crossingType}, ${review.payload.exitBorder.province} · reference ${review.payload.exitBorder.catalogVersion}`}
+                </p>
+              )}
               <h3>Travellers · permitted fields</h3>
               <div className="review-travellers">
                 {review.payload.travellers.map((t, i) => (
@@ -68,6 +88,14 @@ export function ReviewWorkspace({ reviews, me, busy, act }: ActionProps & { revi
                   <small>
                     Meals: {d.meals} · Stay: {d.stay} · Shopping: {d.shopping}
                   </small>
+                  {d.stayPlace && (
+                    <small>
+                      {' '}
+                      · Location: {d.stayPlace.province.en} / {d.stayPlace.district.en} /{' '}
+                      {d.stayPlace.village.en} · village {d.stayPlace.village.id} · reference{' '}
+                      {d.stayPlace.catalogVersion}
+                    </small>
+                  )}
                 </div>
               ))}
               <p className="fineprint">

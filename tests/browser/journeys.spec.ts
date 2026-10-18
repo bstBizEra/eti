@@ -147,9 +147,35 @@ test('group operator can submit and amend TeleTour on desktop and phone', async 
   await page.goto('/#case/' + c.id);
   const tour = page.locator('#teletour');
   await expect(tour.getByRole('heading', { name: 'TeleTour Contract' })).toBeVisible();
-  await tour.getByLabel('Entry point').fill('Wattay airport');
-  await tour.getByLabel('Exit point').fill('Friendship Bridge');
+  const borderCatalog = await (await page.request.get('/reference/border-access.json')).json();
+  await tour
+    .getByLabel('Entry · Border of Access')
+    .selectOption(String(borderCatalog.checkpoints[0].id));
+  await tour
+    .getByLabel('Exit · Border of Access')
+    .selectOption(String(borderCatalog.checkpoints[1].id));
+  const placeCatalog = await (await page.request.get('/reference/lao-places.json')).json();
+  const province = placeCatalog.provinces[0];
+  const district = placeCatalog.districts.find((row: { pid: number }) => row.pid === province.pid);
+  const village = placeCatalog.villages.find((row: { did: number }) => row.did === district.did);
+  const stayLocation = tour.locator('.itinerary-day .place-picker').first();
+  await stayLocation.getByLabel('Province / ແຂວງ').selectOption(String(province.pid));
+  await stayLocation.getByLabel('District / ເມືອງ').selectOption(String(district.did));
+  await stayLocation.getByLabel('Village / ບ້ານ').selectOption(String(village.vid));
+  await stayLocation
+    .getByLabel('Province / ແຂວງ')
+    .selectOption(String(placeCatalog.provinces[1].pid));
+  await expect(stayLocation.getByLabel('District / ເມືອງ')).toHaveValue('');
+  await expect(stayLocation.getByLabel('Village / ບ້ານ')).toBeDisabled();
+  await stayLocation.getByLabel('Province / ແຂວງ').selectOption(String(province.pid));
+  await stayLocation.getByLabel('District / ເມືອງ').selectOption(String(district.did));
+  await stayLocation.getByLabel('Village / ບ້ານ').selectOption(String(village.vid));
   await tour.getByRole('button', { name: 'Review TeleTour version' }).click();
+  await expect(
+    tour.getByText(
+      `reference IDs ${borderCatalog.checkpoints[0].id} → ${borderCatalog.checkpoints[1].id}`,
+    ),
+  ).toBeVisible();
   await tour.getByRole('button', { name: 'Confirm and submit version' }).click();
   await expect(tour.getByText('TeleTour version 1')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Shared trip and roster frozen' })).toBeVisible();
@@ -164,6 +190,8 @@ test('group operator can submit and amend TeleTour on desktop and phone', async 
     .analyze();
   expect(audit.violations.map((v) => v.id)).toEqual([]);
   const first = await (await page.request.get(`/api/v1/cases/${c.id}`)).json();
+  expect(first.tour.payload.entryBorder.id).toBe(String(borderCatalog.checkpoints[0].id));
+  expect(first.tour.payload.itinerary[0].stayPlace.village.id).toBe(String(village.vid));
   const reviewer = await request.newContext({ baseURL: 'http://127.0.0.1:5182' });
   try {
     await reviewer.post('/api/v1/auth/dev', {
@@ -185,13 +213,18 @@ test('group operator can submit and amend TeleTour on desktop and phone', async 
   }
   await page.goto('/#case/' + c.id);
   await page.getByLabel('Full name', { exact: true }).fill('Corrected Group Traveller');
+  const destinationPlace = page.locator('.draft-editor .place-picker').first();
+  await destinationPlace.getByLabel('Province / ແຂວງ').selectOption(String(province.pid));
+  await destinationPlace.getByLabel('District / ເມືອງ').selectOption(String(district.did));
+  await destinationPlace.getByLabel('Village / ບ້ານ').selectOption(String(village.vid));
   await page.getByRole('button', { name: 'Save draft' }).click();
   await expect(page.getByText('Corrected Group Traveller')).toBeVisible();
   await tour.getByRole('button', { name: 'Review TeleTour version' }).click();
   await tour.getByRole('button', { name: 'Confirm and submit version' }).click();
-  await expect(tour.getByText('TeleTour version 2')).toBeVisible();
+  await expect(tour.getByText(/TeleTour version 2 · snapshot/)).toBeVisible();
   const amended = await (await page.request.get(`/api/v1/cases/${c.id}`)).json();
   expect(amended.tour.payload.travellers[0].name).toBe('Corrected Group Traveller');
+  expect(amended.tour.payload.destinationPlace.village.id).toBe(String(village.vid));
   expect(amended.verification[0].token).toBe(first.verification[0].token);
 });
 
@@ -436,8 +469,8 @@ test('assigned officer returns a snapshot without exposing raw identity fields',
   await expect(page.getByRole('heading', { name: 'TeleTour Contract' })).toBeVisible();
   await expect(page.locator('#verification img')).toHaveCount(0);
   const tour = page.locator('#teletour');
-  await tour.getByLabel('Entry point').fill('Wattay airport');
-  await tour.getByLabel('Exit point').fill('Friendship Bridge');
+  await tour.getByLabel('Entry checkpoint detail').fill('Wattay airport');
+  await tour.getByLabel('Exit checkpoint detail').fill('Friendship Bridge');
   await tour.getByRole('button', { name: 'Generate days' }).click();
   await tour.getByLabel('Route').fill('Vientiane to Luang Prabang');
   await tour.getByLabel('Meals').fill('Lunch');
@@ -457,8 +490,8 @@ test('assigned officer returns a snapshot without exposing raw identity fields',
   await expect(page.getByRole('heading', { name: 'Tourism review desk' })).toBeVisible();
   await page.getByRole('button').filter({ hasText: c.reference }).click();
   await expect(page.getByText('Synthetic Group Traveller', { exact: true })).toBeVisible();
-  await expect(page.getByText('Entry point: Wattay airport')).toBeVisible();
-  await expect(page.getByText('Exit point: Friendship Bridge')).toBeVisible();
+  await expect(page.getByText('Planned entry Border of Access: Wattay airport')).toBeVisible();
+  await expect(page.getByText('Planned exit Border of Access: Friendship Bridge')).toBeVisible();
   await expect(page.getByText('TEST-XLSX')).toHaveCount(0);
   await page.getByLabel('Outcome', { exact: true }).selectOption('RETURNED');
   await page

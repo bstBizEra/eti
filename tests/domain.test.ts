@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { eligibleProducts, priceFor } from '../shared/products.js';
 import {
   validateSubmission,
@@ -10,6 +11,7 @@ import {
   decrypt,
   parseManifest,
 } from '../server/domain.js';
+import { referenceErrors } from '../server/references.js';
 
 test('QA-05/06 multilingual CSV previews duplicates and invalid rows', () => {
   const result = parseManifest(
@@ -89,6 +91,87 @@ test('QA-25 encryption is bound to tenant and resource', () => {
   assert.deepEqual(decrypt(sealed, 'tenant-a:case-a', key), { name: 'Synthetic' });
   assert.throws(() => decrypt(sealed, 'tenant-b:case-a', key));
   assert.ok(!sealed.includes('Synthetic'));
+});
+test('Lao place and Border of Access references keep exact catalog hierarchy and labels', () => {
+  const places = JSON.parse(readFileSync('public/reference/lao-places.json', 'utf8'));
+  const borders = JSON.parse(readFileSync('public/reference/border-access.json', 'utf8'));
+  const province = places.provinces[0];
+  const district = places.districts.find((row: { pid: number }) => row.pid === province.pid);
+  const otherDistrict = places.districts.find((row: { pid: number }) => row.pid !== province.pid);
+  const village = places.villages.find((row: { did: number }) => row.did === district.did);
+  const point = borders.checkpoints[0];
+  const ref = (row: { name_lo: string; name_en: string }, id: number) => ({
+    id: String(id),
+    lo: row.name_lo,
+    en: row.name_en,
+  });
+  const place = {
+    catalogVersion: places.version,
+    province: ref(province, province.pid),
+    district: ref(district, district.did),
+    village: ref(village, village.vid),
+  };
+  const border = {
+    catalogVersion: borders.version,
+    id: String(point.id),
+    lo: point.name_lo,
+    en: point.name_en,
+    crossingType: point.crossing_type,
+    province: point.province_en,
+  };
+  const application = {
+    kind: 'group' as const,
+    startDate: '2026-11-01',
+    endDate: '2026-11-01',
+    destination: 'Synthetic location',
+    destinationPlace: place,
+    entryPoint: point.name_en,
+    entryBorder: border,
+    exitPoint: 'Manual checkpoint',
+    travellers: [],
+    itinerary: [
+      {
+        date: '2026-11-01',
+        route: 'Route',
+        meals: 'Lunch',
+        stay: 'Hotel',
+        stayPlace: place,
+        shopping: 'None',
+      },
+    ],
+  };
+  assert.deepEqual(referenceErrors(application, true), []);
+  assert.deepEqual(
+    referenceErrors(
+      {
+        ...application,
+        destinationPlace: {
+          ...place,
+          district: ref(otherDistrict, otherDistrict.did),
+        },
+      },
+      true,
+    ).map((error) => error.path),
+    ['destinationPlace'],
+  );
+  assert.deepEqual(
+    referenceErrors({ ...application, entryBorder: { ...border, en: 'Changed' } }, true).map(
+      (error) => error.path,
+    ),
+    ['entryBorder'],
+  );
+  assert.deepEqual(
+    referenceErrors(
+      {
+        ...application,
+        itinerary: [
+          { ...application.itinerary[0], stayPlace: { ...place, catalogVersion: 'stale' } },
+        ],
+      },
+      true,
+    ).map((error) => error.path),
+    ['itinerary.0.stayPlace'],
+  );
 });
 test('proposed package bands use inclusive travel days and keep Platinum unavailable below four days', () => {
   assert.deepEqual(

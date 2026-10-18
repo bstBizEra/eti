@@ -58,6 +58,7 @@ const sharedTrip = (p: Application) => ({
   startDate: p.startDate,
   endDate: p.endDate,
   destination: p.destination,
+  destinationPlace: p.destinationPlace,
   travellers: p.travellers,
 });
 const demoInsurerTenants: Record<string, string> = Object.fromEntries(
@@ -718,6 +719,7 @@ export class Platform {
                 startDate: p.startDate,
                 endDate: p.endDate,
                 destination: p.destination,
+                destinationPlace: p.destinationPlace,
                 travellers: p.travellers,
                 itinerary: [],
               }
