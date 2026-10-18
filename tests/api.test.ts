@@ -942,6 +942,60 @@ test('returned TeleTour permits a versioned roster amendment without reassigning
   assert.equal(current.teletour.status, 'TOURISM_REVIEW');
 });
 
+test('replacing a traveller cannot transfer an existing QR to the new identity', async () => {
+  const operator = await actor(2),
+    tourism = await actor(3),
+    group = await create(operator, 'group');
+  const first = await submitTour(operator, group);
+  const oldToken = first.verification[0].token;
+  await send(tourism, 'post', `/reviews/${first.tour.snapshotId}/decisions`, {
+    snapshotHash: first.tour.snapshotHash,
+    outcome: 'RETURNED',
+    reason: 'Replace the traveller',
+  }).expect(201);
+  const amended = (
+    await send(operator, 'put', `/cases/${group.id}`, {
+      expectedVersion: group.version,
+      payload: {
+        ...group.payload,
+        travellers: [
+          {
+            ...group.payload.travellers[0],
+            name: 'Replacement Synthetic Traveller',
+            nationality: 'TH',
+            birthDate: '1995-01-01',
+            documentNumber: 'TEST-' + randomUUID().slice(0, 8),
+          },
+        ],
+      },
+    }).expect(200)
+  ).body;
+  assert.notEqual(
+    amended.payload.travellers[0].membershipId,
+    group.payload.travellers[0].membershipId,
+  );
+  const next = (
+    await send(operator, 'post', `/cases/${group.id}/teletour`, {
+      expectedVersion: first.tour.version,
+      idempotencyKey: randomUUID(),
+      attested: true,
+      payload: tourPayload(amended),
+    }).expect(201)
+  ).body;
+  assert.notEqual(next.verification[0].token, oldToken);
+  const oldCheck = (
+    await send(operator, 'post', '/verification/check', { token: oldToken }).expect(201)
+  ).body;
+  assert.equal(oldCheck.insurance.status, 'CANNOT_CONFIRM');
+  assert.equal(oldCheck.teletour.status, 'CANNOT_CONFIRM');
+  const newCheck = (
+    await send(operator, 'post', '/verification/check', {
+      token: next.verification[0].token,
+    }).expect(201)
+  ).body;
+  assert.equal(newCheck.teletour.status, 'TOURISM_REVIEW');
+});
+
 test('insurance rejects a stale selected border and uses a corrected entry after TeleTour return', async () => {
   const operator = await actor(2),
     tourism = await actor(3),

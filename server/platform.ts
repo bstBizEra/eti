@@ -142,22 +142,32 @@ export class Platform {
   }
   private groupTravellers(previous: Traveller[], incoming: Traveller[]) {
     const known = new Set(previous.map((row) => row.membershipId).filter(Boolean));
+    const prior = new Map(previous.map((row) => [row.membershipId, row]));
+    const identity = (row: Traveller) =>
+      contentHash([row.nationality, row.birthDate, row.documentNumber]);
     const unchanged = new Map<string, string[]>();
     for (const row of previous) {
       if (!row.membershipId) continue;
-      const { membershipId, ...data } = row;
-      const key = contentHash(data);
-      unchanged.set(key, [...(unchanged.get(key) ?? []), membershipId]);
+      const key = identity(row);
+      unchanged.set(key, [...(unchanged.get(key) ?? []), row.membershipId]);
     }
     const used = new Set<string>();
+    const supplied = new Set<string>();
     const created: string[] = [];
     const rows = incoming.map((row) => {
       const { membershipId, ...data } = row;
-      // shortcut: exact unique import rows retain an ID; changed rows need explicit member mapping.
-      const exact = unchanged.get(contentHash(data));
-      const id = membershipId ?? (exact?.length === 1 ? exact[0] : undefined) ?? randomUUID();
-      if ((membershipId && !known.has(membershipId)) || used.has(id))
+      if (membershipId && (!known.has(membershipId) || supplied.has(membershipId)))
         fail(409, 'MEMBERSHIP_CHANGED', 'Refresh the group roster before saving.');
+      if (membershipId) supplied.add(membershipId);
+      // shortcut: a changed document identity gets a new QR; verified corrections need an owner rule.
+      const exact = unchanged.get(identity(row));
+      const id =
+        (membershipId && identity(prior.get(membershipId)!) === identity(row)
+          ? membershipId
+          : null) ??
+        (!membershipId && exact?.length === 1 ? exact[0] : null) ??
+        randomUUID();
+      if (used.has(id)) fail(409, 'MEMBERSHIP_CHANGED', 'Refresh the group roster before saving.');
       used.add(id);
       if (!known.has(id)) created.push(id);
       return { ...data, membershipId: id };

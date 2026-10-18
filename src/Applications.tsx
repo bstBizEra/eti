@@ -214,6 +214,7 @@ export function ApplicationDetail({
   }, [d.id]);
   const payment = d.payments[0],
     q = d.quotes.find((q) => q.id === payment?.quoteId) ?? d.quotes[0],
+    quoteExpired = q ? new Date(q.expiresAt).getTime() <= Date.now() : false,
     canSubmit = me.role !== 'preparer';
   const draftEntry =
     d.tour && !['RETURNED', 'REJECTED'].includes(d.tour.status) ? d.tour.payload : d.payload;
@@ -354,40 +355,45 @@ export function ApplicationDetail({
                     ))}
                   </div>
                 )}
-              {d.status === 'READY_FOR_QUOTE' && canSubmit && !q?.acceptedAt && (
-                <div className="panel">
-                  <h2>Section 01 · Choose proposed cover</h2>
-                  <CoverChoice
-                    startDate={d.startDate}
-                    endDate={d.endDate}
-                    travellerCount={d.travellerCount}
-                    insurerId={insurerId}
-                    onInsurerChange={setInsurerId}
-                    productId={productId}
-                    onProductChange={setProductId}
-                  >
-                    <p>
-                      Planned entry:{' '}
-                      {shownEntry?.entryBorder?.en ?? shownEntry?.entryPoint ?? 'Not recorded'}
-                    </p>
-                    <p>
-                      Requested cover: {date(d.startDate)} – {date(d.endDate)}
-                    </p>
-                    <p>{d.travellerCount} traveller(s) in the frozen roster.</p>
-                  </CoverChoice>
-                  <button
-                    className="button primary"
-                    disabled={busy || !!payment || !bandFor(productId, d.startDate, d.endDate)}
-                    onClick={() =>
-                      void act(() =>
-                        api(`/cases/${d.id}/quotes`, me, 'POST', { productId, insurerId }),
-                      )
-                    }
-                  >
-                    Get demonstration quote
-                  </button>
-                </div>
-              )}
+              {d.status === 'READY_FOR_QUOTE' &&
+                canSubmit &&
+                !payment &&
+                (!q?.acceptedAt || quoteExpired) && (
+                  <div className="panel">
+                    <h2>Section 01 · Choose proposed cover</h2>
+                    <CoverChoice
+                      startDate={d.startDate}
+                      endDate={d.endDate}
+                      travellerCount={d.travellerCount}
+                      insurerId={insurerId}
+                      onInsurerChange={setInsurerId}
+                      productId={productId}
+                      onProductChange={setProductId}
+                    >
+                      <p>
+                        Planned entry:{' '}
+                        {shownEntry?.entryBorder?.en ?? shownEntry?.entryPoint ?? 'Not recorded'}
+                      </p>
+                      <p>
+                        Requested cover: {date(d.startDate)} – {date(d.endDate)}
+                      </p>
+                      <p>{d.travellerCount} traveller(s) in the frozen roster.</p>
+                    </CoverChoice>
+                    <button
+                      className="button primary"
+                      disabled={busy || !!payment || !bandFor(productId, d.startDate, d.endDate)}
+                      onClick={() =>
+                        void act(() =>
+                          api(`/cases/${d.id}/quotes`, me, 'POST', { productId, insurerId }),
+                        )
+                      }
+                    >
+                      {quoteExpired
+                        ? 'Request a fresh demonstration quote'
+                        : 'Get demonstration quote'}
+                    </button>
+                  </div>
+                )}
               {q && (
                 <div className="panel purchase-panel">
                   <span className="eyebrow">STEP 02 · REVIEW TOTAL & PAYMENT</span>
@@ -413,7 +419,9 @@ export function ApplicationDetail({
                     })}{' '}
                     · terms {q.termsVersion}. No real cover is offered.
                   </p>
-                  {!q.acceptedAt ? (
+                  {quoteExpired && !payment ? (
+                    <p role="status">This quote has expired. Request a fresh quote to continue.</p>
+                  ) : !q.acceptedAt ? (
                     <>
                       <label className="check-label">
                         <input
@@ -1451,7 +1459,11 @@ function DraftEditor({
 function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetail }) {
   const tour = detail.tour;
   const shared = sharedDraftPayload(detail);
-  const entry = detail.insuranceEntry ?? shared;
+  const entry =
+    detail.insuranceEntry ??
+    (tour && ['RETURNED', 'REJECTED'].includes(tour.status) && !shared.entryPoint
+      ? tour.payload
+      : shared);
   const { catalog, error: referenceError } = useLaoReferences();
   const [reviewing, setReviewing] = useState(false);
   const reviewHeading = useRef<HTMLHeadingElement>(null);
