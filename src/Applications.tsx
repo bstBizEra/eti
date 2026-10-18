@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import QRCode from 'qrcode';
-import { eligibleProducts, bandFor, travelDays, insurers } from '../shared/products';
+import { eligibleProducts, bandFor, travelDays, insurers, products } from '../shared/products';
 import {
   PlaneTakeoff,
   ShieldCheck,
@@ -27,6 +27,8 @@ export function NewApplication({ me, busy, act }: ActionProps) {
   const [endDate, setEndDate] = useState(tomorrow);
   const [destination, setDestination] = useState('');
   const [destinationPlace, setDestinationPlace] = useState<Application['destinationPlace']>();
+  const [entryPoint, setEntryPoint] = useState('');
+  const [entryBorder, setEntryBorder] = useState<Application['entryBorder']>();
   const { catalog, error: referenceError } = useLaoReferences();
   const days = travelDays(startDate, endDate);
   return (
@@ -37,8 +39,8 @@ export function NewApplication({ me, busy, act }: ActionProps) {
       </a>
       <PageHeading
         eyebrow="LET’S BEGIN"
-        title="A new journey"
-        subtitle="Start with the basics. You can save your application and return later."
+        title="Start an insurance application"
+        subtitle="Create a trip draft, then add travellers and choose proposed cover. No policy is issued at this step."
       />
       <form
         className="panel new-form"
@@ -50,6 +52,8 @@ export function NewApplication({ me, busy, act }: ActionProps) {
               kind: me.role === 'customer' ? 'individual' : 'group',
               destination: f.get('destination'),
               ...(destinationPlace ? { destinationPlace } : {}),
+              ...(entryPoint.trim() ? { entryPoint: entryPoint.trim() } : {}),
+              ...(entryBorder ? { entryBorder } : {}),
               startDate: f.get('startDate'),
               endDate: f.get('endDate'),
               travellers: [],
@@ -97,13 +101,24 @@ export function NewApplication({ me, busy, act }: ActionProps) {
             if (place) setDestination(`${place.village.en}, ${place.province.en}`);
           }}
         />
+        <BorderPicker
+          title="Planned entry"
+          catalog={catalog}
+          value={entryBorder}
+          text={entryPoint}
+          required={false}
+          onChange={(text, border) => {
+            setEntryPoint(text);
+            setEntryBorder(border);
+          }}
+        />
         {referenceError && (
           <p className="muted" role="status">
-            Place references are unavailable. Enter a destination manually.
+            Place and border references are unavailable. Enter them manually.
           </p>
         )}
         <div className="form-grid">
-          <Field label="Departure date">
+          <Field label="Planned entry date / requested cover start">
             <input
               name="startDate"
               type="date"
@@ -112,7 +127,7 @@ export function NewApplication({ me, busy, act }: ActionProps) {
               required
             />
           </Field>
-          <Field label="Return date">
+          <Field label="Planned exit date / requested cover end">
             <input
               name="endDate"
               type="date"
@@ -135,7 +150,7 @@ export function NewApplication({ me, busy, act }: ActionProps) {
                       `${p.name} ${money(bandFor(p.id, startDate, endDate)!.amountMinor, p.currency)} per person`,
                   )
                   .join(' · ') || 'No proposed package for this duration.'
-              : 'Return date must be on or after departure.'}{' '}
+              : 'The end date must be on or after the start date.'}{' '}
             Proposed demonstration rates only.
           </span>
         </div>
@@ -144,7 +159,7 @@ export function NewApplication({ me, busy, act }: ActionProps) {
             Cancel
           </a>
           <button className="button primary" disabled={busy}>
-            Create draft <ChevronRight size={17} />
+            Continue to cover & travellers <ChevronRight size={17} />
           </button>
         </div>
       </form>
@@ -158,27 +173,37 @@ export function ApplicationDetail({
   busy,
   act,
 }: ActionProps & { detail: CaseDetail }) {
+  // shortcut: draft plan choice is local until quoted; persist it when approved product terms exist.
   const [attested, setAttested] = useState(false),
     [accepted, setAccepted] = useState(false),
     [paymentMethod, setPaymentMethod] = useState<'card' | 'lao_qr'>('lao_qr'),
     [insurerId, setInsurerId] = useState('demo-a'),
+    [productId, setProductId] = useState('gold-demo'),
     [bindOutcome, setBindOutcome] = useState('confirm');
   useEffect(() => {
     setAttested(false);
     setAccepted(false);
   }, [d.id, d.version]);
+  useEffect(() => {
+    setInsurerId('demo-a');
+    setProductId('gold-demo');
+  }, [d.id]);
   const payment = d.payments[0],
     q = d.quotes.find((q) => q.id === payment?.quoteId) ?? d.quotes[0],
     canSubmit = me.role !== 'preparer';
-  const steps = ['Application', 'Quote & terms', 'Payment', 'Insurer response'];
+  useEffect(() => {
+    if (q) {
+      setInsurerId(q.insurerId);
+      setProductId(q.productId);
+    }
+  }, [d.id, q?.id]);
+  const steps = ['Cover & travellers', 'Review & payment', 'Status & documents'];
   const activeStep =
-    d.status === 'DRAFT'
+    d.status === 'DRAFT' || (d.status === 'READY_FOR_QUOTE' && !q)
       ? 0
       : payment?.status === 'SIMULATED_SUCCEEDED' || d.bind
-        ? steps.length - 1
-        : q?.acceptedAt
-          ? steps.length - 2
-          : 1;
+        ? 2
+        : 1;
   return (
     <>
       <a href="#applications" className="back-link">
@@ -218,7 +243,16 @@ export function ApplicationDetail({
                 </p>
               </div>
             ) : (
-              <DraftEditor detail={d} me={me} busy={busy} act={act} />
+              <DraftEditor
+                detail={d}
+                me={me}
+                busy={busy}
+                act={act}
+                insurerId={insurerId}
+                onInsurerChange={setInsurerId}
+                productId={productId}
+                onProductChange={setProductId}
+              />
             )
           ) : (
             <>
@@ -289,92 +323,43 @@ export function ApplicationDetail({
                     ))}
                   </div>
                 )}
-              {d.status === 'READY_FOR_QUOTE' && canSubmit && (
+              {d.status === 'READY_FOR_QUOTE' && canSubmit && !q?.acceptedAt && (
                 <div className="panel">
-                  <h2>Choose an illustrative plan</h2>
-                  <p className="muted">
-                    Sample benefits and rates for testing the journey. These are not offers from an
-                    insurer.
-                  </p>
-                  <fieldset className="insurer-choices">
-                    <legend>Placeholder insurer</legend>
-                    {insurers.map((insurer) => (
-                      <label key={insurer.id}>
-                        <input
-                          type="radio"
-                          name="insurer"
-                          value={insurer.id}
-                          checked={insurerId === insurer.id}
-                          onChange={() => setInsurerId(insurer.id)}
-                        />
-                        <span className="insurer-mark" aria-hidden="true">
-                          {insurer.mark}
-                        </span>
-                        <span>{insurer.name}</span>
-                      </label>
-                    ))}
-                  </fieldset>
-                  <p className="muted">
-                    All placeholder brands use the same proposed price and benefits. No insurer has
-                    approved this offer.
-                  </p>
-                  <div className="plans">
-                    {eligibleProducts(d.startDate, d.endDate).map((p) => (
-                      <div className="plan-card" key={p.id}>
-                        <span className="eyebrow">DEMONSTRATION PLAN</span>
-                        <h3>{p.name}</h3>
-                        <p>{p.description}</p>
-                        <p>
-                          {bandFor(p.id, d.startDate, d.endDate)!.minDays}–
-                          {bandFor(p.id, d.startDate, d.endDate)!.maxDays} day package for this trip
-                        </p>
-                        <strong className="plan-price">
-                          {money(
-                            bandFor(p.id, d.startDate, d.endDate)!.amountMinor * d.travellerCount,
-                            p.currency,
-                          )}
-                          <small>
-                            {' '}
-                            for {d.travellerCount} traveller{d.travellerCount === 1 ? '' : 's'}
-                          </small>
-                        </strong>
-                        <ul>
-                          {p.features.map((f) => (
-                            <li key={f}>
-                              <Check size={15} />
-                              {f}
-                            </li>
-                          ))}
-                        </ul>
-                        <details>
-                          <summary>Terms and exclusions</summary>
-                          <p>{p.exclusions}</p>
-                        </details>
-                        <button
-                          className="button secondary full"
-                          disabled={busy || !!payment}
-                          onClick={() =>
-                            void act(() =>
-                              api(`/cases/${d.id}/quotes`, me, 'POST', {
-                                productId: p.id,
-                                insurerId,
-                              }),
-                            )
-                          }
-                        >
-                          {q?.productId === p.id ? 'Quote selected' : 'Get demonstration quote'}
-                        </button>
-                      </div>
-                    ))}
-                    {eligibleProducts(d.startDate, d.endDate).length === 0 && (
-                      <p>No proposed demonstration package covers these travel dates.</p>
-                    )}
-                  </div>
+                  <h2>Section 01 · Choose proposed cover</h2>
+                  <CoverChoice
+                    startDate={d.startDate}
+                    endDate={d.endDate}
+                    travellerCount={d.travellerCount}
+                    insurerId={insurerId}
+                    onInsurerChange={setInsurerId}
+                    productId={productId}
+                    onProductChange={setProductId}
+                  >
+                    <p>
+                      Planned entry:{' '}
+                      {d.payload.entryBorder?.en ?? d.payload.entryPoint ?? 'Not recorded'}
+                    </p>
+                    <p>
+                      Requested cover: {date(d.startDate)} – {date(d.endDate)}
+                    </p>
+                    <p>{d.travellerCount} traveller(s) in the frozen roster.</p>
+                  </CoverChoice>
+                  <button
+                    className="button primary"
+                    disabled={busy || !!payment || !bandFor(productId, d.startDate, d.endDate)}
+                    onClick={() =>
+                      void act(() =>
+                        api(`/cases/${d.id}/quotes`, me, 'POST', { productId, insurerId }),
+                      )
+                    }
+                  >
+                    Get demonstration quote
+                  </button>
                 </div>
               )}
               {q && (
                 <div className="panel purchase-panel">
-                  <span className="eyebrow">YOUR QUOTE</span>
+                  <span className="eyebrow">STEP 02 · REVIEW TOTAL & PAYMENT</span>
                   <h2>{q.productName}</h2>
                   <p className="muted">
                     {insurers.find((i) => i.id === q.insurerId)?.name ??
@@ -384,6 +369,11 @@ export function ApplicationDetail({
                     <span>Total illustrative premium</span>
                     <strong>{money(q.amountMinor, q.currency)}</strong>
                   </div>
+                  <p className="muted">
+                    {d.travellerCount} traveller(s) ·{' '}
+                    {money(q.amountMinor / d.travellerCount, q.currency)} per person · requested
+                    dates {date(d.startDate)} – {date(d.endDate)}.
+                  </p>
                   <p className="muted">
                     Expires{' '}
                     {new Date(q.expiresAt).toLocaleTimeString([], {
@@ -400,7 +390,8 @@ export function ApplicationDetail({
                           checked={accepted}
                           onChange={(e) => setAccepted(e.target.checked)}
                         />
-                        I have reviewed the sample terms and understand this is a demonstration.
+                        I confirm the listed travellers, selected insurer and package, total, and
+                        sample terms. I understand this is a demonstration without coverage.
                       </label>
                       <button
                         className="button primary"
@@ -419,15 +410,35 @@ export function ApplicationDetail({
                     </>
                   ) : !payment ? (
                     <>
-                      <Field label="Demonstration payment method">
-                        <select
-                          value={paymentMethod}
-                          onChange={(e) => setPaymentMethod(e.target.value as 'card' | 'lao_qr')}
-                        >
-                          <option value="lao_qr">LAO QR demonstration</option>
-                          <option value="card">Card demonstration</option>
-                        </select>
-                      </Field>
+                      <fieldset className="payment-methods">
+                        <legend>Choose one payment method · demonstration</legend>
+                        <label>
+                          <input
+                            type="radio"
+                            name="paymentMethod"
+                            value="card"
+                            checked={paymentMethod === 'card'}
+                            onChange={() => setPaymentMethod('card')}
+                          />
+                          <span>
+                            <strong>Card</strong>
+                            <small>No card details are collected here.</small>
+                          </span>
+                        </label>
+                        <label>
+                          <input
+                            type="radio"
+                            name="paymentMethod"
+                            value="lao_qr"
+                            checked={paymentMethod === 'lao_qr'}
+                            onChange={() => setPaymentMethod('lao_qr')}
+                          />
+                          <span>
+                            <strong>Lao QR</strong>
+                            <small>No payable QR is generated.</small>
+                          </span>
+                        </label>
+                      </fieldset>
                       <p className="muted">
                         No payable QR is created and no card details are collected.
                       </p>
@@ -529,10 +540,10 @@ export function ApplicationDetail({
                   )}
                   {d.kind === 'group' && d.provisional && !d.bind && (
                     <div className="notice" role="status">
-                      <strong>eTI provisional confirmation</strong>
+                      <strong>Step 03 · Payment simulated · insurance issuance pending</strong>
                       <span>
-                        Demonstration payment received. Insurance issuance is pending; this is not a
-                        policy or coverage.{' '}
+                        eTI provisional confirmation. Case reference {d.reference}. No insurer
+                        policy number or ePolicy is available yet; this is not coverage.{' '}
                         {d.insurerTask
                           ? 'Insurer pre-review is queued in the local portal. External email is not connected.'
                           : 'Insurer pre-review is not assigned yet.'}{' '}
@@ -542,6 +553,17 @@ export function ApplicationDetail({
                       </span>
                     </div>
                   )}
+                  {d.kind === 'individual' &&
+                    payment?.status === 'SIMULATED_SUCCEEDED' &&
+                    !d.bind && (
+                      <div className="notice" role="status">
+                        <strong>Step 03 · Payment simulated · insurance issuance pending</strong>
+                        <span>
+                          No insurer policy number or ePolicy is available. This demonstration does
+                          not establish coverage.
+                        </span>
+                      </div>
+                    )}
                   {d.status === 'DEMO_COMPLETE' && (
                     <button
                       className="button secondary"
@@ -580,43 +602,50 @@ export function ApplicationDetail({
                 act={act}
               />
             )}
-          {d.kind === 'group' && (d.verification.length > 0 || d.status === 'DEMO_COMPLETE') && (
-            <div className="panel" id="verification">
-              <h2>Traveller verification QR</h2>
-              <p className="muted">
-                Each traveller has one QR showing separate insurance and TeleTour demonstration
-                statuses. Share only with an authorised person. No real coverage or permit is
-                created.
-              </p>
-              {d.verification.length < d.travellerCount &&
-                (me.role === 'submitter' ? (
-                  <button
-                    className="button secondary"
-                    disabled={busy}
-                    onClick={() =>
-                      void act(() => api(`/cases/${d.id}/verification-handles`, me, 'POST', {}))
-                    }
-                  >
-                    Prepare traveller QR
-                  </button>
-                ) : (
-                  <p>Ask a submitter in this workspace to prepare the traveller QR.</p>
-                ))}
-              <div className="verification-grid">
-                {d.verification.map(({ token, travellerIndex, membershipId }) => (
-                  <TravellerQR
-                    key={token}
-                    token={token}
-                    name={
-                      d.payload.travellers.find(
-                        (traveller) => traveller.membershipId === membershipId,
-                      )?.name ?? `Traveller ${travellerIndex + 1}`
-                    }
-                  />
-                ))}
+          {d.kind === 'group' &&
+            (d.verification.length > 0 ||
+              payment?.status === 'SIMULATED_SUCCEEDED' ||
+              d.status === 'DEMO_COMPLETE') && (
+              <div className="panel" id="verification">
+                <h2>Step 03 · Traveller verification QR</h2>
+                <p className="muted">
+                  Each traveller has one QR showing separate insurance and TeleTour demonstration
+                  statuses. Share only with an authorised person. No real coverage or permit is
+                  created.
+                </p>
+                <p className="fineprint">
+                  Case reference {d.reference}. An insurer policy number appears only after
+                  authoritative issuance.
+                </p>
+                {d.verification.length < d.travellerCount &&
+                  (me.role === 'submitter' ? (
+                    <button
+                      className="button secondary"
+                      disabled={busy}
+                      onClick={() =>
+                        void act(() => api(`/cases/${d.id}/verification-handles`, me, 'POST', {}))
+                      }
+                    >
+                      Prepare traveller QR
+                    </button>
+                  ) : (
+                    <p>Ask a submitter in this workspace to prepare the traveller QR.</p>
+                  ))}
+                <div className="verification-grid">
+                  {d.verification.map(({ token, travellerIndex, membershipId }) => (
+                    <TravellerQR
+                      key={token}
+                      token={token}
+                      name={
+                        d.payload.travellers.find(
+                          (traveller) => traveller.membershipId === membershipId,
+                        )?.name ?? `Traveller ${travellerIndex + 1}`
+                      }
+                    />
+                  ))}
+                </div>
               </div>
-            </div>
-          )}
+            )}
         </section>
         <aside className="case-aside">
           {d.status === 'DRAFT' ? (
@@ -734,7 +763,134 @@ function TravellerQR({ token, name }: { token: string; name: string }) {
   );
 }
 
-function DraftEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetail }) {
+function CoverChoice({
+  children,
+  startDate,
+  endDate,
+  travellerCount,
+  insurerId,
+  onInsurerChange,
+  productId,
+  onProductChange,
+}: {
+  children: ReactNode;
+  startDate: string;
+  endDate: string;
+  travellerCount: number;
+  insurerId: string;
+  onInsurerChange: (id: string) => void;
+  productId: string;
+  onProductChange: (id: string) => void;
+}) {
+  const selectedProduct = products.find((product) => product.id === productId);
+  const band = bandFor(productId, startDate, endDate);
+  const days = travelDays(startDate, endDate);
+  return (
+    <div className="coverage-grid">
+      <div className="coverage-inputs">
+        {children}
+        <fieldset className="insurer-choices">
+          <legend>Choose one insurer · demonstration</legend>
+          {insurers.map((insurer) => (
+            <label key={insurer.id}>
+              <input
+                type="radio"
+                name="insurer"
+                value={insurer.id}
+                checked={insurerId === insurer.id}
+                onChange={() => onInsurerChange(insurer.id)}
+              />
+              <span className="insurer-mark" aria-hidden="true">
+                {insurer.mark}
+              </span>
+              <span>{insurer.name}</span>
+            </label>
+          ))}
+        </fieldset>
+        <p className="fineprint">
+          A–E are placeholders with the same proposed price and benefits; no insurer offer or logo
+          is approved.
+        </p>
+      </div>
+      <fieldset className="package-selection">
+        <legend>Choose one package</legend>
+        <p className="fineprint">
+          Gold is selected by default. Dates highlight the matching price band.
+        </p>
+        {products.map((product) => {
+          const priceBand = bandFor(product.id, startDate, endDate);
+          return (
+            <label className="package-option" key={product.id}>
+              <input
+                type="radio"
+                name="package"
+                value={product.id}
+                checked={productId === product.id}
+                disabled={!priceBand}
+                onChange={() => onProductChange(product.id)}
+              />
+              <span>
+                <strong>{product.name}</strong>
+                <small>
+                  {priceBand
+                    ? `${priceBand.minDays}–${priceBand.maxDays} day band · ${money(priceBand.amountMinor, product.currency)} per person`
+                    : 'Unavailable for these dates'}
+                </small>
+              </span>
+            </label>
+          );
+        })}
+        <p role="status" className="fineprint">
+          {days
+            ? `${days} inclusive travel day${days === 1 ? '' : 's'}`
+            : 'Check the entry and exit dates'}
+          {band && travellerCount > 0
+            ? ` · Estimated total ${money(band.amountMinor * travellerCount, selectedProduct!.currency)}`
+            : ''}
+        </p>
+      </fieldset>
+      <section className="coverage-detail" aria-label="Proposed package coverage details">
+        <h3>{selectedProduct?.name ?? 'Package'} · proposed coverage details</h3>
+        {band ? (
+          <>
+            <p>{selectedProduct!.description}</p>
+            <ul>
+              {selectedProduct!.features.map((feature) => (
+                <li key={feature}>{feature}</li>
+              ))}
+            </ul>
+            <p>
+              <strong>Terms and exclusions:</strong> {selectedProduct!.exclusions}
+            </p>
+            <p className="fineprint">
+              Proposal version {selectedProduct!.termsVersion}. Requested dates are not confirmed
+              cover dates.
+            </p>
+          </>
+        ) : (
+          <p>No proposed demonstration package covers the selected dates.</p>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function DraftEditor({
+  detail,
+  me,
+  busy,
+  act,
+  insurerId,
+  onInsurerChange,
+  productId,
+  onProductChange,
+}: ActionProps & {
+  detail: CaseDetail;
+  insurerId: string;
+  onInsurerChange: (id: string) => void;
+  productId: string;
+  onProductChange: (id: string) => void;
+}) {
   const { catalog, error: referenceError } = useLaoReferences();
   const [p, setP] = useState<Application>(detail.payload),
     [csv, setCsv] = useState(''),
@@ -813,6 +969,10 @@ function DraftEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDeta
     setImportBatchId(null);
     setPreview(null);
   }, [detail]);
+  useEffect(() => {
+    if (!bandFor(productId, p.startDate, p.endDate) && bandFor('gold-demo', p.startDate, p.endDate))
+      onProductChange('gold-demo');
+  }, [p.startDate, p.endDate, productId, onProductChange]);
   const updateTraveller = (index: number, key: keyof Traveller, value: string) => {
     setImportBatchId(null);
     setP({
@@ -848,64 +1008,116 @@ function DraftEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDeta
       }}
     >
       <div className="panel">
-        <h2>Trip details</h2>
-        <Field label="Destination">
-          <input
-            required
-            minLength={2}
-            maxLength={160}
-            value={p.destination}
-            onChange={(e) =>
-              setP({ ...p, destination: e.target.value, destinationPlace: undefined })
+        <h2>Section 01 · Trip & requested cover</h2>
+        <CoverChoice
+          startDate={p.startDate}
+          endDate={p.endDate}
+          travellerCount={p.travellers.length}
+          insurerId={insurerId}
+          onInsurerChange={onInsurerChange}
+          productId={productId}
+          onProductChange={onProductChange}
+        >
+          <Field label="Destination">
+            <input
+              required
+              minLength={2}
+              maxLength={160}
+              value={p.destination}
+              onChange={(e) =>
+                setP({ ...p, destination: e.target.value, destinationPlace: undefined })
+              }
+            />
+          </Field>
+          <PlacePicker
+            key={`${detail.version}:${p.destination}`}
+            title="Destination"
+            catalog={catalog}
+            error={referenceError}
+            value={p.destinationPlace}
+            onChange={(place) =>
+              setP({
+                ...p,
+                destinationPlace: place,
+                destination: place ? `${place.village.en}, ${place.province.en}` : p.destination,
+              })
             }
           />
-        </Field>
-        <PlacePicker
-          key={`${detail.version}:${p.destination}`}
-          title="Destination"
-          catalog={catalog}
-          error={referenceError}
-          value={p.destinationPlace}
-          onChange={(place) =>
-            setP({
-              ...p,
-              destinationPlace: place,
-              destination: place ? `${place.village.en}, ${place.province.en}` : p.destination,
-            })
-          }
-        />
-        {referenceError && (
-          <p className="muted" role="status">
-            Place references are unavailable. Enter a destination manually.
+          <BorderPicker
+            title="Planned entry"
+            catalog={catalog}
+            value={p.entryBorder}
+            text={p.entryPoint ?? ''}
+            required={false}
+            onChange={(text, border) =>
+              setP({ ...p, entryPoint: text || undefined, entryBorder: border })
+            }
+          />
+          {referenceError && (
+            <p className="muted" role="status">
+              Place and border references are unavailable. Enter them manually.
+            </p>
+          )}
+          <div className="form-grid">
+            <Field label="Planned entry date / requested cover start">
+              <input
+                type="date"
+                required
+                value={p.startDate}
+                onChange={(e) => setP({ ...p, startDate: e.target.value })}
+              />
+            </Field>
+            <Field label="Planned exit date / requested cover end">
+              <input
+                type="date"
+                required
+                min={p.startDate}
+                value={p.endDate}
+                onChange={(e) => setP({ ...p, endDate: e.target.value })}
+              />
+            </Field>
+          </div>
+          <p className="fineprint">
+            Requested dates are not confirmed cover dates. The insurer determines the actual policy
+            period.
           </p>
-        )}
-        <div className="form-grid">
-          <Field label="Departure">
-            <input
-              type="date"
-              required
-              value={p.startDate}
-              onChange={(e) => setP({ ...p, startDate: e.target.value })}
-            />
-          </Field>
-          <Field label="Return">
-            <input
-              type="date"
-              required
-              value={p.endDate}
-              onChange={(e) => setP({ ...p, endDate: e.target.value })}
-            />
-          </Field>
-        </div>
+        </CoverChoice>
       </div>
       <div className="panel">
         <div className="section-title">
           <div>
-            <h2>Travellers</h2>
+            <h2>Section 02 · Traveller details</h2>
             <p className="muted">Enter names as they appear on the travel document.</p>
           </div>
           <span className="count-pill">{p.travellers.length}</span>
         </div>
+        {p.travellers.length === 0 && (
+          <div className="roster-example">
+            <p>
+              <strong>Example only · not saved</strong>
+            </p>
+            <div className="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Full name</th>
+                    <th>Nationality</th>
+                    <th>Date of birth</th>
+                    <th>Travel document number</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>Sample Traveller</td>
+                    <td>LA</td>
+                    <td>1990-01-01</td>
+                    <td>TEST-001</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
         {p.travellers.map((t, i) => (
           <fieldset className="traveller-form" key={i}>
             <legend>Traveller {i + 1}</legend>
@@ -982,6 +1194,9 @@ function DraftEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDeta
           <Plus size={17} />
           Add traveller
         </button>
+        <button type="button" className="text-link" onClick={template}>
+          Download CSV template <Download size={14} />
+        </button>
         {(p.kind === 'group' || p.kind === 'individual') && (
           <>
             {preview?.errors.length ? (
@@ -998,9 +1213,6 @@ function DraftEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDeta
                 Preview up to 1,000 rows before replacing your draft manifest. Nothing is saved
                 until you choose Save draft.
               </p>
-              <button type="button" className="text-link" onClick={template}>
-                Download CSV template <Download size={14} />
-              </button>
               <Field label="CSV or XLSX file">
                 <input
                   type="file"

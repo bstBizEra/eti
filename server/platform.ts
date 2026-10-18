@@ -1402,17 +1402,17 @@ export class Platform {
           'The shared roster does not match a frozen workflow version.',
         );
       if (!tour) {
-        const bound = (
+        const paid = (
           await db.query(
-            "SELECT 1 FROM bind_attempts b JOIN quotes q ON q.id=b.quote_id WHERE q.snapshot_id=$1 AND b.status='SIMULATED_CONFIRMED'",
+            "SELECT 1 FROM payments p JOIN quotes q ON q.id=p.quote_id WHERE q.snapshot_id=$1 AND p.status='SIMULATED_SUCCEEDED'",
             [row.current_snapshot],
           )
         ).rowCount;
-        if (!bound)
+        if (!paid)
           fail(
             409,
-            'INSURANCE_DEMO_REQUIRED',
-            'Complete the demonstration insurance journey first.',
+            'PAYMENT_DEMO_REQUIRED',
+            'Complete the demonstration payment before preparing traveller QR.',
           );
       }
       const created = await this.ensureVerificationHandles(

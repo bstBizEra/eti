@@ -157,6 +157,7 @@ export function BorderPicker({
   text,
   onChange,
   inputRef,
+  required = true,
 }: {
   title: string;
   catalog: Catalog | null;
@@ -164,6 +165,7 @@ export function BorderPicker({
   text: string;
   onChange: (text: string, border?: BorderReference) => void;
   inputRef?: Ref<HTMLInputElement>;
+  required?: boolean;
 }) {
   return (
     <div>
@@ -205,7 +207,7 @@ export function BorderPicker({
       >
         <input
           ref={inputRef}
-          required
+          required={required}
           minLength={2}
           maxLength={160}
           value={text}

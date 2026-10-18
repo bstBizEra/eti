@@ -910,7 +910,7 @@ test('returned TeleTour permits a versioned roster amendment without reassigning
   assert.equal(current.teletour.status, 'TOURISM_REVIEW');
 });
 
-test('pre-migration confirmed groups can prepare QR handles without changing their bind', async () => {
+test('paid groups prepare pending-status QR before bind and retain handles afterward', async () => {
   const operator = await actor(2),
     preparer = await actor(7),
     group = await submit(operator, await create(operator, 'group'));
@@ -931,18 +931,25 @@ test('pre-migration confirmed groups can prepare QR handles without changing the
       method: 'card',
     }).expect(201)
   ).body;
+  await send(operator, 'post', `/cases/${group.id}/verification-handles`, {}).expect(409);
   await send(operator, 'post', `/payments/${payment.id}/simulate`, { outcome: 'success' }).expect(
     201,
   );
-  await send(operator, 'post', `/cases/${group.id}/verification-handles`, {}).expect(409);
+  const prepared = (
+    await send(operator, 'post', `/cases/${group.id}/verification-handles`, {}).expect(201)
+  ).body;
+  assert.equal(prepared.verification.length, 1);
+  const pending = (
+    await send(operator, 'post', '/verification/check', {
+      token: prepared.verification[0].token,
+    }).expect(201)
+  ).body;
+  assert.equal(pending.insurance.status, 'ISSUANCE_PENDING');
+  assert.equal(pending.teletour.status, 'NOT_SUBMITTED');
   const legacyBind = randomUUID();
   await db.pool.query(
     "INSERT INTO bind_attempts(id,case_id,tenant_id,quote_id,status) VALUES($1,$2,$3,$4,'SIMULATED_CONFIRMED')",
     [legacyBind, group.id, operator.tenant, quote.id],
-  );
-  assert.deepEqual(
-    (await operator.agent.get(`/api/v1/cases/${group.id}`).expect(200)).body.verification,
-    [],
   );
   await operator.agent
     .post(`/api/v1/cases/${group.id}/verification-handles`)
@@ -958,13 +965,9 @@ test('pre-migration confirmed groups can prepare QR handles without changing the
   assert.equal(
     (await db.pool.query('SELECT count(*) FROM verification_handles WHERE case_id=$1', [group.id]))
       .rows[0].count,
-    '0',
+    '1',
   );
   await send(preparer, 'post', `/cases/${group.id}/verification-handles`, {}).expect(403);
-  const prepared = (
-    await send(operator, 'post', `/cases/${group.id}/verification-handles`, {}).expect(201)
-  ).body;
-  assert.equal(prepared.verification.length, 1);
   const repeated = (
     await send(operator, 'post', `/cases/${group.id}/verification-handles`, {}).expect(201)
   ).body;

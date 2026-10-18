@@ -123,7 +123,7 @@ test('reviewed legacy group can complete the browser demonstration bind', async 
   await page.goto('/#case/' + c.id);
   await expect(page.getByRole('heading', { name: 'Legacy browser journey' })).toBeVisible();
   await page.getByRole('button', { name: 'Get demonstration quote' }).first().click();
-  await page.getByLabel('I have reviewed the sample terms').check();
+  await page.getByLabel('I confirm the listed travellers').check();
   await page.getByRole('button', { name: 'Accept demonstration terms' }).click();
   await page.getByRole('button', { name: 'Create demonstration payment' }).click();
   await page.getByRole('button', { name: 'Simulate successful payment' }).click();

@@ -27,13 +27,18 @@ test('individual application to demonstration evidence, responsive and accessibl
   ).toEqual([]);
   await page.getByRole('link', { name: 'Start an application', exact: true }).click();
   await page.getByLabel('Destination', { exact: true }).fill('Browser journey ' + Date.now());
-  await page.getByRole('button', { name: 'Create draft' }).click();
+  await expect(page.getByLabel('Planned entry · Border of Access')).toBeVisible();
+  await page.getByRole('button', { name: 'Continue to cover & travellers' }).click();
+  await expect(page.getByText('Example only · not saved')).toBeVisible();
+  await expect(page.getByRole('radio', { name: /Gold/ })).toBeChecked();
+  await expect(page.getByRole('radio', { name: /Platinum/ })).toBeDisabled();
   await page.getByRole('button', { name: 'Add traveller' }).click();
   await page.getByLabel('Full name', { exact: true }).fill('Synthetic Browser Traveller');
   await page.getByLabel('Date of birth', { exact: true }).fill('1990-01-01');
   await page.getByLabel('Travel document number').fill('TEST-BROWSER');
   await page.getByRole('button', { name: 'Save draft' }).click();
   await expect(page.getByText('Your saved draft passes the application checks.')).toBeVisible();
+  await page.screenshot({ path: info.outputPath('cover-and-travellers.png'), fullPage: true });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   const formAudit = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
@@ -48,10 +53,11 @@ test('individual application to demonstration evidence, responsive and accessibl
   await page.getByRole('button', { name: 'Submit frozen version' }).click();
   await expect(page.getByRole('heading', { name: 'Submitted version' })).toBeVisible();
   await page.getByRole('button', { name: 'Get demonstration quote' }).first().click();
-  await page.getByLabel('I have reviewed the sample terms').check();
+  await page.getByLabel('I confirm the listed travellers').check();
   await page.getByRole('button', { name: 'Accept demonstration terms' }).click();
   await expect(page.getByRole('button', { name: 'Create demonstration payment' })).toBeVisible();
-  await page.getByLabel('Demonstration payment method').selectOption('lao_qr');
+  await page.getByRole('radio', { name: /Card/ }).check();
+  await page.getByRole('radio', { name: /Lao QR/ }).check();
   // A second tab can quote again before the accepted first quote creates its payment.
   const me = await (await page.request.get('/api/v1/me')).json();
   const caseId = page.url().split('#case/')[1];
@@ -87,13 +93,13 @@ test('retail dates highlight proposed bands and friends can be imported without 
   await page.goto('/');
   await page.getByLabel('Demonstration account').selectOption({ label: 'Mali · traveller' });
   await page.getByRole('link', { name: 'Start an application', exact: true }).click();
-  const start = await page.getByLabel('Departure date').inputValue();
+  const start = await page.getByLabel('Planned entry date / requested cover start').inputValue();
   const end = new Date(Date.parse(start) + 3 * 86400000).toISOString().slice(0, 10);
-  await page.getByLabel('Return date').fill(end);
+  await page.getByLabel('Planned exit date / requested cover end').fill(end);
   await expect(page.getByText(/4 travel days/)).toBeVisible();
   await expect(page.getByText(/Platinum .* per person/)).toBeVisible();
   await page.getByLabel('Destination', { exact: true }).fill('Synthetic friends trip');
-  await page.getByRole('button', { name: 'Create draft' }).click();
+  await page.getByRole('button', { name: 'Continue to cover & travellers' }).click();
   await page.getByText('Import a CSV or XLSX manifest').click();
   await page
     .getByLabel('Or paste CSV')

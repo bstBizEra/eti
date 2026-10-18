@@ -1257,6 +1257,100 @@ main#main-content {
   border: 0;
   padding: 0;
 }
+.coverage-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(210px, 3fr);
+  gap: 20px;
+  align-items: start;
+}
+.coverage-inputs,
+.package-selection {
+  min-width: 0;
+}
+.package-selection,
+.payment-methods {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 16px;
+  margin: 0;
+}
+.package-selection legend,
+.payment-methods legend {
+  font-weight: 700;
+  padding: 0 5px;
+}
+.package-option,
+.payment-methods label {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  border: 1px solid #aebdb6;
+  border-radius: 8px;
+  padding: 12px;
+  margin: 10px 0;
+  cursor: pointer;
+}
+.package-option:has(input:checked),
+.payment-methods label:has(input:checked) {
+  border-color: var(--brand);
+  background: #edf7f1;
+}
+.package-option:has(input:disabled) {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.package-option input,
+.payment-methods input {
+  margin-top: 3px;
+  accent-color: var(--brand);
+}
+.package-option small,
+.payment-methods small {
+  display: block;
+  color: var(--muted);
+  margin-top: 4px;
+}
+.coverage-detail {
+  grid-column: 1 / -1;
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.coverage-detail ul {
+  columns: 2;
+  padding-left: 20px;
+}
+.coverage-detail li {
+  break-inside: avoid;
+  margin-bottom: 10px;
+}
+.roster-example {
+  padding: 14px;
+  margin-bottom: 16px;
+  background: #f5f8f7;
+  border-radius: 8px;
+}
+.table-scroll {
+  overflow-x: auto;
+}
+.roster-example table {
+  width: 100%;
+  min-width: 520px;
+  border-collapse: collapse;
+  text-align: left;
+}
+.roster-example th,
+.roster-example td {
+  padding: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.payment-methods {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.payment-methods legend {
+  grid-column: 1 / -1;
+}
 .insurer-choices legend {
   font-weight: 700;
   margin-bottom: 8px;
@@ -2105,6 +2199,22 @@ main#main-content {
   .welcome-footer > span {
     max-width: 170px;
     text-align: right;
+  }
+}
+@media (max-width: 1150px) {
+  .coverage-grid {
+    grid-template-columns: 1fr;
+  }
+  .coverage-detail {
+    grid-column: auto;
+  }
+}
+@media (max-width: 680px) {
+  .coverage-detail ul {
+    columns: 1;
+  }
+  .payment-methods {
+    grid-template-columns: 1fr;
   }
 }
 @media (prefers-reduced-motion: reduce) {
