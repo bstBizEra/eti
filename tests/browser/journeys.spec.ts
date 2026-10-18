@@ -150,11 +150,22 @@ test('group operator can submit and amend TeleTour on desktop and phone', async 
   await page.getByLabel('Demonstration account').selectOption({ label: 'Sone · tour operator' });
   await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
   const me = await (await page.request.get('/api/v1/me')).json();
+  const borderCatalog = await (await page.request.get('/reference/border-access.json')).json();
+  const originalEntry = borderCatalog.checkpoints[1];
   const created = await page.request.post('/api/v1/cases', {
     headers: { Origin: 'http://127.0.0.1:5182', 'X-CSRF-Token': me.csrf },
     data: {
       kind: 'group',
       destination: 'TeleTour-first browser journey',
+      entryPoint: originalEntry.name_en,
+      entryBorder: {
+        catalogVersion: borderCatalog.version,
+        id: String(originalEntry.id),
+        lo: originalEntry.name_lo,
+        en: originalEntry.name_en,
+        crossingType: originalEntry.crossing_type,
+        province: originalEntry.province_en,
+      },
       startDate: '2026-12-01',
       endDate: '2026-12-01',
       travellers: [
@@ -184,7 +195,6 @@ test('group operator can submit and amend TeleTour on desktop and phone', async 
   await page.goto('/#tour/' + c.id);
   const tour = page.locator('#teletour');
   await expect(tour.getByRole('heading', { name: 'Plan and evidence' })).toBeVisible();
-  const borderCatalog = await (await page.request.get('/reference/border-access.json')).json();
   await tour
     .getByLabel('Entry · Border of Access')
     .selectOption(String(borderCatalog.checkpoints[0].id));
@@ -251,7 +261,13 @@ test('group operator can submit and amend TeleTour on desktop and phone', async 
     await reviewer.dispose();
   }
   await page.goto('/#case/' + c.id);
+  await expect(page.getByLabel('Planned entry · Border of Access')).toHaveValue(
+    String(originalEntry.id),
+  );
   await page.getByLabel('Full name', { exact: true }).fill('Corrected Group Traveller');
+  await page
+    .getByLabel('Planned entry · Border of Access')
+    .selectOption(String(borderCatalog.checkpoints[2].id));
   const destinationPlace = page.locator('.draft-editor .place-picker').first();
   await destinationPlace.getByLabel('Province / ແຂວງ').selectOption(String(province.pid));
   await destinationPlace.getByLabel('District / ເມືອງ').selectOption(String(district.did));
@@ -259,12 +275,16 @@ test('group operator can submit and amend TeleTour on desktop and phone', async 
   await page.getByRole('button', { name: 'Save draft' }).click();
   await expect(page.getByText('Corrected Group Traveller')).toBeVisible();
   await page.goto('/#tour/' + c.id);
+  await expect(tour.getByLabel('Entry · Border of Access')).toHaveValue(
+    String(borderCatalog.checkpoints[2].id),
+  );
   await tour.getByRole('button', { name: 'Review TeleTour version' }).click();
   await tour.getByRole('button', { name: 'Confirm and submit version' }).click();
   await expect(tour.getByText(/TeleTour version 2 · snapshot/)).toBeVisible();
   const amended = await (await page.request.get(`/api/v1/cases/${c.id}`)).json();
   expect(amended.tour.payload.travellers[0].name).toBe('Corrected Group Traveller');
   expect(amended.tour.payload.destinationPlace.village.id).toBe(String(village.vid));
+  expect(amended.tour.payload.entryBorder.id).toBe(String(borderCatalog.checkpoints[2].id));
   expect(amended.verification[0].token).toBe(first.verification[0].token);
 });
 

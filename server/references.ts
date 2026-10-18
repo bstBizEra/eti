@@ -68,18 +68,19 @@ export function referenceErrors(p: Application, tour: boolean): FieldError[] {
       path: 'destinationPlace',
       message: 'Select a current province, district and village, or use manual destination text.',
     });
+  const borderFields: Array<['entryBorder' | 'exitBorder', string | undefined]> = [
+    ['entryBorder', p.entryPoint],
+  ];
+  if (tour) borderFields.push(['exitBorder', p.exitPoint]);
+  for (const [key, text] of borderFields) {
+    const value = p[key];
+    if (value && !validBorder(value, text))
+      errors.push({
+        path: key,
+        message: 'Select a current Border of Access reference, or enter the checkpoint manually.',
+      });
+  }
   if (tour) {
-    for (const [key, text] of [
-      ['entryBorder', p.entryPoint],
-      ['exitBorder', p.exitPoint],
-    ] as const) {
-      const value = p[key];
-      if (value && !validBorder(value, text))
-        errors.push({
-          path: key,
-          message: 'Select a current Border of Access reference, or enter the checkpoint manually.',
-        });
-    }
     p.itinerary.forEach((day, index) => {
       if (day.stayPlace && !validPlace(day.stayPlace))
         errors.push({

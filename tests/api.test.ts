@@ -938,6 +938,75 @@ test('returned TeleTour permits a versioned roster amendment without reassigning
   assert.equal(current.teletour.status, 'TOURISM_REVIEW');
 });
 
+test('insurance rejects a stale selected border and uses a corrected entry after TeleTour return', async () => {
+  const operator = await actor(2),
+    tourism = await actor(3),
+    group = await create(operator, 'group');
+  const stale = (
+    await send(operator, 'put', `/cases/${group.id}`, {
+      expectedVersion: group.version,
+      payload: {
+        ...group.payload,
+        entryPoint: 'Forged crossing',
+        entryBorder: {
+          catalogVersion: 'stale',
+          id: '1',
+          lo: 'Forged',
+          en: 'Forged crossing',
+          crossingType: 'international',
+          province: 'Forged',
+        },
+      },
+    }).expect(200)
+  ).body;
+  const invalid = await send(operator, 'post', `/cases/${group.id}/submit`, {
+    expectedVersion: stale.version,
+    idempotencyKey: randomUUID(),
+    attested: true,
+  }).expect(422);
+  assert.equal(invalid.body.error.fields[0].path, 'entryBorder');
+  const corrected = (
+    await send(operator, 'put', `/cases/${group.id}`, {
+      expectedVersion: stale.version,
+      payload: { ...stale.payload, entryPoint: undefined, entryBorder: undefined },
+    }).expect(200)
+  ).body;
+  const first = await submitTour(operator, corrected);
+  await send(tourism, 'post', `/reviews/${first.tour.snapshotId}/decisions`, {
+    snapshotHash: first.tour.snapshotHash,
+    outcome: 'RETURNED',
+    reason: 'Correct the planned entry',
+  }).expect(201);
+  const returned = (await operator.agent.get(`/api/v1/cases/${group.id}`).expect(200)).body;
+  const amended = (
+    await send(operator, 'put', `/cases/${group.id}`, {
+      expectedVersion: returned.version,
+      payload: { ...returned.payload, entryPoint: 'Revised entry', entryBorder: undefined },
+    }).expect(200)
+  ).body;
+  const insurance = await submit(operator, amended);
+  const snapshot = (
+    await db.pool.query('SELECT payload FROM snapshots WHERE id=$1', [insurance.snapshotId])
+  ).rows[0].payload;
+  assert.equal(
+    decrypt<{ application: Application }>(
+      snapshot,
+      `${operator.tenant}:${insurance.snapshotId}`,
+      db.config.key,
+    ).application.entryPoint,
+    'Revised entry',
+  );
+  const next = (
+    await send(operator, 'post', `/cases/${group.id}/teletour`, {
+      expectedVersion: first.tour.version,
+      idempotencyKey: randomUUID(),
+      attested: true,
+      payload: { ...tourPayload(amended), entryPoint: 'Revised entry', entryBorder: undefined },
+    }).expect(201)
+  ).body;
+  assert.equal(next.tour.payload.entryPoint, 'Revised entry');
+});
+
 test('paid groups prepare pending-status QR before bind and retain handles afterward', async () => {
   const operator = await actor(2),
     preparer = await actor(7),

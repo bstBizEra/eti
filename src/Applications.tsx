@@ -989,14 +989,15 @@ function CoverChoice({
 }
 
 function sharedDraftPayload(detail: CaseDetail): Application {
+  if (!detail.tour) return detail.payload;
+  const returned = ['RETURNED', 'REJECTED'].includes(detail.tour.status);
+  const [primary, fallback] = returned
+    ? [detail.payload, detail.tour.payload]
+    : [detail.tour.payload, detail.payload];
   return {
     ...detail.payload,
-    ...(detail.tour
-      ? {
-          entryPoint: detail.tour.payload.entryPoint ?? detail.payload.entryPoint,
-          entryBorder: detail.tour.payload.entryBorder ?? detail.payload.entryBorder,
-        }
-      : {}),
+    entryPoint: primary.entryPoint ?? fallback.entryPoint,
+    entryBorder: primary.entryBorder ?? fallback.entryBorder,
   };
 }
 
@@ -1448,6 +1449,14 @@ function DraftEditor({
 
 function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetail }) {
   const tour = detail.tour;
+  const shared = sharedDraftPayload(detail);
+  const draftEntryChanged =
+    tour &&
+    ['RETURNED', 'REJECTED'].includes(tour.status) &&
+    tour.draftEntry !== null &&
+    (detail.payload.entryPoint !== tour.draftEntry.entryPoint ||
+      JSON.stringify(detail.payload.entryBorder) !== JSON.stringify(tour.draftEntry.entryBorder));
+  const tourEntry = tour && !draftEntryChanged ? tour.payload : shared;
   const { catalog, error: referenceError } = useLaoReferences();
   const [reviewing, setReviewing] = useState(false);
   const reviewHeading = useRef<HTMLHeadingElement>(null);
@@ -1460,8 +1469,8 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
     endDate: detail.payload.endDate,
     destination: detail.payload.destination,
     destinationPlace: detail.payload.destinationPlace,
-    entryPoint: tour?.payload.entryPoint ?? detail.payload.entryPoint,
-    entryBorder: tour?.payload.entryBorder ?? detail.payload.entryBorder,
+    entryPoint: tourEntry.entryPoint ?? shared.entryPoint,
+    entryBorder: tourEntry.entryBorder ?? shared.entryBorder,
     travellers: detail.payload.travellers,
     itinerary: tour?.payload.itinerary ?? detail.payload.itinerary,
   }));

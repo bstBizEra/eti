@@ -128,6 +128,7 @@ export type CaseDetail = CaseSummary & {
     rosterVersion: number | null;
     status: string;
     payload: Application;
+    draftEntry: Pick<Application, 'entryPoint' | 'entryBorder'> | null;
     decisions: { stage: string; outcome: string; reason: string; createdAt: string }[];
   } | null;
   verification: { token: string; travellerIndex: number; membershipId: string }[];

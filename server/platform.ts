@@ -52,6 +52,7 @@ type Snapshot = {
   reference: string;
   version: number;
   profile: { tenantId: string; kind: 'personal' | 'company'; ownerId: string; version: number };
+  draftEntry?: Pick<Application, 'entryPoint' | 'entryBorder'>;
 };
 const sharedTrip = (p: Application) => ({
   kind: p.kind,
@@ -482,21 +483,23 @@ export class Platform {
       ).rows[0];
       const tourRow = row.kind === 'group' ? await this.latestTour(db, id) : null;
       const tourDecisions = tourRow ? await this.decisions(db, tourRow.id) : [];
-      const tour = tourRow
-        ? {
-            snapshotId: tourRow.id as string,
-            snapshotHash: tourRow.snapshot_hash as string,
-            version: Number(tourRow.version),
-            rosterVersion: tourRow.roster_version === null ? null : Number(tourRow.roster_version),
-            status: this.tourStatus(tourDecisions),
-            payload: decrypt<Snapshot>(
-              tourRow.payload,
-              `${ctx.tenantId}:${tourRow.id}`,
-              this.db.config.key,
-            ).application,
-            decisions: tourDecisions,
-          }
+      const tourSnapshot = tourRow
+        ? decrypt<Snapshot>(tourRow.payload, `${ctx.tenantId}:${tourRow.id}`, this.db.config.key)
         : null;
+      const tour =
+        tourRow && tourSnapshot
+          ? {
+              snapshotId: tourRow.id as string,
+              snapshotHash: tourRow.snapshot_hash as string,
+              version: Number(tourRow.version),
+              rosterVersion:
+                tourRow.roster_version === null ? null : Number(tourRow.roster_version),
+              status: this.tourStatus(tourDecisions),
+              payload: tourSnapshot.application,
+              draftEntry: tourSnapshot.draftEntry ?? null,
+              decisions: tourDecisions,
+            }
+          : null;
       const verification =
         row.kind === 'group'
           ? (
@@ -705,6 +708,11 @@ export class Platform {
               'Insurance must use the submitted TeleTour trip and roster.',
             );
         }
+        const applicableTourEntry =
+          tour &&
+          !['RETURNED', 'REJECTED'].includes(this.tourStatus(await this.decisions(db, tour.id)))
+            ? submitted?.application
+            : null;
         const profileIdentity = {
             kind: row.kind === 'individual' ? ('personal' as const) : ('company' as const),
             owner: row.kind === 'individual' ? row.owner_id : row.tenant_id,
@@ -718,8 +726,8 @@ export class Platform {
                 endDate: p.endDate,
                 destination: p.destination,
                 destinationPlace: p.destinationPlace,
-                entryPoint: submitted?.application.entryPoint ?? p.entryPoint,
-                entryBorder: submitted?.application.entryBorder ?? p.entryBorder,
+                entryPoint: applicableTourEntry?.entryPoint ?? p.entryPoint,
+                entryBorder: applicableTourEntry?.entryBorder ?? p.entryBorder,
                 travellers: p.travellers,
                 itinerary: [],
               }
@@ -827,6 +835,10 @@ export class Platform {
             application: body.payload,
             reference: row.reference,
             version,
+            draftEntry: {
+              entryPoint: this.payload(row).entryPoint,
+              entryBorder: this.payload(row).entryBorder,
+            },
             profile: insurance?.profile ?? {
               tenantId: row.tenant_id,
               kind: 'company',
