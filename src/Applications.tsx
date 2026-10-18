@@ -217,7 +217,11 @@ export function ApplicationDetail({
     canSubmit = me.role !== 'preparer';
   const draftEntry =
     d.tour && !['RETURNED', 'REJECTED'].includes(d.tour.status) ? d.tour.payload : d.payload;
-  const shownEntry = d.snapshotId ? d.insuranceEntry : draftEntry;
+  const shownEntry = d.snapshotId
+    ? d.kind === 'group'
+      ? d.insuranceEntry
+      : d.payload
+    : draftEntry;
   useEffect(() => {
     if (q) {
       setInsurerId(q.insurerId);
@@ -990,13 +994,11 @@ function CoverChoice({
 function sharedDraftPayload(detail: CaseDetail): Application {
   if (!detail.tour) return detail.payload;
   const returned = ['RETURNED', 'REJECTED'].includes(detail.tour.status);
-  const [primary, fallback] = returned
-    ? [detail.payload, detail.tour.payload]
-    : [detail.tour.payload, detail.payload];
+  const entry = returned ? detail.payload : detail.tour.payload;
   return {
     ...detail.payload,
-    entryPoint: primary.entryPoint ?? fallback.entryPoint,
-    entryBorder: primary.entryBorder ?? fallback.entryBorder,
+    entryPoint: entry.entryPoint,
+    entryBorder: entry.entryBorder,
   };
 }
 
