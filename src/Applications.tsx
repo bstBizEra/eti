@@ -21,26 +21,33 @@ import type { Application, CaseDetail, Traveller, FieldError } from '../shared/c
 import { api, label, money, date, emptyTraveller, type ActionProps } from './lib';
 import { Field, Badge, PageHeading } from './components';
 import { BorderPicker, PlacePicker, useLaoReferences } from './references';
-export function NewApplication({ me, busy, act }: ActionProps) {
+export function NewApplication({
+  me,
+  busy,
+  act,
+  next = 'insurance',
+}: ActionProps & { next?: 'insurance' | 'tour' }) {
   const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
   const [startDate, setStartDate] = useState(tomorrow);
   const [endDate, setEndDate] = useState(tomorrow);
   const [destination, setDestination] = useState('');
   const [destinationPlace, setDestinationPlace] = useState<Application['destinationPlace']>();
-  const [entryPoint, setEntryPoint] = useState('');
-  const [entryBorder, setEntryBorder] = useState<Application['entryBorder']>();
   const { catalog, error: referenceError } = useLaoReferences();
   const days = travelDays(startDate, endDate);
   return (
     <>
-      <a href="#applications" className="back-link">
+      <a href={next === 'tour' ? '#tele-tour' : '#applications'} className="back-link">
         <ArrowLeft size={17} />
-        All applications
+        {next === 'tour' ? 'TeleTour cases' : 'All applications'}
       </a>
       <PageHeading
         eyebrow="LET’S BEGIN"
-        title="Start an insurance application"
-        subtitle="Create a trip draft, then add travellers and choose proposed cover. No policy is issued at this step."
+        title={me.role === 'customer' ? 'Start an insurance application' : 'Create a group trip'}
+        subtitle={
+          me.role === 'customer'
+            ? 'Create a trip draft, then add the insured travellers and choose proposed cover. No policy is issued at this step.'
+            : 'Save the shared trip first. Insurance and TeleTour can then proceed separately. No document is issued at this step.'
+        }
       />
       <form
         className="panel new-form"
@@ -52,14 +59,12 @@ export function NewApplication({ me, busy, act }: ActionProps) {
               kind: me.role === 'customer' ? 'individual' : 'group',
               destination: f.get('destination'),
               ...(destinationPlace ? { destinationPlace } : {}),
-              ...(entryPoint.trim() ? { entryPoint: entryPoint.trim() } : {}),
-              ...(entryBorder ? { entryBorder } : {}),
               startDate: f.get('startDate'),
               endDate: f.get('endDate'),
               travellers: [],
               itinerary: [],
             });
-            location.hash = 'case/' + c.id;
+            location.hash = (next === 'tour' ? 'tour/' : 'case/') + c.id;
           });
         }}
       >
@@ -68,7 +73,7 @@ export function NewApplication({ me, busy, act }: ActionProps) {
             {me.role === 'customer' ? <PlaneTakeoff /> : <UsersRound />}
           </span>
           <div>
-            <h2>{me.role === 'customer' ? 'Individual travel' : 'Group insurance'}</h2>
+            <h2>{me.role === 'customer' ? 'Individual travel' : 'Group trip'}</h2>
             <p>
               {me.role === 'customer'
                 ? 'For you and the people travelling with you.'
@@ -101,24 +106,17 @@ export function NewApplication({ me, busy, act }: ActionProps) {
             if (place) setDestination(`${place.village.en}, ${place.province.en}`);
           }}
         />
-        <BorderPicker
-          title="Planned entry"
-          catalog={catalog}
-          value={entryBorder}
-          text={entryPoint}
-          required={false}
-          onChange={(text, border) => {
-            setEntryPoint(text);
-            setEntryBorder(border);
-          }}
-        />
         {referenceError && (
           <p className="muted" role="status">
-            Place and border references are unavailable. Enter them manually.
+            Place references are unavailable. Enter the destination manually.
           </p>
         )}
         <div className="form-grid">
-          <Field label="Planned entry date / requested cover start">
+          <Field
+            label={
+              next === 'tour' ? 'Planned entry date' : 'Planned entry date / requested cover start'
+            }
+          >
             <input
               name="startDate"
               type="date"
@@ -127,7 +125,11 @@ export function NewApplication({ me, busy, act }: ActionProps) {
               required
             />
           </Field>
-          <Field label="Planned exit date / requested cover end">
+          <Field
+            label={
+              next === 'tour' ? 'Planned exit date' : 'Planned exit date / requested cover end'
+            }
+          >
             <input
               name="endDate"
               type="date"
@@ -143,23 +145,27 @@ export function NewApplication({ me, busy, act }: ActionProps) {
             {days ? `${days} travel day${days === 1 ? '' : 's'}` : 'Check travel dates'}
           </strong>
           <span>
-            {days
-              ? eligibleProducts(startDate, endDate)
-                  .map(
-                    (p) =>
-                      `${p.name} ${money(bandFor(p.id, startDate, endDate)!.amountMinor, p.currency)} per person`,
-                  )
-                  .join(' · ') || 'No proposed package for this duration.'
-              : 'The end date must be on or after the start date.'}{' '}
-            Proposed demonstration rates only.
+            {next === 'tour'
+              ? 'Use these dates for the shared trip. TeleTour plan and evidence follow.'
+              : `${
+                  days
+                    ? eligibleProducts(startDate, endDate)
+                        .map(
+                          (p) =>
+                            `${p.name} ${money(bandFor(p.id, startDate, endDate)!.amountMinor, p.currency)} per person`,
+                        )
+                        .join(' · ') || 'No proposed package for this duration.'
+                    : 'The end date must be on or after the start date.'
+                } Proposed demonstration rates only.`}
           </span>
         </div>
         <div className="form-actions">
-          <a href="#applications" className="button secondary">
+          <a href={next === 'tour' ? '#tele-tour' : '#applications'} className="button secondary">
             Cancel
           </a>
           <button className="button primary" disabled={busy}>
-            Continue to cover & travellers <ChevronRight size={17} />
+            {next === 'tour' ? 'Continue to TeleTour' : 'Continue to cover & travellers'}{' '}
+            <ChevronRight size={17} />
           </button>
         </div>
       </form>
@@ -335,10 +341,6 @@ export function ApplicationDetail({
                     productId={productId}
                     onProductChange={setProductId}
                   >
-                    <p>
-                      Planned entry:{' '}
-                      {d.payload.entryBorder?.en ?? d.payload.entryPoint ?? 'Not recorded'}
-                    </p>
                     <p>
                       Requested cover: {date(d.startDate)} – {date(d.endDate)}
                     </p>
@@ -590,18 +592,18 @@ export function ApplicationDetail({
               )}
             </>
           )}
-          {d.kind === 'group' &&
-            !['TOURISM_REVIEW', 'SECURITY_REVIEW', 'CORRECTION_REQUIRED', 'REJECTED'].includes(
-              d.status,
-            ) && (
-              <TourEditor
-                key={`${d.id}-${d.rosterVersion}-${d.tour?.version ?? 0}-${d.tour?.status ?? ''}`}
-                detail={d}
-                me={me}
-                busy={busy}
-                act={act}
-              />
-            )}
+          {d.kind === 'group' && (
+            <div className="panel">
+              <h2>TeleTour Contract</h2>
+              <p>
+                Separate group document · <Badge value={d.tour?.status ?? 'NOT_SUBMITTED'} />
+              </p>
+              <p className="muted">Use this trip and roster in the parallel TeleTour workflow.</p>
+              <a className="button secondary" href={`#tour/${d.id}`}>
+                Open TeleTour <ArrowUpRight size={16} />
+              </a>
+            </div>
+          )}
           {d.kind === 'group' &&
             (d.verification.length > 0 ||
               payment?.status === 'SIMULATED_SUCCEEDED' ||
@@ -738,6 +740,84 @@ export function ApplicationDetail({
           </div>
         </aside>
       </div>
+    </>
+  );
+}
+
+export function TourDetail({ detail: d, me, busy, act }: ActionProps & { detail: CaseDetail }) {
+  const [insurerId, setInsurerId] = useState('demo-a');
+  const [productId, setProductId] = useState('gold-demo');
+  if (d.kind !== 'group') {
+    return (
+      <div className="panel" role="status">
+        TeleTour is available only for group trips. <a href={`#case/${d.id}`}>Open insurance</a>.
+      </div>
+    );
+  }
+  const sharedEditable =
+    d.status === 'DRAFT' && (!d.tour || ['RETURNED', 'REJECTED'].includes(d.tour.status));
+  return (
+    <>
+      <a href="#tele-tour" className="back-link">
+        <ArrowLeft size={17} /> TeleTour cases
+      </a>
+      <PageHeading
+        eyebrow={`${d.reference} · GROUP TRIP`}
+        title="TeleTour Contract"
+        subtitle={`${d.destination} · ${date(d.startDate)} – ${date(d.endDate)}`}
+        action={<Badge value={d.tour?.status ?? 'NOT_SUBMITTED'} />}
+      />
+      <div className="panel">
+        <h2>Shared trip and traveller roster</h2>
+        <p>
+          {d.destination} · {date(d.startDate)} – {date(d.endDate)} · {d.travellerCount} traveller
+          {d.travellerCount === 1 ? '' : 's'}
+        </p>
+        <p className="muted">
+          These case details are reused by insurance and TeleTour. Each submission freezes its own
+          workflow snapshot; neither snapshot is an issued policy or permit.
+        </p>
+        <p>
+          Insurance: <Badge value={d.status} />{' '}
+          <a href={`#case/${d.id}`}>Open insurance workflow</a>
+        </p>
+      </div>
+      {sharedEditable && (
+        <details className="shared-editor-details" open={d.travellerCount === 0}>
+          <summary>Edit shared trip and travellers</summary>
+          <DraftEditor
+            key={`${d.id}-${d.version}`}
+            detail={d}
+            me={me}
+            busy={busy}
+            act={act}
+            workflow="tour"
+            insurerId={insurerId}
+            onInsurerChange={setInsurerId}
+            productId={productId}
+            onProductChange={setProductId}
+          />
+        </details>
+      )}
+      {d.travellerCount === 0 ? (
+        <div className="panel" role="status">
+          Save at least one traveller in the shared roster before submitting TeleTour.
+        </div>
+      ) : !['TOURISM_REVIEW', 'SECURITY_REVIEW', 'CORRECTION_REQUIRED', 'REJECTED'].includes(
+          d.status,
+        ) ? (
+        <TourEditor
+          key={`${d.id}-${d.rosterVersion}-${d.tour?.version ?? 0}-${d.tour?.status ?? ''}`}
+          detail={d}
+          me={me}
+          busy={busy}
+          act={act}
+        />
+      ) : (
+        <div className="panel" role="status">
+          This legacy review version must finish or be revised before a new TeleTour submission.
+        </div>
+      )}
     </>
   );
 }
@@ -880,12 +960,14 @@ function DraftEditor({
   me,
   busy,
   act,
+  workflow = 'insurance',
   insurerId,
   onInsurerChange,
   productId,
   onProductChange,
 }: ActionProps & {
   detail: CaseDetail;
+  workflow?: 'insurance' | 'tour';
   insurerId: string;
   onInsurerChange: (id: string) => void;
   productId: string;
@@ -993,6 +1075,73 @@ function DraftEditor({
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
+  const tripInputs = (
+    <>
+      <Field label="Destination">
+        <input
+          required
+          minLength={2}
+          maxLength={160}
+          value={p.destination}
+          onChange={(e) => setP({ ...p, destination: e.target.value, destinationPlace: undefined })}
+        />
+      </Field>
+      <PlacePicker
+        key={`${detail.version}:${p.destination}`}
+        title="Destination"
+        catalog={catalog}
+        error={referenceError}
+        value={p.destinationPlace}
+        onChange={(place) =>
+          setP({
+            ...p,
+            destinationPlace: place,
+            destination: place ? `${place.village.en}, ${place.province.en}` : p.destination,
+          })
+        }
+      />
+      {referenceError && (
+        <p className="muted" role="status">
+          Place references are unavailable. Enter the destination manually.
+        </p>
+      )}
+      <div className="form-grid">
+        <Field
+          label={
+            workflow === 'tour'
+              ? 'Planned entry date'
+              : 'Planned entry date / requested cover start'
+          }
+        >
+          <input
+            type="date"
+            required
+            value={p.startDate}
+            onChange={(e) => setP({ ...p, startDate: e.target.value })}
+          />
+        </Field>
+        <Field
+          label={
+            workflow === 'tour' ? 'Planned exit date' : 'Planned exit date / requested cover end'
+          }
+        >
+          <input
+            type="date"
+            required
+            min={p.startDate}
+            value={p.endDate}
+            onChange={(e) => setP({ ...p, endDate: e.target.value })}
+          />
+        </Field>
+      </div>
+      {workflow === 'insurance' && (
+        <p className="fineprint">
+          Requested dates are not confirmed cover dates. The insurer determines the actual policy
+          period.
+        </p>
+      )}
+    </>
+  );
   return (
     <form
       className="draft-editor"
@@ -1008,80 +1157,22 @@ function DraftEditor({
       }}
     >
       <div className="panel">
-        <h2>Section 01 · Trip & requested cover</h2>
-        <CoverChoice
-          startDate={p.startDate}
-          endDate={p.endDate}
-          travellerCount={p.travellers.length}
-          insurerId={insurerId}
-          onInsurerChange={onInsurerChange}
-          productId={productId}
-          onProductChange={onProductChange}
-        >
-          <Field label="Destination">
-            <input
-              required
-              minLength={2}
-              maxLength={160}
-              value={p.destination}
-              onChange={(e) =>
-                setP({ ...p, destination: e.target.value, destinationPlace: undefined })
-              }
-            />
-          </Field>
-          <PlacePicker
-            key={`${detail.version}:${p.destination}`}
-            title="Destination"
-            catalog={catalog}
-            error={referenceError}
-            value={p.destinationPlace}
-            onChange={(place) =>
-              setP({
-                ...p,
-                destinationPlace: place,
-                destination: place ? `${place.village.en}, ${place.province.en}` : p.destination,
-              })
-            }
-          />
-          <BorderPicker
-            title="Planned entry"
-            catalog={catalog}
-            value={p.entryBorder}
-            text={p.entryPoint ?? ''}
-            required={false}
-            onChange={(text, border) =>
-              setP({ ...p, entryPoint: text || undefined, entryBorder: border })
-            }
-          />
-          {referenceError && (
-            <p className="muted" role="status">
-              Place and border references are unavailable. Enter them manually.
-            </p>
-          )}
-          <div className="form-grid">
-            <Field label="Planned entry date / requested cover start">
-              <input
-                type="date"
-                required
-                value={p.startDate}
-                onChange={(e) => setP({ ...p, startDate: e.target.value })}
-              />
-            </Field>
-            <Field label="Planned exit date / requested cover end">
-              <input
-                type="date"
-                required
-                min={p.startDate}
-                value={p.endDate}
-                onChange={(e) => setP({ ...p, endDate: e.target.value })}
-              />
-            </Field>
-          </div>
-          <p className="fineprint">
-            Requested dates are not confirmed cover dates. The insurer determines the actual policy
-            period.
-          </p>
-        </CoverChoice>
+        <h2>Section 01 · Shared trip</h2>
+        {workflow === 'insurance' ? (
+          <CoverChoice
+            startDate={p.startDate}
+            endDate={p.endDate}
+            travellerCount={p.travellers.length}
+            insurerId={insurerId}
+            onInsurerChange={onInsurerChange}
+            productId={productId}
+            onProductChange={onProductChange}
+          >
+            {tripInputs}
+          </CoverChoice>
+        ) : (
+          tripInputs
+        )}
       </div>
       <div className="panel">
         <div className="section-title">
@@ -1347,7 +1438,7 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
       <div className="section-title">
         <div>
           <span className="eyebrow">SEPARATE GROUP WORKFLOW</span>
-          <h2>TeleTour Contract</h2>
+          <h2>Plan and evidence</h2>
         </div>
         <Badge value={tour?.status ?? 'NOT_SUBMITTED'} />
       </div>

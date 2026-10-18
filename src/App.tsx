@@ -23,7 +23,7 @@ import type { CaseDetail, CaseSummary, InsurerTask } from '../shared/contracts';
 import { api, ApiError, type Me, type Actor, type Review, type CasePage } from './lib';
 import { Brand, ErrorBox, PageHeading } from './components';
 import { Overview, ApplicationList } from './Overview';
-import { NewApplication, ApplicationDetail } from './Applications';
+import { NewApplication, ApplicationDetail, TourDetail } from './Applications';
 import { ReviewWorkspace } from './Reviews';
 import { ProfileEditor } from './Profile';
 import { Verification } from './Verification';
@@ -96,7 +96,7 @@ export function App() {
         } else {
           const result = await api<CaseSummary[]>('/cases', me, 'GET', undefined, abort.signal);
           if (active) setCases(result);
-          if (route.startsWith('case/')) {
+          if (route.startsWith('case/') || route.startsWith('tour/')) {
             const c = await api<CaseDetail>(
               '/cases/' + route.slice(5),
               me,
@@ -339,7 +339,8 @@ export function App() {
             const active =
               route === n.id ||
               (n.id === 'settings' && route === 'profile') ||
-              (n.id === 'applications' && (route === 'new' || route.startsWith('case/')));
+              (n.id === 'applications' && (route === 'new' || route.startsWith('case/'))) ||
+              (n.id === 'tele-tour' && (route === 'new/tour' || route.startsWith('tour/')));
             return (
               <a
                 key={n.id}
@@ -485,16 +486,20 @@ export function App() {
                 title="Tele Tour Contract"
                 subtitle="Open a group case to prepare or review its separate TeleTour submission."
                 action={
-                  <a className="button primary" href="#new">
+                  <a className="button primary" href="#new/tour">
                     <Plus size={18} /> New group trip
                   </a>
                 }
               />
               {cases.some((c) => c.kind === 'group') ? (
-                <ApplicationList cases={cases.filter((c) => c.kind === 'group')} filtered />
+                <ApplicationList
+                  cases={cases.filter((c) => c.kind === 'group')}
+                  filtered
+                  workflow="tour"
+                />
               ) : (
                 <div className="panel" role="status">
-                  No group trips yet. Start a group application to create a shared trip and roster.
+                  No group trips yet. Create a shared trip, then add travellers and a TeleTour plan.
                 </div>
               )}
             </>
@@ -509,14 +514,27 @@ export function App() {
                 {servicePage.message}
               </div>
             </>
-          ) : route === 'new' ? (
-            <NewApplication me={me} busy={busy} act={act} />
+          ) : route === 'new' || (route === 'new/tour' && groupOperator) ? (
+            <NewApplication
+              me={me}
+              busy={busy}
+              act={act}
+              next={route === 'new/tour' ? 'tour' : 'insurance'}
+            />
           ) : route.startsWith('case/') ? (
             detail ? (
               <ApplicationDetail detail={detail} me={me} busy={busy} act={act} />
             ) : (
               <div className="panel loading" role="status">
                 Loading application…
+              </div>
+            )
+          ) : route.startsWith('tour/') && groupOperator ? (
+            detail ? (
+              <TourDetail detail={detail} me={me} busy={busy} act={act} />
+            ) : (
+              <div className="panel loading" role="status">
+                Loading TeleTour case…
               </div>
             )
           ) : route === 'applications' ? (

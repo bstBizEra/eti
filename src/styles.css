@@ -1131,6 +1131,15 @@ main#main-content {
 .import-panel[open] summary {
   margin-bottom: 14px;
 }
+.shared-editor-details {
+  margin-bottom: 20px;
+}
+.shared-editor-details > summary {
+  cursor: pointer;
+  color: #2c6a53;
+  font-weight: 600;
+  min-height: 44px;
+}
 .frozen-summary > p {
   font-size: 12px;
 }

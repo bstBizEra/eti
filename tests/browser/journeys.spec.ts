@@ -27,7 +27,7 @@ test('individual application to demonstration evidence, responsive and accessibl
   ).toEqual([]);
   await page.getByRole('link', { name: 'Start an application', exact: true }).click();
   await page.getByLabel('Destination', { exact: true }).fill('Browser journey ' + Date.now());
-  await expect(page.getByLabel('Planned entry · Border of Access')).toBeVisible();
+  await expect(page.getByLabel('Planned entry · Border of Access')).toHaveCount(0);
   await page.getByRole('button', { name: 'Continue to cover & travellers' }).click();
   await expect(page.getByText('Example only · not saved')).toBeVisible();
   await expect(page.getByRole('radio', { name: /Gold/ })).toBeChecked();
@@ -150,9 +150,9 @@ test('group operator can submit and amend TeleTour on desktop and phone', async 
   });
   expect(created.ok(), await created.text()).toBe(true);
   const c = await created.json();
-  await page.goto('/#case/' + c.id);
+  await page.goto('/#tour/' + c.id);
   const tour = page.locator('#teletour');
-  await expect(tour.getByRole('heading', { name: 'TeleTour Contract' })).toBeVisible();
+  await expect(tour.getByRole('heading', { name: 'Plan and evidence' })).toBeVisible();
   const borderCatalog = await (await page.request.get('/reference/border-access.json')).json();
   await tour
     .getByLabel('Entry · Border of Access')
@@ -184,6 +184,7 @@ test('group operator can submit and amend TeleTour on desktop and phone', async 
   ).toBeVisible();
   await tour.getByRole('button', { name: 'Confirm and submit version' }).click();
   await expect(tour.getByText('TeleTour version 1')).toBeVisible();
+  await page.goto('/#case/' + c.id);
   await expect(page.getByRole('heading', { name: 'Shared trip and roster frozen' })).toBeVisible();
   await expect(page.locator('#verification img')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -225,6 +226,7 @@ test('group operator can submit and amend TeleTour on desktop and phone', async 
   await destinationPlace.getByLabel('Village / ບ້ານ').selectOption(String(village.vid));
   await page.getByRole('button', { name: 'Save draft' }).click();
   await expect(page.getByText('Corrected Group Traveller')).toBeVisible();
+  await page.goto('/#tour/' + c.id);
   await tour.getByRole('button', { name: 'Review TeleTour version' }).click();
   await tour.getByRole('button', { name: 'Confirm and submit version' }).click();
   await expect(tour.getByText(/TeleTour version 2 · snapshot/)).toBeVisible();
@@ -474,6 +476,7 @@ test('assigned officer returns a snapshot without exposing raw identity fields',
   await page.reload();
   await expect(page.getByRole('heading', { name: 'TeleTour Contract' })).toBeVisible();
   await expect(page.locator('#verification img')).toHaveCount(0);
+  await page.goto('/#tour/' + c.id);
   const tour = page.locator('#teletour');
   await tour.getByLabel('Entry checkpoint detail').fill('Wattay airport');
   await tour.getByLabel('Exit checkpoint detail').fill('Friendship Bridge');
@@ -484,6 +487,7 @@ test('assigned officer returns a snapshot without exposing raw identity fields',
   await tour.getByRole('button', { name: 'Review TeleTour version' }).click();
   await tour.getByRole('button', { name: 'Confirm and submit version' }).click();
   await expect(tour.getByText('TeleTour version 1')).toBeVisible();
+  await page.goto('/#case/' + c.id);
   await expect(page.locator('#verification img')).toBeVisible();
   await page.locator('#verification a').first().click();
   await expect(page.getByRole('heading', { name: 'Insurance status' })).toBeVisible();
