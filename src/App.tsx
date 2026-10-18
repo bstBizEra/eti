@@ -46,6 +46,10 @@ export function App() {
     [busy, setBusy] = useState(false),
     [cases, setCases] = useState<CaseSummary[]>([]),
     [casePage, setCasePage] = useState<CasePage | null>(null),
+    [tourPage, setTourPage] = useState<CasePage | null>(null),
+    [tourSearchInput, setTourSearchInput] = useState(''),
+    [tourSearch, setTourSearch] = useState(''),
+    [tourOffset, setTourOffset] = useState(0),
     [searchInput, setSearchInput] = useState(''),
     [search, setSearch] = useState(''),
     [kindFilter, setKindFilter] = useState('all'),
@@ -137,6 +141,23 @@ export function App() {
       });
     return () => abort.abort();
   }, [me, route, revision, search, kindFilter, stateFilter, offset]);
+  useEffect(() => {
+    if (!me || (me.role !== 'preparer' && me.role !== 'submitter') || route !== 'tele-tour') return;
+    const abort = new AbortController();
+    const query = new URLSearchParams({
+      q: tourSearch,
+      kind: 'group',
+      state: 'all',
+      offset: String(tourOffset),
+    });
+    setTourPage(null);
+    api<CasePage>('/cases/page?' + query, me, 'GET', undefined, abort.signal)
+      .then(setTourPage)
+      .catch((error) => {
+        if (!abort.signal.aborted) setError(error as ApiError);
+      });
+    return () => abort.abort();
+  }, [me, route, revision, tourSearch, tourOffset]);
   const actionLock = useRef(false);
   async function act(fn: () => Promise<unknown>, refresh = true) {
     if (actionLock.current) return;
@@ -160,6 +181,7 @@ export function App() {
       const user = await api<Me>('/me', null);
       setCases([]);
       setCasePage(null);
+      setTourPage(null);
       setReviews([]);
       setDetail(null);
       setInsurerQueue(null);
@@ -179,6 +201,7 @@ export function App() {
       await api('/auth/session', credentials, 'DELETE');
       setCases([]);
       setCasePage(null);
+      setTourPage(null);
       setReviews([]);
       setDetail(null);
       setInsurerQueue(null);
@@ -491,15 +514,60 @@ export function App() {
                   </a>
                 }
               />
-              {cases.some((c) => c.kind === 'group') ? (
-                <ApplicationList
-                  cases={cases.filter((c) => c.kind === 'group')}
-                  filtered
-                  workflow="tour"
-                />
+              <form
+                className="panel list-filters"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  setTourOffset(0);
+                  setTourSearch(tourSearchInput.trim());
+                }}
+              >
+                <label>
+                  Case reference
+                  <input
+                    placeholder="Search case reference"
+                    value={tourSearchInput}
+                    onChange={(event) => setTourSearchInput(event.target.value)}
+                  />
+                </label>
+                <button className="button secondary">Search</button>
+              </form>
+              {tourPage ? (
+                <>
+                  <p className="list-count">
+                    {tourPage.total} matching group trips · showing{' '}
+                    {tourPage.items.length ? tourPage.offset + 1 : 0}–
+                    {tourPage.offset + tourPage.items.length}
+                  </p>
+                  {tourPage.total > 0 ? (
+                    <ApplicationList cases={tourPage.items} filtered workflow="tour" />
+                  ) : (
+                    <div className="panel" role="status">
+                      {tourSearch
+                        ? 'No group trip matches that reference.'
+                        : 'No group trips yet. Create a shared trip, then add travellers and a TeleTour plan.'}
+                    </div>
+                  )}
+                  <div className="page-controls">
+                    <button
+                      className="button secondary"
+                      disabled={tourOffset === 0}
+                      onClick={() => setTourOffset(Math.max(0, tourOffset - 20))}
+                    >
+                      Previous
+                    </button>
+                    <button
+                      className="button secondary"
+                      disabled={tourPage.nextOffset === null}
+                      onClick={() => setTourOffset(tourPage.nextOffset!)}
+                    >
+                      Next
+                    </button>
+                  </div>
+                </>
               ) : (
-                <div className="panel" role="status">
-                  No group trips yet. Create a shared trip, then add travellers and a TeleTour plan.
+                <div className="panel loading" role="status">
+                  Loading group trips…
                 </div>
               )}
             </>

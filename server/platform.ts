@@ -691,12 +691,10 @@ export class Platform {
             422,
           );
         const tour = row.kind === 'group' ? await this.latestTour(db, id) : null;
-        if (tour) {
-          const submitted = decrypt<Snapshot>(
-            tour.payload,
-            `${ctx.tenantId}:${tour.id}`,
-            this.db.config.key,
-          );
+        const submitted = tour
+          ? decrypt<Snapshot>(tour.payload, `${ctx.tenantId}:${tour.id}`, this.db.config.key)
+          : null;
+        if (tour && submitted) {
           if (
             contentHash(sharedTrip(submitted.application)) !== contentHash(sharedTrip(p)) ||
             tour.insured_hash !== insuredHash(p.travellers)
@@ -720,6 +718,8 @@ export class Platform {
                 endDate: p.endDate,
                 destination: p.destination,
                 destinationPlace: p.destinationPlace,
+                entryPoint: submitted?.application.entryPoint ?? p.entryPoint,
+                entryBorder: submitted?.application.entryBorder ?? p.entryBorder,
                 travellers: p.travellers,
                 itinerary: [],
               }

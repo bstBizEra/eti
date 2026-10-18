@@ -32,6 +32,8 @@ export function NewApplication({
   const [endDate, setEndDate] = useState(tomorrow);
   const [destination, setDestination] = useState('');
   const [destinationPlace, setDestinationPlace] = useState<Application['destinationPlace']>();
+  const [entryPoint, setEntryPoint] = useState('');
+  const [entryBorder, setEntryBorder] = useState<Application['entryBorder']>();
   const { catalog, error: referenceError } = useLaoReferences();
   const days = travelDays(startDate, endDate);
   return (
@@ -59,6 +61,8 @@ export function NewApplication({
               kind: me.role === 'customer' ? 'individual' : 'group',
               destination: f.get('destination'),
               ...(destinationPlace ? { destinationPlace } : {}),
+              ...(entryPoint.trim() ? { entryPoint: entryPoint.trim() } : {}),
+              ...(entryBorder ? { entryBorder } : {}),
               startDate: f.get('startDate'),
               endDate: f.get('endDate'),
               travellers: [],
@@ -106,9 +110,23 @@ export function NewApplication({
             if (place) setDestination(`${place.village.en}, ${place.province.en}`);
           }}
         />
+        {next === 'insurance' && (
+          <BorderPicker
+            title="Planned entry"
+            catalog={catalog}
+            value={entryBorder}
+            text={entryPoint}
+            required={false}
+            onChange={(text, border) => {
+              setEntryPoint(text);
+              setEntryBorder(border);
+            }}
+          />
+        )}
         {referenceError && (
           <p className="muted" role="status">
-            Place references are unavailable. Enter the destination manually.
+            Place{next === 'insurance' ? ' and border' : ''} references are unavailable. Enter
+            details manually.
           </p>
         )}
         <div className="form-grid">
@@ -341,6 +359,14 @@ export function ApplicationDetail({
                     productId={productId}
                     onProductChange={setProductId}
                   >
+                    <p>
+                      Planned entry:{' '}
+                      {d.tour?.payload.entryBorder?.en ??
+                        d.tour?.payload.entryPoint ??
+                        d.payload.entryBorder?.en ??
+                        d.payload.entryPoint ??
+                        'Not recorded'}
+                    </p>
                     <p>
                       Requested cover: {date(d.startDate)} – {date(d.endDate)}
                     </p>
@@ -604,50 +630,7 @@ export function ApplicationDetail({
               </a>
             </div>
           )}
-          {d.kind === 'group' &&
-            (d.verification.length > 0 ||
-              payment?.status === 'SIMULATED_SUCCEEDED' ||
-              d.status === 'DEMO_COMPLETE') && (
-              <div className="panel" id="verification">
-                <h2>Step 03 · Traveller verification QR</h2>
-                <p className="muted">
-                  Each traveller has one QR showing separate insurance and TeleTour demonstration
-                  statuses. Share only with an authorised person. No real coverage or permit is
-                  created.
-                </p>
-                <p className="fineprint">
-                  Case reference {d.reference}. An insurer policy number appears only after
-                  authoritative issuance.
-                </p>
-                {d.verification.length < d.travellerCount &&
-                  (me.role === 'submitter' ? (
-                    <button
-                      className="button secondary"
-                      disabled={busy}
-                      onClick={() =>
-                        void act(() => api(`/cases/${d.id}/verification-handles`, me, 'POST', {}))
-                      }
-                    >
-                      Prepare traveller QR
-                    </button>
-                  ) : (
-                    <p>Ask a submitter in this workspace to prepare the traveller QR.</p>
-                  ))}
-                <div className="verification-grid">
-                  {d.verification.map(({ token, travellerIndex, membershipId }) => (
-                    <TravellerQR
-                      key={token}
-                      token={token}
-                      name={
-                        d.payload.travellers.find(
-                          (traveller) => traveller.membershipId === membershipId,
-                        )?.name ?? `Traveller ${travellerIndex + 1}`
-                      }
-                    />
-                  ))}
-                </div>
-              </div>
-            )}
+          <GroupVerification detail={d} me={me} busy={busy} act={act} />
         </section>
         <aside className="case-aside">
           {d.status === 'DRAFT' ? (
@@ -807,7 +790,7 @@ export function TourDetail({ detail: d, me, busy, act }: ActionProps & { detail:
           d.status,
         ) ? (
         <TourEditor
-          key={`${d.id}-${d.rosterVersion}-${d.tour?.version ?? 0}-${d.tour?.status ?? ''}`}
+          key={`${d.id}-${d.version}-${d.rosterVersion}-${d.tour?.version ?? 0}-${d.tour?.status ?? ''}`}
           detail={d}
           me={me}
           busy={busy}
@@ -818,7 +801,57 @@ export function TourDetail({ detail: d, me, busy, act }: ActionProps & { detail:
           This legacy review version must finish or be revised before a new TeleTour submission.
         </div>
       )}
+      <GroupVerification detail={d} me={me} busy={busy} act={act} />
     </>
+  );
+}
+
+function GroupVerification({ detail: d, me, busy, act }: ActionProps & { detail: CaseDetail }) {
+  if (
+    d.kind !== 'group' ||
+    (d.verification.length === 0 &&
+      !d.payments.some((payment) => payment.status === 'SIMULATED_SUCCEEDED') &&
+      d.status !== 'DEMO_COMPLETE')
+  )
+    return null;
+  return (
+    <div className="panel" id="verification">
+      <h2>Traveller verification QR</h2>
+      <p className="muted">
+        Each traveller has one QR showing separate insurance and TeleTour demonstration statuses.
+        Share only with an authorised person. No real coverage or permit is created.
+      </p>
+      <p className="fineprint">
+        Case reference {d.reference}. An insurer policy number appears only after authoritative
+        issuance.
+      </p>
+      {d.verification.length < d.travellerCount &&
+        (me.role === 'submitter' ? (
+          <button
+            className="button secondary"
+            disabled={busy}
+            onClick={() =>
+              void act(() => api(`/cases/${d.id}/verification-handles`, me, 'POST', {}))
+            }
+          >
+            Prepare traveller QR
+          </button>
+        ) : (
+          <p>Ask a submitter in this workspace to prepare the traveller QR.</p>
+        ))}
+      <div className="verification-grid">
+        {d.verification.map(({ token, travellerIndex, membershipId }) => (
+          <TravellerQR
+            key={token}
+            token={token}
+            name={
+              d.payload.travellers.find((traveller) => traveller.membershipId === membershipId)
+                ?.name ?? `Traveller ${travellerIndex + 1}`
+            }
+          />
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -955,6 +988,18 @@ function CoverChoice({
   );
 }
 
+function sharedDraftPayload(detail: CaseDetail): Application {
+  return {
+    ...detail.payload,
+    ...(detail.tour
+      ? {
+          entryPoint: detail.tour.payload.entryPoint ?? detail.payload.entryPoint,
+          entryBorder: detail.tour.payload.entryBorder ?? detail.payload.entryBorder,
+        }
+      : {}),
+  };
+}
+
 function DraftEditor({
   detail,
   me,
@@ -974,7 +1019,7 @@ function DraftEditor({
   onProductChange: (id: string) => void;
 }) {
   const { catalog, error: referenceError } = useLaoReferences();
-  const [p, setP] = useState<Application>(detail.payload),
+  const [p, setP] = useState<Application>(() => sharedDraftPayload(detail)),
     [csv, setCsv] = useState(''),
     [sourceKind, setSourceKind] = useState<'csv' | 'xlsx'>('csv'),
     [importBatchId, setImportBatchId] = useState<string | null>(null),
@@ -1047,7 +1092,7 @@ function DraftEditor({
     [],
   );
   useEffect(() => {
-    setP(detail.payload);
+    setP(sharedDraftPayload(detail));
     setImportBatchId(null);
     setPreview(null);
   }, [detail]);
@@ -1100,9 +1145,22 @@ function DraftEditor({
           })
         }
       />
+      {workflow === 'insurance' && (
+        <BorderPicker
+          title="Planned entry"
+          catalog={catalog}
+          value={p.entryBorder}
+          text={p.entryPoint ?? ''}
+          required={false}
+          onChange={(text, border) =>
+            setP({ ...p, entryPoint: text || undefined, entryBorder: border })
+          }
+        />
+      )}
       {referenceError && (
         <p className="muted" role="status">
-          Place references are unavailable. Enter the destination manually.
+          Place{workflow === 'insurance' ? ' and border' : ''} references are unavailable. Enter
+          details manually.
         </p>
       )}
       <div className="form-grid">
@@ -1402,6 +1460,8 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
     endDate: detail.payload.endDate,
     destination: detail.payload.destination,
     destinationPlace: detail.payload.destinationPlace,
+    entryPoint: tour?.payload.entryPoint ?? detail.payload.entryPoint,
+    entryBorder: tour?.payload.entryBorder ?? detail.payload.entryBorder,
     travellers: detail.payload.travellers,
     itinerary: tour?.payload.itinerary ?? detail.payload.itinerary,
   }));

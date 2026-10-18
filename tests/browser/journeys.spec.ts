@@ -27,7 +27,7 @@ test('individual application to demonstration evidence, responsive and accessibl
   ).toEqual([]);
   await page.getByRole('link', { name: 'Start an application', exact: true }).click();
   await page.getByLabel('Destination', { exact: true }).fill('Browser journey ' + Date.now());
-  await expect(page.getByLabel('Planned entry · Border of Access')).toHaveCount(0);
+  await expect(page.getByLabel('Planned entry · Border of Access')).toBeVisible();
   await page.getByRole('button', { name: 'Continue to cover & travellers' }).click();
   await expect(page.getByText('Example only · not saved')).toBeVisible();
   await expect(page.getByRole('radio', { name: /Gold/ })).toBeChecked();
@@ -184,6 +184,7 @@ test('group operator can submit and amend TeleTour on desktop and phone', async 
   ).toBeVisible();
   await tour.getByRole('button', { name: 'Confirm and submit version' }).click();
   await expect(tour.getByText('TeleTour version 1')).toBeVisible();
+  await expect(page.locator('#verification img')).toBeVisible();
   await page.goto('/#case/' + c.id);
   await expect(page.getByRole('heading', { name: 'Shared trip and roster frozen' })).toBeVisible();
   await expect(page.locator('#verification img')).toBeVisible();
@@ -487,6 +488,7 @@ test('assigned officer returns a snapshot without exposing raw identity fields',
   await tour.getByRole('button', { name: 'Review TeleTour version' }).click();
   await tour.getByRole('button', { name: 'Confirm and submit version' }).click();
   await expect(tour.getByText('TeleTour version 1')).toBeVisible();
+  await expect(page.locator('#verification img')).toBeVisible();
   await page.goto('/#case/' + c.id);
   await expect(page.locator('#verification img')).toBeVisible();
   await page.locator('#verification a').first().click();
