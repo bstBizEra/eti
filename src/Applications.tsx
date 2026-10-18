@@ -215,6 +215,9 @@ export function ApplicationDetail({
   const payment = d.payments[0],
     q = d.quotes.find((q) => q.id === payment?.quoteId) ?? d.quotes[0],
     canSubmit = me.role !== 'preparer';
+  const draftEntry =
+    d.tour && !['RETURNED', 'REJECTED'].includes(d.tour.status) ? d.tour.payload : d.payload;
+  const shownEntry = d.snapshotId ? d.insuranceEntry : draftEntry;
   useEffect(() => {
     if (q) {
       setInsurerId(q.insurerId);
@@ -361,11 +364,7 @@ export function ApplicationDetail({
                   >
                     <p>
                       Planned entry:{' '}
-                      {d.tour?.payload.entryBorder?.en ??
-                        d.tour?.payload.entryPoint ??
-                        d.payload.entryBorder?.en ??
-                        d.payload.entryPoint ??
-                        'Not recorded'}
+                      {shownEntry?.entryBorder?.en ?? shownEntry?.entryPoint ?? 'Not recorded'}
                     </p>
                     <p>
                       Requested cover: {date(d.startDate)} – {date(d.endDate)}

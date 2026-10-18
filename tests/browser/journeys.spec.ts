@@ -288,7 +288,9 @@ test('group operator can submit and amend TeleTour on desktop and phone', async 
   expect(amended.verification[0].token).toBe(first.verification[0].token);
 });
 
-test('TeleTour shows an insurance-frozen entry as read-only', async ({ page }) => {
+test('checkout and TeleTour show the frozen insurance entry after a returned Tour', async ({
+  page,
+}) => {
   await page.goto('/');
   await page.getByLabel('Demonstration account').selectOption({ label: 'Sone · tour operator' });
   await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
@@ -310,16 +312,59 @@ test('TeleTour shows an insurance-frozen entry as read-only', async ({ page }) =
           documentNumber: 'TEST-FROZEN-ENTRY',
         },
       ],
-      itinerary: [],
+      itinerary: [
+        {
+          date: '2026-12-01',
+          route: 'Vientiane to Luang Prabang',
+          meals: 'Lunch',
+          stay: 'Guesthouse',
+          shopping: 'None',
+        },
+      ],
+      companyLicence: { number: 'TEST-COMPANY', expiresOn: '2027-01-01' },
+      guideLicence: { number: 'TEST-GUIDE', expiresOn: '2027-01-01' },
+      vehicleLicence: { number: 'TEST-CAR', expiresOn: '2027-01-01', capacity: 10 },
     },
   });
   expect(created.ok(), await created.text()).toBe(true);
   const c = await created.json();
+  const tourResponse = await page.request.post(`/api/v1/cases/${c.id}/teletour`, {
+    headers,
+    data: {
+      expectedVersion: 0,
+      idempotencyKey: crypto.randomUUID(),
+      attested: true,
+      payload: { ...c.payload, entryPoint: 'Friendship Bridge', exitPoint: 'Wattay airport' },
+    },
+  });
+  expect(tourResponse.ok(), await tourResponse.text()).toBe(true);
+  const tour = (await tourResponse.json()).tour;
+  const reviewer = await request.newContext({ baseURL: 'http://127.0.0.1:5182' });
+  try {
+    await reviewer.post('/api/v1/auth/dev', {
+      headers: { Origin: 'http://127.0.0.1:5182' },
+      data: { userId: '00000000-0000-4000-8000-000000000003' },
+    });
+    const reviewerMe = await (await reviewer.get('/api/v1/me')).json();
+    const returned = await reviewer.post(`/api/v1/reviews/${tour.snapshotId}/decisions`, {
+      headers: { Origin: 'http://127.0.0.1:5182', 'X-CSRF-Token': reviewerMe.csrf },
+      data: {
+        snapshotHash: tour.snapshotHash,
+        outcome: 'RETURNED',
+        reason: 'Correct the plan',
+      },
+    });
+    expect(returned.ok(), await returned.text()).toBe(true);
+  } finally {
+    await reviewer.dispose();
+  }
   const submitted = await page.request.post(`/api/v1/cases/${c.id}/submit`, {
     headers,
     data: { expectedVersion: c.version, idempotencyKey: crypto.randomUUID(), attested: true },
   });
   expect(submitted.ok(), await submitted.text()).toBe(true);
+  await page.goto('/#case/' + c.id);
+  await expect(page.getByText('Planned entry: Wattay airport')).toBeVisible();
   await page.goto('/#tour/' + c.id);
   await expect(page.getByLabel('Entry checkpoint · frozen with insurance')).toHaveValue(
     'Wattay airport',
