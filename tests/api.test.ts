@@ -624,7 +624,11 @@ test('insurance-first can submit TeleTour after payment while issuance remains p
   await send(operator, 'post', `/payments/${payment.id}/simulate`, {
     outcome: 'success',
   }).expect(201);
-  const tour = await submitTour(operator, insurance);
+  const tour = await submitTour(operator, insurance, {
+    ...tourPayload(insurance),
+    entryPoint: insurance.insuranceEntry.entryPoint,
+    entryBorder: insurance.insuranceEntry.entryBorder,
+  });
   assert.equal(tour.tour.status, 'TOURISM_REVIEW');
   assert.equal(tour.bind, null);
   assert.equal(tour.verification.length, 1);
@@ -996,6 +1000,13 @@ test('insurance rejects a stale selected border and uses a corrected entry after
     ).application.entryPoint,
     'Revised entry',
   );
+  assert.equal(insurance.insuranceEntry.entryPoint, 'Revised entry');
+  await send(operator, 'post', `/cases/${group.id}/teletour`, {
+    expectedVersion: first.tour.version,
+    idempotencyKey: randomUUID(),
+    attested: true,
+    payload: tourPayload(amended),
+  }).expect(409);
   const next = (
     await send(operator, 'post', `/cases/${group.id}/teletour`, {
       expectedVersion: first.tour.version,

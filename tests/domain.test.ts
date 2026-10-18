@@ -167,6 +167,12 @@ test('Lao place and Border of Access references keep exact catalog hierarchy and
     ['entryBorder'],
   );
   assert.deepEqual(
+    referenceErrors({ ...application, exitBorder: { ...border, en: 'Changed' } }, false).map(
+      (error) => error.path,
+    ),
+    ['exitBorder'],
+  );
+  assert.deepEqual(
     referenceErrors(
       {
         ...application,

@@ -52,7 +52,6 @@ type Snapshot = {
   reference: string;
   version: number;
   profile: { tenantId: string; kind: 'personal' | 'company'; ownerId: string; version: number };
-  draftEntry?: Pick<Application, 'entryPoint' | 'entryBorder'>;
 };
 const sharedTrip = (p: Application) => ({
   kind: p.kind,
@@ -477,10 +476,24 @@ export class Platform {
         ).rows[0] ?? null;
       const snapshot = (
         await db.query(
-          'SELECT snapshot_hash,insured_hash,legacy_review_required FROM snapshots WHERE id=$1',
+          'SELECT payload,snapshot_hash,insured_hash,legacy_review_required FROM snapshots WHERE id=$1',
           [row.current_snapshot],
         )
       ).rows[0];
+      const insuranceSnapshot =
+        row.kind === 'group' && snapshot
+          ? decrypt<Snapshot>(
+              snapshot.payload,
+              `${ctx.tenantId}:${row.current_snapshot}`,
+              this.db.config.key,
+            )
+          : null;
+      const insuranceEntry = insuranceSnapshot?.application.entryPoint
+        ? {
+            entryPoint: insuranceSnapshot.application.entryPoint,
+            entryBorder: insuranceSnapshot.application.entryBorder,
+          }
+        : null;
       const tourRow = row.kind === 'group' ? await this.latestTour(db, id) : null;
       const tourDecisions = tourRow ? await this.decisions(db, tourRow.id) : [];
       const tourSnapshot = tourRow
@@ -496,7 +509,6 @@ export class Platform {
                 tourRow.roster_version === null ? null : Number(tourRow.roster_version),
               status: this.tourStatus(tourDecisions),
               payload: tourSnapshot.application,
-              draftEntry: tourSnapshot.draftEntry ?? null,
               decisions: tourDecisions,
             }
           : null;
@@ -554,6 +566,7 @@ export class Platform {
         ),
         decisions,
         tour,
+        insuranceEntry,
         verification,
         quotes,
         payments,
@@ -808,6 +821,14 @@ export class Platform {
           (insuranceRow && insuranceRow.insured_hash !== insuredHash(body.payload.travellers))
         )
           fail(409, 'INSURED_SET_CHANGED', 'TeleTour must use the shared trip and roster.');
+        if (
+          insurance?.application.entryPoint &&
+          contentHash({
+            point: insurance.application.entryPoint,
+            border: insurance.application.entryBorder,
+          }) !== contentHash({ point: body.payload.entryPoint, border: body.payload.entryBorder })
+        )
+          fail(409, 'ENTRY_FROZEN', 'TeleTour must use the submitted insurance entry.');
         const errors = validateSubmission(body.payload);
         if (errors.length)
           throw new (await import('@nestjs/common')).HttpException(
@@ -835,10 +856,6 @@ export class Platform {
             application: body.payload,
             reference: row.reference,
             version,
-            draftEntry: {
-              entryPoint: this.payload(row).entryPoint,
-              entryBorder: this.payload(row).entryBorder,
-            },
             profile: insurance?.profile ?? {
               tenantId: row.tenant_id,
               kind: 'company',

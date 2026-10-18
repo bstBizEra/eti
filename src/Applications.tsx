@@ -1450,13 +1450,7 @@ function DraftEditor({
 function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetail }) {
   const tour = detail.tour;
   const shared = sharedDraftPayload(detail);
-  const draftEntryChanged =
-    tour &&
-    ['RETURNED', 'REJECTED'].includes(tour.status) &&
-    tour.draftEntry !== null &&
-    (detail.payload.entryPoint !== tour.draftEntry.entryPoint ||
-      JSON.stringify(detail.payload.entryBorder) !== JSON.stringify(tour.draftEntry.entryBorder));
-  const tourEntry = tour && !draftEntryChanged ? tour.payload : shared;
+  const entry = detail.insuranceEntry ?? shared;
   const { catalog, error: referenceError } = useLaoReferences();
   const [reviewing, setReviewing] = useState(false);
   const reviewHeading = useRef<HTMLHeadingElement>(null);
@@ -1469,8 +1463,8 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
     endDate: detail.payload.endDate,
     destination: detail.payload.destination,
     destinationPlace: detail.payload.destinationPlace,
-    entryPoint: tourEntry.entryPoint ?? shared.entryPoint,
-    entryBorder: tourEntry.entryBorder ?? shared.entryBorder,
+    entryPoint: entry.entryPoint,
+    entryBorder: entry.entryBorder,
     travellers: detail.payload.travellers,
     itinerary: tour?.payload.itinerary ?? detail.payload.itinerary,
   }));
@@ -1549,14 +1543,20 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
           }}
         >
           <div className="form-grid">
-            <BorderPicker
-              title="Entry"
-              catalog={catalog}
-              value={p.entryBorder}
-              text={p.entryPoint ?? ''}
-              inputRef={entryInput}
-              onChange={(entryPoint, entryBorder) => setP({ ...p, entryPoint, entryBorder })}
-            />
+            {detail.insuranceEntry ? (
+              <Field label="Entry checkpoint · frozen with insurance">
+                <input ref={entryInput} readOnly value={p.entryPoint ?? ''} />
+              </Field>
+            ) : (
+              <BorderPicker
+                title="Entry"
+                catalog={catalog}
+                value={p.entryBorder}
+                text={p.entryPoint ?? ''}
+                inputRef={entryInput}
+                onChange={(entryPoint, entryBorder) => setP({ ...p, entryPoint, entryBorder })}
+              />
+            )}
             <BorderPicker
               title="Exit"
               catalog={catalog}

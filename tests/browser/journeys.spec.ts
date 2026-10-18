@@ -288,6 +288,48 @@ test('group operator can submit and amend TeleTour on desktop and phone', async 
   expect(amended.verification[0].token).toBe(first.verification[0].token);
 });
 
+test('TeleTour shows an insurance-frozen entry as read-only', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel('Demonstration account').selectOption({ label: 'Sone · tour operator' });
+  await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
+  const me = await (await page.request.get('/api/v1/me')).json();
+  const headers = { Origin: 'http://127.0.0.1:5182', 'X-CSRF-Token': me.csrf };
+  const created = await page.request.post('/api/v1/cases', {
+    headers,
+    data: {
+      kind: 'group',
+      destination: 'Frozen entry browser check',
+      startDate: '2026-12-01',
+      endDate: '2026-12-01',
+      entryPoint: 'Wattay airport',
+      travellers: [
+        {
+          name: 'Synthetic Group Traveller',
+          nationality: 'LA',
+          birthDate: '1990-01-01',
+          documentNumber: 'TEST-FROZEN-ENTRY',
+        },
+      ],
+      itinerary: [],
+    },
+  });
+  expect(created.ok(), await created.text()).toBe(true);
+  const c = await created.json();
+  const submitted = await page.request.post(`/api/v1/cases/${c.id}/submit`, {
+    headers,
+    data: { expectedVersion: c.version, idempotencyKey: crypto.randomUUID(), attested: true },
+  });
+  expect(submitted.ok(), await submitted.text()).toBe(true);
+  await page.goto('/#tour/' + c.id);
+  await expect(page.getByLabel('Entry checkpoint · frozen with insurance')).toHaveValue(
+    'Wattay airport',
+  );
+  await expect(page.getByLabel('Entry checkpoint · frozen with insurance')).toHaveAttribute(
+    'readonly',
+    '',
+  );
+});
+
 test('insurer portal shows only its assigned synthetic pre-review summaries', async ({ page }) => {
   await page.goto('/');
   await page.getByLabel('Demonstration account').selectOption({ label: 'Sone · tour operator' });

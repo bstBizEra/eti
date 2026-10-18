@@ -128,9 +128,9 @@ export type CaseDetail = CaseSummary & {
     rosterVersion: number | null;
     status: string;
     payload: Application;
-    draftEntry: Pick<Application, 'entryPoint' | 'entryBorder'> | null;
     decisions: { stage: string; outcome: string; reason: string; createdAt: string }[];
   } | null;
+  insuranceEntry: Pick<Application, 'entryPoint' | 'entryBorder'> | null;
   verification: { token: string; travellerIndex: number; membershipId: string }[];
   quotes: Quote[];
   payments: Payment[];

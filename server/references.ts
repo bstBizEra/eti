@@ -68,11 +68,10 @@ export function referenceErrors(p: Application, tour: boolean): FieldError[] {
       path: 'destinationPlace',
       message: 'Select a current province, district and village, or use manual destination text.',
     });
-  const borderFields: Array<['entryBorder' | 'exitBorder', string | undefined]> = [
+  for (const [key, text] of [
     ['entryBorder', p.entryPoint],
-  ];
-  if (tour) borderFields.push(['exitBorder', p.exitPoint]);
-  for (const [key, text] of borderFields) {
+    ['exitBorder', p.exitPoint],
+  ] as const) {
     const value = p[key];
     if (value && !validBorder(value, text))
       errors.push({
