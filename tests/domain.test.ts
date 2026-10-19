@@ -18,7 +18,24 @@ test('QA-05/06 multilingual CSV previews duplicates and invalid rows', () => {
     'name,nationality,birthDate,documentNumber\n"ທ້າວ ສົມ, ດີ",LA,1990-01-01,TEST-A\nAnother,LA,1990-01-01,TEST-A\n',
   );
   assert.equal(result.rows[0].name, 'ທ້າວ ສົມ, ດີ');
+  assert.equal(result.rows.length, 1);
   assert.ok(result.errors.some((e) => e.message.includes('Duplicate')));
+});
+test('manifest preview rejects duplicate and unknown column headers', () => {
+  for (const header of [
+    'name,nationality,birthDate,documentNumber,documentNumber',
+    'name,nationality,birthDate,passport',
+  ]) {
+    const result = parseManifest(`${header}\nSynthetic A,LA,1990-01-01,TEST-A\n`);
+    assert.equal(result.rows.length, 0);
+    assert.equal(result.errors[0].path, 'file');
+    assert.match(result.errors[0].message, /four-column template/);
+  }
+  const reordered = parseManifest(
+    '\uFEFFdocumentNumber,name,birthDate,nationality\nTEST-A,Synthetic A,1990-01-01,LA\n',
+  );
+  assert.equal(reordered.errors.length, 0);
+  assert.equal(reordered.rows[0].documentNumber, 'TEST-A');
 });
 test('QA-10 canonical insured set is order independent but changes on material edit', () => {
   const a = {

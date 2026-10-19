@@ -1812,6 +1812,29 @@ test('PR-06 import preview lineage is scoped, keyed and applied only with matchi
     ),
   );
 });
+test('invalid manifest preview counts unique valid rows but cannot apply a partial roster', async () => {
+  const operator = await actor(2),
+    c = await create(operator, 'group');
+  const preview = (
+    await send(operator, 'post', '/imports/preview', {
+      caseId: c.id,
+      sourceKind: 'csv',
+      csv: 'name,nationality,birthDate,documentNumber\nSynthetic A,LA,1990-01-01,TEST-DUPLICATE\nSynthetic B,LA,1990-01-01,TEST-DUPLICATE\n',
+    }).expect(201)
+  ).body;
+  assert.equal(preview.rows.length, 1);
+  assert.equal(preview.errors.length, 1);
+  await send(operator, 'put', `/cases/${c.id}`, {
+    expectedVersion: c.version,
+    payload: { ...c.payload, travellers: preview.rows },
+    importBatchId: preview.batchId,
+  }).expect(409);
+  const current = (await operator.agent.get(`/api/v1/cases/${c.id}`).expect(200)).body;
+  assert.equal(current.version, c.version);
+  assert.equal(current.imports[0].acceptedCount, 1);
+  assert.equal(current.imports[0].errorCount, 1);
+  assert.equal(current.imports[0].appliedVersion, null);
+});
 test('individual purchaser can import named friends without creating TeleTour access', async () => {
   const customer = await actor(1),
     other = await actor(6),

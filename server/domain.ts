@@ -114,9 +114,22 @@ export function parseManifest(csv: string): { rows: Traveller[]; errors: FieldEr
   if (Buffer.byteLength(csv) > 512000)
     return { rows: [], errors: [{ path: 'file', message: 'CSV exceeds 500 KB.' }] };
   let raw: unknown[];
+  let invalidHeader = false;
   try {
     raw = parse(csv, {
-      columns: true,
+      columns: (header: string[]) => {
+        const names = header.map((name) => name.trim()),
+          expected = new Set(['name', 'nationality', 'birthDate', 'documentNumber']);
+        if (
+          names.length !== expected.size ||
+          new Set(names).size !== expected.size ||
+          names.some((name) => !expected.has(name))
+        ) {
+          invalidHeader = true;
+          throw new Error('Invalid manifest header');
+        }
+        return names;
+      },
       bom: true,
       skip_empty_lines: true,
       max_record_size: 2000,
@@ -125,7 +138,14 @@ export function parseManifest(csv: string): { rows: Traveller[]; errors: FieldEr
   } catch {
     return {
       rows: [],
-      errors: [{ path: 'file', message: 'Malformed CSV. Use the supplied four-column template.' }],
+      errors: [
+        {
+          path: 'file',
+          message: invalidHeader
+            ? 'Use the supplied four-column template without duplicate or unknown headers.'
+            : 'Malformed CSV. Use the supplied four-column template.',
+        },
+      ],
     };
   }
   if (raw.length > 1000)
@@ -146,8 +166,10 @@ export function parseManifest(csv: string): { rows: Traveller[]; errors: FieldEr
       return;
     }
     const identity = `${p.data.nationality}:${p.data.documentNumber.toUpperCase().replace(/\s/g, '')}`;
-    if (seen.has(identity))
+    if (seen.has(identity)) {
       errors.push({ path: `row ${i + 2}`, message: 'Duplicate traveller document.' });
+      return;
+    }
     seen.add(identity);
     rows.push(p.data);
   });
