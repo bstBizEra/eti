@@ -3,6 +3,7 @@ import pg from 'pg';
 import { randomBytes } from 'node:crypto';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { readdirSync } from 'node:fs';
+import { loadConfig } from '../server/config.js';
 
 const mode = process.argv[2];
 if (!['api', 'browser', 'bench', 'restore'].includes(mode))
@@ -69,6 +70,10 @@ try {
   await admin.query(`CREATE DATABASE "${name}"`);
   created = true;
   if (!interrupted) {
+    if (mode === 'browser') {
+      const { seedLegacyBrowser } = await import('../tests/browser/legacy.fixture.js');
+      await seedLegacyBrowser(target.href, loadConfig().key);
+    }
     const seeded = await run(['--import', 'tsx', 'scripts/database.ts', 'seed']);
     if (seeded || interrupted) process.exitCode = interrupted || seeded;
     else if (mode === 'bench') {
