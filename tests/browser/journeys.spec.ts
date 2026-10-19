@@ -375,6 +375,72 @@ test('TeleTour chooser pages group cases and finds an older reference', async ({
   await expect(page.getByText(olderReference)).toBeVisible();
 });
 
+test('TeleTour pages vehicle assignments and preview without losing a later traveller', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByLabel('Demonstration account').selectOption({ label: 'Sone · tour operator' });
+  await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
+  const me = await (await page.request.get('/api/v1/me')).json();
+  const created = await page.request.post('/api/v1/cases', {
+    headers: { Origin: 'http://127.0.0.1:5182', 'X-CSRF-Token': me.csrf },
+    data: {
+      kind: 'group',
+      destination: 'Paged vehicle assignment',
+      startDate: '2026-12-01',
+      endDate: '2026-12-01',
+      travellers: Array.from({ length: 21 }, (_, i) => ({
+        name: `Synthetic Traveller ${i + 1}`,
+        nationality: 'LA',
+        birthDate: '1990-01-01',
+        documentNumber: `TEST-PAGED-${i + 1}`,
+      })),
+      itinerary: [
+        {
+          date: '2026-12-01',
+          route: 'Route',
+          meals: 'Lunch',
+          stay: 'Guesthouse',
+          shopping: 'None',
+        },
+      ],
+      companyLicence: { number: 'TEST-COMPANY', expiresOn: '2027-01-01' },
+      guideLicence: { number: 'TEST-GUIDE', expiresOn: '2027-01-01' },
+      vehicleLicence: { number: 'TEST-CAR-A', expiresOn: '2027-01-01', capacity: 21 },
+    },
+  });
+  expect(created.ok(), await created.text()).toBe(true);
+  const c = await created.json();
+  await page.goto('/#tour/' + c.id);
+  const tour = page.locator('#teletour');
+  await tour.getByRole('button', { name: 'Add vehicle' }).click();
+  const secondVehicle = tour.locator('fieldset.licence-form').filter({ hasText: 'Vehicle 2' });
+  await secondVehicle.getByLabel('Licence reference').fill('TEST-CAR-B');
+  await secondVehicle.getByLabel('Valid until').fill('2027-01-01');
+  await secondVehicle.getByLabel('Passenger capacity').fill('1');
+  await tour.getByLabel('Vehicle assignment page', { exact: true }).selectOption('1');
+  await expect(tour.getByLabel('Vehicle for traveller 21')).toBeVisible();
+  await expect(tour.getByLabel('Vehicle for traveller 1')).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  const audit = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  expect(audit.violations.map((violation) => violation.id)).toEqual([]);
+  await tour.getByLabel('Vehicle for traveller 21').selectOption('1');
+  await tour.getByLabel('Entry checkpoint detail').fill('Wattay airport');
+  await tour.getByLabel('Exit checkpoint detail').fill('Friendship Bridge');
+  await tour.getByRole('button', { name: 'Review TeleTour version' }).click();
+  await expect(tour.getByText('Synthetic Traveller 21')).toBeVisible();
+  await expect(tour.getByText('Synthetic Traveller 1', { exact: true })).toHaveCount(0);
+  await tour.getByRole('button', { name: 'Confirm and submit version' }).click();
+  await expect(tour.getByText('TeleTour version 1')).toBeVisible();
+  const saved = await (await page.request.get(`/api/v1/cases/${c.id}`)).json();
+  expect(saved.tour.payload.travellers).toHaveLength(21);
+  expect(saved.tour.payload.vehicles[1].travellerIds).toEqual([
+    saved.tour.payload.travellers[20].membershipId,
+  ]);
+});
+
 test('group operator can submit and amend TeleTour on desktop and phone', async ({ page }) => {
   await page.goto('/');
   await page.getByLabel('Demonstration account').selectOption({ label: 'Sone · tour operator' });

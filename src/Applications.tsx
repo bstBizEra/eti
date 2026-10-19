@@ -1871,6 +1871,7 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
       : shared);
   const { catalog, error: referenceError } = useLaoReferences();
   const [reviewing, setReviewing] = useState(false);
+  const [assignmentPage, setAssignmentPage] = useState(0);
   const reviewHeading = useRef<HTMLHeadingElement>(null);
   const entryInput = useRef<HTMLInputElement>(null);
   const reviewed = useRef(false);
@@ -1914,6 +1915,50 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
     };
   });
   const legacyRoster = p.travellers.some((row) => !row.membershipId);
+  const assignmentPageSize = 20;
+  const firstAssignment = assignmentPage * assignmentPageSize;
+  const assignmentPages = Math.ceil(p.travellers.length / assignmentPageSize);
+  const assignedIds = new Set(p.vehicles?.flatMap((vehicle) => vehicle.travellerIds));
+  const assignedCount = p.travellers.filter(
+    (row) => row.membershipId && assignedIds.has(row.membershipId),
+  ).length;
+  const assignmentPager =
+    assignmentPages > 1 ? (
+      <nav className="page-controls traveller-pages" aria-label="Vehicle assignment pages">
+        <span className="list-count">
+          Travellers {firstAssignment + 1}–
+          {Math.min(firstAssignment + assignmentPageSize, p.travellers.length)} of{' '}
+          {p.travellers.length}
+        </span>
+        <select
+          aria-label="Vehicle assignment page"
+          value={assignmentPage}
+          onChange={(event) => setAssignmentPage(Number(event.target.value))}
+        >
+          {Array.from({ length: assignmentPages }, (_, page) => (
+            <option key={page} value={page}>
+              Page {page + 1} of {assignmentPages}
+            </option>
+          ))}
+        </select>
+        <button
+          type="button"
+          className="button secondary"
+          disabled={assignmentPage === 0}
+          onClick={() => setAssignmentPage(assignmentPage - 1)}
+        >
+          Previous travellers
+        </button>
+        <button
+          type="button"
+          className="button secondary"
+          disabled={assignmentPage >= assignmentPages - 1}
+          onClick={() => setAssignmentPage(assignmentPage + 1)}
+        >
+          Next travellers
+        </button>
+      </nav>
+    ) : null;
   useEffect(() => {
     if (reviewing) {
       reviewed.current = true;
@@ -2135,7 +2180,8 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
                 <div>
                   <h3>Vehicles and traveller assignments</h3>
                   <p className="muted">
-                    Each traveller must have one vehicle; capacity is checked per vehicle.
+                    {assignedCount} of {p.travellers.length} travellers assigned. Each traveller
+                    must have one vehicle; capacity is checked per vehicle.
                   </p>
                 </div>
                 <button
@@ -2224,46 +2270,52 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
                 </fieldset>
               ))}
               <div className="traveller-summary" role="list">
-                {p.travellers.map((traveller, index) => (
-                  <div key={traveller.membershipId ?? index} role="listitem">
-                    <span>
-                      {traveller.name} · document ending {traveller.documentNumber.slice(-3)}
-                    </span>
-                    <Field label={`Vehicle for traveller ${index + 1}`}>
-                      <select
-                        required
-                        value={
-                          p.vehicles?.findIndex((vehicle) =>
-                            vehicle.travellerIds.includes(traveller.membershipId ?? ''),
-                          ) ?? -1
-                        }
-                        onChange={(e) => {
-                          const id = traveller.membershipId;
-                          if (!id) return;
-                          const selected = Number(e.target.value);
-                          setP({
-                            ...p,
-                            vehicles: p.vehicles?.map((vehicle, i) => ({
-                              ...vehicle,
-                              travellerIds: [
-                                ...vehicle.travellerIds.filter((member) => member !== id),
-                                ...(i === selected ? [id] : []),
-                              ],
-                            })),
-                          });
-                        }}
-                      >
-                        <option value={-1}>Select vehicle</option>
-                        {p.vehicles?.map((_, i) => (
-                          <option key={i} value={i}>
-                            Vehicle {i + 1}
-                          </option>
-                        ))}
-                      </select>
-                    </Field>
-                  </div>
-                ))}
+                {p.travellers
+                  .slice(firstAssignment, firstAssignment + assignmentPageSize)
+                  .map((traveller, offset) => {
+                    const index = firstAssignment + offset;
+                    return (
+                      <div key={traveller.membershipId ?? index} role="listitem">
+                        <span>
+                          {traveller.name} · document ending {traveller.documentNumber.slice(-3)}
+                        </span>
+                        <Field label={`Vehicle for traveller ${index + 1}`}>
+                          <select
+                            required
+                            value={
+                              p.vehicles?.findIndex((vehicle) =>
+                                vehicle.travellerIds.includes(traveller.membershipId ?? ''),
+                              ) ?? -1
+                            }
+                            onChange={(e) => {
+                              const id = traveller.membershipId;
+                              if (!id) return;
+                              const selected = Number(e.target.value);
+                              setP({
+                                ...p,
+                                vehicles: p.vehicles?.map((vehicle, i) => ({
+                                  ...vehicle,
+                                  travellerIds: [
+                                    ...vehicle.travellerIds.filter((member) => member !== id),
+                                    ...(i === selected ? [id] : []),
+                                  ],
+                                })),
+                              });
+                            }}
+                          >
+                            <option value={-1}>Select vehicle</option>
+                            {p.vehicles?.map((_, i) => (
+                              <option key={i} value={i}>
+                                Vehicle {i + 1}
+                              </option>
+                            ))}
+                          </select>
+                        </Field>
+                      </div>
+                    );
+                  })}
               </div>
+              {assignmentPager}
             </>
           )}
           <div className="section-title">
@@ -2374,21 +2426,33 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
             </div>
           </dl>
           <h4>Traveller roster · {p.travellers.length}</h4>
+          {p.vehicles && (
+            <p className="muted">
+              {assignedCount} of {p.travellers.length} travellers assigned across{' '}
+              {p.vehicles.length} vehicles.
+            </p>
+          )}
           <div className="traveller-summary" role="list">
-            {p.travellers.map((traveller, index) => (
-              <div key={traveller.membershipId ?? index} role="listitem">
-                <span className="mini-avatar">{index + 1}</span>
-                <strong>{traveller.name}</strong>
-                <span>
-                  {traveller.nationality} · document ending {traveller.documentNumber.slice(-3)}
-                  {' · '}Vehicle{' '}
-                  {(p.vehicles?.findIndex((vehicle) =>
-                    vehicle.travellerIds.includes(traveller.membershipId ?? ''),
-                  ) ?? -1) + 1 || 'unassigned'}
-                </span>
-              </div>
-            ))}
+            {p.travellers
+              .slice(firstAssignment, firstAssignment + assignmentPageSize)
+              .map((traveller, offset) => {
+                const index = firstAssignment + offset;
+                return (
+                  <div key={traveller.membershipId ?? index} role="listitem">
+                    <span className="mini-avatar">{index + 1}</span>
+                    <strong>{traveller.name}</strong>
+                    <span>
+                      {traveller.nationality} · document ending {traveller.documentNumber.slice(-3)}
+                      {' · '}Vehicle{' '}
+                      {(p.vehicles?.findIndex((vehicle) =>
+                        vehicle.travellerIds.includes(traveller.membershipId ?? ''),
+                      ) ?? -1) + 1 || 'unassigned'}
+                    </span>
+                  </div>
+                );
+              })}
           </div>
+          {assignmentPager}
           <h4>Licence declarations · unverified</h4>
           <dl className="summary-grid">
             {(['companyLicence', 'guideLicence'] as const).map((key) => (
