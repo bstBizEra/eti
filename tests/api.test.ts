@@ -1477,6 +1477,8 @@ test('QA-02 OIDC code and PKCE exchange creates a session without self-provision
     encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
   let nonce = '',
     challenge = '',
+    tokenIssuer = issuer,
+    tokenAudience = clientId,
     tokenCalls = 0,
     discoveryAttempts = 0,
     invalidSignature = false,
@@ -1518,9 +1520,9 @@ test('QA-02 OIDC code and PKCE exchange creates a session without self-provision
         );
         const now = Math.floor(Date.now() / 1000);
         const payload = `${encode({ alg: 'RS256', kid: 'test-key' })}.${encode({
-          iss: issuer,
+          iss: tokenIssuer,
           sub: subject,
-          aud: clientId,
+          aud: tokenAudience,
           iat: now,
           exp: now + 300,
           nonce,
@@ -1606,6 +1608,36 @@ test('QA-02 OIDC code and PKCE exchange creates a session without self-provision
       .expect(({ body }) => assert.equal(body.error.code, 'OIDC_VERIFICATION'));
     assert.equal(tokenCalls, 3);
     await forged.get('/api/v1/auth/session').expect(401);
+    const wrongIssuer = request.agent(oidcApp.getHttpServer());
+    const wrongIssuerLogin = await wrongIssuer.get('/api/v1/auth/login').expect(302);
+    const wrongIssuerAuthorization = new URL(wrongIssuerLogin.headers.location);
+    challenge = wrongIssuerAuthorization.searchParams.get('code_challenge') ?? '';
+    nonce = wrongIssuerAuthorization.searchParams.get('nonce') ?? '';
+    invalidSignature = false;
+    tokenIssuer = 'https://other-synthetic-issuer.example';
+    await wrongIssuer
+      .get(
+        `/api/v1/auth/callback?code=synthetic-code&state=${wrongIssuerAuthorization.searchParams.get('state')}`,
+      )
+      .expect(401)
+      .expect(({ body }) => assert.equal(body.error.code, 'OIDC_VERIFICATION'));
+    assert.equal(tokenCalls, 4);
+    await wrongIssuer.get('/api/v1/auth/session').expect(401);
+    const wrongAudience = request.agent(oidcApp.getHttpServer());
+    const wrongAudienceLogin = await wrongAudience.get('/api/v1/auth/login').expect(302);
+    const wrongAudienceAuthorization = new URL(wrongAudienceLogin.headers.location);
+    challenge = wrongAudienceAuthorization.searchParams.get('code_challenge') ?? '';
+    nonce = wrongAudienceAuthorization.searchParams.get('nonce') ?? '';
+    tokenIssuer = issuer;
+    tokenAudience = 'other-synthetic-client';
+    await wrongAudience
+      .get(
+        `/api/v1/auth/callback?code=synthetic-code&state=${wrongAudienceAuthorization.searchParams.get('state')}`,
+      )
+      .expect(401)
+      .expect(({ body }) => assert.equal(body.error.code, 'OIDC_VERIFICATION'));
+    assert.equal(tokenCalls, 5);
+    await wrongAudience.get('/api/v1/auth/session').expect(401);
     assert.equal(discoveryAttempts, 2);
   } finally {
     try {
