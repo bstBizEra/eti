@@ -947,6 +947,16 @@ export class Platform {
             422,
           );
         const prior = await this.latestTour(db, id);
+        const priorApplication = prior
+          ? decrypt<Snapshot>(prior.payload, `${ctx.tenantId}:${prior.id}`, this.db.config.key)
+              .application
+          : null;
+        const legacyVehicleAllowed = priorApplication
+          ? !!priorApplication.vehicleLicence && !priorApplication.vehicles
+          : !!insuranceRow?.legacy_review_required ||
+            source.travellers.some((traveller) => !traveller.membershipId);
+        if (body.payload.vehicleLicence && !legacyVehicleAllowed)
+          fail(422, 'VEHICLE_ASSIGNMENTS_REQUIRED', 'Assign every traveller to a vehicle.');
         if ((prior ? Number(prior.version) : 0) !== body.expectedVersion)
           fail(409, 'VERSION_CONFLICT', 'TeleTour version changed. Refresh before submitting.');
         if (prior) {

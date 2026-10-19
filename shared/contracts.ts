@@ -21,6 +21,10 @@ export const travellerSchema = z
   })
   .strict();
 const licence = z.object({ number: z.string().trim().min(2).max(80), expiresOn: date }).strict();
+const vehicle = licence.extend({
+  capacity: z.number().int().min(1).max(1000),
+  travellerIds: z.array(z.uuid()).min(1).max(1000),
+});
 const referenceLabel = z
   .object({ id: z.string().min(1).max(40), lo: z.string().max(160), en: z.string().max(160) })
   .strict();
@@ -57,6 +61,7 @@ export const applicationSchema = z
     companyLicence: licence.optional(),
     guideLicence: licence.optional(),
     vehicleLicence: licence.extend({ capacity: z.number().int().min(1).max(1000) }).optional(),
+    vehicles: z.array(vehicle).min(1).max(1000).optional(),
     itinerary: z
       .array(
         z

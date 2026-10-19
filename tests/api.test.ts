@@ -102,7 +102,15 @@ function tourPayload(insurance: { payload: Application }): Application {
     exitPoint: 'Friendship Bridge',
     companyLicence: { number: 'TEST-COMPANY', expiresOn: '2027-01-01' },
     guideLicence: { number: 'TEST-GUIDE', expiresOn: '2027-01-01' },
-    vehicleLicence: { number: 'TEST-CAR', expiresOn: '2027-01-01', capacity: 20 },
+    vehicleLicence: undefined,
+    vehicles: [
+      {
+        number: 'TEST-CAR',
+        expiresOn: '2027-01-01',
+        capacity: 20,
+        travellerIds: insurance.payload.travellers.map((row) => row.membershipId!),
+      },
+    ],
     itinerary: [
       {
         date: '2026-12-01',
@@ -311,7 +319,49 @@ test('QA-11/13/16/17/18/22 scoped group review and demonstration fulfilment pres
     409,
   );
   await send(operator, 'post', `/cases/${c.id}/simulate-bind`, bind).expect(409);
-  const tour = (await submitTour(operator, frozen)).tour;
+  await send(operator, 'post', `/cases/${c.id}/teletour`, {
+    expectedVersion: 0,
+    idempotencyKey: randomUUID(),
+    attested: true,
+    payload: {
+      ...tourPayload(frozen),
+      vehicles: undefined,
+      vehicleLicence: { number: 'TEST-CAR', expiresOn: '2027-01-01', capacity: 20 },
+    },
+  }).expect(422);
+  const twoVehicles = tourPayload(frozen);
+  twoVehicles.vehicles = [
+    {
+      number: 'TEST-CAR-A',
+      expiresOn: '2027-01-01',
+      capacity: 1,
+      travellerIds: [frozen.payload.travellers[0].membershipId!],
+    },
+    {
+      number: 'TEST-CAR-B',
+      expiresOn: '2027-01-01',
+      capacity: 1,
+      travellerIds: [frozen.payload.travellers[1].membershipId!],
+    },
+  ];
+  await send(operator, 'post', `/cases/${c.id}/teletour`, {
+    expectedVersion: 0,
+    idempotencyKey: randomUUID(),
+    attested: true,
+    payload: {
+      ...twoVehicles,
+      vehicles: [
+        {
+          ...twoVehicles.vehicles[0],
+          travellerIds: [
+            frozen.payload.travellers[0].membershipId!,
+            frozen.payload.travellers[1].membershipId!,
+          ],
+        },
+      ],
+    },
+  }).expect(422);
+  const tour = (await submitTour(operator, frozen, twoVehicles)).tour;
   const prepared = (await operator.agent.get(`/api/v1/cases/${c.id}`).expect(200)).body;
   assert.equal(prepared.demoBindReady, false);
   assert.equal(prepared.verification.length, 2);
@@ -337,6 +387,14 @@ test('QA-11/13/16/17/18/22 scoped group review and demonstration fulfilment pres
   assert.equal(assigned.payload.travellers[0].documentNumber, undefined);
   assert.equal(assigned.payload.travellers[0].birthDate, undefined);
   assert.equal(assigned.payload.companyLicence.number, undefined);
+  assert.deepEqual(
+    assigned.payload.vehicles.map(
+      (vehicle: { travellerIndexes: number[] }) => vehicle.travellerIndexes,
+    ),
+    [[0], [1]],
+  );
+  assert.equal(assigned.payload.vehicles[0].number, undefined);
+  assert.equal(assigned.payload.vehicles[0].travellerIds, undefined);
   await send(other, 'post', `/reviews/${tour.snapshotId}/decisions`, decision).expect(403);
   await send(tourism, 'post', `/reviews/${tour.snapshotId}/decisions`, decision).expect(201);
   await send(tourism, 'post', `/reviews/${tour.snapshotId}/decisions`, decision).expect(409);

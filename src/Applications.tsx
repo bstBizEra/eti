@@ -1874,18 +1874,46 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
   const reviewHeading = useRef<HTMLHeadingElement>(null);
   const entryInput = useRef<HTMLInputElement>(null);
   const reviewed = useRef(false);
-  const [p, setP] = useState<Application>(() => ({
-    ...detail.payload,
-    ...tour?.payload,
-    startDate: detail.payload.startDate,
-    endDate: detail.payload.endDate,
-    destination: detail.payload.destination,
-    destinationPlace: detail.payload.destinationPlace,
-    entryPoint: entry.entryPoint,
-    entryBorder: entry.entryBorder,
-    travellers: detail.payload.travellers,
-    itinerary: tour?.payload.itinerary ?? detail.payload.itinerary,
-  }));
+  const [p, setP] = useState<Application>(() => {
+    const prior = tour?.payload ?? detail.payload;
+    const legacyRoster = detail.payload.travellers.some((row) => !row.membershipId);
+    const currentIds = new Set(detail.payload.travellers.map((row) => row.membershipId));
+    const priorVehicles = prior.vehicles
+      ?.map((vehicle) => ({
+        ...vehicle,
+        travellerIds: vehicle.travellerIds.filter((id) => currentIds.has(id)),
+      }))
+      .filter((vehicle) => vehicle.travellerIds.length);
+    return {
+      ...detail.payload,
+      ...prior,
+      vehicleLicence: legacyRoster ? prior.vehicleLicence : undefined,
+      vehicles: legacyRoster
+        ? undefined
+        : priorVehicles?.length
+          ? priorVehicles
+          : [
+              {
+                number: prior.vehicleLicence?.number ?? '',
+                expiresOn: prior.vehicleLicence?.expiresOn ?? '',
+                capacity:
+                  prior.vehicleLicence?.capacity ?? Math.max(1, detail.payload.travellers.length),
+                travellerIds: detail.payload.travellers.flatMap((row) =>
+                  row.membershipId ? [row.membershipId] : [],
+                ),
+              },
+            ],
+      startDate: detail.payload.startDate,
+      endDate: detail.payload.endDate,
+      destination: detail.payload.destination,
+      destinationPlace: detail.payload.destinationPlace,
+      entryPoint: entry.entryPoint,
+      entryBorder: entry.entryBorder,
+      travellers: detail.payload.travellers,
+      itinerary: tour?.payload.itinerary ?? detail.payload.itinerary,
+    };
+  });
+  const legacyRoster = p.travellers.some((row) => !row.membershipId);
   useEffect(() => {
     if (reviewing) {
       reviewed.current = true;
@@ -1995,16 +2023,9 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
               verified.
             </span>
           </div>
-          {(['companyLicence', 'guideLicence', 'vehicleLicence'] as const).map((key) => (
+          {(['companyLicence', 'guideLicence'] as const).map((key) => (
             <fieldset className="licence-form" key={key}>
-              <legend>
-                {key === 'companyLicence'
-                  ? 'Company'
-                  : key === 'guideLicence'
-                    ? 'Guide'
-                    : 'Vehicle'}{' '}
-                licence
-              </legend>
+              <legend>{key === 'companyLicence' ? 'Company' : 'Guide'} licence</legend>
               <div className="form-grid">
                 <Field label="Licence reference">
                   <input
@@ -2019,9 +2040,6 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
                           ...p[key],
                           number: e.target.value,
                           expiresOn: p[key]?.expiresOn ?? '',
-                          ...(key === 'vehicleLicence'
-                            ? { capacity: p.vehicleLicence?.capacity ?? 1 }
-                            : {}),
                         },
                       })
                     }
@@ -2039,16 +2057,57 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
                           ...p[key],
                           number: p[key]?.number ?? '',
                           expiresOn: e.target.value,
-                          ...(key === 'vehicleLicence'
-                            ? { capacity: p.vehicleLicence?.capacity ?? 1 }
-                            : {}),
                         },
                       })
                     }
                   />
                 </Field>
               </div>
-              {key === 'vehicleLicence' && (
+            </fieldset>
+          ))}
+          {legacyRoster ? (
+            <fieldset className="licence-form">
+              <legend>Legacy vehicle licence</legend>
+              <p className="muted">
+                This historical roster has no stable traveller IDs. Its single vehicle declaration
+                remains available for an amendment.
+              </p>
+              <div className="form-grid">
+                <Field label="Licence reference">
+                  <input
+                    required
+                    minLength={2}
+                    maxLength={80}
+                    value={p.vehicleLicence?.number ?? ''}
+                    onChange={(e) =>
+                      setP({
+                        ...p,
+                        vehicleLicence: {
+                          number: e.target.value,
+                          expiresOn: p.vehicleLicence?.expiresOn ?? '',
+                          capacity: p.vehicleLicence?.capacity ?? p.travellers.length,
+                        },
+                      })
+                    }
+                  />
+                </Field>
+                <Field label="Valid until">
+                  <input
+                    required
+                    type="date"
+                    value={p.vehicleLicence?.expiresOn ?? ''}
+                    onChange={(e) =>
+                      setP({
+                        ...p,
+                        vehicleLicence: {
+                          number: p.vehicleLicence?.number ?? '',
+                          expiresOn: e.target.value,
+                          capacity: p.vehicleLicence?.capacity ?? p.travellers.length,
+                        },
+                      })
+                    }
+                  />
+                </Field>
                 <Field label="Passenger capacity">
                   <input
                     required
@@ -2068,9 +2127,145 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
                     }
                   />
                 </Field>
-              )}
+              </div>
             </fieldset>
-          ))}
+          ) : (
+            <>
+              <div className="section-title">
+                <div>
+                  <h3>Vehicles and traveller assignments</h3>
+                  <p className="muted">
+                    Each traveller must have one vehicle; capacity is checked per vehicle.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="button secondary"
+                  onClick={() =>
+                    setP({
+                      ...p,
+                      vehicles: [
+                        ...(p.vehicles ?? []),
+                        { number: '', expiresOn: '', capacity: 1, travellerIds: [] },
+                      ],
+                    })
+                  }
+                >
+                  Add vehicle
+                </button>
+              </div>
+              {p.vehicles?.map((vehicle, index) => (
+                <fieldset className="licence-form" key={index}>
+                  <legend>
+                    Vehicle {index + 1} · {vehicle.travellerIds.length} assigned
+                  </legend>
+                  <div className="form-grid">
+                    <Field label="Licence reference">
+                      <input
+                        required
+                        minLength={2}
+                        maxLength={80}
+                        value={vehicle.number}
+                        onChange={(e) =>
+                          setP({
+                            ...p,
+                            vehicles: p.vehicles?.map((row, i) =>
+                              i === index ? { ...row, number: e.target.value } : row,
+                            ),
+                          })
+                        }
+                      />
+                    </Field>
+                    <Field label="Valid until">
+                      <input
+                        required
+                        type="date"
+                        value={vehicle.expiresOn}
+                        onChange={(e) =>
+                          setP({
+                            ...p,
+                            vehicles: p.vehicles?.map((row, i) =>
+                              i === index ? { ...row, expiresOn: e.target.value } : row,
+                            ),
+                          })
+                        }
+                      />
+                    </Field>
+                    <Field label="Passenger capacity">
+                      <input
+                        required
+                        type="number"
+                        min={1}
+                        max={1000}
+                        value={vehicle.capacity}
+                        onChange={(e) =>
+                          setP({
+                            ...p,
+                            vehicles: p.vehicles?.map((row, i) =>
+                              i === index ? { ...row, capacity: Number(e.target.value) } : row,
+                            ),
+                          })
+                        }
+                      />
+                    </Field>
+                  </div>
+                  {(p.vehicles?.length ?? 0) > 1 && (
+                    <button
+                      type="button"
+                      className="button secondary"
+                      disabled={vehicle.travellerIds.length > 0}
+                      onClick={() =>
+                        setP({ ...p, vehicles: p.vehicles?.filter((_, i) => i !== index) })
+                      }
+                    >
+                      Remove empty vehicle
+                    </button>
+                  )}
+                </fieldset>
+              ))}
+              <div className="traveller-summary" role="list">
+                {p.travellers.map((traveller, index) => (
+                  <div key={traveller.membershipId ?? index} role="listitem">
+                    <span>
+                      {traveller.name} · document ending {traveller.documentNumber.slice(-3)}
+                    </span>
+                    <Field label={`Vehicle for traveller ${index + 1}`}>
+                      <select
+                        required
+                        value={
+                          p.vehicles?.findIndex((vehicle) =>
+                            vehicle.travellerIds.includes(traveller.membershipId ?? ''),
+                          ) ?? -1
+                        }
+                        onChange={(e) => {
+                          const id = traveller.membershipId;
+                          if (!id) return;
+                          const selected = Number(e.target.value);
+                          setP({
+                            ...p,
+                            vehicles: p.vehicles?.map((vehicle, i) => ({
+                              ...vehicle,
+                              travellerIds: [
+                                ...vehicle.travellerIds.filter((member) => member !== id),
+                                ...(i === selected ? [id] : []),
+                              ],
+                            })),
+                          });
+                        }}
+                      >
+                        <option value={-1}>Select vehicle</option>
+                        {p.vehicles?.map((_, i) => (
+                          <option key={i} value={i}>
+                            Vehicle {i + 1}
+                          </option>
+                        ))}
+                      </select>
+                    </Field>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
           <div className="section-title">
             <div>
               <h3>Daily travel plan</h3>
@@ -2186,27 +2381,42 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
                 <strong>{traveller.name}</strong>
                 <span>
                   {traveller.nationality} · document ending {traveller.documentNumber.slice(-3)}
+                  {' · '}Vehicle{' '}
+                  {(p.vehicles?.findIndex((vehicle) =>
+                    vehicle.travellerIds.includes(traveller.membershipId ?? ''),
+                  ) ?? -1) + 1 || 'unassigned'}
                 </span>
               </div>
             ))}
           </div>
           <h4>Licence declarations · unverified</h4>
           <dl className="summary-grid">
-            {(['companyLicence', 'guideLicence', 'vehicleLicence'] as const).map((key) => (
+            {(['companyLicence', 'guideLicence'] as const).map((key) => (
               <div key={key}>
-                <dt>
-                  {key === 'companyLicence'
-                    ? 'Company'
-                    : key === 'guideLicence'
-                      ? 'Guide'
-                      : 'Vehicle'}
-                </dt>
+                <dt>{key === 'companyLicence' ? 'Company' : 'Guide'}</dt>
                 <dd>
                   {p[key]?.number} · valid until {p[key]?.expiresOn}
-                  {key === 'vehicleLicence' ? ` · ${p.vehicleLicence?.capacity} seats` : ''}
                 </dd>
               </div>
             ))}
+            {p.vehicles?.map((vehicle, index) => (
+              <div key={index}>
+                <dt>Vehicle {index + 1}</dt>
+                <dd>
+                  {vehicle.number} · valid until {vehicle.expiresOn} · {vehicle.capacity} seats ·{' '}
+                  {vehicle.travellerIds.length} assigned
+                </dd>
+              </div>
+            ))}
+            {p.vehicleLicence && (
+              <div>
+                <dt>Legacy vehicle</dt>
+                <dd>
+                  {p.vehicleLicence.number} · valid until {p.vehicleLicence.expiresOn} ·{' '}
+                  {p.vehicleLicence.capacity} seats
+                </dd>
+              </div>
+            )}
           </dl>
           <h4>Daily travel plan</h4>
           <div role="list">

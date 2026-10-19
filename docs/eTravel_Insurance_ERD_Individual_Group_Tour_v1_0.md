@@ -90,6 +90,8 @@ erDiagram
     CONTRACT_VERSION ||--|{ ITINERARY_DAY : schedules
     CONTRACT_VERSION ||--o{ GUIDE_ASSIGNMENT : assigns
     CONTRACT_VERSION ||--o{ VEHICLE_ASSIGNMENT : assigns
+    VEHICLE_ASSIGNMENT ||--|{ VEHICLE_TRAVELLER : carries
+    CONTRACT_ROSTER_MEMBER ||--o| VEHICLE_TRAVELLER : rides_in
     CONTRACT_VERSION ||--o{ REVIEW_STAGE : routes
     REVIEW_STAGE ||--o{ REVIEW_DECISION : records
 
@@ -153,6 +155,10 @@ erDiagram
         uuid vehicle_id FK
         uuid licence_evidence_id FK
         integer capacity
+    }
+    VEHICLE_TRAVELLER {
+        uuid assignment_id FK
+        uuid roster_member_id FK
     }
     REVIEW_STAGE {
         uuid stage_id PK

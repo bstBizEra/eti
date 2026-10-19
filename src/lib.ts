@@ -25,12 +25,20 @@ export type Review = {
   decisions: CaseDetail['decisions'];
   payload: Omit<
     Application,
-    'travellers' | 'companyLicence' | 'guideLicence' | 'vehicleLicence'
+    'travellers' | 'companyLicence' | 'guideLicence' | 'vehicleLicence' | 'vehicles'
   > & {
     travellers: Pick<Traveller, 'name' | 'nationality'>[];
     companyLicence: { expiresOn: string; provenance: string } | null;
     guideLicence: { expiresOn: string; provenance: string } | null;
     vehicleLicence: { expiresOn: string; capacity: number; provenance: string } | null;
+    vehicles:
+      | {
+          expiresOn: string;
+          capacity: number;
+          travellerIndexes: number[];
+          provenance: string;
+        }[]
+      | null;
   };
 };
 export type Actor = { id: string; name: string };

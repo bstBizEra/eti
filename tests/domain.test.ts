@@ -140,6 +140,73 @@ test('QA-08/09 group submission rejects missing licences, capacity and itinerary
     ['entryPoint', 'exitPoint'],
   );
 });
+test('TeleTour vehicle assignments cover stable members once within each capacity', () => {
+  const first = '11111111-1111-4111-8111-111111111111';
+  const second = '22222222-2222-4222-8222-222222222222';
+  const third = '33333333-3333-4333-8333-333333333333';
+  const trip = {
+    kind: 'group',
+    startDate: '2026-11-01',
+    endDate: '2026-11-01',
+    destination: 'Laos',
+    entryPoint: 'Entry',
+    exitPoint: 'Exit',
+    travellers: [first, second].map((membershipId, i) => ({
+      name: `Synthetic ${i}`,
+      nationality: 'LA',
+      birthDate: '1990-01-01',
+      documentNumber: `TEST-${i}`,
+      membershipId,
+    })),
+    companyLicence: { number: 'TEST-COMPANY', expiresOn: '2027-01-01' },
+    guideLicence: { number: 'TEST-GUIDE', expiresOn: '2027-01-01' },
+    itinerary: [
+      { date: '2026-11-01', route: 'Route', meals: 'Lunch', stay: 'Hotel', shopping: 'None' },
+    ],
+    vehicles: [
+      { number: 'TEST-CAR-A', expiresOn: '2027-01-01', capacity: 1, travellerIds: [first] },
+      { number: 'TEST-CAR-B', expiresOn: '2027-01-01', capacity: 1, travellerIds: [second] },
+    ],
+  };
+  assert.deepEqual(validateSubmission(trip), []);
+  assert.ok(
+    validateSubmission({
+      ...trip,
+      vehicles: [trip.vehicles[0], { ...trip.vehicles[1], number: ' test-car-a ' }],
+    }).some((error) => error.path === 'vehicles.1.number'),
+  );
+  assert.ok(
+    validateSubmission({
+      ...trip,
+      vehicles: [{ ...trip.vehicles[0], travellerIds: [first, second] }],
+    }).some((error) => error.path === 'vehicles.0.capacity'),
+  );
+  assert.ok(
+    validateSubmission({
+      ...trip,
+      vehicles: [trip.vehicles[0], { ...trip.vehicles[1], travellerIds: [first] }],
+    }).some((error) => error.path === 'vehicles.1.travellerIds'),
+  );
+  assert.ok(
+    validateSubmission({
+      ...trip,
+      vehicles: [{ ...trip.vehicles[0], travellerIds: [first] }],
+    }).some((error) => error.path === 'vehicles'),
+  );
+  assert.ok(
+    validateSubmission({
+      ...trip,
+      vehicles: [trip.vehicles[0], { ...trip.vehicles[1], travellerIds: [third] }],
+    }).some((error) => error.path === 'vehicles.1.travellerIds'),
+  );
+  assert.ok(
+    validateSubmission({
+      ...trip,
+      travellers: trip.travellers.map(({ membershipId, ...row }) => row),
+    }).some((error) => error.path === 'travellers'),
+  );
+});
+
 test('QA-25 encryption is bound to tenant and resource', () => {
   const key = Buffer.alloc(32, 7).toString('base64');
   const sealed = encrypt({ name: 'Synthetic' }, 'tenant-a:case-a', key);

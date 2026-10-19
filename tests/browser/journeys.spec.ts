@@ -395,6 +395,12 @@ test('group operator can submit and amend TeleTour on desktop and phone', async 
           birthDate: '1990-01-01',
           documentNumber: 'TEST-TOUR-FIRST',
         },
+        {
+          name: 'Second Synthetic Group Traveller',
+          nationality: 'LA',
+          birthDate: '1991-01-01',
+          documentNumber: 'TEST-TOUR-SECOND',
+        },
       ],
       itinerary: [
         {
@@ -415,6 +421,13 @@ test('group operator can submit and amend TeleTour on desktop and phone', async 
   await page.goto('/#tour/' + c.id);
   const tour = page.locator('#teletour');
   await expect(tour.getByRole('heading', { name: 'Plan and evidence' })).toBeVisible();
+  await tour.getByRole('button', { name: 'Add vehicle' }).click();
+  const secondVehicle = tour.locator('fieldset.licence-form').filter({ hasText: 'Vehicle 2' });
+  await secondVehicle.getByLabel('Licence reference').fill('TEST-CAR-B');
+  await secondVehicle.getByLabel('Valid until').fill('2027-01-01');
+  await secondVehicle.getByLabel('Passenger capacity').fill('1');
+  await tour.getByLabel('Vehicle for traveller 2').selectOption('1');
+  await expect(secondVehicle.getByText('1 assigned')).toBeVisible();
   await tour
     .getByLabel('Entry · Border of Access')
     .selectOption(String(borderCatalog.checkpoints[0].id));
@@ -439,16 +452,19 @@ test('group operator can submit and amend TeleTour on desktop and phone', async 
   await stayLocation.getByLabel('Village / ບ້ານ').selectOption(String(village.vid));
   await tour.getByRole('button', { name: 'Review TeleTour version' }).click();
   await expect(
+    tour.getByText('TEST-CAR-B · valid until 2027-01-01 · 1 seats · 1 assigned'),
+  ).toBeVisible();
+  await expect(
     tour.getByText(
       `reference IDs ${borderCatalog.checkpoints[0].id} → ${borderCatalog.checkpoints[1].id}`,
     ),
   ).toBeVisible();
   await tour.getByRole('button', { name: 'Confirm and submit version' }).click();
   await expect(tour.getByText('TeleTour version 1')).toBeVisible();
-  await expect(page.locator('#verification img')).toBeVisible();
+  await expect(page.locator('#verification img')).toHaveCount(2);
   await page.goto('/#case/' + c.id);
   await expect(page.getByRole('heading', { name: 'Shared trip and roster frozen' })).toBeVisible();
-  await expect(page.locator('#verification img')).toBeVisible();
+  await expect(page.locator('#verification img')).toHaveCount(2);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.locator('#verification a').first().click();
   await expect(page.getByRole('heading', { name: 'Insurance status' })).toBeVisible();
@@ -486,7 +502,8 @@ test('group operator can submit and amend TeleTour on desktop and phone', async 
   );
   await page.goto('/#case/' + c.id);
   await expect(page.getByLabel('Planned entry · Border of Access')).toHaveValue('');
-  await page.getByLabel('Full name', { exact: true }).fill('Corrected Group Traveller');
+  await page.getByLabel('Full name', { exact: true }).first().fill('Corrected Group Traveller');
+  await page.getByRole('button', { name: 'Remove traveller 2' }).click();
   await page.getByLabel('Planned entry · Border of Access').selectOption('');
   await page.getByLabel('Planned entry checkpoint detail').fill('Revised manual entry');
   const destinationPlace = page.locator('.draft-editor .place-picker').first();
@@ -503,6 +520,10 @@ test('group operator can submit and amend TeleTour on desktop and phone', async 
   await expect(tour.getByText(/TeleTour version 2 · snapshot/)).toBeVisible();
   const amended = await (await page.request.get(`/api/v1/cases/${c.id}`)).json();
   expect(amended.tour.payload.travellers[0].name).toBe('Corrected Group Traveller');
+  expect(amended.tour.payload.vehicles).toHaveLength(1);
+  expect(amended.tour.payload.vehicles[0].travellerIds).toEqual([
+    amended.tour.payload.travellers[0].membershipId,
+  ]);
   expect(amended.tour.payload.destinationPlace.village.id).toBe(String(village.vid));
   expect(amended.tour.payload.entryPoint).toBe('Revised manual entry');
   expect(amended.tour.payload.entryBorder).toBeUndefined();
@@ -555,7 +576,20 @@ test('checkout and TeleTour show the frozen insurance entry after a returned Tou
       expectedVersion: 0,
       idempotencyKey: crypto.randomUUID(),
       attested: true,
-      payload: { ...c.payload, entryPoint: 'Friendship Bridge', exitPoint: 'Wattay airport' },
+      payload: {
+        ...c.payload,
+        entryPoint: 'Friendship Bridge',
+        exitPoint: 'Wattay airport',
+        vehicleLicence: undefined,
+        vehicles: [
+          {
+            ...c.payload.vehicleLicence,
+            travellerIds: c.payload.travellers.map(
+              (row: { membershipId: string }) => row.membershipId,
+            ),
+          },
+        ],
+      },
     },
   });
   expect(tourResponse.ok(), await tourResponse.text()).toBe(true);
@@ -1008,6 +1042,15 @@ test('assigned officer returns a snapshot without exposing raw identity fields',
           ...next.payload,
           entryPoint: 'Wattay airport',
           exitPoint: 'Friendship Bridge',
+          vehicleLicence: undefined,
+          vehicles: [
+            {
+              ...next.payload.vehicleLicence,
+              travellerIds: next.payload.travellers.map(
+                (row: { membershipId: string }) => row.membershipId,
+              ),
+            },
+          ],
         },
       },
     });

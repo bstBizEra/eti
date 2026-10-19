@@ -129,11 +129,29 @@ export function ReviewWorkspace({
                 ))}
               </div>
               <h3>Licence declarations</h3>
-              {(['companyLicence', 'guideLicence', 'vehicleLicence'] as const).map((k) => (
+              {(['companyLicence', 'guideLicence'] as const).map((k) => (
                 <p key={k} className="licence-status">
                   <span>
                     {k.replace('Licence', '')} · valid until{' '}
                     {review.payload[k]?.expiresOn ?? 'Missing'}
+                  </span>
+                  <Badge value="UNVERIFIED" />
+                </p>
+              ))}
+              {review.payload.vehicleLicence && (
+                <p className="licence-status">
+                  <span>
+                    Vehicle · valid until {review.payload.vehicleLicence.expiresOn} ·{' '}
+                    {review.payload.vehicleLicence.capacity} seats
+                  </span>
+                  <Badge value="UNVERIFIED" />
+                </p>
+              )}
+              {review.payload.vehicles?.map((vehicle, index) => (
+                <p className="licence-status" key={index}>
+                  <span>
+                    Vehicle {index + 1} · valid until {vehicle.expiresOn} · {vehicle.capacity} seats
+                    · travellers {vehicle.travellerIndexes.map((i) => i + 1).join(', ')}
                   </span>
                   <Badge value="UNVERIFIED" />
                 </p>

@@ -74,17 +74,65 @@ function validate(input: unknown, requireTour: boolean, requireEntry: boolean): 
       errors.push({ path: 'entryPoint', message: 'Entry point is required.' });
     if (requireEntry && !p.exitPoint)
       errors.push({ path: 'exitPoint', message: 'Exit point is required.' });
-    for (const field of ['companyLicence', 'guideLicence', 'vehicleLicence'] as const) {
+    for (const field of ['companyLicence', 'guideLicence'] as const) {
       if (!p[field])
         errors.push({ path: field, message: 'Licence details are required for group review.' });
       else if (p[field].expiresOn < p.endDate)
         errors.push({ path: field, message: 'Licence must be valid through the trip.' });
     }
+    if (p.vehicles && p.vehicleLicence)
+      errors.push({ path: 'vehicles', message: 'Use one vehicle assignment format.' });
+    if (!p.vehicles && !p.vehicleLicence)
+      errors.push({ path: 'vehicles', message: 'Add vehicle assignments for every traveller.' });
+    if (p.vehicleLicence && p.vehicleLicence.expiresOn < p.endDate)
+      errors.push({ path: 'vehicleLicence', message: 'Licence must be valid through the trip.' });
     if (p.vehicleLicence && p.vehicleLicence.capacity < p.travellers.length)
       errors.push({
         path: 'vehicleLicence',
         message: 'Vehicle capacity is below the traveller count.',
       });
+    if (p.vehicles) {
+      const roster = new Set(p.travellers.map((row) => row.membershipId));
+      const assigned = new Set<string>();
+      const vehicleNumbers = new Set<string>();
+      if (roster.has(undefined) || roster.size !== p.travellers.length)
+        errors.push({
+          path: 'travellers',
+          message: 'Vehicle assignments need unique saved traveller IDs.',
+        });
+      p.vehicles.forEach((vehicle, index) => {
+        const number = vehicle.number.toUpperCase().replace(/\s/g, '');
+        if (vehicleNumbers.has(number))
+          errors.push({
+            path: `vehicles.${index}.number`,
+            message: 'Vehicle licence is duplicated.',
+          });
+        vehicleNumbers.add(number);
+        if (vehicle.expiresOn < p.endDate)
+          errors.push({
+            path: `vehicles.${index}.expiresOn`,
+            message: 'Licence must be valid through the trip.',
+          });
+        if (vehicle.travellerIds.length > vehicle.capacity)
+          errors.push({
+            path: `vehicles.${index}.capacity`,
+            message: 'Assigned travellers exceed vehicle capacity.',
+          });
+        vehicle.travellerIds.forEach((id) => {
+          if (!roster.has(id) || assigned.has(id))
+            errors.push({
+              path: `vehicles.${index}.travellerIds`,
+              message: 'Assignment is stale or duplicated.',
+            });
+          assigned.add(id);
+        });
+      });
+      if (assigned.size !== p.travellers.length)
+        errors.push({
+          path: 'vehicles',
+          message: 'Assign every traveller to exactly one vehicle.',
+        });
+    }
     const days = Math.round((Date.parse(p.endDate) - Date.parse(p.startDate)) / 86400000) + 1;
     const unique = new Set(p.itinerary.map((d) => d.date));
     if (
@@ -225,5 +273,14 @@ export function reviewerProjection(p: Application) {
           provenance: 'DECLARED_UNVERIFIED',
         }
       : null,
+    vehicles:
+      p.vehicles?.map((vehicle) => ({
+        expiresOn: vehicle.expiresOn,
+        capacity: vehicle.capacity,
+        travellerIndexes: vehicle.travellerIds.map((id) =>
+          p.travellers.findIndex((row) => row.membershipId === id),
+        ),
+        provenance: 'DECLARED_UNVERIFIED',
+      })) ?? null,
   };
 }
