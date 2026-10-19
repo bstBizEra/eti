@@ -432,7 +432,13 @@ test('TeleTour pages vehicle assignments and preview without losing a later trav
   await tour.getByRole('button', { name: 'Review TeleTour version' }).click();
   await expect(tour.getByText('Synthetic Traveller 21')).toBeVisible();
   await expect(tour.getByText('Synthetic Traveller 1', { exact: true })).toHaveCount(0);
+  const submission = page.waitForResponse(
+    (response) =>
+      response.url().endsWith(`/api/v1/cases/${c.id}/teletour`) &&
+      response.request().method() === 'POST',
+  );
   await tour.getByRole('button', { name: 'Confirm and submit version' }).click();
+  expect((await submission).ok()).toBe(true);
   await expect(tour.getByText('TeleTour version 1')).toBeVisible();
   const saved = await (await page.request.get(`/api/v1/cases/${c.id}`)).json();
   expect(saved.tour.payload.travellers).toHaveLength(21);
