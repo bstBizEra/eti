@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type {
   Application,
@@ -8,7 +8,9 @@ import type {
 } from '../shared/contracts.js';
 
 const referenceDir =
-  process.env.NODE_ENV === 'production' ? 'dist/web/reference' : 'public/reference';
+  process.env.NODE_ENV === 'production' || !existsSync(resolve('public/reference'))
+    ? 'dist/web/reference'
+    : 'public/reference';
 const read = (name: string) =>
   JSON.parse(readFileSync(resolve(process.cwd(), referenceDir, name), 'utf8'));
 const places = read('lao-places.json') as {
