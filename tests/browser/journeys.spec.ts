@@ -1028,7 +1028,23 @@ test('group navigation remains keyboard reachable at a 320px reflow width', asyn
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
-test('insurance and TeleTour form controls reflow at 320px', async ({ page }) => {
+test('insurance and TeleTour form controls reflow with user text spacing at 320px', async ({
+  page,
+}) => {
+  const spacingApplied = () =>
+    page
+      .locator('p')
+      .first()
+      .evaluate((element) => {
+        const style = getComputedStyle(element);
+        const size = Number.parseFloat(style.fontSize);
+        return (
+          Number.parseFloat(style.lineHeight) >= size * 1.5 - 0.1 &&
+          Number.parseFloat(style.marginBottom) >= size * 2 - 0.1 &&
+          Number.parseFloat(style.letterSpacing) >= size * 0.12 - 0.1 &&
+          Number.parseFloat(style.wordSpacing) >= size * 0.16 - 0.1
+        );
+      });
   const withinViewport = async (control: Locator) => {
     const bounds = await control.boundingBox();
     expect(bounds).not.toBeNull();
@@ -1039,8 +1055,13 @@ test('insurance and TeleTour form controls reflow at 320px', async ({ page }) =>
   await page.goto('/');
   await page.getByLabel('Demonstration account').selectOption({ label: 'Sone · tour operator' });
   await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
+  await page.addStyleTag({
+    content:
+      '* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; } p { margin-bottom: 2em !important; }',
+  });
   await page.goto('/#new');
   await expect(page.getByRole('heading', { name: 'Create a group trip' })).toBeVisible();
+  expect(await spacingApplied()).toBe(true);
   await page.getByLabel('Destination', { exact: true }).fill('Synthetic narrow trip');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await withinViewport(page.getByRole('button', { name: 'Continue to cover & travellers' }));
@@ -1058,6 +1079,7 @@ test('insurance and TeleTour form controls reflow at 320px', async ({ page }) =>
   const caseId = page.url().split('#case/')[1];
   await page.goto('/#tour/' + caseId);
   await expect(page.getByRole('heading', { name: 'Plan and evidence' })).toBeVisible();
+  expect(await spacingApplied()).toBe(true);
   await expect(page.getByLabel('Entry · Border of Access')).toBeVisible();
   await expect(page.getByLabel('Exit · Border of Access')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
