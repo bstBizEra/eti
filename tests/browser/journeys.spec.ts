@@ -120,6 +120,23 @@ test('retail dates highlight proposed bands and friends can be imported without 
   await page
     .getByLabel('Or paste CSV')
     .fill(
+      'name,nationality,birthDate,documentNumber\nSynthetic Friend,LA,1990-01-01,TEST-FRIEND\nAnother Friend,11,1990-01-01,TEST-PRIVATE-99\n',
+    );
+  await page.getByRole('button', { name: 'Preview manifest' }).click();
+  await expect(page.getByText('1 valid rows · 1 errors')).toBeVisible();
+  await expect(
+    page.getByText(/row 3.nationality: Use a two-letter nationality code/),
+  ).toBeVisible();
+  const downloadPromise = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download error report' }).click();
+  const report = await downloadPromise;
+  expect(report.suggestedFilename()).toBe('etravel-manifest-errors.csv');
+  const reportText = await readFile(await report.path(), 'utf8');
+  expect(reportText).toContain('row 3.nationality');
+  expect(reportText).not.toContain('TEST-PRIVATE-99');
+  await page
+    .getByLabel('Or paste CSV')
+    .fill(
       'name,nationality,birthDate,documentNumber\nSynthetic Friend,LA,1990-01-01,TEST-FRIEND\n',
     );
   await page.getByRole('button', { name: 'Preview manifest' }).click();

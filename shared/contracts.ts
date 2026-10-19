@@ -13,7 +13,7 @@ export const travellerSchema = z
     nationality: z
       .string()
       .trim()
-      .length(2)
+      .regex(/^[a-zA-Z]{2}$/, 'Use a two-letter nationality code')
       .transform((v) => v.toUpperCase()),
     birthDate: date,
     documentNumber: z.string().trim().min(3).max(40),

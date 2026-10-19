@@ -1141,18 +1141,21 @@ function DraftEditor({
   };
   const firstTraveller = travellerPage * travellerPageSize,
     travellerPages = Math.ceil(p.travellers.length / travellerPageSize);
-  function template() {
+  function downloadCsv(filename: string, content: string) {
     const url = URL.createObjectURL(
-      new Blob(
-        ['name,nationality,birthDate,documentNumber\nSynthetic Traveller,LA,1990-01-01,TEST-001\n'],
-        { type: 'text/csv' },
-      ),
+      new Blob(['\uFEFF', content], { type: 'text/csv;charset=utf-8' }),
     );
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'etravel-manifest.csv';
+    a.download = filename;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  function template() {
+    downloadCsv(
+      'etravel-manifest.csv',
+      'name,nationality,birthDate,documentNumber\nSynthetic Traveller,LA,1990-01-01,TEST-001\n',
+    );
   }
   const tripInputs = (
     <>
@@ -1557,6 +1560,27 @@ function DraftEditor({
                       {e.path}: {e.message}
                     </p>
                   ))}
+                  {preview.errors.length > 0 && (
+                    <button
+                      type="button"
+                      className="button secondary"
+                      onClick={() =>
+                        downloadCsv(
+                          'etravel-manifest-errors.csv',
+                          [
+                            'location,reason',
+                            ...preview.errors.map(({ path, message }) =>
+                              [path, message]
+                                .map((value) => `"${value.replaceAll('"', '""')}"`)
+                                .join(','),
+                            ),
+                          ].join('\r\n'),
+                        )
+                      }
+                    >
+                      Download error report
+                    </button>
+                  )}
                   {preview.rows.length > 0 && preview.errors.length === 0 && (
                     <button
                       type="button"

@@ -156,18 +156,34 @@ export function parseManifest(csv: string): { rows: Traveller[]; errors: FieldEr
   const rows: Traveller[] = [],
     errors: FieldError[] = [],
     seen = new Set<string>();
+  const guidance = {
+    name: 'Enter a full name (2–160 characters).',
+    nationality: 'Use a two-letter nationality code.',
+    birthDate: 'Use a valid date in YYYY-MM-DD format.',
+    documentNumber: 'Enter a travel document number (3–40 characters).',
+  };
   raw.forEach((r, i) => {
     const p = travellerSchema.safeParse(r);
     if (!p.success) {
-      errors.push({
-        path: `row ${i + 2}`,
-        message: 'Check name, two-letter nationality, birthDate and documentNumber.',
-      });
+      const invalidFields = new Set<string>();
+      for (const issue of p.error.issues) {
+        const field = String(issue.path[0]);
+        if (invalidFields.has(field)) continue;
+        invalidFields.add(field);
+        errors.push({
+          path: `row ${i + 2}.${field}`,
+          message:
+            guidance[field as keyof typeof guidance] ?? 'Check this row against the template.',
+        });
+      }
       return;
     }
     const identity = `${p.data.nationality}:${p.data.documentNumber.toUpperCase().replace(/\s/g, '')}`;
     if (seen.has(identity)) {
-      errors.push({ path: `row ${i + 2}`, message: 'Duplicate traveller document.' });
+      errors.push({
+        path: `row ${i + 2}.documentNumber`,
+        message: 'Duplicate traveller document in this file.',
+      });
       return;
     }
     seen.add(identity);

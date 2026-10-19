@@ -37,6 +37,17 @@ test('manifest preview rejects duplicate and unknown column headers', () => {
   assert.equal(reordered.errors.length, 0);
   assert.equal(reordered.rows[0].documentNumber, 'TEST-A');
 });
+test('manifest errors identify each field without echoing invalid identity values', () => {
+  const result = parseManifest(
+    'name,nationality,birthDate,documentNumber\nSynthetic Valid,LA,1990-01-01,TEST-VALID\nX,11,not-a-date,TEST-PRIVATE-99\n',
+  );
+  assert.equal(result.rows.length, 1);
+  assert.deepEqual(
+    result.errors.map((error) => error.path),
+    ['row 3.name', 'row 3.nationality', 'row 3.birthDate'],
+  );
+  assert.ok(!JSON.stringify(result.errors).includes('TEST-PRIVATE-99'));
+});
 test('QA-10 canonical insured set is order independent but changes on material edit', () => {
   const a = {
     name: 'Synthetic A',
