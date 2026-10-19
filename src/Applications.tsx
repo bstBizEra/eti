@@ -1046,9 +1046,12 @@ function DraftEditor({
     } | null>(null);
   const importGeneration = useRef(0);
   const travellerPageSize = 20;
+  const [errorPage, setErrorPage] = useState(0);
+  const errorPageSize = 20;
   async function chooseManifest(file: File) {
     const generation = ++importGeneration.current;
     setPreview(null);
+    setErrorPage(0);
     setImportBatchId(null);
     setCsv('');
     setSourceKind(/\.xlsx$/i.test(file.name) ? 'xlsx' : 'csv');
@@ -1114,6 +1117,7 @@ function DraftEditor({
     setInvalidTraveller(null);
     setImportBatchId(null);
     setPreview(null);
+    setErrorPage(0);
   }, [detail]);
   useEffect(() => {
     if (
@@ -1526,6 +1530,7 @@ function DraftEditor({
                     importGeneration.current++;
                     setCsv(e.target.value);
                     setPreview(null);
+                    setErrorPage(0);
                     setImportBatchId(null);
                     setSourceKind('csv');
                   }}
@@ -1544,7 +1549,10 @@ function DraftEditor({
                       errors: FieldError[];
                       batchId: string;
                     }>('/imports/preview', me, 'POST', { csv, caseId: detail.id, sourceKind });
-                    if (generation === importGeneration.current) setPreview(result);
+                    if (generation === importGeneration.current) {
+                      setPreview(result);
+                      setErrorPage(0);
+                    }
                   }, false);
                 }}
               >
@@ -1555,11 +1563,38 @@ function DraftEditor({
                   <p>
                     {preview.rows.length} valid rows · {preview.errors.length} errors
                   </p>
-                  {preview.errors.map((e, i) => (
-                    <p className="error-copy" key={i}>
-                      {e.path}: {e.message}
-                    </p>
-                  ))}
+                  {preview.errors
+                    .slice(errorPage * errorPageSize, (errorPage + 1) * errorPageSize)
+                    .map((e, i) => (
+                      <p className="error-copy" key={errorPage * errorPageSize + i}>
+                        {e.path}: {e.message}
+                      </p>
+                    ))}
+                  {preview.errors.length > errorPageSize && (
+                    <nav className="page-controls" aria-label="Manifest error pages">
+                      <span className="list-count">
+                        Errors {errorPage * errorPageSize + 1}–
+                        {Math.min((errorPage + 1) * errorPageSize, preview.errors.length)} of{' '}
+                        {preview.errors.length}
+                      </span>
+                      <button
+                        type="button"
+                        className="button secondary"
+                        disabled={errorPage === 0}
+                        onClick={() => setErrorPage(errorPage - 1)}
+                      >
+                        Previous errors
+                      </button>
+                      <button
+                        type="button"
+                        className="button secondary"
+                        disabled={(errorPage + 1) * errorPageSize >= preview.errors.length}
+                        onClick={() => setErrorPage(errorPage + 1)}
+                      >
+                        Next errors
+                      </button>
+                    </nav>
+                  )}
                   {preview.errors.length > 0 && (
                     <button
                       type="button"

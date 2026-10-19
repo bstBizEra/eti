@@ -147,6 +147,47 @@ test('retail dates highlight proposed bands and friends can be imported without 
   await expect(page.getByText('TeleTour Contract')).toHaveCount(0);
 });
 
+test('manifest preview pages errors while the report retains every location', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel('Demonstration account').selectOption({ label: 'Mali · traveller' });
+  await expect(page.getByRole('link', { name: 'Start an application', exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Start an application', exact: true }).click();
+  await page.getByLabel('Destination', { exact: true }).fill('Synthetic error report trip');
+  await page.getByRole('button', { name: 'Continue to cover & travellers' }).click();
+  await page.getByText('Import a CSV or XLSX manifest').click();
+  const header = 'name,nationality,birthDate,documentNumber';
+  const invalidRows = Array.from(
+    { length: 21 },
+    (_, i) => `Synthetic Friend ${i + 1},11,1990-01-01,TEST-PRIVATE-${i + 1}`,
+  );
+  await page.getByLabel('Or paste CSV').fill([header, ...invalidRows].join('\n'));
+  await page.getByRole('button', { name: 'Preview manifest' }).click();
+  await expect(page.getByText('0 valid rows · 21 errors')).toBeVisible();
+  await expect(page.getByText('Errors 1–20 of 21')).toBeVisible();
+  await expect(page.getByText(/^row 21\.nationality:/)).toBeVisible();
+  await expect(page.getByText(/^row 22\.nationality:/)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Next errors' }).click();
+  await expect(page.getByText('Errors 21–21 of 21')).toBeVisible();
+  await expect(page.getByText(/^row 22\.nationality:/)).toBeVisible();
+  const downloadPromise = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download error report' }).click();
+  const report = await downloadPromise;
+  const reportText = await readFile(await report.path(), 'utf8');
+  const reportLines = reportText.split('\r\n');
+  expect(reportLines).toHaveLength(22);
+  for (let i = 0; i < invalidRows.length; i++) {
+    expect(reportLines[i + 1]).toContain(`row ${i + 2}.nationality`);
+  }
+  expect(reportText).not.toContain('TEST-PRIVATE');
+  expect(reportText).not.toContain('Synthetic Friend');
+  await page.getByRole('button', { name: 'Previous errors' }).click();
+  await expect(page.getByText('Errors 1–20 of 21')).toBeVisible();
+  await page.getByLabel('Or paste CSV').fill([header, invalidRows[0]].join('\n'));
+  await page.getByRole('button', { name: 'Preview manifest' }).click();
+  await expect(page.getByText('0 valid rows · 1 errors')).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Manifest error pages' })).toHaveCount(0);
+});
+
 test('traveller editor pages a roster and saves a later traveller without losing earlier rows', async ({
   page,
 }) => {
