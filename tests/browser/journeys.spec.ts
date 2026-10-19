@@ -690,6 +690,13 @@ test('assigned officer returns a snapshot without exposing raw identity fields',
       'Manifest preview: XLSX contains a duplicate or unsupported archive entry.',
     );
   }
+  await page
+    .getByLabel('CSV or XLSX file')
+    .setInputFiles('tests/fixtures/synthetic-manifest-gap.xlsx');
+  await page.getByRole('button', { name: 'Preview manifest' }).click();
+  await expect(page.getByText('1 valid rows · 1 errors')).toBeVisible();
+  await expect(page.getByText(/^row 4\.nationality:/)).toBeVisible();
+  await expect(page.getByText(/^row 3\./)).toHaveCount(0);
   await page.getByLabel('CSV or XLSX file').setInputFiles('tests/fixtures/synthetic-manifest.xlsx');
   await page.getByRole('button', { name: 'Preview manifest' }).click();
   await expect(page.getByText('1 valid rows · 0 errors')).toBeVisible();
