@@ -46,3 +46,50 @@ test('unsafe seed and unknown commands are refused before opening any database c
     );
   }
 });
+
+test('invalid benchmark parameters are refused before opening a database connection', async () => {
+  let connections = 0;
+  const server = createServer((socket) => {
+    connections++;
+    socket.destroy();
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = (server.address() as { port: number }).port;
+  try {
+    for (const args of [['bench'], ['bench', '0', '1'], ['bench', '30', '901']]) {
+      await assert.rejects(
+        promisify(execFile)(process.execPath, ['--import', 'tsx', 'scripts/check.ts', ...args], {
+          env: {
+            ...process.env,
+            NODE_ENV: 'test',
+            DATABASE_URL: `postgresql://synthetic:synthetic@127.0.0.1:${port}/etravel`,
+          },
+          windowsHide: true,
+          timeout: 10000,
+        }),
+        (error: unknown) =>
+          String((error as { stderr: string }).stderr).includes('Benchmark requires integer'),
+      );
+    }
+    await assert.rejects(
+      promisify(execFile)(process.execPath, ['--import', 'tsx', 'scripts/bench-server.ts'], {
+        env: {
+          ...process.env,
+          NODE_ENV: 'test',
+          DATABASE_URL: `postgresql://synthetic:synthetic@127.0.0.1:${port}/etravel_check_123_abcdef`,
+        },
+        windowsHide: true,
+        timeout: 10000,
+      }),
+      (error: unknown) =>
+        String((error as { stderr: string }).stderr).includes(
+          'Benchmark API requires a local disposable synthetic database',
+        ),
+    );
+    assert.equal(connections, 0);
+  } finally {
+    await new Promise<void>((resolve, reject) =>
+      server.close((error) => (error ? reject(error) : resolve())),
+    );
+  }
+});
