@@ -1818,6 +1818,9 @@ main#main-content {
     flex-direction: row;
     margin-bottom: 17px;
     overflow-x: auto;
+    padding-inline: 8px;
+    padding-block: 8px;
+    scroll-padding-inline: 8px;
   }
   .sidebar nav a {
     padding: 9px 13px;

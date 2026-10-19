@@ -617,6 +617,43 @@ test('workspace choice and partial Lao language stay explicit, with sign-out on 
   await expect(page.getByRole('heading', { name: 'Welcome to eTravel' })).toBeVisible();
 });
 
+test('group navigation remains keyboard reachable at a 320px reflow width', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto('/');
+  await page.getByLabel('Demonstration account').selectOption({ label: 'Sone · tour operator' });
+  await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
+  const nav = page.getByRole('navigation', { name: 'Workspace navigation' });
+  const navBounds = await nav.boundingBox();
+  expect(navBounds).not.toBeNull();
+  for (const [index, name] of [
+    /Overview/,
+    /Insure Application/,
+    /Tele Tour Contract/,
+    /Refund/,
+    /Claim/,
+    /SOS/,
+    /Hospital Directory/,
+    /Settings/,
+  ].entries()) {
+    const link = nav.getByRole('link', { name });
+    if (index === 0) await link.focus();
+    else await page.keyboard.press('Tab');
+    await expect(link).toBeFocused();
+    const bounds = await link.boundingBox();
+    expect(bounds).not.toBeNull();
+    expect(bounds!.x).toBeGreaterThanOrEqual(navBounds!.x + 6);
+    expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(navBounds!.x + navBounds!.width - 6);
+    expect(bounds!.y).toBeGreaterThanOrEqual(navBounds!.y + 6);
+    expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(navBounds!.y + navBounds!.height - 6);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await nav.getByRole('link', { name: /Insure Application/ }).click();
+  await expect(page.getByRole('heading', { name: 'Insure Application' })).toBeVisible();
+  await nav.getByRole('link', { name: /Tele Tour Contract/ }).click();
+  await expect(page.getByRole('heading', { name: 'Tele Tour Contract' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
 test('assigned officer returns a snapshot without exposing raw identity fields', async ({
   page,
 }, info) => {

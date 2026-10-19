@@ -389,6 +389,9 @@ export function App() {
                 href={'#' + n.id}
                 className={active ? 'active' : ''}
                 aria-current={active ? 'page' : undefined}
+                onFocus={(event) =>
+                  event.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+                }
               >
                 <n.icon size={20} />
                 <span
