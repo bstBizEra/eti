@@ -193,7 +193,12 @@ test('purchaser explicitly selects valid rows from an errorful manifest before s
   expect(
     (await (await page.request.get(`/api/v1/cases/${caseId}`)).json()).payload.travellers,
   ).toHaveLength(0);
+  const savedResponse = page.waitForResponse(
+    (response) =>
+      response.url().endsWith(`/api/v1/cases/${caseId}`) && response.request().method() === 'PUT',
+  );
   await page.getByRole('button', { name: 'Save draft' }).click();
+  expect((await savedResponse).status()).toBe(200);
   await expect(page.locator('fieldset.traveller-form')).toHaveCount(2);
   await expect(page.locator('fieldset.traveller-form').nth(0).getByLabel('Full name')).toHaveValue(
     'Synthetic Twin',
@@ -210,6 +215,10 @@ test('purchaser explicitly selects valid rows from an errorful manifest before s
   expect(
     (await (await page.request.get(`/api/v1/cases/${caseId}`)).json()).payload.travellers,
   ).toHaveLength(2);
+  await page.reload();
+  await expect(page.getByText('CSV · 21 valid · 1 error · 2 applied in draft v2')).toBeVisible();
+  await page.getByText('Selected source rows for this import').click();
+  await expect(page.getByText('2, 23', { exact: true })).toBeVisible();
 });
 
 test('manifest preview pages errors while the report retains every location', async ({ page }) => {

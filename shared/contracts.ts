@@ -145,6 +145,7 @@ export type CaseDetail = CaseSummary & {
     acceptedCount: number;
     errorCount: number;
     appliedVersion: number | null;
+    selectedSourceRows: number[] | null;
     createdAt: string;
   }[];
 };

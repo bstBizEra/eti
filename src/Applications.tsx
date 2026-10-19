@@ -708,13 +708,23 @@ export function ApplicationDetail({
               <>
                 <h3>Manifest previews</h3>
                 {d.imports.map((batch) => (
-                  <p key={batch.id}>
-                    {batch.sourceKind.toUpperCase()} · {batch.acceptedCount} valid ·{' '}
-                    {batch.errorCount} errors ·{' '}
-                    {batch.appliedVersion
-                      ? `applied in draft v${batch.appliedVersion}`
-                      : 'not applied'}
-                  </p>
+                  <div key={batch.id}>
+                    <p>
+                      {batch.sourceKind.toUpperCase()} · {batch.acceptedCount} valid ·{' '}
+                      {batch.errorCount} {batch.errorCount === 1 ? 'error' : 'errors'} ·{' '}
+                      {batch.appliedVersion
+                        ? `${batch.selectedSourceRows?.length ?? batch.acceptedCount} applied in draft v${batch.appliedVersion}`
+                        : 'not applied'}
+                    </p>
+                    {batch.selectedSourceRows && (
+                      <details>
+                        <summary>Selected source rows for this import</summary>
+                        <p className="selected-row-summary">
+                          {batch.selectedSourceRows.join(', ')}
+                        </p>
+                      </details>
+                    )}
+                  </div>
                 ))}
               </>
             )}

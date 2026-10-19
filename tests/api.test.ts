@@ -2080,6 +2080,7 @@ test('PR-06 import preview lineage is scoped, keyed and applied only with matchi
   assert.equal(simultaneousResponse.body.version, 2);
   assert.equal(saved.imports[0].appliedVersion, 2);
   assert.equal(saved.imports[0].sourceKind, 'csv');
+  assert.equal(saved.imports[0].selectedSourceRows, null);
   assert.ok(!JSON.stringify(saved.imports).includes('TEST-IMPORT'));
   const replay = (await send(preparer, 'put', `/cases/${c.id}`, importRequest).expect(200)).body;
   assert.equal(replay.version, 2);
@@ -2215,6 +2216,7 @@ test('selected valid preview rows apply atomically while invalid and unselected 
   );
   assert.equal(saved.version, c.version + 1);
   assert.equal(saved.imports[0].appliedVersion, saved.version);
+  assert.deepEqual(saved.imports[0].selectedSourceRows, [2, 5]);
   const lineage = async () =>
     (
       await db.pool.query(
@@ -2229,10 +2231,13 @@ test('selected valid preview rows apply atomically while invalid and unselected 
     (await send(operator, 'put', `/cases/${c.id}`, request).expect(200)).body.version,
     2,
   );
-  await send(operator, 'put', `/cases/${c.id}`, {
-    expectedVersion: saved.version,
-    payload: { ...saved.payload, destination: 'Updated after import' },
-  }).expect(200);
+  const edited = (
+    await send(operator, 'put', `/cases/${c.id}`, {
+      expectedVersion: saved.version,
+      payload: { ...saved.payload, destination: 'Updated after import' },
+    }).expect(200)
+  ).body;
+  assert.deepEqual(edited.imports[0].selectedSourceRows, [2, 5]);
   assert.deepEqual(await lineage(), applied);
   await assert.rejects(
     db.tx({ userId: user(2), tenantId: operator.tenant }, (client) =>

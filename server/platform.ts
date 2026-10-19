@@ -556,7 +556,7 @@ export class Platform {
       ).rows;
       const imports = (
         await db.query(
-          'SELECT id,declared_source_kind AS "sourceKind",accepted_count AS "acceptedCount",error_count AS "errorCount",applied_version AS "appliedVersion",created_at AS "createdAt" FROM import_batches WHERE case_id=$1 ORDER BY created_at DESC LIMIT 10',
+          'SELECT id,declared_source_kind AS "sourceKind",accepted_count AS "acceptedCount",error_count AS "errorCount",applied_version AS "appliedVersion",selected_source_rows AS "selectedSourceRows",created_at AS "createdAt" FROM import_batches WHERE case_id=$1 ORDER BY created_at DESC LIMIT 10',
           [id],
         )
       ).rows;
