@@ -164,7 +164,7 @@ test('restore drill rejects unapproved source names before opening a connection'
   }
 });
 
-test('interrupted disposable restore removes its database and archive', async (t) => {
+test('delayed and interrupted disposable restores remove their databases and archives', async (t) => {
   const configured = process.env.DATABASE_URL;
   if (!configured || !/^\/etravel_check_\d+_[0-9a-f]+$/.test(new URL(configured).pathname)) {
     t.skip('requires the disposable API check database');
@@ -190,6 +190,18 @@ test('interrupted disposable restore removes its database and archive', async (t
   try {
     const beforeDatabases = await databases();
     const beforeArchives = archives();
+    const delayed = await promisify(execFile)(
+      process.execPath,
+      ['--import', 'tsx', 'scripts/check.ts', 'restore'],
+      {
+        env: { ...process.env, RESTORE_DRILL_TEST_DELAYED_TARGET_CLOSE: '1' },
+        windowsHide: true,
+        timeout: 60000,
+      },
+    );
+    assert.match(delayed.stdout, /PASS: isolated restore matched \d+ tables/);
+    assert.deepEqual(await databases(), beforeDatabases);
+    assert.deepEqual(archives(), beforeArchives);
     await assert.rejects(
       promisify(execFile)(process.execPath, ['--import', 'tsx', 'scripts/check.ts', 'restore'], {
         env: { ...process.env, RESTORE_DRILL_TEST_INTERRUPT_AFTER_CREATE: '1' },

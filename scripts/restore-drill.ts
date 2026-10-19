@@ -55,7 +55,10 @@ const command = (tool: string, args: string[]) =>
   );
 const admin = new pg.Pool({ connectionString: adminUrl.href });
 let created = false,
-  interrupted = false;
+  interrupted = false,
+  completedTables: number | undefined,
+  held: pg.Client | undefined,
+  observedHeldSession: boolean | undefined;
 const onInterrupt = () => {
   interrupted = true;
   process.exitCode = 130;
@@ -124,16 +127,50 @@ try {
       throw new Error(`Source changed during restore drill: ${table}. Retry without local writes.`);
   for (const table of Object.keys(before))
     if (before[table] !== after[table]) throw new Error(`Restore mismatch: ${table}`);
-  console.log(
-    `PASS: isolated restore matched ${Object.keys(before).length} tables and retained the non-bypass runtime role.`,
-  );
+  completedTables = Object.keys(before).length;
+  if (disposable && process.env.RESTORE_DRILL_TEST_DELAYED_TARGET_CLOSE === '1') {
+    const testClient = new pg.Client({ connectionString: target.href });
+    await testClient.connect();
+    held = testClient;
+  }
 } finally {
   try {
-    if (created) await admin.query(`DROP DATABASE "${name}" WITH (FORCE)`);
+    if (created) {
+      // pg Pool.end() can resolve before its last socket has closed.
+      let sessions = await admin.query('SELECT 1 FROM pg_stat_activity WHERE datname=$1 LIMIT 1', [
+        name,
+      ]);
+      if (held) {
+        observedHeldSession = Boolean(sessions.rowCount);
+        const closing = held;
+        held = undefined;
+        if (observedHeldSession)
+          setTimeout(() => void closing.end().catch(() => (process.exitCode = 1)), 250);
+        else await closing.end();
+      }
+      for (let attempt = 0; sessions.rowCount && attempt < 20; attempt++) {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        sessions = await admin.query('SELECT 1 FROM pg_stat_activity WHERE datname=$1 LIMIT 1', [
+          name,
+        ]);
+      }
+      if (sessions.rowCount)
+        throw new Error(
+          `Restore cleanup blocked for disposable database ${name}: active sessions remain.`,
+        );
+      await admin.query(`DROP DATABASE "${name}"`);
+    }
   } finally {
+    if (held) await held.end().catch(() => (process.exitCode = 1));
     await admin.end();
     if (contained(local, folder)) rmSync(folder, { recursive: true, force: true });
     process.off('SIGINT', onInterrupt);
     process.off('SIGTERM', onTerminate);
   }
 }
+if (observedHeldSession === false)
+  throw new Error('Test target session was not observed during cleanup.');
+if (completedTables !== undefined)
+  console.log(
+    `PASS: isolated restore matched ${completedTables} tables and retained the non-bypass runtime role.`,
+  );
