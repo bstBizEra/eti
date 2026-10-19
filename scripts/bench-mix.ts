@@ -12,3 +12,18 @@ export function benchmarkRequest(index: number, seedCount: number) {
             : cycle % seedCount;
   return { kind, actorIndex };
 }
+
+export function benchmarkPageMatches(page: unknown, draftId: string, submittedId: string) {
+  if (!page || typeof page !== 'object') return false;
+  const { items, total } = page as { items?: unknown; total?: unknown };
+  return (
+    total === 2 &&
+    Array.isArray(items) &&
+    items.length === 2 &&
+    [draftId, submittedId].every(
+      (id) =>
+        items.filter((item) => item && typeof item === 'object' && 'id' in item && item.id === id)
+          .length === 1,
+    )
+  );
+}

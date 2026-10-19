@@ -3,7 +3,7 @@ import { Worker } from 'node:worker_threads';
 import { setTimeout as delay } from 'node:timers/promises';
 import { performance } from 'node:perf_hooks';
 import pg from 'pg';
-import { benchmarkRequest } from './bench-mix.js';
+import { benchmarkPageMatches, benchmarkRequest } from './bench-mix.js';
 
 const target = process.env.DATABASE_URL ? new URL(process.env.DATABASE_URL) : undefined;
 if (
@@ -176,6 +176,42 @@ try {
     await submitted.arrayBuffer();
     quoteIds.push(id);
   }
+  const concurrentStarted = performance.now();
+  let concurrentInFlight = 0,
+    concurrentPeak = 0;
+  const concurrentReads = await Promise.all(
+    sessions.map(async (_, actorIndex) => {
+      concurrentInFlight++;
+      concurrentPeak = Math.max(concurrentPeak, concurrentInFlight);
+      const began = performance.now();
+      try {
+        const response = await request('read', actorIndex);
+        const page: unknown = await response.json();
+        return {
+          valid:
+            response.status === 200 &&
+            benchmarkPageMatches(page, draftIds[actorIndex], quoteIds[actorIndex]),
+          ms: performance.now() - began,
+        };
+      } catch {
+        return { valid: false, ms: performance.now() - began };
+      } finally {
+        concurrentInFlight--;
+      }
+    }),
+  );
+  if (
+    concurrentPeak !== 100 ||
+    concurrentInFlight !== 0 ||
+    concurrentReads.some(({ valid }) => !valid)
+  )
+    throw new Error('100-session concurrent read or tenant-isolation probe failed.');
+  const concurrentProbe = {
+    sessions: concurrentReads.length,
+    clientPeakInFlight: concurrentPeak,
+    elapsedMs: Math.round(performance.now() - concurrentStarted),
+    maxReadMs: Math.round(Math.max(...concurrentReads.map(({ ms }) => ms))),
+  };
   const databaseStatsSql =
     'SELECT numbackends,xact_commit,xact_rollback,deadlocks,temp_bytes,pg_database_size(current_database()) AS bytes FROM pg_stat_database WHERE datname=current_database()';
   const dbStart = (await db.query(databaseStatsSql)).rows[0],
@@ -188,7 +224,11 @@ try {
     },
     failures = { read: 0, write: 0, quote: 0, import: 0 },
     inflight = new Set<Promise<void>>(),
-    usersTouched = new Set<number>();
+    usersTouched = new Set<number>(),
+    successfulUsersByMinute = Array.from(
+      { length: Math.floor(seconds / 60) },
+      () => new Set<number>(),
+    );
   let lateSlots = 0,
     capacitySlots = 0,
     maxScheduleLagMs = 0,
@@ -283,7 +323,10 @@ try {
             const response = await request(kind, actorIndex, caseId);
             await response.arrayBuffer();
             if (response.status !== (kind === 'read' ? 200 : 201)) failures[kind]++;
-            else times[kind].push(performance.now() - began);
+            else {
+              times[kind].push(performance.now() - began);
+              successfulUsersByMinute[Math.floor(window / 1200)]?.add(actorIndex);
+            }
           } catch {
             failures[kind]++;
           }
@@ -325,7 +368,9 @@ try {
       workload:
         '50 ms arrivals: 60% customer list reads, 25% draft creates, 10% synthetic quotes, 5% manifest previews; no async import job',
       seededUsers: sessions.length,
+      concurrentProbe,
       usersTouched: usersTouched.size,
+      successfulActorsByScheduledFullMinute: successfulUsersByMinute.map((users) => users.size),
       peakInFlight,
       requestedRps: rate,
       planned,
