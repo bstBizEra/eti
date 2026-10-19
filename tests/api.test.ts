@@ -1,6 +1,6 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, generateKeyPairSync, randomUUID, sign } from 'node:crypto';
 import request from 'supertest';
 import type { INestApplication } from '@nestjs/common';
 import { createApp } from '../server/app.js';
@@ -1459,6 +1459,131 @@ test('QA-02 OIDC callback rejects expired and replayed state without creating a 
     .expect(400)
     .expect(({ body }) => assert.equal(body.error.code, 'OIDC_REPLAY'));
   await agent.get('/api/v1/auth/session').expect(401);
+});
+
+test('QA-02 OIDC code and PKCE exchange creates a session without self-provisioning access', async () => {
+  const issuer = 'https://synthetic-issuer.example',
+    clientId = 'synthetic-client',
+    subject = `synthetic-${randomUUID()}`,
+    redirectUri = `${origin}/api/v1/auth/callback`,
+    priorFetch = globalThis.fetch,
+    priorEnv = Object.fromEntries(
+      ['OIDC_ISSUER', 'OIDC_CLIENT_ID', 'OIDC_CLIENT_SECRET', 'OIDC_REDIRECT_URI'].map((key) => [
+        key,
+        process.env[key],
+      ]),
+    ),
+    { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 }),
+    encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  let nonce = '',
+    challenge = '',
+    tokenCalls = 0;
+  try {
+    process.env.OIDC_ISSUER = issuer;
+    process.env.OIDC_CLIENT_ID = clientId;
+    process.env.OIDC_CLIENT_SECRET = 'synthetic-secret';
+    process.env.OIDC_REDIRECT_URI = redirectUri;
+    globalThis.fetch = async (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (url === `${issuer}/.well-known/openid-configuration`)
+        return Response.json({
+          issuer,
+          authorization_endpoint: `${issuer}/authorize`,
+          token_endpoint: `${issuer}/token`,
+          jwks_uri: `${issuer}/jwks`,
+          response_types_supported: ['code'],
+          subject_types_supported: ['public'],
+          id_token_signing_alg_values_supported: ['RS256'],
+          code_challenge_methods_supported: ['S256'],
+        });
+      if (url === `${issuer}/jwks`)
+        return Response.json({
+          keys: [{ ...publicKey.export({ format: 'jwk' }), kid: 'test-key' }],
+        });
+      if (url === `${issuer}/token`) {
+        const form = new URLSearchParams(init?.body as string);
+        assert.equal(form.get('grant_type'), 'authorization_code');
+        assert.equal(form.get('redirect_uri'), redirectUri);
+        assert.equal(form.get('code'), 'synthetic-code');
+        assert.equal(
+          createHash('sha256')
+            .update(form.get('code_verifier') ?? '')
+            .digest('base64url'),
+          challenge,
+        );
+        const now = Math.floor(Date.now() / 1000);
+        const payload = `${encode({ alg: 'RS256', kid: 'test-key' })}.${encode({
+          iss: issuer,
+          sub: subject,
+          aud: clientId,
+          iat: now,
+          exp: now + 300,
+          nonce,
+          name: 'Synthetic OIDC Traveller',
+        })}`;
+        tokenCalls++;
+        return Response.json({
+          access_token: 'synthetic-access-token',
+          token_type: 'Bearer',
+          id_token: `${payload}.${sign('RSA-SHA256', Buffer.from(payload), privateKey).toString('base64url')}`,
+        });
+      }
+      throw new Error(`Unexpected synthetic OIDC request: ${url}`);
+    };
+    const agent = request.agent(app.getHttpServer());
+    const login = await agent.get('/api/v1/auth/login').expect(302);
+    const authorization = new URL(login.headers.location);
+    assert.equal(authorization.origin, issuer);
+    assert.equal(authorization.searchParams.get('redirect_uri'), redirectUri);
+    assert.equal(authorization.searchParams.get('code_challenge_method'), 'S256');
+    nonce = authorization.searchParams.get('nonce') ?? '';
+    challenge = authorization.searchParams.get('code_challenge') ?? '';
+    assert.ok(nonce && challenge);
+    const state = authorization.searchParams.get('state');
+    assert.ok(state);
+    await agent
+      .get(`/api/v1/auth/callback?code=synthetic-code&state=${state}`)
+      .expect(302)
+      .expect('Location', origin);
+    await agent.get('/api/v1/auth/session').expect(200);
+    await agent.get('/api/v1/cases').expect(403);
+    const linked = await db.pool.query('SELECT id FROM users WHERE issuer=$1 AND subject=$2', [
+      issuer,
+      subject,
+    ]);
+    assert.equal(linked.rowCount, 1);
+    assert.equal(
+      (
+        await db.pool.query('SELECT count(*)::int AS n FROM memberships WHERE user_id=$1', [
+          linked.rows[0].id,
+        ])
+      ).rows[0].n,
+      0,
+    );
+    await agent
+      .get(`/api/v1/auth/callback?code=synthetic-code&state=${state}`)
+      .expect(400)
+      .expect(({ body }) => assert.equal(body.error.code, 'OIDC_STATE'));
+    const rejected = request.agent(app.getHttpServer());
+    const retry = await rejected.get('/api/v1/auth/login').expect(302);
+    const rejectedAuthorization = new URL(retry.headers.location);
+    challenge = rejectedAuthorization.searchParams.get('code_challenge') ?? '';
+    nonce = 'incorrect-synthetic-nonce';
+    await rejected
+      .get(
+        `/api/v1/auth/callback?code=synthetic-code&state=${rejectedAuthorization.searchParams.get('state')}`,
+      )
+      .expect(401)
+      .expect(({ body }) => assert.equal(body.error.code, 'OIDC_VERIFICATION'));
+    assert.equal(tokenCalls, 2);
+    await rejected.get('/api/v1/auth/session').expect(401);
+  } finally {
+    globalThis.fetch = priorFetch;
+    for (const [key, value] of Object.entries(priorEnv)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
 });
 
 test('QA-22/26 officer grants enforce the active role and selected agency at API and RLS layers', async () => {
