@@ -20,13 +20,18 @@ export class Auth {
   private oidc() {
     if (!process.env.OIDC_ISSUER || !process.env.OIDC_CLIENT_ID || !process.env.OIDC_CLIENT_SECRET)
       fail(503, 'IDENTITY_UNCONFIGURED', 'Sign-in provider is not configured.');
-    return (this.oidcConfig ??= oidc.discovery(
-      new URL(process.env.OIDC_ISSUER!),
-      process.env.OIDC_CLIENT_ID!,
-      process.env.OIDC_CLIENT_SECRET!,
-      undefined,
-      { execute: [oidc.enableNonRepudiationChecks] },
-    ));
+    return (this.oidcConfig ??= oidc
+      .discovery(
+        new URL(process.env.OIDC_ISSUER!),
+        process.env.OIDC_CLIENT_ID!,
+        process.env.OIDC_CLIENT_SECRET!,
+        undefined,
+        { execute: [oidc.enableNonRepudiationChecks] },
+      )
+      .catch((error) => {
+        this.oidcConfig = undefined;
+        throw error;
+      }));
   }
   checkOrigin(req: Request) {
     if (req.headers.origin !== this.db.config.origin)

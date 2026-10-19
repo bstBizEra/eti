@@ -1478,6 +1478,7 @@ test('QA-02 OIDC code and PKCE exchange creates a session without self-provision
   let nonce = '',
     challenge = '',
     tokenCalls = 0,
+    discoveryAttempts = 0,
     invalidSignature = false,
     oidcApp: INestApplication | undefined;
   try {
@@ -1487,7 +1488,8 @@ test('QA-02 OIDC code and PKCE exchange creates a session without self-provision
     process.env.OIDC_REDIRECT_URI = redirectUri;
     globalThis.fetch = async (input, init) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-      if (url === `${issuer}/.well-known/openid-configuration`)
+      if (url === `${issuer}/.well-known/openid-configuration`) {
+        if (++discoveryAttempts === 1) return Response.json({}, { status: 503 });
         return Response.json({
           issuer,
           authorization_endpoint: `${issuer}/authorize`,
@@ -1498,6 +1500,7 @@ test('QA-02 OIDC code and PKCE exchange creates a session without self-provision
           id_token_signing_alg_values_supported: ['RS256'],
           code_challenge_methods_supported: ['S256'],
         });
+      }
       if (url === `${issuer}/jwks`)
         return Response.json({
           keys: [{ ...publicKey.export({ format: 'jwk' }), kid: 'test-key' }],
@@ -1534,7 +1537,10 @@ test('QA-02 OIDC code and PKCE exchange creates a session without self-provision
     };
     oidcApp = await createApp(db.config);
     const agent = request.agent(oidcApp.getHttpServer());
+    await agent.get('/api/v1/auth/login').expect(500);
+    await agent.get('/api/v1/auth/session').expect(401);
     const login = await agent.get('/api/v1/auth/login').expect(302);
+    assert.equal(discoveryAttempts, 2);
     const authorization = new URL(login.headers.location);
     assert.equal(authorization.origin, issuer);
     assert.equal(authorization.searchParams.get('redirect_uri'), redirectUri);
@@ -1594,6 +1600,7 @@ test('QA-02 OIDC code and PKCE exchange creates a session without self-provision
       .expect(({ body }) => assert.equal(body.error.code, 'OIDC_VERIFICATION'));
     assert.equal(tokenCalls, 3);
     await forged.get('/api/v1/auth/session').expect(401);
+    assert.equal(discoveryAttempts, 2);
   } finally {
     try {
       await oidcApp?.close();
