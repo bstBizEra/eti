@@ -45,8 +45,8 @@ export function App() {
     [error, setError] = useState<ApiError | null>(null),
     [busy, setBusy] = useState(false),
     [cases, setCases] = useState<CaseSummary[]>([]),
-    [casePage, setCasePage] = useState<CasePage | null>(null),
-    [tourPage, setTourPage] = useState<CasePage | null>(null),
+    [casePageState, setCasePage] = useState<(CasePage & { key: string }) | null>(null),
+    [tourPageState, setTourPage] = useState<(CasePage & { key: string }) | null>(null),
     [tourSearchInput, setTourSearchInput] = useState(''),
     [tourSearch, setTourSearch] = useState(''),
     [tourOffset, setTourOffset] = useState(0),
@@ -67,6 +67,9 @@ export function App() {
     } | null>(null),
     [revision, setRevision] = useState(0),
     [lao, setLao] = useState(false);
+  const workspaceKey = me ? `${me.userId}:${me.tenantId}:${me.role}` : '';
+  const casePage = casePageState?.key === workspaceKey ? casePageState : null;
+  const tourPage = tourPageState?.key === workspaceKey ? tourPageState : null;
   useEffect(() => {
     const abort = new AbortController();
     api<Me>('/me', null, 'GET', undefined, abort.signal)
@@ -148,7 +151,7 @@ export function App() {
     });
     setCasePage(null);
     api<CasePage>('/cases/page?' + query, me, 'GET', undefined, abort.signal)
-      .then(setCasePage)
+      .then((result) => setCasePage({ ...result, key: workspaceKey }))
       .catch((error) => {
         if (!abort.signal.aborted) setError(error as ApiError);
       });
@@ -165,7 +168,7 @@ export function App() {
     });
     setTourPage(null);
     api<CasePage>('/cases/page?' + query, me, 'GET', undefined, abort.signal)
-      .then(setTourPage)
+      .then((result) => setTourPage({ ...result, key: workspaceKey }))
       .catch((error) => {
         if (!abort.signal.aborted) setError(error as ApiError);
       });
@@ -463,6 +466,8 @@ export function App() {
                   void act(async () => {
                     const user = await api<Me>('/me', { ...me, tenantId });
                     setCases([]);
+                    setCasePage(null);
+                    setTourPage(null);
                     setReviewPage(null);
                     setReviewStatus('all');
                     setReviewReference('');

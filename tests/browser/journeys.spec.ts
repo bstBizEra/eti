@@ -617,6 +617,47 @@ test('workspace choice and partial Lao language stay explicit, with sign-out on 
   await expect(page.getByRole('heading', { name: 'Welcome to eTravel' })).toBeVisible();
 });
 
+test('switching tenant never renders the previous paged application list', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel('Demonstration account').selectOption({ label: 'Mali · traveller' });
+  await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
+  const me = await (await page.request.get('/api/v1/me')).json();
+  const created = await page.request.post('/api/v1/cases', {
+    headers: { Origin: 'http://127.0.0.1:5182', 'X-CSRF-Token': me.csrf },
+    data: {
+      kind: 'individual',
+      destination: 'Synthetic tenant isolation trip',
+      startDate: '2026-12-01',
+      endDate: '2026-12-02',
+      travellers: [],
+      itinerary: [],
+    },
+  });
+  expect(created.ok(), await created.text()).toBe(true);
+  const reference = (await created.json()).reference;
+  await page.getByRole('link', { name: 'Insure Application' }).click();
+  await expect(page.locator('#main-content')).toContainText(reference);
+  await page
+    .getByLabel('Workspace', { exact: true })
+    .selectOption('00000000-0000-4000-8000-000000000102');
+  await expect(page.getByRole('link', { name: 'Tele Tour Contract' })).toBeVisible();
+  await page.evaluate((oldReference) => {
+    document.body.dataset.tenantFlash = 'false';
+    new MutationObserver(() => {
+      if (document.querySelector('#main-content')?.textContent?.includes(oldReference))
+        document.body.dataset.tenantFlash = 'true';
+    }).observe(document.querySelector('#main-content')!, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
+  }, reference);
+  await page.getByRole('link', { name: 'Insure Application' }).click();
+  await expect(page.getByText(/matching applications · showing/)).toBeVisible();
+  await expect(page.locator('body')).toHaveAttribute('data-tenant-flash', 'false');
+  await expect(page.locator('#main-content')).not.toContainText(reference);
+});
+
 test('group navigation remains keyboard reachable at a 320px reflow width', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 720 });
   await page.goto('/');
