@@ -2138,6 +2138,51 @@ test('PR-06 import preview lineage is scoped, keyed and applied only with matchi
   assert.equal(changed.version, 3);
   await send(preparer, 'put', `/cases/${c.id}`, importRequest).expect(409);
 });
+
+test('case import history pages older batches without exposing another tenant or source values', async () => {
+  const operator = await actor(2),
+    unrelated = await actor(5),
+    c = await create(operator, 'group'),
+    csv =
+      'name,nationality,birthDate,documentNumber\nSynthetic History,LA,1990-01-01,TEST-HISTORY\n';
+  const ids: string[] = [];
+  for (let i = 0; i < 12; i++) {
+    const preview = (
+      await send(operator, 'post', '/imports/preview', {
+        caseId: c.id,
+        sourceKind: 'csv',
+        csv,
+      }).expect(201)
+    ).body;
+    ids.push(preview.batchId);
+  }
+  const detail = (await operator.agent.get(`/api/v1/cases/${c.id}`).expect(200)).body;
+  assert.equal(detail.imports.length, 10);
+  assert.ok(detail.importsNextCursor);
+  await send(operator, 'post', '/imports/preview', {
+    caseId: c.id,
+    sourceKind: 'csv',
+    csv,
+  }).expect(201);
+  const older = (
+    await operator.agent
+      .get(`/api/v1/cases/${c.id}/imports?cursor=${encodeURIComponent(detail.importsNextCursor)}`)
+      .expect(200)
+  ).body;
+  assert.deepEqual(
+    older.items.map((item: { id: string }) => item.id),
+    ids.slice(0, 2).reverse(),
+  );
+  assert.equal(older.nextCursor, null);
+  assert.ok(!JSON.stringify({ detail: detail.imports, older }).includes('TEST-HISTORY'));
+  await unrelated.agent.get(`/api/v1/cases/${c.id}/imports`).expect(404);
+  await operator.agent.get(`/api/v1/cases/${c.id}/imports?cursor=invalid`).expect(400);
+  await operator.agent
+    .get(
+      `/api/v1/cases/${c.id}/imports?cursor=${encodeURIComponent('2026-02-30T00:00:00.000000Z|' + ids[0])}`,
+    )
+    .expect(400);
+});
 test('invalid manifest preview counts unique valid rows but cannot apply a partial roster', async () => {
   const operator = await actor(2),
     c = await create(operator, 'group');

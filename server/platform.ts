@@ -10,6 +10,7 @@ import {
   type Context,
   type CaseDetail,
   type CaseSummary,
+  type ImportPage,
   type Quote,
   type Payment,
   type Profile,
@@ -447,6 +448,46 @@ export class Platform {
       };
     });
   }
+  private async importHistoryPage(
+    db: PoolClient,
+    id: string,
+    input: unknown = {},
+  ): Promise<ImportPage> {
+    const { cursor } = z
+      .object({ cursor: z.string().max(100).optional() })
+      .strict()
+      .parse(input);
+    const match = cursor?.match(/^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z)\|([0-9a-f-]{36})$/);
+    const date = match ? new Date(match[1]) : null;
+    if (
+      cursor !== undefined &&
+      (!match ||
+        !date ||
+        Number.isNaN(date.valueOf()) ||
+        match[1].startsWith('0000-') ||
+        date.toISOString().slice(0, 19) !== match[1].slice(0, 19) ||
+        !uuid.safeParse(match[2]).success)
+    )
+      fail(400, 'INVALID_CURSOR', 'Import page cursor is invalid.');
+    const rows = (
+      await db.query(
+        `SELECT id,declared_source_kind AS "sourceKind",accepted_count AS "acceptedCount",error_count AS "errorCount",applied_version AS "appliedVersion",selected_source_rows AS "selectedSourceRows",created_at AS "createdAt",to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_at FROM import_batches WHERE case_id=$1${match ? ' AND (created_at,id)<($2::timestamptz,$3::uuid)' : ''} ORDER BY created_at DESC,id DESC LIMIT 11`,
+        match ? [id, match[1], match[2]] : [id],
+      )
+    ).rows;
+    const last = rows[9];
+    return {
+      items: rows.slice(0, 10).map(({ cursor_at: _cursorAt, ...item }) => item),
+      nextCursor: rows.length > 10 ? `${last.cursor_at}|${last.id}` : null,
+    };
+  }
+  async importsPage(ctx: Context, id: string, input: unknown): Promise<ImportPage> {
+    roles(ctx, ['customer', 'preparer', 'submitter']);
+    return this.db.tx(ctx, async (db) => {
+      await this.row(db, id);
+      return this.importHistoryPage(db, id, input);
+    });
+  }
   async detail(ctx: Context, id: string): Promise<CaseDetail> {
     roles(ctx, ['customer', 'preparer', 'submitter']);
     return this.db.tx(ctx, async (db) => {
@@ -554,12 +595,7 @@ export class Platform {
           [id],
         )
       ).rows;
-      const imports = (
-        await db.query(
-          'SELECT id,declared_source_kind AS "sourceKind",accepted_count AS "acceptedCount",error_count AS "errorCount",applied_version AS "appliedVersion",selected_source_rows AS "selectedSourceRows",created_at AS "createdAt" FROM import_batches WHERE case_id=$1 ORDER BY created_at DESC LIMIT 10',
-          [id],
-        )
-      ).rows;
+      const importPage = await this.importHistoryPage(db, id);
       return {
         ...this.summary(row, p, await this.status(db, row, decisions, bind?.status)),
         payload: p,
@@ -585,7 +621,8 @@ export class Platform {
         insurerTask,
         audit,
         errors: validateInsuranceSubmission(p),
-        imports,
+        imports: importPage.items,
+        importsNextCursor: importPage.nextCursor,
       };
     });
   }

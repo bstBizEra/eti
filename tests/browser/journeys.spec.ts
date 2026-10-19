@@ -219,6 +219,26 @@ test('purchaser explicitly selects valid rows from an errorful manifest before s
   await expect(page.getByText('CSV · 21 valid · 1 error · 2 applied in draft v2')).toBeVisible();
   await page.getByText('Selected source rows for this import').click();
   await expect(page.getByText('2, 23', { exact: true })).toBeVisible();
+  const me = await (await page.request.get('/api/v1/me')).json();
+  for (let i = 0; i < 10; i++) {
+    const response = await page.request.post('/api/v1/imports/preview', {
+      headers: {
+        Origin: 'http://127.0.0.1:5182',
+        'X-CSRF-Token': me.csrf,
+        'X-Tenant-ID': me.tenantId,
+      },
+      data: {
+        caseId,
+        sourceKind: 'csv',
+        csv: 'name,nationality,birthDate,documentNumber\nSynthetic Later,LA,1990-01-01,TEST-LATER\n',
+      },
+    });
+    expect(response.ok(), await response.text()).toBe(true);
+  }
+  await page.reload();
+  await expect(page.getByText('CSV · 21 valid · 1 error · 2 applied in draft v2')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Load older import previews' }).click();
+  await expect(page.getByText('CSV · 21 valid · 1 error · 2 applied in draft v2')).toBeVisible();
 });
 
 test('manifest preview pages errors while the report retains every location', async ({ page }) => {

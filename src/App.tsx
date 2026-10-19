@@ -653,7 +653,7 @@ export function App() {
             />
           ) : route.startsWith('case/') ? (
             detail ? (
-              <ApplicationDetail detail={detail} me={me} busy={busy} act={act} />
+              <ApplicationDetail key={detail.id} detail={detail} me={me} busy={busy} act={act} />
             ) : (
               <div className="panel loading" role="status">
                 Loading application…

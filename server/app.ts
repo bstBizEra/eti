@@ -205,6 +205,9 @@ class Api {
   @Get('cases/:id') async detail(@Req() req: Request, @Param('id') id: string) {
     return this.platform.detail(await this.auth.context(req), id);
   }
+  @Get('cases/:id/imports') async importsPage(@Req() req: Request, @Param('id') id: string) {
+    return this.platform.importsPage(await this.auth.context(req), id, req.query);
+  }
   @Put('cases/:id') async update(
     @Req() req: Request,
     @Param('id') id: string,

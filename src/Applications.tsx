@@ -17,7 +17,13 @@ import {
   Upload,
   LockKeyhole,
 } from 'lucide-react';
-import type { Application, CaseDetail, Traveller, FieldError } from '../shared/contracts';
+import type {
+  Application,
+  CaseDetail,
+  ImportPage,
+  Traveller,
+  FieldError,
+} from '../shared/contracts';
 import { api, ApiError, label, money, date, emptyTraveller, type ActionProps } from './lib';
 import { Field, Badge, PageHeading } from './components';
 import { BorderPicker, PlacePicker, useLaoReferences } from './references';
@@ -203,7 +209,48 @@ export function ApplicationDetail({
     [paymentMethod, setPaymentMethod] = useState<'card' | 'lao_qr'>('lao_qr'),
     [insurerId, setInsurerId] = useState('demo-a'),
     [productId, setProductId] = useState('gold-demo'),
-    [bindOutcome, setBindOutcome] = useState('confirm');
+    [bindOutcome, setBindOutcome] = useState('confirm'),
+    [imports, setImports] = useState(d.imports),
+    [importsNextCursor, setImportsNextCursor] = useState(d.importsNextCursor),
+    [importsBusy, setImportsBusy] = useState(false),
+    [importsError, setImportsError] = useState(false);
+  const importAbort = useRef<AbortController | null>(null);
+  useEffect(() => {
+    setImports(d.imports);
+    setImportsNextCursor(d.importsNextCursor);
+    setImportsBusy(false);
+    setImportsError(false);
+    return () => {
+      importAbort.current?.abort();
+      importAbort.current = null;
+    };
+  }, [d.id, d.imports, d.importsNextCursor, me.tenantId]);
+  async function loadOlderImports() {
+    if (!importsNextCursor || importAbort.current) return;
+    const abort = new AbortController();
+    importAbort.current = abort;
+    setImportsBusy(true);
+    setImportsError(false);
+    try {
+      const query = new URLSearchParams({ cursor: importsNextCursor });
+      const page = await api<ImportPage>(
+        `/cases/${d.id}/imports?${query}`,
+        me,
+        'GET',
+        undefined,
+        abort.signal,
+      );
+      if (!abort.signal.aborted) {
+        setImports((current) => [...current, ...page.items]);
+        setImportsNextCursor(page.nextCursor);
+      }
+    } catch {
+      if (!abort.signal.aborted) setImportsError(true);
+    } finally {
+      if (!abort.signal.aborted) setImportsBusy(false);
+      if (importAbort.current === abort) importAbort.current = null;
+    }
+  }
   useEffect(() => {
     setAttested(false);
     setAccepted(false);
@@ -704,10 +751,10 @@ export function ApplicationDetail({
           )}
           <div className="panel activity">
             <h3>Activity</h3>
-            {d.imports.length > 0 && (
+            {imports.length > 0 && (
               <>
                 <h3>Manifest previews</h3>
-                {d.imports.map((batch) => (
+                {imports.map((batch) => (
                   <div key={batch.id}>
                     <p>
                       {batch.sourceKind.toUpperCase()} · {batch.acceptedCount} valid ·{' '}
@@ -726,6 +773,19 @@ export function ApplicationDetail({
                     )}
                   </div>
                 ))}
+                {importsNextCursor && (
+                  <button
+                    className="button secondary"
+                    type="button"
+                    disabled={importsBusy}
+                    onClick={() => void loadOlderImports()}
+                  >
+                    {importsBusy ? 'Loading older previews…' : 'Load older import previews'}
+                  </button>
+                )}
+                {importsError && (
+                  <p role="alert">Could not load older import previews. Try again.</p>
+                )}
               </>
             )}
             {d.audit.map((a, i) => (

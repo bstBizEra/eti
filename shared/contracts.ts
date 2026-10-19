@@ -139,16 +139,19 @@ export type CaseDetail = CaseSummary & {
   insurerTask: { status: string } | null;
   audit: { action: string; createdAt: string; actor: string }[];
   errors: FieldError[];
-  imports: {
-    id: string;
-    sourceKind: string;
-    acceptedCount: number;
-    errorCount: number;
-    appliedVersion: number | null;
-    selectedSourceRows: number[] | null;
-    createdAt: string;
-  }[];
+  imports: ImportBatch[];
+  importsNextCursor: string | null;
 };
+export type ImportBatch = {
+  id: string;
+  sourceKind: string;
+  acceptedCount: number;
+  errorCount: number;
+  appliedVersion: number | null;
+  selectedSourceRows: number[] | null;
+  createdAt: string;
+};
+export type ImportPage = { items: ImportBatch[]; nextCursor: string | null };
 export type Quote = {
   id: string;
   insurerId: string;
