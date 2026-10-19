@@ -439,6 +439,26 @@ test('TeleTour pages vehicle assignments and preview without losing a later trav
   expect(saved.tour.payload.vehicles[1].travellerIds).toEqual([
     saved.tour.payload.travellers[20].membershipId,
   ]);
+  const verification = page.locator('#verification');
+  await expect(verification.locator('img')).toHaveCount(20);
+  await expect(verification.getByText('Synthetic Traveller 21')).toHaveCount(0);
+  await verification.getByLabel('Traveller QR page', { exact: true }).selectOption('1');
+  await expect(verification.locator('img')).toHaveCount(1);
+  await expect(
+    verification.getByRole('img', { name: 'Verification QR for Synthetic Traveller 21' }),
+  ).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  const qrAudit = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  expect(qrAudit.violations.map((violation) => violation.id)).toEqual([]);
+  await page.goto('/#case/' + c.id);
+  await expect(verification.locator('img')).toHaveCount(20);
+  await verification.getByLabel('Traveller QR page', { exact: true }).selectOption('1');
+  await expect(verification.locator('img')).toHaveCount(1);
+  await expect(
+    verification.getByRole('img', { name: 'Verification QR for Synthetic Traveller 21' }),
+  ).toBeVisible();
 });
 
 test('group operator can submit and amend TeleTour on desktop and phone', async ({ page }) => {

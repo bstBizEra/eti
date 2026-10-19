@@ -899,6 +899,7 @@ export function TourDetail({ detail: d, me, busy, act }: ActionProps & { detail:
 }
 
 function GroupVerification({ detail: d, me, busy, act }: ActionProps & { detail: CaseDetail }) {
+  const [page, setPage] = useState(0);
   if (
     d.kind !== 'group' ||
     (d.verification.length === 0 &&
@@ -906,6 +907,11 @@ function GroupVerification({ detail: d, me, busy, act }: ActionProps & { detail:
       d.status !== 'DEMO_COMPLETE')
   )
     return null;
+  const pageSize = 20;
+  const pages = Math.ceil(d.verification.length / pageSize);
+  const currentPage = Math.min(page, Math.max(0, pages - 1));
+  const first = currentPage * pageSize;
+  const names = new Map(d.payload.travellers.map((row) => [row.membershipId, row.name]));
   return (
     <div className="panel" id="verification">
       <h2>Traveller verification QR</h2>
@@ -932,17 +938,51 @@ function GroupVerification({ detail: d, me, busy, act }: ActionProps & { detail:
           <p>Ask a submitter in this workspace to prepare the traveller QR.</p>
         ))}
       <div className="verification-grid">
-        {d.verification.map(({ token, travellerIndex, membershipId }) => (
-          <TravellerQR
-            key={token}
-            token={token}
-            name={
-              d.payload.travellers.find((traveller) => traveller.membershipId === membershipId)
-                ?.name ?? `Traveller ${travellerIndex + 1}`
-            }
-          />
-        ))}
+        {d.verification
+          .slice(first, first + pageSize)
+          .map(({ token, travellerIndex, membershipId }) => (
+            <TravellerQR
+              key={token}
+              token={token}
+              name={names.get(membershipId) ?? `Traveller ${travellerIndex + 1}`}
+            />
+          ))}
       </div>
+      {pages > 1 && (
+        <nav className="page-controls traveller-pages" aria-label="Traveller QR pages">
+          <span className="list-count">
+            Travellers {first + 1}–{Math.min(first + pageSize, d.verification.length)} of{' '}
+            {d.verification.length}
+          </span>
+          <select
+            aria-label="Traveller QR page"
+            value={currentPage}
+            onChange={(event) => setPage(Number(event.target.value))}
+          >
+            {Array.from({ length: pages }, (_, index) => (
+              <option key={index} value={index}>
+                Page {index + 1} of {pages}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            className="button secondary"
+            disabled={currentPage === 0}
+            onClick={() => setPage(currentPage - 1)}
+          >
+            Previous travellers
+          </button>
+          <button
+            type="button"
+            className="button secondary"
+            disabled={currentPage >= pages - 1}
+            onClick={() => setPage(currentPage + 1)}
+          >
+            Next travellers
+          </button>
+        </nav>
+      )}
     </div>
   );
 }
