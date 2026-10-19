@@ -628,66 +628,82 @@ export class Platform {
       .strict()
       .parse(input);
     await this.db.tx(ctx, async (db) => {
-      const row = await this.row(db, id, true);
-      if (row.status !== 'DRAFT' || row.version !== body.expectedVersion)
-        fail(
-          409,
-          'VERSION_CONFLICT',
-          'This application changed or is frozen. Refresh before editing.',
-        );
-      const tour = row.kind === 'group' ? await this.latestTour(db, id) : null;
-      if (
-        tour &&
-        !['RETURNED', 'REJECTED'].includes(this.tourStatus(await this.decisions(db, tour.id)))
-      )
-        fail(409, 'TOUR_ROSTER_FROZEN', 'The submitted TeleTour trip and roster are frozen.');
-      if (body.payload.kind !== row.kind)
-        fail(400, 'KIND_IMMUTABLE', 'Application type cannot change.');
-      if (body.importBatchId) {
-        const batch = (
-          await db.query(
-            'SELECT * FROM import_batches WHERE id=$1 AND case_id=$2 AND tenant_id=$3 FOR UPDATE',
-            [body.importBatchId, id, ctx.tenantId],
-          )
-        ).rows[0];
-        if (
-          !batch ||
-          batch.actor_id !== ctx.userId ||
-          batch.applied_version !== null ||
-          batch.error_count !== 0 ||
-          batch.accepted_count !== body.payload.travellers.length ||
-          batch.rows_digest !== this.importDigest(body.payload.travellers)
-        )
+      const apply = async () => {
+        const row = await this.row(db, id, true);
+        if (row.status !== 'DRAFT' || row.version !== body.expectedVersion)
           fail(
             409,
-            'IMPORT_CHANGED',
-            'Import preview does not match the saved manifest. Preview the current file again.',
+            'VERSION_CONFLICT',
+            'This application changed or is frozen. Refresh before editing.',
           );
-      }
-      const previous = this.payload(row);
-      const members =
-        row.kind === 'group'
-          ? this.groupTravellers(previous.travellers, body.payload.travellers)
-          : null;
-      const stored = members ? { ...body.payload, travellers: members.rows } : body.payload;
-      const rosterChanged =
-        row.kind === 'group' &&
-        contentHash(sharedTrip(previous)) !== contentHash(sharedTrip(stored));
-      if (members) await this.recordMemberships(db, ctx, id, members.created);
-      await db.query(
-        'UPDATE cases SET payload=$1,version=version+1,roster_version=roster_version+$3,updated_at=now() WHERE id=$2',
-        [encrypt(stored, `${ctx.tenantId}:${id}`, this.db.config.key), id, rosterChanged ? 1 : 0],
-      );
-      if (tour)
-        await db.query('UPDATE review_grants SET active=false WHERE snapshot_id=$1', [tour.id]);
+        const tour = row.kind === 'group' ? await this.latestTour(db, id) : null;
+        if (
+          tour &&
+          !['RETURNED', 'REJECTED'].includes(this.tourStatus(await this.decisions(db, tour.id)))
+        )
+          fail(409, 'TOUR_ROSTER_FROZEN', 'The submitted TeleTour trip and roster are frozen.');
+        if (body.payload.kind !== row.kind)
+          fail(400, 'KIND_IMMUTABLE', 'Application type cannot change.');
+        if (body.importBatchId) {
+          const batch = (
+            await db.query(
+              'SELECT * FROM import_batches WHERE id=$1 AND case_id=$2 AND tenant_id=$3 FOR UPDATE',
+              [body.importBatchId, id, ctx.tenantId],
+            )
+          ).rows[0];
+          if (
+            !batch ||
+            batch.actor_id !== ctx.userId ||
+            batch.applied_version !== null ||
+            batch.error_count !== 0 ||
+            batch.accepted_count !== body.payload.travellers.length ||
+            batch.rows_digest !== this.importDigest(body.payload.travellers)
+          )
+            fail(
+              409,
+              'IMPORT_CHANGED',
+              'Import preview does not match the saved manifest. Preview the current file again.',
+            );
+        }
+        const previous = this.payload(row);
+        const members =
+          row.kind === 'group'
+            ? this.groupTravellers(previous.travellers, body.payload.travellers)
+            : null;
+        const stored = members ? { ...body.payload, travellers: members.rows } : body.payload;
+        const rosterChanged =
+          row.kind === 'group' &&
+          contentHash(sharedTrip(previous)) !== contentHash(sharedTrip(stored));
+        if (members) await this.recordMemberships(db, ctx, id, members.created);
+        await db.query(
+          'UPDATE cases SET payload=$1,version=version+1,roster_version=roster_version+$3,updated_at=now() WHERE id=$2',
+          [encrypt(stored, `${ctx.tenantId}:${id}`, this.db.config.key), id, rosterChanged ? 1 : 0],
+        );
+        if (tour)
+          await db.query('UPDATE review_grants SET active=false WHERE snapshot_id=$1', [tour.id]);
+        if (body.importBatchId) {
+          await db.query('UPDATE import_batches SET applied_version=$1 WHERE id=$2', [
+            row.version + 1,
+            body.importBatchId,
+          ]);
+          await this.audit(db, ctx, row, 'manifest.import.applied');
+        }
+        await this.audit(db, ctx, row, 'draft.updated');
+        return id;
+      };
       if (body.importBatchId) {
-        await db.query('UPDATE import_batches SET applied_version=$1 WHERE id=$2', [
-          row.version + 1,
+        await this.command(
+          db,
+          ctx,
           body.importBatchId,
-        ]);
-        await this.audit(db, ctx, row, 'manifest.import.applied');
-      }
-      await this.audit(db, ctx, row, 'draft.updated');
+          'manifest.import.apply',
+          { actorId: ctx.userId, id, ...body },
+          apply,
+        );
+        const applied = await this.row(db, id, true);
+        if (applied.status !== 'DRAFT' || applied.version !== body.expectedVersion + 1)
+          fail(409, 'IMPORT_CHANGED', 'This imported draft changed. Refresh before editing.');
+      } else await apply();
     });
     return this.detail(ctx, id);
   }

@@ -1767,16 +1767,33 @@ test('PR-06 import preview lineage is scoped, keyed and applied only with matchi
   ).body;
   assert.equal(preview.rows.length, 1);
   assert.equal(preview.errors.length, 0);
-  const saved = (
-    await send(preparer, 'put', `/cases/${c.id}`, {
-      expectedVersion: 1,
-      payload: { ...c.payload, travellers: preview.rows },
-      importBatchId: preview.batchId,
-    }).expect(200)
-  ).body;
+  const importRequest = {
+    expectedVersion: 1,
+    payload: { ...c.payload, travellers: preview.rows },
+    importBatchId: preview.batchId,
+  };
+  const [savedResponse, simultaneousResponse] = await Promise.all([
+    send(preparer, 'put', `/cases/${c.id}`, importRequest).expect(200),
+    send(preparer, 'put', `/cases/${c.id}`, importRequest).expect(200),
+  ]);
+  const saved = savedResponse.body;
+  assert.equal(simultaneousResponse.body.version, 2);
   assert.equal(saved.imports[0].appliedVersion, 2);
   assert.equal(saved.imports[0].sourceKind, 'csv');
   assert.ok(!JSON.stringify(saved.imports).includes('TEST-IMPORT'));
+  const replay = (await send(preparer, 'put', `/cases/${c.id}`, importRequest).expect(200)).body;
+  assert.equal(replay.version, 2);
+  assert.equal(replay.imports[0].appliedVersion, 2);
+  assert.equal(
+    (
+      await db.pool.query(
+        "SELECT count(*)::int AS n FROM audit_events WHERE case_id=$1 AND action='manifest.import.applied'",
+        [c.id],
+      )
+    ).rows[0].n,
+    1,
+  );
+  await send(operator, 'put', `/cases/${c.id}`, importRequest).expect(409);
   const stored = (
     await db.pool.query('SELECT source_digest,rows_digest FROM import_batches WHERE id=$1', [
       preview.batchId,
@@ -1811,6 +1828,14 @@ test('PR-06 import preview lineage is scoped, keyed and applied only with matchi
       0,
     ),
   );
+  const changed = (
+    await send(preparer, 'put', `/cases/${c.id}`, {
+      expectedVersion: 2,
+      payload: { ...saved.payload, destination: 'Vang Vieng' },
+    }).expect(200)
+  ).body;
+  assert.equal(changed.version, 3);
+  await send(preparer, 'put', `/cases/${c.id}`, importRequest).expect(409);
 });
 test('invalid manifest preview counts unique valid rows but cannot apply a partial roster', async () => {
   const operator = await actor(2),
