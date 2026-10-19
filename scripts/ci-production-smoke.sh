@@ -26,7 +26,7 @@ postgres_uid=$(docker run --rm --entrypoint id postgres:17-alpine -u postgres)
 sudo chown "$postgres_uid" "$cert_dir/server.key"
 
 network=$(docker network create "eti-prod-smoke-$RANDOM-$$")
-database=$(docker run --detach --network "$network" --network-alias eti-db \
+database=$(docker run --detach --network "$network" --network-alias eti-db --network-alias wrong-db \
   --env POSTGRES_PASSWORD=synthetic-ci-only --env POSTGRES_DB=etravel_test \
   --volume "$cert_dir:/tls:ro" postgres:17-alpine \
   -c ssl=on -c ssl_cert_file=/tls/server.crt -c ssl_key_file=/tls/server.key)
@@ -65,6 +65,34 @@ done
 if [[ "$ready" != true ]]; then docker logs "$app"; exit 1; fi
 
 docker exec "$app" node --input-type=module -e '
+  import assert from "node:assert/strict";
+  import pg from "pg";
+  import { loadConfig } from "./dist/server/config.js";
+  import { Database } from "./dist/server/database.js";
+  const privilegedUrl = new URL(process.env.DATABASE_URL);
+  privilegedUrl.username = "postgres";
+  const privileged = new Database({ ...loadConfig(), databaseUrl: privilegedUrl.href });
+  try {
+    await assert.rejects(privileged.verifyRole(), /Production connection must not be a privileged migration identity/);
+  } finally {
+    await privileged.onModuleDestroy();
+  }
+  const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  try {
+    await client.connect();
+    const { rows } = await client.query("SELECT ssl FROM pg_stat_ssl WHERE pid=pg_backend_pid()");
+    assert.equal(rows[0]?.ssl, true, "runtime database connection must use TLS");
+  } finally {
+    await client.end();
+  }
+  const wrongHost = new URL(process.env.DATABASE_URL);
+  wrongHost.hostname = "wrong-db";
+  const wrongClient = new pg.Client({ connectionString: wrongHost.href, connectionTimeoutMillis: 5000 });
+  try {
+    await assert.rejects(wrongClient.connect(), /Hostname\/IP does not match certificate/);
+  } finally {
+    await wrongClient.end();
+  }
   const base = "http://127.0.0.1:4180";
   const live = await (await fetch(base + "/api/v1/health/live")).json();
   if (live.status !== "ok" || live.mode !== "live" || live.noCoverage !== true)

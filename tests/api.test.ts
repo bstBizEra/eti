@@ -1427,6 +1427,59 @@ test('production configuration rejects local sign-in', () => {
   }
 });
 
+test('production configuration rejects unverified database TLS and mismatched OIDC', () => {
+  const names = [
+    'NODE_ENV',
+    'DEV_LOGIN',
+    'DATABASE_URL',
+    'APP_ORIGIN',
+    'OIDC_ISSUER',
+    'OIDC_CLIENT_ID',
+    'OIDC_CLIENT_SECRET',
+    'OIDC_REDIRECT_URI',
+  ];
+  const prior = names.map((name) => process.env[name]);
+  try {
+    const url = new URL(db.config.databaseUrl);
+    url.searchParams.set('sslmode', 'require');
+    Object.assign(process.env, {
+      NODE_ENV: 'production',
+      DEV_LOGIN: 'false',
+      DATABASE_URL: url.href,
+      APP_ORIGIN: 'https://eti.invalid',
+      OIDC_ISSUER: 'https://oidc.invalid',
+      OIDC_CLIENT_ID: 'synthetic',
+      OIDC_CLIENT_SECRET: 'synthetic-only',
+      OIDC_REDIRECT_URI: 'https://eti.invalid/api/v1/auth/callback',
+    });
+    assert.throws(() => loadConfig(), /sslmode=verify-full/);
+    url.searchParams.set('sslmode', 'verify-full');
+    process.env.DATABASE_URL = url.href;
+    process.env.OIDC_ISSUER = 'http://oidc.invalid';
+    assert.throws(() => loadConfig(), /Production OIDC/);
+    process.env.OIDC_ISSUER = 'https://oidc.invalid';
+    process.env.OIDC_REDIRECT_URI = 'https://wrong.invalid/api/v1/auth/callback';
+    assert.throws(() => loadConfig(), /Production OIDC/);
+  } finally {
+    names.forEach((name, index) => {
+      if (prior[index] === undefined) delete process.env[name];
+      else process.env[name] = prior[index];
+    });
+  }
+});
+
+test('production database startup rejects its privileged migration identity', async () => {
+  const privileged = new Database({ ...db.config, production: true, devLogin: false });
+  try {
+    await assert.rejects(
+      privileged.verifyRole(),
+      /Production connection must not be a privileged migration identity or table owner/,
+    );
+  } finally {
+    await privileged.onModuleDestroy();
+  }
+});
+
 test('QA-02/25 expired sessions and forged identity callback are rejected', async () => {
   const a = await actor(6);
   await db.pool.query("UPDATE sessions SET expires_at=now()-interval '1 second' WHERE user_id=$1", [
