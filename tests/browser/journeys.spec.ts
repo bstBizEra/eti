@@ -461,6 +461,91 @@ test('TeleTour pages vehicle assignments and preview without losing a later trav
   ).toBeVisible();
 });
 
+test('a full-size group renders only the selected QR page in both workflows', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel('Demonstration account').selectOption({ label: 'Sone · tour operator' });
+  await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
+  const me = await (await page.request.get('/api/v1/me')).json();
+  const created = await page.request.post('/api/v1/cases', {
+    headers: { Origin: 'http://127.0.0.1:5182', 'X-CSRF-Token': me.csrf },
+    data: {
+      kind: 'group',
+      destination: 'Full-size QR paging',
+      startDate: '2026-12-01',
+      endDate: '2026-12-01',
+      travellers: Array.from({ length: 1000 }, (_, index) => ({
+        name: `Synthetic Traveller ${index + 1}`,
+        nationality: 'LA',
+        birthDate: '1990-01-01',
+        documentNumber: `TEST-QR-${index + 1}`,
+      })),
+      itinerary: [
+        {
+          date: '2026-12-01',
+          route: 'Route',
+          meals: 'Lunch',
+          stay: 'Guesthouse',
+          shopping: 'None',
+        },
+      ],
+      companyLicence: { number: 'TEST-COMPANY', expiresOn: '2027-01-01' },
+      guideLicence: { number: 'TEST-GUIDE', expiresOn: '2027-01-01' },
+    },
+  });
+  expect(created.ok(), await created.text()).toBe(true);
+  const c = await created.json();
+  const submitted = await page.request.post(`/api/v1/cases/${c.id}/teletour`, {
+    headers: { Origin: 'http://127.0.0.1:5182', 'X-CSRF-Token': me.csrf },
+    data: {
+      expectedVersion: 0,
+      idempotencyKey: crypto.randomUUID(),
+      attested: true,
+      payload: {
+        ...c.payload,
+        entryPoint: 'Wattay airport',
+        exitPoint: 'Friendship Bridge',
+        vehicles: [
+          {
+            number: 'TEST-CAR-1',
+            expiresOn: '2027-01-01',
+            capacity: 500,
+            travellerIds: c.payload.travellers
+              .slice(0, 500)
+              .map((traveller: { membershipId: string }) => traveller.membershipId),
+          },
+          {
+            number: 'TEST-CAR-2',
+            expiresOn: '2027-01-01',
+            capacity: 500,
+            travellerIds: c.payload.travellers
+              .slice(500)
+              .map((traveller: { membershipId: string }) => traveller.membershipId),
+          },
+        ],
+      },
+    },
+  });
+  expect(submitted.ok(), await submitted.text()).toBe(true);
+  for (const route of ['tour', 'case']) {
+    await page.goto(`/#${route}/${c.id}`);
+    const verification = page.locator('#verification');
+    await expect(verification.locator('img')).toHaveCount(20);
+    await expect(verification.getByText('Synthetic Traveller 1000')).toHaveCount(0);
+    await expect(
+      verification.getByLabel('Traveller QR page', { exact: true }).locator('option'),
+    ).toHaveCount(50);
+    await verification.getByLabel('Traveller QR page', { exact: true }).selectOption('49');
+    await expect(verification.locator('img')).toHaveCount(20);
+    await expect(
+      verification.getByRole('img', { name: 'Verification QR for Synthetic Traveller 1000' }),
+    ).toBeVisible();
+    await expect(verification.getByText('Synthetic Traveller 1', { exact: true })).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+  }
+});
+
 test('group operator can submit and amend TeleTour on desktop and phone', async ({ page }) => {
   await page.goto('/');
   await page.getByLabel('Demonstration account').selectOption({ label: 'Sone · tour operator' });
