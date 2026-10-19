@@ -113,7 +113,7 @@ function validate(input: unknown, requireTour: boolean, requireEntry: boolean): 
 export function parseManifest(csv: string): { rows: Traveller[]; errors: FieldError[] } {
   if (Buffer.byteLength(csv) > 512000)
     return { rows: [], errors: [{ path: 'file', message: 'CSV exceeds 500 KB.' }] };
-  let raw: unknown[];
+  let raw: { record: Record<string, string>; info: { lines: number } }[];
   let invalidHeader = false;
   try {
     raw = parse(csv, {
@@ -134,6 +134,7 @@ export function parseManifest(csv: string): { rows: Traveller[]; errors: FieldEr
       skip_empty_lines: true,
       max_record_size: 2000,
       trim: true,
+      info: true,
     });
   } catch {
     return {
@@ -156,14 +157,22 @@ export function parseManifest(csv: string): { rows: Traveller[]; errors: FieldEr
   const rows: Traveller[] = [],
     errors: FieldError[] = [],
     seen = new Set<string>();
+  let quotedCrLf = 0;
   const guidance = {
     name: 'Enter a full name (2–160 characters).',
     nationality: 'Use a two-letter nationality code.',
     birthDate: 'Use a valid date in YYYY-MM-DD format.',
     documentNumber: 'Enter a travel document number (3–40 characters).',
   };
-  raw.forEach((r, i) => {
-    const p = travellerSchema.safeParse(r);
+  raw.forEach(({ record, info }) => {
+    const fields = Object.values(record);
+    // csv-parse counts both bytes of a quoted CRLF; report the record's first physical line.
+    quotedCrLf += fields.reduce((n, value) => n + (value.match(/\r\n/g)?.length ?? 0), 0);
+    const row =
+      info.lines -
+      quotedCrLf -
+      fields.reduce((n, value) => n + (value.match(/\r\n|\r|\n/g)?.length ?? 0), 0);
+    const p = travellerSchema.safeParse(record);
     if (!p.success) {
       const invalidFields = new Set<string>();
       for (const issue of p.error.issues) {
@@ -171,7 +180,7 @@ export function parseManifest(csv: string): { rows: Traveller[]; errors: FieldEr
         if (invalidFields.has(field)) continue;
         invalidFields.add(field);
         errors.push({
-          path: `row ${i + 2}.${field}`,
+          path: `row ${row}.${field}`,
           message:
             guidance[field as keyof typeof guidance] ?? 'Check this row against the template.',
         });
@@ -181,7 +190,7 @@ export function parseManifest(csv: string): { rows: Traveller[]; errors: FieldEr
     const identity = `${p.data.nationality}:${p.data.documentNumber.toUpperCase().replace(/\s/g, '')}`;
     if (seen.has(identity)) {
       errors.push({
-        path: `row ${i + 2}.documentNumber`,
+        path: `row ${row}.documentNumber`,
         message: 'Duplicate traveller document in this file.',
       });
       return;

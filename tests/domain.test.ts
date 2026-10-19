@@ -48,6 +48,31 @@ test('manifest errors identify each field without echoing invalid identity value
   );
   assert.ok(!JSON.stringify(result.errors).includes('TEST-PRIVATE-99'));
 });
+test('manifest errors use original CSV lines after blanks and quoted multiline cells', () => {
+  for (const [lineBreak, quotedBreak] of [
+    ['\n', '\n'],
+    ['\r\n', '\r\n'],
+    ['\r', '\r'],
+    ['\n', '\r\n'],
+  ]) {
+    const result = parseManifest(
+      [
+        '\uFEFFname,nationality,birthDate,documentNumber',
+        '',
+        `"Bad${quotedBreak}Name",11,1990-01-01,TEST-PRIVATE`,
+        'Synthetic Valid,LA,1990-01-01,TEST-VALID',
+        '',
+        'Synthetic Duplicate,LA,1990-01-01,TEST-VALID',
+      ].join(lineBreak),
+    );
+    assert.equal(result.rows.length, 1);
+    assert.deepEqual(
+      result.errors.map((error) => error.path),
+      ['row 3.nationality', 'row 7.documentNumber'],
+    );
+    assert.ok(!JSON.stringify(result.errors).includes('TEST-PRIVATE'));
+  }
+});
 test('QA-10 canonical insured set is order independent but changes on material edit', () => {
   const a = {
     name: 'Synthetic A',
