@@ -1,4 +1,4 @@
-import { test, expect, request } from '@playwright/test';
+import { test, expect, request, type Locator } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { readFile } from 'node:fs/promises';
 
@@ -652,6 +652,52 @@ test('group navigation remains keyboard reachable at a 320px reflow width', asyn
   await nav.getByRole('link', { name: /Tele Tour Contract/ }).click();
   await expect(page.getByRole('heading', { name: 'Tele Tour Contract' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('insurance and TeleTour form controls reflow at 320px', async ({ page }) => {
+  const withinViewport = async (control: Locator) => {
+    const bounds = await control.boundingBox();
+    expect(bounds).not.toBeNull();
+    expect(bounds!.x).toBeGreaterThanOrEqual(0);
+    expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(320);
+  };
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto('/');
+  await page.getByLabel('Demonstration account').selectOption({ label: 'Sone · tour operator' });
+  await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
+  await page.goto('/#new');
+  await expect(page.getByRole('heading', { name: 'Create a group trip' })).toBeVisible();
+  await page.getByLabel('Destination', { exact: true }).fill('Synthetic narrow trip');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await withinViewport(page.getByRole('button', { name: 'Continue to cover & travellers' }));
+  await page.getByRole('button', { name: 'Continue to cover & travellers' }).click();
+  await expect(page.getByRole('button', { name: 'Add traveller' })).toBeVisible();
+  await page.getByRole('button', { name: 'Add traveller' }).click();
+  await page.getByLabel('Full name', { exact: true }).fill('Synthetic Narrow Traveller');
+  await page.getByLabel('Date of birth', { exact: true }).fill('1990-01-01');
+  await page.getByLabel('Travel document number').fill('TEST-NARROW');
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  await expect(page.getByText('Your saved draft passes the application checks.')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await withinViewport(page.getByLabel('Travel document number'));
+  await withinViewport(page.getByRole('button', { name: 'Save draft' }));
+  const caseId = page.url().split('#case/')[1];
+  await page.goto('/#tour/' + caseId);
+  await expect(page.getByRole('heading', { name: 'Plan and evidence' })).toBeVisible();
+  await expect(page.getByLabel('Entry · Border of Access')).toBeVisible();
+  await expect(page.getByLabel('Exit · Border of Access')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await withinViewport(page.getByLabel('Entry · Border of Access'));
+  await withinViewport(page.getByLabel('Exit · Border of Access'));
+  const borders = await (await page.request.get('/reference/border-access.json')).json();
+  await page.getByLabel('Entry · Border of Access').selectOption(String(borders.checkpoints[0].id));
+  await page.getByLabel('Exit · Border of Access').selectOption(String(borders.checkpoints[1].id));
+  await expect(page.getByLabel('Entry · Border of Access')).toHaveValue(
+    String(borders.checkpoints[0].id),
+  );
+  await expect(page.getByLabel('Exit · Border of Access')).toHaveValue(
+    String(borders.checkpoints[1].id),
+  );
 });
 
 test('assigned officer returns a snapshot without exposing raw identity fields', async ({
