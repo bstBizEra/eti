@@ -97,20 +97,20 @@ test('invalid benchmark parameters are refused before opening a database connect
   }
 });
 
-test('synthetic benchmark distributes the proposed mix across seeded cases', () => {
-  const requests = Array.from({ length: 200 }, (_, index) => benchmarkRequest(index, 10));
+test('synthetic benchmark distributes the proposed mix across 100 customer contexts', () => {
+  const requests = Array.from({ length: 2000 }, (_, index) => benchmarkRequest(index, 100));
   assert.deepEqual(
     ['read', 'write', 'quote', 'import'].map(
       (kind) => requests.filter((request) => request.kind === kind).length,
     ),
-    [120, 50, 20, 10],
+    [1200, 500, 200, 100],
   );
-  for (const kind of ['quote', 'import'])
+  for (const kind of ['read', 'write', 'quote', 'import'])
     assert.deepEqual(
       [
-        ...new Set(requests.filter((request) => request.kind === kind).map((r) => r.caseIndex)),
+        ...new Set(requests.filter((request) => request.kind === kind).map((r) => r.actorIndex)),
       ].sort((a, b) => a - b),
-      [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+      Array.from({ length: 100 }, (_, index) => index),
     );
 });
 

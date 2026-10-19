@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Worker } from 'node:worker_threads';
 import { setTimeout as delay } from 'node:timers/promises';
 import { performance } from 'node:perf_hooks';
+import pg from 'pg';
 import { benchmarkRequest } from './bench-mix.js';
 
 const target = process.env.DATABASE_URL ? new URL(process.env.DATABASE_URL) : undefined;
@@ -27,38 +28,73 @@ if (
   throw new Error('Benchmark requires integer requests/second (1-90) and seconds (1-900).');
 
 const origin = 'http://127.0.0.1:5180';
-const server = new Worker(new URL('./bench-server.ts', import.meta.url), { workerData: origin });
+const actors = Array.from({ length: 100 }, () => ({
+  userId: randomUUID(),
+  tenantId: randomUUID(),
+}));
+const db = new pg.Pool({ connectionString: target.href });
+let server: Worker | undefined;
 try {
+  const client = await db.connect();
+  try {
+    await client.query('BEGIN');
+    for (const { userId, tenantId } of actors) {
+      await client.query(
+        "INSERT INTO users(id,issuer,subject,name) VALUES($1,'local-development',$2,'Synthetic load user')",
+        [userId, userId],
+      );
+      await client.query(
+        "INSERT INTO organisations(id,name,kind) VALUES($1,'Synthetic load workspace','individual')",
+        [tenantId],
+      );
+      await client.query(
+        "INSERT INTO memberships(user_id,tenant_id,role) VALUES($1,$2,'customer')",
+        [userId, tenantId],
+      );
+    }
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+  server = new Worker(new URL('./bench-server.ts', import.meta.url), { workerData: origin });
+  const runningServer = server;
   const port = await new Promise<number>((resolve, reject) => {
     const timer = setTimeout(
       () => reject(new Error('Benchmark API did not start in 10 seconds.')),
       10000,
     );
-    server.once('message', (value: { port: number }) => {
+    runningServer.once('message', (value: { port: number }) => {
       clearTimeout(timer);
       resolve(value.port);
     });
-    server.once('error', (error) => {
+    runningServer.once('error', (error) => {
       clearTimeout(timer);
       reject(error);
     });
-    server.once('exit', (code) => {
+    runningServer.once('exit', (code) => {
       clearTimeout(timer);
       reject(new Error(`Benchmark API worker stopped during startup: ${code}`));
     });
   });
   console.log(JSON.stringify({ event: 'bench.server.ready', port }));
   const base = `http://127.0.0.1:${port}/api/v1`;
-  const login = await fetch(`${base}/auth/dev`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Origin: origin },
-    body: JSON.stringify({ userId: '00000000-0000-4000-8000-000000000001' }),
-    signal: AbortSignal.timeout(15000),
-  });
-  if (login.status !== 201) throw new Error(`Synthetic login failed: ${login.status}`);
-  const cookie = login.headers.get('set-cookie')?.split(';')[0];
-  if (!cookie) throw new Error('Synthetic login did not issue a session cookie.');
-  const { csrf } = (await login.json()) as { csrf: string };
+  const sessions: { cookie: string; csrf: string }[] = [];
+  for (const { userId } of actors) {
+    const login = await fetch(`${base}/auth/dev`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: origin },
+      body: JSON.stringify({ userId }),
+      signal: AbortSignal.timeout(15000),
+    });
+    if (login.status !== 201) throw new Error(`Synthetic login failed: ${login.status}`);
+    const cookie = login.headers.get('set-cookie')?.split(';')[0];
+    if (!cookie) throw new Error('Synthetic login did not issue a session cookie.');
+    const { csrf } = (await login.json()) as { csrf: string };
+    sessions.push({ cookie, csrf });
+  }
   const payload = () => ({
     kind: 'individual',
     destination: 'Synthetic benchmark destination',
@@ -74,19 +110,23 @@ try {
     ],
     itinerary: [],
   });
-  const request = (kind: 'read' | 'write' | 'quote' | 'import', caseId?: string) =>
+  const request = (
+    kind: 'read' | 'write' | 'quote' | 'import',
+    actorIndex: number,
+    caseId?: string,
+  ) =>
     fetch(
       `${base}/${kind === 'read' ? 'cases/page' : kind === 'quote' ? `cases/${caseId}/quotes` : kind === 'import' ? 'imports/preview' : 'cases'}`,
       {
         method: kind === 'read' ? 'GET' : 'POST',
         signal: AbortSignal.timeout(15000),
         headers: {
-          Cookie: cookie,
+          Cookie: sessions[actorIndex].cookie,
           ...(kind !== 'read'
             ? {
                 'Content-Type': 'application/json',
                 Origin: origin,
-                'X-CSRF-Token': csrf,
+                'X-CSRF-Token': sessions[actorIndex].csrf,
               }
             : {}),
         },
@@ -109,21 +149,20 @@ try {
     );
   const draftIds: string[] = [],
     quoteIds: string[] = [];
-  for (let i = 0; i < 20; i++) {
-    const seeded = await request('write');
-    if (seeded.status !== 201) throw new Error(`Synthetic warm-up failed: ${seeded.status}`);
+  for (let i = 0; i < sessions.length; i++) {
+    const draft = await request('write', i);
+    if (draft.status !== 201) throw new Error(`Synthetic draft setup failed: ${draft.status}`);
+    draftIds.push(((await draft.json()) as { id: string }).id);
+    const seeded = await request('write', i);
+    if (seeded.status !== 201) throw new Error(`Synthetic quote setup failed: ${seeded.status}`);
     const { id, version } = (await seeded.json()) as { id: string; version: number };
-    if (i % 2 === 0) {
-      draftIds.push(id);
-      continue;
-    }
     const submitted = await fetch(`${base}/cases/${id}/submit`, {
       method: 'POST',
       headers: {
-        Cookie: cookie,
+        Cookie: sessions[i].cookie,
         'Content-Type': 'application/json',
         Origin: origin,
-        'X-CSRF-Token': csrf,
+        'X-CSRF-Token': sessions[i].csrf,
       },
       body: JSON.stringify({
         expectedVersion: version,
@@ -137,6 +176,12 @@ try {
     await submitted.arrayBuffer();
     quoteIds.push(id);
   }
+  const dbStart = (
+      await db.query(
+        'SELECT xact_commit,xact_rollback,deadlocks,temp_bytes FROM pg_stat_database WHERE datname=current_database()',
+      )
+    ).rows[0],
+    cpuStart = process.cpuUsage();
   const times = {
       read: [] as number[],
       write: [] as number[],
@@ -144,10 +189,12 @@ try {
       import: [] as number[],
     },
     failures = { read: 0, write: 0, quote: 0, import: 0 },
-    inflight = new Set<Promise<void>>();
+    inflight = new Set<Promise<void>>(),
+    usersTouched = new Set<number>();
   let lateSlots = 0,
     capacitySlots = 0,
-    maxScheduleLagMs = 0;
+    maxScheduleLagMs = 0,
+    peakInFlight = 0;
   const planned = rate * seconds,
     start = performance.now();
   for (let window = 0; window < seconds * 20; window++) {
@@ -169,12 +216,13 @@ try {
         capacitySlots++;
         continue;
       }
-      const { kind, caseIndex } = benchmarkRequest(i, quoteIds.length),
-        caseId = kind === 'quote' ? quoteIds[caseIndex] : draftIds[caseIndex];
+      const { kind, actorIndex } = benchmarkRequest(i, sessions.length),
+        caseId = kind === 'quote' ? quoteIds[actorIndex] : draftIds[actorIndex];
+      usersTouched.add(actorIndex);
       const task = (async () => {
         const began = performance.now();
         try {
-          const response = await request(kind, caseId);
+          const response = await request(kind, actorIndex, caseId);
           await response.arrayBuffer();
           if (response.status !== (kind === 'read' ? 200 : 201)) failures[kind]++;
           else times[kind].push(performance.now() - began);
@@ -183,6 +231,7 @@ try {
         }
       })();
       inflight.add(task);
+      peakInFlight = Math.max(peakInFlight, inflight.size);
       void task.finally(() => inflight.delete(task));
     }
   }
@@ -198,12 +247,21 @@ try {
   const skipped = lateSlots + capacitySlots;
   if (completed + skipped !== planned)
     throw new Error('Benchmark request accounting is incomplete.');
+  const cpu = process.cpuUsage(cpuStart),
+    dbEnd = (
+      await db.query(
+        'SELECT xact_commit,xact_rollback,deadlocks,temp_bytes,pg_database_size(current_database()) AS bytes FROM pg_stat_database WHERE datname=current_database()',
+      )
+    ).rows[0];
   console.log(
     JSON.stringify({
       environment:
-        'isolated local synthetic HTTP, separate API worker; no gateway or partner calls',
+        'isolated local synthetic HTTP, 100 customer sessions and tenant contexts, separate API worker; no gateway or partner calls',
       workload:
         '50 ms arrivals: 60% customer list reads, 25% draft creates, 10% synthetic quotes, 5% manifest previews; no async import job',
+      seededUsers: sessions.length,
+      usersTouched: usersTouched.size,
+      peakInFlight,
       requestedRps: rate,
       planned,
       elapsedSeconds: Math.round(elapsedSeconds * 100) / 100,
@@ -218,9 +276,21 @@ try {
       ),
       failures,
       p95Ms: Object.fromEntries(Object.entries(times).map(([kind, values]) => [kind, p95(values)])),
+      processCpuSeconds: Math.round((cpu.user + cpu.system) / 10000) / 100,
+      processRssMb: Math.round(process.memoryUsage().rss / 1048576),
+      database: {
+        bytes: Number(dbEnd.bytes),
+        ...Object.fromEntries(
+          ['xact_commit', 'xact_rollback', 'deadlocks', 'temp_bytes'].map((key) => [
+            key,
+            Number(dbEnd[key]) - Number(dbStart[key]),
+          ]),
+        ),
+      },
     }),
   );
   if (skipped || Object.values(failures).some(Boolean)) process.exitCode = 1;
 } finally {
-  await server.terminate();
+  if (server) await server.terminate();
+  await db.end();
 }
