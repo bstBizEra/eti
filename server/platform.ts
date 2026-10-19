@@ -1566,43 +1566,55 @@ export class Platform {
         [id],
       )
     ).rows;
-    let created = 0;
+    const known = new Set(existing.map((row) => row.membership_id));
+    const legacyIndexes = new Set(
+      existing
+        .filter((row) => row.source === 'legacy_qr' && row.legacy_anchor_id === anchorId)
+        .map((row) => Number(row.traveller_index)),
+    );
+    const legacyIds: string[] = [];
+    const handles: {
+      id: string;
+      index: number;
+      tokenHash: string;
+      tokenCipher: string;
+      membershipId: string;
+    }[] = [];
     for (const [index, traveller] of travellers.entries()) {
-      if (
-        existing.some(
-          (row) =>
-            (traveller.membershipId && row.membership_id === traveller.membershipId) ||
-            (!traveller.membershipId &&
-              row.source === 'legacy_qr' &&
-              row.legacy_anchor_id === anchorId &&
-              Number(row.traveller_index) === index),
-        )
-      )
+      if (traveller.membershipId ? known.has(traveller.membershipId) : legacyIndexes.has(index))
         continue;
       const membershipId = traveller.membershipId ?? randomUUID();
-      if (!traveller.membershipId)
-        await db.query(
-          "INSERT INTO trip_memberships(id,case_id,tenant_id,source,legacy_anchor_id) VALUES($1,$2,$3,'legacy_qr',$4)",
-          [membershipId, id, ctx.tenantId, anchorId],
-        );
+      if (!traveller.membershipId) legacyIds.push(membershipId);
       const handleId = randomUUID(),
         token = randomBytes(32).toString('base64url');
-      const result = await db.query(
-        'INSERT INTO verification_handles(id,case_id,tenant_id,traveller_index,insured_hash,token_hash,token_cipher,membership_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (case_id,membership_id) DO NOTHING',
-        [
-          handleId,
-          id,
-          ctx.tenantId,
-          index,
-          insuredSet,
-          hash(token),
-          encrypt(token, `${ctx.tenantId}:${handleId}`, this.db.config.key),
-          membershipId,
-        ],
-      );
-      created += result.rowCount ?? 0;
+      handles.push({
+        id: handleId,
+        index,
+        tokenHash: hash(token),
+        tokenCipher: encrypt(token, `${ctx.tenantId}:${handleId}`, this.db.config.key),
+        membershipId,
+      });
     }
-    return created;
+    if (legacyIds.length)
+      await db.query(
+        "INSERT INTO trip_memberships(id,case_id,tenant_id,source,legacy_anchor_id) SELECT member.id,$2,$3,'legacy_qr',$4 FROM unnest($1::uuid[]) AS member(id)",
+        [legacyIds, id, ctx.tenantId, anchorId],
+      );
+    if (!handles.length) return 0;
+    const result = await db.query(
+      'INSERT INTO verification_handles(id,case_id,tenant_id,traveller_index,insured_hash,token_hash,token_cipher,membership_id) SELECT handle.id,$6,$7,handle.traveller_index,$8,handle.token_hash,handle.token_cipher,handle.membership_id FROM unnest($1::uuid[],$2::integer[],$3::text[],$4::text[],$5::uuid[]) AS handle(id,traveller_index,token_hash,token_cipher,membership_id) ON CONFLICT (case_id,membership_id) DO NOTHING',
+      [
+        handles.map((handle) => handle.id),
+        handles.map((handle) => handle.index),
+        handles.map((handle) => handle.tokenHash),
+        handles.map((handle) => handle.tokenCipher),
+        handles.map((handle) => handle.membershipId),
+        id,
+        ctx.tenantId,
+        insuredSet,
+      ],
+    );
+    return result.rowCount ?? 0;
   }
   async prepareVerification(ctx: Context, id: string) {
     roles(ctx, ['submitter']);

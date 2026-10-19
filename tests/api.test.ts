@@ -694,6 +694,40 @@ test('group membership IDs survive draft reorder and bind each QR to the same tr
   assert.equal(checked.teletour.status, 'TOURISM_REVIEW');
 });
 
+test('a full-size group creates one stable QR handle per traveller and a retry creates none', async () => {
+  const operator = await actor(2);
+  const payload = draft('group');
+  payload.travellers = Array.from({ length: 1000 }, (_, index) => ({
+    name: `Synthetic Traveller ${index + 1}`,
+    nationality: 'LA',
+    birthDate: '1990-01-01',
+    documentNumber: `TEST-GROUP-${index + 1}`,
+  }));
+  const created = (await send(operator, 'post', '/cases', payload).expect(201)).body;
+  const tour = tourPayload(created);
+  tour.vehicles![0].capacity = 1000;
+  const submitted = await submitTour(operator, created, tour);
+  assert.equal(submitted.verification.length, 1000);
+  assert.equal(submitted.verification[0].membershipId, created.payload.travellers[0].membershipId);
+  assert.equal(
+    submitted.verification[999].membershipId,
+    created.payload.travellers[999].membershipId,
+  );
+  const retried = (
+    await send(operator, 'post', `/cases/${created.id}/verification-handles`, {}).expect(201)
+  ).body;
+  assert.deepEqual(retried.verification, submitted.verification);
+  assert.equal(
+    (
+      await db.pool.query(
+        'SELECT count(*)::int AS count FROM verification_handles WHERE case_id=$1',
+        [created.id],
+      )
+    ).rows[0].count,
+    1000,
+  );
+});
+
 test('group import preserves unchanged membership IDs and rejects foreign or duplicate IDs', async () => {
   const operator = await actor(2),
     other = await actor(5);
