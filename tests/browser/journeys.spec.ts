@@ -926,6 +926,9 @@ test('assigned officer returns a snapshot without exposing raw identity fields',
       /Insurance issuance is blocked; payment cancellation or refund needs a separate assessment/,
     ),
   ).toBeVisible();
+  await page.goto('/#tour/' + c.id);
+  await expect(page.getByText(/This paid or bound group needs reconciliation/)).toBeVisible();
+  await expect(page.locator('#teletour')).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   const audit = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])

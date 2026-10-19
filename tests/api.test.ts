@@ -909,7 +909,7 @@ test('group QR reports failed payment and terminal synthetic bind outcomes', asy
   }
 });
 
-test('separate TeleTour versions reject changed rosters, stale writes and reuse of returned approval', async () => {
+test('paid TeleTour rejects changed rosters, stale writes and returned-version resubmission', async () => {
   const operator = await actor(2),
     tourism = await actor(3);
   const insurance = await submit(operator, await create(operator, 'group'));
@@ -984,26 +984,24 @@ test('separate TeleTour versions reject changed rosters, stale writes and reuse 
     idempotencyKey: randomUUID(),
     outcome: 'confirm',
   }).expect(409);
-  const next = (
-    await send(operator, 'post', `/cases/${insurance.id}/teletour`, {
-      expectedVersion: 1,
-      idempotencyKey: randomUUID(),
-      attested: true,
-      payload: { ...payload, entryPoint: 'Revised entry' },
-    }).expect(201)
-  ).body.tour;
-  assert.equal(next.version, 2);
-  assert.notEqual(next.snapshotId, first.snapshotId);
+  await send(operator, 'post', `/cases/${insurance.id}/teletour`, {
+    expectedVersion: 1,
+    idempotencyKey: randomUUID(),
+    attested: true,
+    payload: { ...payload, entryPoint: 'Revised entry' },
+  })
+    .expect(409)
+    .expect(({ body }) => assert.equal(body.error.code, 'PAYMENT_LOCK'));
   assert.equal(
     (await send(operator, 'post', '/verification/check', { token }).expect(201)).body.insurance
       .status,
-    'ISSUANCE_PENDING',
+    'ISSUANCE_BLOCKED_PERMIT',
   );
   await send(tourism, 'post', `/reviews/${first.snapshotId}/decisions`, {
     snapshotHash: first.snapshotHash,
     outcome: 'DEMO_APPROVED',
     reason: 'Stale approval',
-  }).expect(404);
+  }).expect(409);
   assert.equal(
     (
       await db.pool.query('SELECT count(*) FROM snapshots WHERE case_id=$1 AND purpose=$2', [
@@ -1011,7 +1009,7 @@ test('separate TeleTour versions reject changed rosters, stale writes and reuse 
         'teletour',
       ])
     ).rows[0].count,
-    '2',
+    '1',
   );
 });
 
@@ -1059,6 +1057,11 @@ test('returned TeleTour permits a versioned roster amendment without reassigning
   assert.equal(next.tour.version, 2);
   assert.equal(next.tour.rosterVersion, 2);
   assert.equal(next.verification[0].token, token);
+  await send(tourism, 'post', `/reviews/${first.tour.snapshotId}/decisions`, {
+    snapshotHash: first.tour.snapshotHash,
+    outcome: 'DEMO_APPROVED',
+    reason: 'Stale approval',
+  }).expect(404);
   const current = (await send(operator, 'post', '/verification/check', { token }).expect(201)).body;
   assert.equal(current.insurance.status, 'NOT_STARTED');
   assert.equal(current.teletour.status, 'TOURISM_REVIEW');
@@ -1259,6 +1262,23 @@ test('paid groups prepare pending-status QR before bind and retain handles after
   assert.equal(
     (await db.pool.query('SELECT id FROM bind_attempts WHERE quote_id=$1', [quote.id])).rows[0].id,
     legacyBind,
+  );
+  await send(operator, 'post', `/cases/${group.id}/teletour`, {
+    expectedVersion: 0,
+    idempotencyKey: randomUUID(),
+    attested: true,
+    payload: tourPayload(group),
+  })
+    .expect(409)
+    .expect(({ body }) => assert.equal(body.error.code, 'PAYMENT_LOCK'));
+  assert.equal(
+    (
+      await db.pool.query(
+        "SELECT count(*) FROM snapshots WHERE case_id=$1 AND purpose='teletour'",
+        [group.id],
+      )
+    ).rows[0].count,
+    '0',
   );
 });
 

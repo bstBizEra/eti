@@ -872,6 +872,20 @@ export class Platform {
           const decisions = await this.decisions(db, prior.id);
           if (!['RETURNED', 'REJECTED'].includes(this.tourStatus(decisions)))
             fail(409, 'TOUR_FROZEN', 'Current TeleTour version is under review or approved.');
+        }
+        const financial = (
+          await db.query(
+            "SELECT EXISTS(SELECT 1 FROM payments p JOIN quotes q ON q.id=p.quote_id WHERE q.snapshot_id=$1 AND p.status='SIMULATED_SUCCEEDED') AS paid, EXISTS(SELECT 1 FROM bind_attempts b JOIN quotes q ON q.id=b.quote_id WHERE q.snapshot_id=$1 AND b.status='SIMULATED_CONFIRMED') AS bound",
+            [row.current_snapshot],
+          )
+        ).rows[0];
+        if (financial.bound || (prior && financial.paid))
+          fail(
+            409,
+            'PAYMENT_LOCK',
+            'A paid or bound group needs a reconciliation/amendment workflow before replacing TeleTour.',
+          );
+        if (prior) {
           await db.query('UPDATE review_grants SET active=false WHERE snapshot_id=$1', [prior.id]);
         }
         const profileIdentity = { kind: 'company' as const, owner: row.tenant_id },

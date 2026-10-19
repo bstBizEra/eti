@@ -750,6 +750,11 @@ export function TourDetail({ detail: d, me, busy, act }: ActionProps & { detail:
   }
   const sharedEditable =
     d.status === 'DRAFT' && (!d.tour || ['RETURNED', 'REJECTED'].includes(d.tour.status));
+  const tourLocked =
+    d.bind?.status === 'SIMULATED_CONFIRMED' ||
+    (d.tour &&
+      ['RETURNED', 'REJECTED'].includes(d.tour.status) &&
+      d.payments.some((payment) => payment.status === 'SIMULATED_SUCCEEDED'));
   return (
     <>
       <a href="#tele-tour" className="back-link">
@@ -796,6 +801,12 @@ export function TourDetail({ detail: d, me, busy, act }: ActionProps & { detail:
       {d.travellerCount === 0 ? (
         <div className="panel" role="status">
           Save at least one traveller in the shared roster before submitting TeleTour.
+        </div>
+      ) : tourLocked ? (
+        <div className="panel" role="status">
+          This paid or bound group needs reconciliation before another TeleTour version can be
+          submitted. Payment cancellation or refund requires separate assessment. No coverage or
+          permit is established by this demonstration.
         </div>
       ) : !['TOURISM_REVIEW', 'SECURITY_REVIEW', 'CORRECTION_REQUIRED', 'REJECTED'].includes(
           d.status,
