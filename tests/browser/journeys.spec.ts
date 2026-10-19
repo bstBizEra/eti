@@ -375,7 +375,7 @@ test('TeleTour chooser pages group cases and finds an older reference', async ({
   await expect(page.getByText(olderReference)).toBeVisible();
 });
 
-test('TeleTour pages vehicle assignments and preview without losing a later traveller', async ({
+test('TeleTour distributes vehicle assignments and pages preview without losing a later traveller', async ({
   page,
 }) => {
   await page.goto('/');
@@ -414,19 +414,28 @@ test('TeleTour pages vehicle assignments and preview without losing a later trav
   await page.goto('/#tour/' + c.id);
   const tour = page.locator('#teletour');
   await tour.getByRole('button', { name: 'Add vehicle' }).click();
+  const firstVehicle = tour.locator('fieldset.licence-form').filter({ hasText: 'Vehicle 1' });
   const secondVehicle = tour.locator('fieldset.licence-form').filter({ hasText: 'Vehicle 2' });
   await secondVehicle.getByLabel('Licence reference').fill('TEST-CAR-B');
   await secondVehicle.getByLabel('Valid until').fill('2027-01-01');
   await secondVehicle.getByLabel('Passenger capacity').fill('1');
+  const distribute = tour.getByRole('button', { name: 'Assign in roster order by capacity' });
+  await expect(distribute).toBeDisabled();
+  await firstVehicle.getByLabel('Passenger capacity').fill('19');
+  await expect(distribute).toBeDisabled();
+  await firstVehicle.getByLabel('Passenger capacity').fill('20');
+  await expect(distribute).toBeEnabled();
+  await distribute.click();
+  await expect(tour.getByLabel('Vehicle for traveller 1', { exact: true })).toHaveValue('0');
   await tour.getByLabel('Vehicle assignment page', { exact: true }).selectOption('1');
   await expect(tour.getByLabel('Vehicle for traveller 21')).toBeVisible();
-  await expect(tour.getByLabel('Vehicle for traveller 1')).toHaveCount(0);
+  await expect(tour.getByLabel('Vehicle for traveller 21')).toHaveValue('1');
+  await expect(tour.getByLabel('Vehicle for traveller 1', { exact: true })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   const audit = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
     .analyze();
   expect(audit.violations.map((violation) => violation.id)).toEqual([]);
-  await tour.getByLabel('Vehicle for traveller 21').selectOption('1');
   await tour.getByLabel('Entry checkpoint detail').fill('Wattay airport');
   await tour.getByLabel('Exit checkpoint detail').fill('Friendship Bridge');
   await tour.getByRole('button', { name: 'Review TeleTour version' }).click();
@@ -442,6 +451,7 @@ test('TeleTour pages vehicle assignments and preview without losing a later trav
   await expect(tour.getByText('TeleTour version 1')).toBeVisible();
   const saved = await (await page.request.get(`/api/v1/cases/${c.id}`)).json();
   expect(saved.tour.payload.travellers).toHaveLength(21);
+  expect(saved.tour.payload.vehicles[0].travellerIds).toHaveLength(20);
   expect(saved.tour.payload.vehicles[1].travellerIds).toEqual([
     saved.tour.payload.travellers[20].membershipId,
   ]);
@@ -500,38 +510,36 @@ test('a full-size group renders only the selected QR page in both workflows', as
   });
   expect(created.ok(), await created.text()).toBe(true);
   const c = await created.json();
-  const submitted = await page.request.post(`/api/v1/cases/${c.id}/teletour`, {
-    headers: { Origin: 'http://127.0.0.1:5182', 'X-CSRF-Token': me.csrf },
-    data: {
-      expectedVersion: 0,
-      idempotencyKey: crypto.randomUUID(),
-      attested: true,
-      payload: {
-        ...c.payload,
-        entryPoint: 'Wattay airport',
-        exitPoint: 'Friendship Bridge',
-        vehicles: [
-          {
-            number: 'TEST-CAR-1',
-            expiresOn: '2027-01-01',
-            capacity: 500,
-            travellerIds: c.payload.travellers
-              .slice(0, 500)
-              .map((traveller: { membershipId: string }) => traveller.membershipId),
-          },
-          {
-            number: 'TEST-CAR-2',
-            expiresOn: '2027-01-01',
-            capacity: 500,
-            travellerIds: c.payload.travellers
-              .slice(500)
-              .map((traveller: { membershipId: string }) => traveller.membershipId),
-          },
-        ],
-      },
-    },
-  });
-  expect(submitted.ok(), await submitted.text()).toBe(true);
+  await page.goto(`/#tour/${c.id}`);
+  const tour = page.locator('#teletour');
+  await tour.getByRole('button', { name: 'Add vehicle' }).click();
+  const firstVehicle = tour.locator('fieldset.licence-form').filter({ hasText: 'Vehicle 1' });
+  const secondVehicle = tour.locator('fieldset.licence-form').filter({ hasText: 'Vehicle 2' });
+  await firstVehicle.getByLabel('Licence reference').fill('TEST-CAR-1');
+  await firstVehicle.getByLabel('Valid until').fill('2027-01-01');
+  await firstVehicle.getByLabel('Passenger capacity').fill('500');
+  await secondVehicle.getByLabel('Licence reference').fill('TEST-CAR-2');
+  await secondVehicle.getByLabel('Valid until').fill('2027-01-01');
+  await secondVehicle.getByLabel('Passenger capacity').fill('500');
+  await tour.getByRole('button', { name: 'Assign in roster order by capacity' }).click();
+  await tour.getByLabel('Vehicle assignment page', { exact: true }).selectOption('49');
+  await expect(tour.getByLabel('Vehicle for traveller 1000')).toHaveValue('1');
+  await tour.getByLabel('Entry checkpoint detail').fill('Wattay airport');
+  await tour.getByLabel('Exit checkpoint detail').fill('Friendship Bridge');
+  await tour.getByRole('button', { name: 'Review TeleTour version' }).click();
+  const submitted = page.waitForResponse(
+    (response) =>
+      response.url().endsWith(`/api/v1/cases/${c.id}/teletour`) &&
+      response.request().method() === 'POST',
+  );
+  await tour.getByRole('button', { name: 'Confirm and submit version' }).click();
+  expect((await submitted).ok()).toBe(true);
+  const saved = await (await page.request.get(`/api/v1/cases/${c.id}`)).json();
+  expect(
+    saved.tour.payload.vehicles.map(
+      (vehicle: { travellerIds: string[] }) => vehicle.travellerIds.length,
+    ),
+  ).toEqual([500, 500]);
   for (const route of ['tour', 'case']) {
     await page.goto(`/#${route}/${c.id}`);
     const verification = page.locator('#verification');

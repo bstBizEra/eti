@@ -1962,6 +1962,19 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
   const assignedCount = p.travellers.filter(
     (row) => row.membershipId && assignedIds.has(row.membershipId),
   ).length;
+  const vehicleSeats = p.vehicles?.reduce((total, vehicle) => total + vehicle.capacity, 0) ?? 0;
+  const seatsBeforeLast =
+    p.vehicles?.slice(0, -1).reduce((total, vehicle) => total + vehicle.capacity, 0) ?? 0;
+  const canDistribute =
+    (p.vehicles?.length ?? 0) > 1 &&
+    p.travellers.length > 0 &&
+    p.travellers.every((row) => row.membershipId) &&
+    p.vehicles?.every(
+      (vehicle) =>
+        Number.isInteger(vehicle.capacity) && vehicle.capacity >= 1 && vehicle.capacity <= 1000,
+    ) &&
+    seatsBeforeLast < p.travellers.length &&
+    vehicleSeats >= p.travellers.length;
   const assignmentPager =
     assignmentPages > 1 ? (
       <nav className="page-controls traveller-pages" aria-label="Vehicle assignment pages">
@@ -2309,6 +2322,35 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
                   )}
                 </fieldset>
               ))}
+              {(p.vehicles?.length ?? 0) > 1 && (
+                <div className="form-actions">
+                  <button
+                    type="button"
+                    className="button secondary"
+                    disabled={busy || !canDistribute}
+                    onClick={() => {
+                      const ids = p.travellers.flatMap((row) =>
+                        row.membershipId ? [row.membershipId] : [],
+                      );
+                      let next = 0;
+                      setP({
+                        ...p,
+                        vehicles: p.vehicles?.map((vehicle) => {
+                          const travellerIds = ids.slice(next, next + vehicle.capacity);
+                          next += vehicle.capacity;
+                          return { ...vehicle, travellerIds };
+                        }),
+                      });
+                    }}
+                  >
+                    Assign in roster order by capacity
+                  </button>
+                  <span className="muted">
+                    {vehicleSeats} seats for {p.travellers.length} travellers. Set capacities so
+                    every vehicle receives someone; this replaces draft assignments for review.
+                  </span>
+                </div>
+              )}
               <div className="traveller-summary" role="list">
                 {p.travellers
                   .slice(firstAssignment, firstAssignment + assignmentPageSize)
