@@ -52,6 +52,25 @@ jobs:
         run: |
           docker build --tag etravel:ci .
           docker run --rm --entrypoint node etravel:ci --input-type=module -e "import { access } from 'node:fs/promises'; await import('./dist/server/references.js'); for (const path of ['dist/server/main.js', 'dist/web/index.html', 'server/migrations/001_initial.sql']) await access(path)"
+      - name: Start synthetic container and check readiness
+        run: |
+          container=$(docker run --detach --network host \
+            --env NODE_ENV=test --env DEV_LOGIN --env DATABASE_URL \
+            --env DATA_ENCRYPTION_KEY --env APP_ORIGIN etravel:ci)
+          trap 'docker rm --force "$container" >/dev/null 2>&1 || true' EXIT
+          ready=false
+          for attempt in {1..30}; do
+            if curl --fail --silent --max-time 2 http://127.0.0.1:4180/api/v1/health/ready >/dev/null; then
+              ready=true
+              break
+            fi
+            sleep 1
+          done
+          if [ "$ready" != true ]; then
+            docker logs "$container"
+            exit 1
+          fi
+          node --input-type=module -e "const base = 'http://127.0.0.1:4180/api/v1'; const live = await fetch(base + '/health/live'); const state = await live.json(); if (!live.ok || state.status !== 'ok' || state.mode !== 'demonstration' || state.noCoverage !== true) throw new Error('container health mode mismatch'); const ready = await fetch(base + '/health/ready'); if (!ready.ok || (await ready.json()).status !== 'ok') throw new Error('container database readiness failed');"
       - run: npm run db:restore-drill:synthetic
       - run: npm audit --omit=dev --audit-level=high
       - run: npx playwright install --with-deps chromium
