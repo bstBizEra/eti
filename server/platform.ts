@@ -965,11 +965,22 @@ export class Platform {
   }
   async reviewPage(ctx: Context, input: unknown) {
     roles(ctx, ['tourism', 'security']);
-    // shortcut: offset paging matches case lists; use a cursor when live assignment churn is supported.
-    const { offset } = z
-      .object({ offset: z.coerce.number().int().min(0).max(10000).default(0) })
+    const { cursor } = z
+      .object({ cursor: z.string().max(100).optional() })
       .strict()
       .parse(input);
+    const match = cursor?.match(/^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z)\|([0-9a-f-]{36})$/);
+    const date = match ? new Date(match[1]) : null;
+    if (
+      cursor &&
+      (!match ||
+        !date ||
+        Number.isNaN(date.valueOf()) ||
+        match[1].startsWith('0000-') ||
+        date.toISOString().slice(0, 19) !== match[1].slice(0, 19) ||
+        !uuid.safeParse(match[2]).success)
+    )
+      fail(400, 'INVALID_CURSOR', 'Review page cursor is invalid.');
     return this.db.tx(ctx, async (db) => {
       const scope =
         'FROM snapshots s JOIN review_grants g ON g.snapshot_id=s.id WHERE g.reviewer_id=$1 AND g.active AND g.stage=$2 AND g.reviewer_tenant_id=$3';
@@ -977,19 +988,17 @@ export class Platform {
       const total = Number((await db.query(`SELECT count(*) ${scope}`, values)).rows[0].count);
       const rows = (
         await db.query(
-          `SELECT s.*,g.stage ${scope} ORDER BY s.created_at DESC,s.id DESC LIMIT 20 OFFSET $4`,
-          [...values, offset],
+          `SELECT s.*,g.stage,to_char(s.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_at ${scope}${match ? ' AND (s.created_at,s.id)<($4::timestamptz,$5::uuid)' : ''} ORDER BY s.created_at DESC,s.id DESC LIMIT 21`,
+          match ? [...values, match[1], match[2]] : values,
         )
       ).rows;
-      const items = await this.reviewItems(db, rows);
+      const items = await this.reviewItems(db, rows.slice(0, 20));
+      const last = rows[19];
       return {
         items,
         total,
-        offset,
-        nextOffset:
-          offset + items.length < total && offset + items.length <= 10000
-            ? offset + items.length
-            : null,
+        cursor: cursor ?? null,
+        nextCursor: rows.length > 20 ? `${last.cursor_at}|${last.id}` : null,
       };
     });
   }

@@ -4,11 +4,16 @@ import { api, date, type ReviewPage, type ActionProps } from './lib';
 import { Field, Badge, PageHeading } from './components';
 export function ReviewWorkspace({
   page,
+  pageNumber,
   onPage,
   me,
   busy,
   act,
-}: ActionProps & { page: ReviewPage; onPage: (offset: number) => void }) {
+}: ActionProps & {
+  page: ReviewPage;
+  pageNumber: number;
+  onPage: (cursor: string | null) => void;
+}) {
   const reviews = page.items;
   const [selected, setSelected] = useState<string | null>(null),
     [reason, setReason] = useState(''),
@@ -27,7 +32,7 @@ export function ReviewWorkspace({
       <PageHeading
         eyebrow="ASSIGNED CASES ONLY"
         title={me.role === 'tourism' ? 'Tourism review desk' : 'Security review desk'}
-        subtitle={`${page.total} assigned versions · ${reviews.length ? `showing ${page.offset + 1}–${page.offset + reviews.length}` : 'none on this page'}. Each decision applies to one frozen version.`}
+        subtitle={`${page.total} assigned versions · page ${pageNumber}, ${reviews.length} shown. Each decision applies to one frozen version.`}
       />
       {review ? (
         <>
@@ -200,15 +205,15 @@ export function ReviewWorkspace({
           <div className="page-controls">
             <button
               className="button secondary"
-              disabled={page.offset === 0}
-              onClick={() => onPage(Math.max(0, page.offset - 20))}
+              disabled={pageNumber === 1}
+              onClick={() => onPage(null)}
             >
               Previous
             </button>
             <button
               className="button secondary"
-              disabled={page.nextOffset === null}
-              onClick={() => onPage(page.nextOffset!)}
+              disabled={page.nextCursor === null}
+              onClick={() => onPage(page.nextCursor)}
             >
               Next
             </button>

@@ -43,8 +43,8 @@ export type CasePage = {
 export type ReviewPage = {
   items: Review[];
   total: number;
-  offset: number;
-  nextOffset: number | null;
+  cursor: string | null;
+  nextCursor: string | null;
 };
 export class ApiError extends Error {
   constructor(

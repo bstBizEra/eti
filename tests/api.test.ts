@@ -478,28 +478,38 @@ test('officer queue reaches assignments beyond the first hundred without exposin
     const group = await create(operator, 'group');
     created.push((await submitTour(operator, group)).tour.snapshotId);
   }
-  const first = (await tourism.agent.get('/api/v1/reviews/page?offset=0').expect(200)).body;
-  const second = (await tourism.agent.get('/api/v1/reviews/page?offset=20').expect(200)).body;
-  const beyondHundred = (await tourism.agent.get('/api/v1/reviews/page?offset=100').expect(200))
-    .body;
+  const first = (await tourism.agent.get('/api/v1/reviews/page').expect(200)).body;
   assert.equal(first.items.length, 20);
-  assert.equal(first.nextOffset, 20);
+  assert.ok(first.nextCursor);
   assert.ok(first.total >= 102);
-  assert.equal(second.offset, 20);
-  assert.equal(second.items.length, 20);
-  assert.equal(beyondHundred.offset, 100);
-  assert.ok(beyondHundred.items.some((item) => item.id === created[0]));
-  assert.ok(
-    !JSON.stringify([...first.items, ...second.items, ...beyondHundred.items]).includes(
-      'documentNumber',
-    ),
-  );
-  const beyond = (await tourism.agent.get('/api/v1/reviews/page?offset=10000').expect(200)).body;
-  assert.equal(beyond.total, first.total);
-  assert.deepEqual(beyond.items, []);
-  assert.equal(beyond.nextOffset, null);
-  await tourism.agent.get('/api/v1/reviews/page?offset=-1').expect(400);
-  await operator.agent.get('/api/v1/reviews/page?offset=0').expect(403);
+  const later = await create(operator, 'group');
+  const laterId = (await submitTour(operator, later)).tour.snapshotId;
+  let page = first;
+  const seen = new Set<string>();
+  while (true) {
+    for (const item of page.items) {
+      assert.ok(!seen.has(item.id), 'cursor must not repeat an assigned version');
+      seen.add(item.id);
+    }
+    assert.ok(!JSON.stringify(page.items).includes('documentNumber'));
+    if (!page.nextCursor) break;
+    page = (
+      await tourism.agent
+        .get('/api/v1/reviews/page?cursor=' + encodeURIComponent(page.nextCursor))
+        .expect(200)
+    ).body;
+  }
+  assert.ok(seen.has(created[0]));
+  assert.ok(!seen.has(laterId), 'new assignments must not shift an in-progress cursor walk');
+  assert.equal(seen.size, first.total);
+  await tourism.agent.get('/api/v1/reviews/page?cursor=bad').expect(400);
+  await tourism.agent
+    .get(
+      '/api/v1/reviews/page?cursor=' +
+        encodeURIComponent(`2026-02-30T00:00:00.000000Z|${created[0]}`),
+    )
+    .expect(400);
+  await operator.agent.get('/api/v1/reviews/page').expect(403);
 });
 
 test('group membership IDs survive draft reorder and bind each QR to the same traveller', async () => {
@@ -1385,10 +1395,7 @@ test('QA-22/26 officer grants enforce the active role and selected agency at API
       [],
     );
     const page = (
-      await tourism.agent
-        .get('/api/v1/reviews/page?offset=0')
-        .set('X-Tenant-ID', tenantId)
-        .expect(200)
+      await tourism.agent.get('/api/v1/reviews/page').set('X-Tenant-ID', tenantId).expect(200)
     ).body;
     assert.equal(page.total, 0);
     assert.deepEqual(page.items, []);
@@ -1423,10 +1430,7 @@ test('QA-22/26 officer grants enforce the active role and selected agency at API
     ).body;
     assert.ok(queue.some((r: { id: string }) => r.id === tour.snapshotId));
     const page = (
-      await tourism.agent
-        .get('/api/v1/reviews/page?offset=0')
-        .set('X-Tenant-ID', tourism.tenant)
-        .expect(200)
+      await tourism.agent.get('/api/v1/reviews/page').set('X-Tenant-ID', tourism.tenant).expect(200)
     ).body;
     assert.ok(page.items.some((r: { id: string }) => r.id === tour.snapshotId));
     await send(tourism, 'post', `/reviews/${tour.snapshotId}/decisions`, decision)
