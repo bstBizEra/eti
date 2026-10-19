@@ -1,11 +1,14 @@
 import 'dotenv/config';
+import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { loadConfig } from '../server/config.js';
 import { Database } from '../server/database.js';
+import { contentHash, decrypt, encrypt } from '../server/domain.js';
+import { applicationSchema } from '../shared/contracts.js';
 
 const config = loadConfig(),
   source = new URL(config.databaseUrl);
@@ -57,6 +60,7 @@ const admin = new pg.Pool({ connectionString: adminUrl.href });
 let created = false,
   interrupted = false,
   completedTables: number | undefined,
+  checkedEncryptedPayloads = 0,
   held: pg.Client | undefined,
   observedHeldSession: boolean | undefined;
 const onInterrupt = () => {
@@ -88,6 +92,45 @@ async function fingerprint(url: string) {
   }
 }
 try {
+  const probe = disposable
+    ? {
+        id: randomUUID(),
+        tenantId: '00000000-0000-4000-8000-000000000101',
+        ownerId: '00000000-0000-4000-8000-000000000001',
+        payload: applicationSchema.parse({
+          kind: 'individual',
+          startDate: '2026-11-01',
+          endDate: '2026-11-02',
+          destination: 'Synthetic restore',
+          travellers: [
+            {
+              name: 'Synthetic Restore Traveller',
+              nationality: 'LA',
+              birthDate: '1990-01-01',
+              documentNumber: 'TEST-RESTORE',
+            },
+          ],
+          itinerary: [],
+        }),
+      }
+    : null;
+  if (probe) {
+    const seed = new pg.Pool({ connectionString: source.href });
+    try {
+      await seed.query(
+        "INSERT INTO cases(id,tenant_id,owner_id,reference,kind,status,payload) VALUES($1,$2,$3,$4,'individual','DRAFT',$5)",
+        [
+          probe.id,
+          probe.tenantId,
+          probe.ownerId,
+          `RESTORE-${probe.id}`,
+          encrypt(probe.payload, `${probe.tenantId}:${probe.id}`, config.key),
+        ],
+      );
+    } finally {
+      await seed.end();
+    }
+  }
   const before = await fingerprint(source.href);
   command('pg_dump', [
     '--format=custom',
@@ -115,6 +158,37 @@ try {
     ).rows[0];
     if (!schema.migrated || !schema.reference_required || !schema.reference_trigger)
       throw new Error('Restored migration 012 reference schema is incomplete.');
+    const encryptedRows = (
+      await restored.pool.query(`
+        SELECT tenant_id::text || ':' || id::text AS aad, payload AS cipher FROM cases
+        UNION ALL SELECT tenant_id::text || ':' || id::text, payload FROM snapshots
+        UNION ALL SELECT tenant_id::text || ':' || kind || ':' || owner_id::text || ':' || version::text, payload FROM profile_versions
+        UNION ALL SELECT tenant_id::text || ':' || id::text, token_cipher FROM verification_handles
+      `)
+    ).rows;
+    for (const { aad, cipher } of encryptedRows) {
+      try {
+        decrypt(cipher, aad, config.key);
+      } catch {
+        throw new Error('Restored encrypted payload cannot be opened with the configured key.');
+      }
+    }
+    checkedEncryptedPayloads = encryptedRows.length;
+    if (probe) {
+      const ciphertext = await restored.tx(
+        { userId: probe.ownerId, tenantId: probe.tenantId },
+        async (db) =>
+          (await db.query('SELECT payload FROM cases WHERE id=$1', [probe.id])).rows[0]?.payload,
+      );
+      if (!ciphertext) throw new Error('Restored synthetic case is not readable by its owner.');
+      assert.equal(
+        contentHash(decrypt(ciphertext, `${probe.tenantId}:${probe.id}`, config.key)),
+        contentHash(probe.payload),
+      );
+      assert.throws(() =>
+        decrypt(ciphertext, `${probe.tenantId}:${probe.id}`, randomBytes(32).toString('base64')),
+      );
+    }
   } finally {
     await restored.onModuleDestroy();
   }
@@ -172,5 +246,5 @@ if (observedHeldSession === false)
   throw new Error('Test target session was not observed during cleanup.');
 if (completedTables !== undefined)
   console.log(
-    `PASS: isolated restore matched ${completedTables} tables and retained the non-bypass runtime role.`,
+    `PASS: isolated restore matched ${completedTables} tables, retained the non-bypass runtime role and decrypted ${checkedEncryptedPayloads} payload${checkedEncryptedPayloads === 1 ? '' : 's'}${disposable ? ' including an owner-scoped synthetic case' : ''}.`,
   );
