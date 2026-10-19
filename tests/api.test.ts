@@ -7,7 +7,7 @@ import { createApp } from '../server/app.js';
 import { loadConfig } from '../server/config.js';
 import { Database } from '../server/database.js';
 import type { Application } from '../shared/contracts.js';
-import { decrypt, encrypt, contentHash, insuredHash } from '../server/domain.js';
+import { decrypt, encrypt, contentHash, insuredHash, hash } from '../server/domain.js';
 
 let app: INestApplication, db: Database;
 const origin = 'http://127.0.0.1:5180';
@@ -1423,6 +1423,42 @@ test('QA-02/25 expired sessions and forged identity callback are rejected', asyn
     .set('Content-Type', 'application/json')
     .send('{broken')
     .expect(400);
+});
+
+test('QA-02 OIDC callback rejects expired and replayed state without creating a session', async () => {
+  const state = randomUUID();
+  const agent = request.agent(app.getHttpServer());
+  await db.pool.query(
+    "INSERT INTO oidc_transactions VALUES($1,'synthetic-verifier','synthetic-nonce',now()-interval '1 second')",
+    [hash(state)],
+  );
+  await agent
+    .get(`/api/v1/auth/callback?state=${state}`)
+    .set('Cookie', `etravel_oidc=${state}`)
+    .expect(400)
+    .expect(({ body }) => assert.equal(body.error.code, 'OIDC_REPLAY'));
+  await db.pool.query(
+    "UPDATE oidc_transactions SET expires_at=now()+interval '10 minutes' WHERE state_hash=$1",
+    [hash(state)],
+  );
+  const prior = process.env.OIDC_ISSUER;
+  try {
+    process.env.OIDC_ISSUER = '';
+    await agent
+      .get(`/api/v1/auth/callback?state=${state}`)
+      .set('Cookie', `etravel_oidc=${state}`)
+      .expect(401)
+      .expect(({ body }) => assert.equal(body.error.code, 'OIDC_VERIFICATION'));
+  } finally {
+    if (prior === undefined) delete process.env.OIDC_ISSUER;
+    else process.env.OIDC_ISSUER = prior;
+  }
+  await agent
+    .get(`/api/v1/auth/callback?state=${state}`)
+    .set('Cookie', `etravel_oidc=${state}`)
+    .expect(400)
+    .expect(({ body }) => assert.equal(body.error.code, 'OIDC_REPLAY'));
+  await agent.get('/api/v1/auth/session').expect(401);
 });
 
 test('QA-22/26 officer grants enforce the active role and selected agency at API and RLS layers', async () => {
