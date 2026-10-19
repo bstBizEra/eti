@@ -419,8 +419,10 @@ test('TeleTour distributes vehicle assignments and pages preview without losing 
   await secondVehicle.getByLabel('Licence reference').fill('TEST-CAR-B');
   await secondVehicle.getByLabel('Valid until').fill('2027-01-01');
   await secondVehicle.getByLabel('Passenger capacity').fill('1');
-  const distribute = tour.getByRole('button', { name: 'Assign in roster order by capacity' });
-  await expect(distribute).toBeDisabled();
+  const distribute = tour.getByRole('button', {
+    name: 'Redistribute roster and remove unused vehicles',
+  });
+  await expect(distribute).toBeEnabled();
   await firstVehicle.getByLabel('Passenger capacity').fill('19');
   await expect(distribute).toBeDisabled();
   await firstVehicle.getByLabel('Passenger capacity').fill('20');
@@ -429,6 +431,22 @@ test('TeleTour distributes vehicle assignments and pages preview without losing 
   await expect(tour.getByLabel('Vehicle for traveller 1', { exact: true })).toHaveValue('0');
   await tour.getByLabel('Vehicle assignment page', { exact: true }).selectOption('1');
   await expect(tour.getByLabel('Vehicle for traveller 21')).toBeVisible();
+  await expect(tour.getByLabel('Vehicle for traveller 21')).toHaveValue('1');
+  await firstVehicle.getByLabel('Passenger capacity').fill('21');
+  await distribute.focus();
+  await distribute.press('Enter');
+  await expect(secondVehicle).toHaveCount(0);
+  await expect(distribute).toBeFocused();
+  await expect(tour.getByRole('status')).toHaveText(
+    'Draft assignments updated. 1 unused vehicle removed.',
+  );
+  await expect(tour.getByLabel('Vehicle for traveller 21')).toHaveValue('0');
+  await tour.getByRole('button', { name: 'Add vehicle' }).click();
+  await secondVehicle.getByLabel('Licence reference').fill('TEST-CAR-B');
+  await secondVehicle.getByLabel('Valid until').fill('2027-01-01');
+  await secondVehicle.getByLabel('Passenger capacity').fill('1');
+  await firstVehicle.getByLabel('Passenger capacity').fill('20');
+  await distribute.click();
   await expect(tour.getByLabel('Vehicle for traveller 21')).toHaveValue('1');
   await expect(tour.getByLabel('Vehicle for traveller 1', { exact: true })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -521,7 +539,9 @@ test('a full-size group renders only the selected QR page in both workflows', as
   await secondVehicle.getByLabel('Licence reference').fill('TEST-CAR-2');
   await secondVehicle.getByLabel('Valid until').fill('2027-01-01');
   await secondVehicle.getByLabel('Passenger capacity').fill('500');
-  await tour.getByRole('button', { name: 'Assign in roster order by capacity' }).click();
+  await tour
+    .getByRole('button', { name: 'Redistribute roster and remove unused vehicles' })
+    .click();
   await tour.getByLabel('Vehicle assignment page', { exact: true }).selectOption('49');
   await expect(tour.getByLabel('Vehicle for traveller 1000')).toHaveValue('1');
   await tour.getByLabel('Entry checkpoint detail').fill('Wattay airport');
