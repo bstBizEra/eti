@@ -118,6 +118,10 @@ try {
     const seed = new pg.Pool({ connectionString: source.href });
     try {
       await seed.query(
+        "INSERT INTO memberships(user_id,tenant_id,role) VALUES('00000000-0000-4000-8000-000000000006',$1,'customer')",
+        [probe.tenantId],
+      );
+      await seed.query(
         "INSERT INTO cases(id,tenant_id,owner_id,reference,kind,status,payload) VALUES($1,$2,$3,$4,'individual','DRAFT',$5)",
         [
           probe.id,
@@ -188,6 +192,23 @@ try {
       assert.throws(() =>
         decrypt(ciphertext, `${probe.tenantId}:${probe.id}`, randomBytes(32).toString('base64')),
       );
+      for (const context of [
+        { userId: probe.ownerId, tenantId: '00000000-0000-4000-8000-000000000102' },
+        { userId: '00000000-0000-4000-8000-000000000006', tenantId: probe.tenantId },
+      ]) {
+        const result = await restored.tx(
+          context,
+          async (db) =>
+            (
+              await db.query(
+                'SELECT EXISTS(SELECT 1 FROM memberships WHERE user_id=$1 AND tenant_id=$2 AND active) AS member, EXISTS(SELECT 1 FROM cases WHERE id=$3) AS visible',
+                [context.userId, context.tenantId, probe.id],
+              )
+            ).rows[0],
+        );
+        assert.equal(result.member, true, 'Synthetic account lacks its selected membership.');
+        assert.equal(result.visible, false, 'Restored case crossed its owner or tenant boundary.');
+      }
     }
   } finally {
     await restored.onModuleDestroy();
@@ -246,5 +267,5 @@ if (observedHeldSession === false)
   throw new Error('Test target session was not observed during cleanup.');
 if (completedTables !== undefined)
   console.log(
-    `PASS: isolated restore matched ${completedTables} tables, retained the non-bypass runtime role and decrypted ${checkedEncryptedPayloads} payload${checkedEncryptedPayloads === 1 ? '' : 's'}${disposable ? ' including an owner-scoped synthetic case' : ''}.`,
+    `PASS: isolated restore matched ${completedTables} tables, retained the non-bypass runtime role and decrypted ${checkedEncryptedPayloads} payload${checkedEncryptedPayloads === 1 ? '' : 's'}${disposable ? ' including an owner-scoped synthetic case with denied foreign-owner and foreign-tenant reads' : ''}.`,
   );
