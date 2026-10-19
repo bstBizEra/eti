@@ -176,11 +176,9 @@ try {
     await submitted.arrayBuffer();
     quoteIds.push(id);
   }
-  const dbStart = (
-      await db.query(
-        'SELECT xact_commit,xact_rollback,deadlocks,temp_bytes FROM pg_stat_database WHERE datname=current_database()',
-      )
-    ).rows[0],
+  const databaseStatsSql =
+    'SELECT numbackends,xact_commit,xact_rollback,deadlocks,temp_bytes,pg_database_size(current_database()) AS bytes FROM pg_stat_database WHERE datname=current_database()';
+  const dbStart = (await db.query(databaseStatsSql)).rows[0],
     cpuStart = process.cpuUsage();
   const times = {
       read: [] as number[],
@@ -197,45 +195,116 @@ try {
     peakInFlight = 0;
   const planned = rate * seconds,
     start = performance.now();
-  for (let window = 0; window < seconds * 20; window++) {
-    if (process.exitCode) throw new Error('Benchmark interrupted.');
-    const scheduled = start + window * 50;
-    const wait = scheduled - performance.now();
-    if (wait > 0) await delay(wait);
-    const lag = performance.now() - scheduled;
-    maxScheduleLagMs = Math.max(maxScheduleLagMs, lag);
-    const first = Math.floor((window * rate) / 20),
-      last = Math.floor(((window + 1) * rate) / 20);
-    // shortcut: 50 ms arrival windows avoid coarse Windows timers; use a separate load host for staging proof.
-    if (lag >= 50) {
-      lateSlots += last - first;
-      continue;
+  const telemetry: {
+      elapsedSeconds: number;
+      cpuPercentOfCore: number;
+      rssMb: number;
+      dbObservedAtSeconds: number;
+      dbQueryMs: number;
+      dbConnections: number;
+      dbBytes: number;
+      dbCommits: number;
+      dbRollbacks: number;
+      dbDeadlocks: number;
+      dbTempBytes: number;
+    }[] = [],
+    sampleTasks = new Set<Promise<void>>();
+  let previousCpu = cpuStart,
+    previousSampleAt = start,
+    skippedSamples = 0,
+    sampleError: unknown;
+  // shortcut: process and database samples omit host saturation; use pilot observability for acceptance.
+  const sample = () => {
+    if (sampleTasks.size) {
+      skippedSamples++;
+      return;
     }
-    for (let i = first; i < last; i++) {
-      if (inflight.size >= 100) {
-        capacitySlots++;
+    const sampledAt = performance.now(),
+      cpu = process.cpuUsage(previousCpu),
+      rssMb = Math.round(process.memoryUsage().rss / 1048576),
+      cpuPercentOfCore = ((cpu.user + cpu.system) / 1000 / (sampledAt - previousSampleAt)) * 100;
+    previousCpu = process.cpuUsage();
+    previousSampleAt = sampledAt;
+    const task = db
+      .query(databaseStatsSql)
+      .then(({ rows }) => {
+        const row = rows[0];
+        if (!row) throw new Error('Benchmark database statistics are unavailable.');
+        const dbObservedAt = performance.now();
+        telemetry.push({
+          elapsedSeconds: Math.round((sampledAt - start) / 1000),
+          cpuPercentOfCore: Math.round(cpuPercentOfCore),
+          rssMb,
+          dbObservedAtSeconds: Math.round((dbObservedAt - start) / 1000),
+          dbQueryMs: Math.round(dbObservedAt - sampledAt),
+          dbConnections: Number(row.numbackends),
+          dbBytes: Number(row.bytes),
+          dbCommits: Number(row.xact_commit) - Number(dbStart.xact_commit),
+          dbRollbacks: Number(row.xact_rollback) - Number(dbStart.xact_rollback),
+          dbDeadlocks: Number(row.deadlocks) - Number(dbStart.deadlocks),
+          dbTempBytes: Number(row.temp_bytes) - Number(dbStart.temp_bytes),
+        });
+      })
+      .catch((error) => {
+        sampleError = error;
+      })
+      .finally(() => {
+        sampleTasks.delete(task);
+      });
+    sampleTasks.add(task);
+  };
+  const sampleTimer = setInterval(sample, 5000);
+  try {
+    for (let window = 0; window < seconds * 20; window++) {
+      if (process.exitCode) throw new Error('Benchmark interrupted.');
+      const scheduled = start + window * 50;
+      const wait = scheduled - performance.now();
+      if (wait > 0) await delay(wait);
+      const lag = performance.now() - scheduled;
+      maxScheduleLagMs = Math.max(maxScheduleLagMs, lag);
+      const first = Math.floor((window * rate) / 20),
+        last = Math.floor(((window + 1) * rate) / 20);
+      // shortcut: 50 ms arrival windows avoid coarse Windows timers; use a separate load host for staging proof.
+      if (lag >= 50) {
+        lateSlots += last - first;
         continue;
       }
-      const { kind, actorIndex } = benchmarkRequest(i, sessions.length),
-        caseId = kind === 'quote' ? quoteIds[actorIndex] : draftIds[actorIndex];
-      usersTouched.add(actorIndex);
-      const task = (async () => {
-        const began = performance.now();
-        try {
-          const response = await request(kind, actorIndex, caseId);
-          await response.arrayBuffer();
-          if (response.status !== (kind === 'read' ? 200 : 201)) failures[kind]++;
-          else times[kind].push(performance.now() - began);
-        } catch {
-          failures[kind]++;
+      for (let i = first; i < last; i++) {
+        if (inflight.size >= 100) {
+          capacitySlots++;
+          continue;
         }
-      })();
-      inflight.add(task);
-      peakInFlight = Math.max(peakInFlight, inflight.size);
-      void task.finally(() => inflight.delete(task));
+        const { kind, actorIndex } = benchmarkRequest(i, sessions.length),
+          caseId = kind === 'quote' ? quoteIds[actorIndex] : draftIds[actorIndex];
+        usersTouched.add(actorIndex);
+        const task = (async () => {
+          const began = performance.now();
+          try {
+            const response = await request(kind, actorIndex, caseId);
+            await response.arrayBuffer();
+            if (response.status !== (kind === 'read' ? 200 : 201)) failures[kind]++;
+            else times[kind].push(performance.now() - began);
+          } catch {
+            failures[kind]++;
+          }
+        })();
+        inflight.add(task);
+        peakInFlight = Math.max(peakInFlight, inflight.size);
+        void task.finally(() => inflight.delete(task));
+      }
     }
+    await Promise.all(inflight);
+  } finally {
+    clearInterval(sampleTimer);
+    await Promise.all(sampleTasks);
   }
-  await Promise.all(inflight);
+  if (performance.now() - previousSampleAt > 100 || !telemetry.length) {
+    sample();
+    await Promise.all(sampleTasks);
+  }
+  if (sampleError) throw sampleError;
+  if (seconds >= 5 && !telemetry.length)
+    throw new Error('Benchmark did not capture interval telemetry.');
   const elapsedSeconds = (performance.now() - start) / 1000;
   const p95 = (values: number[]) =>
     values.length
@@ -248,11 +317,7 @@ try {
   if (completed + skipped !== planned)
     throw new Error('Benchmark request accounting is incomplete.');
   const cpu = process.cpuUsage(cpuStart),
-    dbEnd = (
-      await db.query(
-        'SELECT xact_commit,xact_rollback,deadlocks,temp_bytes,pg_database_size(current_database()) AS bytes FROM pg_stat_database WHERE datname=current_database()',
-      )
-    ).rows[0];
+    dbEnd = (await db.query(databaseStatsSql)).rows[0];
   console.log(
     JSON.stringify({
       environment:
@@ -278,6 +343,12 @@ try {
       p95Ms: Object.fromEntries(Object.entries(times).map(([kind, values]) => [kind, p95(values)])),
       processCpuSeconds: Math.round((cpu.user + cpu.system) / 10000) / 100,
       processRssMb: Math.round(process.memoryUsage().rss / 1048576),
+      telemetry: {
+        intervalSeconds: 5,
+        skippedSamples,
+        queueAgeMs: null,
+        samples: telemetry,
+      },
       database: {
         bytes: Number(dbEnd.bytes),
         ...Object.fromEntries(
