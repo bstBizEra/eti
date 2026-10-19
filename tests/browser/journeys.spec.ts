@@ -905,6 +905,15 @@ test('assigned officer returns a snapshot without exposing raw identity fields',
   await expect(page.getByText('Planned entry Border of Access: Wattay airport')).toBeVisible();
   await expect(page.getByText('Planned exit Border of Access: Friendship Bridge')).toBeVisible();
   await expect(page.getByText('TEST-XLSX')).toHaveCount(0);
+  const officerAudit = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  expect(
+    officerAudit.violations.map((v) => ({
+      id: v.id,
+      nodes: v.nodes.map((n) => ({ target: n.target, summary: n.failureSummary })),
+    })),
+  ).toEqual([]);
   await page.getByLabel('Outcome', { exact: true }).selectOption('RETURNED');
   await page
     .getByLabel('Reason', { exact: true })
