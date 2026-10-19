@@ -5,6 +5,7 @@ import { Field, Badge, PageHeading } from './components';
 export function ReviewWorkspace({
   page,
   pageNumber,
+  onStatus,
   onPage,
   me,
   busy,
@@ -12,10 +13,12 @@ export function ReviewWorkspace({
 }: ActionProps & {
   page: ReviewPage;
   pageNumber: number;
+  onStatus: (status: ReviewPage['status']) => void;
   onPage: (cursor: string | null) => void;
 }) {
   const reviews = page.items;
   const [selected, setSelected] = useState<string | null>(null),
+    [decisionRecorded, setDecisionRecorded] = useState(false),
     [reason, setReason] = useState(''),
     [outcome, setOutcome] = useState('DEMO_APPROVED');
   const review = reviews.find((r) => r.id === selected);
@@ -34,6 +37,19 @@ export function ReviewWorkspace({
         title={me.role === 'tourism' ? 'Tourism review desk' : 'Security review desk'}
         subtitle={`${page.total} assigned versions · page ${pageNumber}, ${reviews.length} shown. Each decision applies to one frozen version.`}
       />
+      <div className="panel list-filters">
+        <label>
+          Review status{' '}
+          <select
+            value={page.status}
+            onChange={(event) => onStatus(event.target.value as ReviewPage['status'])}
+          >
+            <option value="all">All assigned</option>
+            <option value="pending">Pending this stage</option>
+            <option value="decided">Decided this stage</option>
+          </select>
+        </label>
+      </div>
       {review ? (
         <>
           <button className="back-link" onClick={() => setSelected(null)}>
@@ -130,13 +146,14 @@ export function ReviewWorkspace({
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
-                    void act(() =>
-                      api(`/reviews/${review.id}/decisions`, me, 'POST', {
+                    void act(async () => {
+                      await api(`/reviews/${review.id}/decisions`, me, 'POST', {
                         snapshotHash: review.snapshotHash,
                         outcome,
                         reason,
-                      }),
-                    );
+                      });
+                      if (page.status === 'pending') setDecisionRecorded(true);
+                    });
                   }}
                 >
                   <Field label="Outcome">
@@ -169,10 +186,22 @@ export function ReviewWorkspace({
         </>
       ) : (
         <div className="panel">
+          {decisionRecorded && (
+            <p className="success-copy" role="status">
+              Decision recorded. Find this version under Decided this stage.
+            </p>
+          )}
           {reviews.length ? (
             <div className="review-queue">
               {reviews.map((r) => (
-                <button key={r.id} className="review-queue-row" onClick={() => setSelected(r.id)}>
+                <button
+                  key={r.id}
+                  className="review-queue-row"
+                  onClick={() => {
+                    setSelected(r.id);
+                    setDecisionRecorded(false);
+                  }}
+                >
                   <span className="case-icon">
                     <FileCheck2 size={21} />
                   </span>

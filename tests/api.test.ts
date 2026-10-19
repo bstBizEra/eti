@@ -485,11 +485,13 @@ test('officer queue reaches assignments beyond the first hundred without exposin
   const later = await create(operator, 'group');
   const laterId = (await submitTour(operator, later)).tour.snapshotId;
   let page = first;
+  let targetHash = '';
   const seen = new Set<string>();
   while (true) {
     for (const item of page.items) {
       assert.ok(!seen.has(item.id), 'cursor must not repeat an assigned version');
       seen.add(item.id);
+      if (item.id === created[0]) targetHash = item.snapshotHash;
     }
     assert.ok(!JSON.stringify(page.items).includes('documentNumber'));
     if (!page.nextCursor) break;
@@ -500,9 +502,67 @@ test('officer queue reaches assignments beyond the first hundred without exposin
     ).body;
   }
   assert.ok(seen.has(created[0]));
+  assert.ok(targetHash);
   assert.ok(!seen.has(laterId), 'new assignments must not shift an in-progress cursor walk');
   assert.equal(seen.size, first.total);
+  const pendingBefore = (await tourism.agent.get('/api/v1/reviews/page?status=pending').expect(200))
+    .body;
+  const decidedBefore = (await tourism.agent.get('/api/v1/reviews/page?status=decided').expect(200))
+    .body;
+  assert.equal(pendingBefore.total + decidedBefore.total, first.total + 1);
+  await send(tourism, 'post', `/reviews/${created[0]}/decisions`, {
+    snapshotHash: targetHash,
+    outcome: 'DEMO_APPROVED',
+    reason: 'Synthetic officer queue filter check',
+  }).expect(201);
+  const pendingAfter = (await tourism.agent.get('/api/v1/reviews/page?status=pending').expect(200))
+    .body;
+  const decidedAfter = (await tourism.agent.get('/api/v1/reviews/page?status=decided').expect(200))
+    .body;
+  assert.equal(pendingAfter.total, pendingBefore.total - 1);
+  assert.equal(decidedAfter.total, decidedBefore.total + 1);
+  assert.ok(
+    pendingAfter.items.every(
+      (item: { decisions: { stage: string }[] }) =>
+        !item.decisions.some((decision) => decision.stage === 'tourism'),
+    ),
+  );
+  assert.ok(
+    decidedAfter.items.every((item: { decisions: { stage: string }[] }) =>
+      item.decisions.some((decision) => decision.stage === 'tourism'),
+    ),
+  );
+  const concurrent = await create(operator, 'group');
+  const concurrentId = (await submitTour(operator, concurrent)).tour.snapshotId;
+  const concurrentHash = (
+    await tourism.agent.get('/api/v1/reviews/page?status=pending').expect(200)
+  ).body.items.find((item: { id: string }) => item.id === concurrentId)?.snapshotHash;
+  assert.ok(concurrentHash);
+  const simultaneous = await Promise.all([
+    ...Array.from({ length: 3 }, () =>
+      tourism.agent.get('/api/v1/reviews/page?status=decided').expect(200),
+    ),
+    ...Array.from({ length: 3 }, () =>
+      tourism.agent.get('/api/v1/reviews/page?status=pending').expect(200),
+    ),
+    send(tourism, 'post', `/reviews/${concurrentId}/decisions`, {
+      snapshotHash: concurrentHash,
+      outcome: 'DEMO_APPROVED',
+      reason: 'Synthetic concurrent decision check',
+    }).expect(201),
+  ]);
+  for (const response of simultaneous.slice(0, -1)) {
+    assert.equal(response.body.items.length, Math.min(20, response.body.total));
+    assert.ok(
+      response.body.items.every((item: { decisions: { stage: string }[] }) =>
+        response.body.status === 'pending'
+          ? !item.decisions.some((decision) => decision.stage === 'tourism')
+          : item.decisions.some((decision) => decision.stage === 'tourism'),
+      ),
+    );
+  }
   await tourism.agent.get('/api/v1/reviews/page?cursor=bad').expect(400);
+  await tourism.agent.get('/api/v1/reviews/page?status=other').expect(400);
   await tourism.agent
     .get(
       '/api/v1/reviews/page?cursor=' +
@@ -1399,6 +1459,16 @@ test('QA-22/26 officer grants enforce the active role and selected agency at API
     ).body;
     assert.equal(page.total, 0);
     assert.deepEqual(page.items, []);
+    for (const status of ['pending', 'decided']) {
+      const filtered = (
+        await tourism.agent
+          .get(`/api/v1/reviews/page?status=${status}`)
+          .set('X-Tenant-ID', tenantId)
+          .expect(200)
+      ).body;
+      assert.equal(filtered.total, 0);
+      assert.deepEqual(filtered.items, []);
+    }
     await send(tourism, 'post', `/reviews/${tour.snapshotId}/decisions`, decision)
       .set('X-Tenant-ID', tenantId)
       .expect(404);

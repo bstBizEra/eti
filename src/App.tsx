@@ -56,6 +56,7 @@ export function App() {
     [stateFilter, setStateFilter] = useState('all'),
     [offset, setOffset] = useState(0),
     [detail, setDetail] = useState<CaseDetail | null>(null),
+    [reviewStatus, setReviewStatus] = useState<ReviewPage['status']>('all'),
     [reviewHistory, setReviewHistory] = useState<(string | null)[]>([null]),
     [reviewPage, setReviewPage] = useState<(ReviewPage & { key: string }) | null>(null),
     [insurerQueue, setInsurerQueue] = useState<{
@@ -97,8 +98,10 @@ export function App() {
           if (active) setInsurerQueue({ key: queueKey, tasks: result });
         } else if (me.role === 'tourism' || me.role === 'security') {
           const cursor = reviewHistory[reviewHistory.length - 1];
+          const query = new URLSearchParams({ status: reviewStatus });
+          if (cursor) query.set('cursor', cursor);
           const result = await api<ReviewPage>(
-            `/reviews/page${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`,
+            `/reviews/page?${query}`,
             me,
             'GET',
             undefined,
@@ -131,7 +134,7 @@ export function App() {
       active = false;
       abort.abort();
     };
-  }, [me, route, revision, reviewHistory]);
+  }, [me, route, revision, reviewStatus, reviewHistory]);
   useEffect(() => {
     if (!me || me.role === 'insurer' || route !== 'applications') return;
     const abort = new AbortController();
@@ -191,6 +194,7 @@ export function App() {
       setCasePage(null);
       setTourPage(null);
       setReviewPage(null);
+      setReviewStatus('all');
       setReviewHistory([null]);
       setDetail(null);
       setInsurerQueue(null);
@@ -212,6 +216,7 @@ export function App() {
       setCasePage(null);
       setTourPage(null);
       setReviewPage(null);
+      setReviewStatus('all');
       setReviewHistory([null]);
       setDetail(null);
       setInsurerQueue(null);
@@ -452,6 +457,7 @@ export function App() {
                     const user = await api<Me>('/me', { ...me, tenantId });
                     setCases([]);
                     setReviewPage(null);
+                    setReviewStatus('all');
                     setReviewHistory([null]);
                     setInsurerQueue(null);
                     setDetail(null);
@@ -511,11 +517,17 @@ export function App() {
             <Verification token={route.slice(7)} me={me} />
           ) : reviewer ? (
             reviewPage?.key === `${me.userId}:${me.tenantId}:${me.role}` &&
+            reviewPage.status === reviewStatus &&
             reviewPage.cursor === reviewHistory[reviewHistory.length - 1] ? (
               <ReviewWorkspace
-                key={`${reviewPage.key}:${reviewPage.cursor ?? ''}`}
+                key={`${reviewPage.key}:${reviewStatus}:${reviewPage.cursor ?? ''}`}
                 page={reviewPage}
                 pageNumber={reviewHistory.length}
+                onStatus={(status) => {
+                  setReviewPage(null);
+                  setReviewHistory([null]);
+                  setReviewStatus(status);
+                }}
                 onPage={(cursor) =>
                   setReviewHistory((history) =>
                     cursor ? [...history, cursor] : history.slice(0, -1),

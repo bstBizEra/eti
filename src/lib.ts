@@ -43,6 +43,7 @@ export type CasePage = {
 export type ReviewPage = {
   items: Review[];
   total: number;
+  status: 'all' | 'pending' | 'decided';
   cursor: string | null;
   nextCursor: string | null;
 };

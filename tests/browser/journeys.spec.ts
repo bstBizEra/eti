@@ -671,6 +671,8 @@ test('assigned officer returns a snapshot without exposing raw identity fields',
     .getByLabel('Switch demonstration account')
     .selectOption({ label: 'Noy · tourism reviewer' });
   await expect(page.getByRole('heading', { name: 'Tourism review desk' })).toBeVisible();
+  await page.getByLabel('Review status').selectOption('pending');
+  await expect(page.getByLabel('Review status')).toHaveValue('pending');
   await expect(page.getByRole('button', { name: 'Previous' })).toBeDisabled();
   await page.getByRole('button', { name: 'Next' }).click();
   await expect(page.getByRole('button', { name: 'Previous' })).toBeEnabled();
@@ -690,8 +692,10 @@ test('assigned officer returns a snapshot without exposing raw identity fields',
     .fill('Synthetic correction request: confirm the itinerary.');
   await page.getByRole('button', { name: 'Record immutable decision' }).click();
   await expect(
-    page.getByText('An immutable decision has been recorded for this stage.'),
+    page.getByText('Decision recorded. Find this version under Decided this stage.'),
   ).toBeVisible();
+  await page.getByLabel('Review status').selectOption('decided');
+  await expect(page.getByRole('button').filter({ hasText: c.reference })).toBeVisible();
   await page
     .getByLabel('Switch demonstration account')
     .selectOption({ label: 'Sone · tour operator' });

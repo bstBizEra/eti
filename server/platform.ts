@@ -965,8 +965,11 @@ export class Platform {
   }
   async reviewPage(ctx: Context, input: unknown) {
     roles(ctx, ['tourism', 'security']);
-    const { cursor } = z
-      .object({ cursor: z.string().max(100).optional() })
+    const { cursor, status } = z
+      .object({
+        cursor: z.string().max(100).optional(),
+        status: z.enum(['all', 'pending', 'decided']).default('all'),
+      })
       .strict()
       .parse(input);
     const match = cursor?.match(/^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z)\|([0-9a-f-]{36})$/);
@@ -981,26 +984,36 @@ export class Platform {
         !uuid.safeParse(match[2]).success)
     )
       fail(400, 'INVALID_CURSOR', 'Review page cursor is invalid.');
-    return this.db.tx(ctx, async (db) => {
-      const scope =
-        'FROM snapshots s JOIN review_grants g ON g.snapshot_id=s.id WHERE g.reviewer_id=$1 AND g.active AND g.stage=$2 AND g.reviewer_tenant_id=$3';
-      const values = [ctx.userId, ctx.role, ctx.tenantId];
-      const total = Number((await db.query(`SELECT count(*) ${scope}`, values)).rows[0].count);
-      const rows = (
-        await db.query(
-          `SELECT s.*,g.stage,to_char(s.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_at ${scope}${match ? ' AND (s.created_at,s.id)<($4::timestamptz,$5::uuid)' : ''} ORDER BY s.created_at DESC,s.id DESC LIMIT 21`,
-          match ? [...values, match[1], match[2]] : values,
-        )
-      ).rows;
-      const items = await this.reviewItems(db, rows.slice(0, 20));
-      const last = rows[19];
-      return {
-        items,
-        total,
-        cursor: cursor ?? null,
-        nextCursor: rows.length > 20 ? `${last.cursor_at}|${last.id}` : null,
-      };
-    });
+    return this.db.tx(
+      ctx,
+      async (db) => {
+        const decisionFilter =
+          status === 'all'
+            ? ''
+            : ` AND ${status === 'pending' ? 'NOT ' : ''}EXISTS (SELECT 1 FROM decisions d WHERE d.snapshot_id=s.id AND d.stage=$2)`;
+        const scope =
+          'FROM snapshots s JOIN review_grants g ON g.snapshot_id=s.id WHERE g.reviewer_id=$1 AND g.active AND g.stage=$2 AND g.reviewer_tenant_id=$3' +
+          decisionFilter;
+        const values = [ctx.userId, ctx.role, ctx.tenantId];
+        const total = Number((await db.query(`SELECT count(*) ${scope}`, values)).rows[0].count);
+        const rows = (
+          await db.query(
+            `SELECT s.*,g.stage,to_char(s.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_at ${scope}${match ? ' AND (s.created_at,s.id)<($4::timestamptz,$5::uuid)' : ''} ORDER BY s.created_at DESC,s.id DESC LIMIT 21`,
+            match ? [...values, match[1], match[2]] : values,
+          )
+        ).rows;
+        const items = await this.reviewItems(db, rows.slice(0, 20));
+        const last = rows[19];
+        return {
+          items,
+          total,
+          status,
+          cursor: cursor ?? null,
+          nextCursor: rows.length > 20 ? `${last.cursor_at}|${last.id}` : null,
+        };
+      },
+      true,
+    );
   }
   private async reviewItems(
     db: PoolClient,
