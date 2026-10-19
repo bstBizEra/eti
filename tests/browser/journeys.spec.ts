@@ -130,6 +130,63 @@ test('retail dates highlight proposed bands and friends can be imported without 
   await expect(page.getByText('TeleTour Contract')).toHaveCount(0);
 });
 
+test('traveller editor pages a roster and saves a later traveller without losing earlier rows', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByLabel('Demonstration account').selectOption({ label: 'Mali · traveller' });
+  await expect(page.getByRole('link', { name: 'Start an application', exact: true })).toBeVisible();
+  const me = await (await page.request.get('/api/v1/me')).json();
+  const travellers = Array.from({ length: 21 }, (_, i) => ({
+    name: `Synthetic Traveller ${i + 1}`,
+    nationality: 'LA',
+    birthDate: '1990-01-01',
+    documentNumber: `TEST-PAGE-${i + 1}`,
+  }));
+  const created = await page.request.post('/api/v1/cases', {
+    headers: { Origin: 'http://127.0.0.1:5182', 'X-CSRF-Token': me.csrf },
+    data: {
+      kind: 'individual',
+      destination: 'Synthetic roster trip',
+      startDate: '2026-12-01',
+      endDate: '2026-12-02',
+      travellers,
+      itinerary: [],
+    },
+  });
+  expect(created.ok(), await created.text()).toBe(true);
+  const c = await created.json();
+  await page.goto('/#case/' + c.id);
+  await expect(page.locator('fieldset.traveller-form')).toHaveCount(20);
+  await expect(page.getByText('Travellers 1–20 of 21')).toBeVisible();
+  await page.getByRole('button', { name: 'Next travellers' }).click();
+  await expect(page.locator('fieldset.traveller-form')).toHaveCount(1);
+  await expect(page.getByText('Travellers 21–21 of 21')).toBeVisible();
+  await page.locator('fieldset.traveller-form').getByLabel('Full name').fill('');
+  await page.getByRole('button', { name: 'Previous travellers' }).click();
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  await expect(page.getByText('Travellers 21–21 of 21')).toBeVisible();
+  await expect(page.getByText(/Traveller 21 · Full name:/)).toBeVisible();
+  const invalidName = page.locator('fieldset.traveller-form').getByLabel('Full name');
+  await expect(invalidName).toBeFocused();
+  await invalidName.fill('Synthetic Corrected');
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  await expect(page.getByText('Your saved draft passes the application checks.')).toBeVisible();
+  const saved = await (await page.request.get('/api/v1/cases/' + c.id)).json();
+  expect(saved.payload.travellers).toHaveLength(21);
+  expect(saved.payload.travellers[0].name).toBe('Synthetic Traveller 1');
+  expect(saved.payload.travellers[20].name).toBe('Synthetic Corrected');
+  await page.getByRole('button', { name: 'Next travellers' }).click();
+  await invalidName.fill('');
+  await page.getByRole('button', { name: 'Previous travellers' }).click();
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  await expect(page.getByText(/Traveller 21 · Full name:/)).toBeVisible();
+  await page.getByRole('button', { name: 'Remove traveller 21' }).click();
+  await expect(page.getByText(/Traveller 21 · Full name:/)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Add traveller' }).click();
+  await expect(page.getByText(/Traveller 21 · Full name:/)).toHaveCount(0);
+});
+
 test('TeleTour chooser pages group cases and finds an older reference', async ({ page }) => {
   await page.goto('/');
   await page.getByLabel('Demonstration account').selectOption({ label: 'Sone · tour operator' });

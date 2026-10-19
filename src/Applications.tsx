@@ -18,7 +18,7 @@ import {
   LockKeyhole,
 } from 'lucide-react';
 import type { Application, CaseDetail, Traveller, FieldError } from '../shared/contracts';
-import { api, label, money, date, emptyTraveller, type ActionProps } from './lib';
+import { api, ApiError, label, money, date, emptyTraveller, type ActionProps } from './lib';
 import { Field, Badge, PageHeading } from './components';
 import { BorderPicker, PlacePicker, useLaoReferences } from './references';
 export function NewApplication({
@@ -1033,12 +1033,19 @@ function DraftEditor({
     [csv, setCsv] = useState(''),
     [sourceKind, setSourceKind] = useState<'csv' | 'xlsx'>('csv'),
     [importBatchId, setImportBatchId] = useState<string | null>(null),
+    [travellerPage, setTravellerPage] = useState(0),
+    [invalidTraveller, setInvalidTraveller] = useState<{
+      index: number;
+      field: 'name' | 'nationality' | 'birthDate' | 'documentNumber';
+      message: string;
+    } | null>(null),
     [preview, setPreview] = useState<{
       rows: Traveller[];
       errors: FieldError[];
       batchId?: string;
     } | null>(null);
   const importGeneration = useRef(0);
+  const travellerPageSize = 20;
   async function chooseManifest(file: File) {
     const generation = ++importGeneration.current;
     setPreview(null);
@@ -1103,20 +1110,37 @@ function DraftEditor({
   );
   useEffect(() => {
     setP(sharedDraftPayload(detail));
+    setTravellerPage(0);
+    setInvalidTraveller(null);
     setImportBatchId(null);
     setPreview(null);
   }, [detail]);
+  useEffect(() => {
+    if (
+      invalidTraveller &&
+      Math.floor(invalidTraveller.index / travellerPageSize) === travellerPage
+    ) {
+      const input = document.getElementById(
+        `traveller-${invalidTraveller.index}-${invalidTraveller.field}`,
+      );
+      input?.focus();
+      input?.scrollIntoView({ block: 'center' });
+    }
+  }, [invalidTraveller, travellerPage]);
   useEffect(() => {
     if (!bandFor(productId, p.startDate, p.endDate) && bandFor('gold-demo', p.startDate, p.endDate))
       onProductChange('gold-demo');
   }, [p.startDate, p.endDate, productId, onProductChange]);
   const updateTraveller = (index: number, key: keyof Traveller, value: string) => {
+    setInvalidTraveller(null);
     setImportBatchId(null);
     setP({
       ...p,
       travellers: p.travellers.map((t, i) => (i === index ? { ...t, [key]: value } : t)),
     });
   };
+  const firstTraveller = travellerPage * travellerPageSize,
+    travellerPages = Math.ceil(p.travellers.length / travellerPageSize);
   function template() {
     const url = URL.createObjectURL(
       new Blob(
@@ -1215,13 +1239,34 @@ function DraftEditor({
       className="draft-editor"
       onSubmit={(e: FormEvent) => {
         e.preventDefault();
-        void act(() =>
-          api(`/cases/${detail.id}`, me, 'PUT', {
-            expectedVersion: detail.version,
-            payload: p,
-            ...(importBatchId ? { importBatchId } : {}),
-          }),
-        );
+        void act(async () => {
+          try {
+            await api(`/cases/${detail.id}`, me, 'PUT', {
+              expectedVersion: detail.version,
+              payload: p,
+              ...(importBatchId ? { importBatchId } : {}),
+            });
+          } catch (error) {
+            if (error instanceof ApiError) {
+              for (const field of error.fields) {
+                const match =
+                  /^payload\.travellers\.(\d+)\.(name|nationality|birthDate|documentNumber)$/.exec(
+                    field.path,
+                  );
+                if (!match) continue;
+                const index = Number(match[1]);
+                setInvalidTraveller({
+                  index,
+                  field: match[2] as 'name' | 'nationality' | 'birthDate' | 'documentNumber',
+                  message: field.message,
+                });
+                setTravellerPage(Math.floor(index / travellerPageSize));
+                break;
+              }
+            }
+            throw error;
+          }
+        });
       }}
     >
       <div className="panel">
@@ -1250,6 +1295,20 @@ function DraftEditor({
           </div>
           <span className="count-pill">{p.travellers.length}</span>
         </div>
+        {invalidTraveller && (
+          <p id="traveller-error" className="error" role="alert">
+            Traveller {invalidTraveller.index + 1} ·{' '}
+            {
+              {
+                name: 'Full name',
+                nationality: 'Nationality',
+                birthDate: 'Date of birth',
+                documentNumber: 'Travel document number',
+              }[invalidTraveller.field]
+            }
+            : {invalidTraveller.message}
+          </p>
+        )}
         {p.travellers.length === 0 && (
           <div className="roster-example">
             <p>
@@ -1277,77 +1336,151 @@ function DraftEditor({
             </div>
           </div>
         )}
-        {p.travellers.map((t, i) => (
-          <fieldset className="traveller-form" key={i}>
-            <legend>Traveller {i + 1}</legend>
-            <div className="traveller-heading">
-              <span className="eyebrow">PERSON {String(i + 1).padStart(2, '0')}</span>
-              <button
-                type="button"
-                className="icon-button"
-                aria-label={`Remove traveller ${i + 1}`}
-                onClick={() => {
-                  setImportBatchId(null);
-                  setP({ ...p, travellers: p.travellers.filter((_, n) => n !== i) });
-                }}
-              >
-                <Trash2 size={16} />
-              </button>
-            </div>
-            <div className="form-grid">
-              <Field label="Full name">
-                <input
-                  required
-                  minLength={2}
-                  maxLength={160}
-                  value={t.name}
-                  onChange={(e) => updateTraveller(i, 'name', e.target.value)}
-                />
-              </Field>
-              <Field label="Nationality (two letters)">
-                <input
-                  required
-                  pattern="[a-zA-Z]{2}"
-                  maxLength={2}
-                  value={t.nationality}
-                  onChange={(e) => updateTraveller(i, 'nationality', e.target.value.toUpperCase())}
-                />
-              </Field>
-              <Field label="Date of birth">
-                <input
-                  required
-                  type="date"
-                  value={t.birthDate}
-                  onChange={(e) => updateTraveller(i, 'birthDate', e.target.value)}
-                />
-              </Field>
-              <Field
-                label="Travel document number"
-                hint={
-                  me.mode === 'demonstration'
-                    ? 'Use a synthetic value such as TEST-001.'
-                    : undefined
-                }
-              >
-                <input
-                  required
-                  minLength={3}
-                  maxLength={40}
-                  autoComplete="off"
-                  value={t.documentNumber}
-                  onChange={(e) => updateTraveller(i, 'documentNumber', e.target.value)}
-                />
-              </Field>
-            </div>
-          </fieldset>
-        ))}
+        {p.travellers.slice(firstTraveller, firstTraveller + travellerPageSize).map((t, offset) => {
+          const i = firstTraveller + offset;
+          return (
+            <fieldset className="traveller-form" key={i}>
+              <legend>Traveller {i + 1}</legend>
+              <div className="traveller-heading">
+                <span className="eyebrow">PERSON {String(i + 1).padStart(2, '0')}</span>
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label={`Remove traveller ${i + 1}`}
+                  onClick={() => {
+                    setInvalidTraveller(null);
+                    setImportBatchId(null);
+                    setP({ ...p, travellers: p.travellers.filter((_, n) => n !== i) });
+                    setTravellerPage(
+                      Math.min(
+                        travellerPage,
+                        Math.max(0, Math.ceil((p.travellers.length - 1) / travellerPageSize) - 1),
+                      ),
+                    );
+                  }}
+                >
+                  <Trash2 size={16} />
+                </button>
+              </div>
+              <div className="form-grid">
+                <Field label="Full name">
+                  <input
+                    id={`traveller-${i}-name`}
+                    aria-describedby={
+                      invalidTraveller?.index === i && invalidTraveller.field === 'name'
+                        ? 'traveller-error'
+                        : undefined
+                    }
+                    required
+                    minLength={2}
+                    maxLength={160}
+                    value={t.name}
+                    onChange={(e) => updateTraveller(i, 'name', e.target.value)}
+                  />
+                </Field>
+                <Field label="Nationality (two letters)">
+                  <input
+                    id={`traveller-${i}-nationality`}
+                    aria-describedby={
+                      invalidTraveller?.index === i && invalidTraveller.field === 'nationality'
+                        ? 'traveller-error'
+                        : undefined
+                    }
+                    required
+                    pattern="[a-zA-Z]{2}"
+                    maxLength={2}
+                    value={t.nationality}
+                    onChange={(e) =>
+                      updateTraveller(i, 'nationality', e.target.value.toUpperCase())
+                    }
+                  />
+                </Field>
+                <Field label="Date of birth">
+                  <input
+                    id={`traveller-${i}-birthDate`}
+                    aria-describedby={
+                      invalidTraveller?.index === i && invalidTraveller.field === 'birthDate'
+                        ? 'traveller-error'
+                        : undefined
+                    }
+                    required
+                    type="date"
+                    value={t.birthDate}
+                    onChange={(e) => updateTraveller(i, 'birthDate', e.target.value)}
+                  />
+                </Field>
+                <Field
+                  label="Travel document number"
+                  hint={
+                    me.mode === 'demonstration'
+                      ? 'Use a synthetic value such as TEST-001.'
+                      : undefined
+                  }
+                >
+                  <input
+                    id={`traveller-${i}-documentNumber`}
+                    aria-describedby={
+                      invalidTraveller?.index === i && invalidTraveller.field === 'documentNumber'
+                        ? 'traveller-error'
+                        : undefined
+                    }
+                    required
+                    minLength={3}
+                    maxLength={40}
+                    autoComplete="off"
+                    value={t.documentNumber}
+                    onChange={(e) => updateTraveller(i, 'documentNumber', e.target.value)}
+                  />
+                </Field>
+              </div>
+            </fieldset>
+          );
+        })}
+        {travellerPages > 1 && (
+          <nav className="page-controls traveller-pages" aria-label="Traveller pages">
+            <span className="list-count">
+              Travellers {firstTraveller + 1}–
+              {Math.min(firstTraveller + travellerPageSize, p.travellers.length)} of{' '}
+              {p.travellers.length}
+            </span>
+            <select
+              aria-label="Traveller page"
+              value={travellerPage}
+              onChange={(e) => setTravellerPage(Number(e.target.value))}
+            >
+              {Array.from({ length: travellerPages }, (_, page) => (
+                <option value={page} key={page}>
+                  Page {page + 1} of {travellerPages}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              className="button secondary"
+              disabled={travellerPage === 0}
+              onClick={() => setTravellerPage(travellerPage - 1)}
+            >
+              Previous travellers
+            </button>
+            <button
+              type="button"
+              className="button secondary"
+              disabled={travellerPage >= travellerPages - 1}
+              onClick={() => setTravellerPage(travellerPage + 1)}
+            >
+              Next travellers
+            </button>
+          </nav>
+        )}
         <button
           type="button"
           className="button secondary"
           disabled={p.travellers.length >= 1000}
           onClick={() => {
+            setInvalidTraveller(null);
             setImportBatchId(null);
             setP({ ...p, travellers: [...p.travellers, emptyTraveller()] });
+            setTravellerPage(Math.floor(p.travellers.length / travellerPageSize));
           }}
         >
           <Plus size={17} />
@@ -1429,7 +1562,9 @@ function DraftEditor({
                       type="button"
                       className="button secondary"
                       onClick={() => {
+                        setInvalidTraveller(null);
                         setP({ ...p, travellers: preview.rows });
+                        setTravellerPage(0);
                         setImportBatchId(preview.batchId ?? null);
                         setPreview(null);
                       }}

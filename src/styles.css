@@ -1686,8 +1686,17 @@ main#main-content {
 .page-controls {
   display: flex;
   justify-content: flex-end;
+  align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
   margin: 15px 0;
+}
+.traveller-pages select {
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0 12px;
+  background: white;
 }
 @media (min-width: 1450px) {
   main#main-content {

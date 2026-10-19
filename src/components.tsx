@@ -21,16 +21,23 @@ export function Field({
   hint?: string;
 }) {
   const id = useId();
+  const child = isValidElement(children)
+    ? (children as ReactElement<{ id?: string; 'aria-describedby'?: string }>)
+    : null;
+  const inputId = child?.props.id ?? id;
   return (
     <div className="field">
-      <label htmlFor={id}>{label}</label>
-      {isValidElement(children)
-        ? cloneElement(children as ReactElement<{ id: string; 'aria-describedby'?: string }>, {
-            id,
-            'aria-describedby': hint ? id + '-hint' : undefined,
+      <label htmlFor={inputId}>{label}</label>
+      {child
+        ? cloneElement(child, {
+            id: inputId,
+            'aria-describedby':
+              [child.props['aria-describedby'], hint ? inputId + '-hint' : undefined]
+                .filter(Boolean)
+                .join(' ') || undefined,
           })
         : children}
-      {hint && <small id={id + '-hint'}>{hint}</small>}
+      {hint && <small id={inputId + '-hint'}>{hint}</small>}
     </div>
   );
 }
