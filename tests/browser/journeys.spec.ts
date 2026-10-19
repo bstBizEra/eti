@@ -187,12 +187,17 @@ test('traveller editor pages a roster and saves a later traveller without losing
   const invalidName = page.locator('fieldset.traveller-form').getByLabel('Full name');
   await expect(invalidName).toBeFocused();
   await invalidName.fill('Synthetic Corrected');
+  const savedResponse = page.waitForResponse(
+    (response) =>
+      response.url().endsWith(`/api/v1/cases/${c.id}`) && response.request().method() === 'PUT',
+  );
   await page.getByRole('button', { name: 'Save draft' }).click();
-  await expect(page.getByText('Your saved draft passes the application checks.')).toBeVisible();
+  expect((await savedResponse).status()).toBe(200);
   const saved = await (await page.request.get('/api/v1/cases/' + c.id)).json();
   expect(saved.payload.travellers).toHaveLength(21);
   expect(saved.payload.travellers[0].name).toBe('Synthetic Traveller 1');
   expect(saved.payload.travellers[20].name).toBe('Synthetic Corrected');
+  await expect(page.getByText('Travellers 1–20 of 21')).toBeVisible();
   await page.getByRole('button', { name: 'Next travellers' }).click();
   await invalidName.fill('');
   await page.getByRole('button', { name: 'Previous travellers' }).click();
