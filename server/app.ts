@@ -102,7 +102,7 @@ class Api {
     return {
       status: 'ok',
       mode: this.db.config.production ? 'live' : 'demonstration',
-      noCoverage: !this.db.config.production,
+      noCoverage: true,
     };
   }
   @Get('health/ready') async ready() {

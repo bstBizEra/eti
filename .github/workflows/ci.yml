@@ -71,6 +71,8 @@ jobs:
             exit 1
           fi
           node --input-type=module -e "const base = 'http://127.0.0.1:4180/api/v1'; const live = await fetch(base + '/health/live'); const state = await live.json(); if (!live.ok || state.status !== 'ok' || state.mode !== 'demonstration' || state.noCoverage !== true) throw new Error('container health mode mismatch'); const ready = await fetch(base + '/health/ready'); if (!ready.ok || (await ready.json()).status !== 'ok') throw new Error('container database readiness failed');"
+      - name: Check isolated production-mode startup contract
+        run: bash scripts/ci-production-smoke.sh
       - run: npm run db:restore-drill:synthetic
       - run: npm audit --omit=dev --audit-level=high
       - run: npx playwright install --with-deps chromium
