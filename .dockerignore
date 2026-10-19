@@ -7,5 +7,14 @@ node_modules
 dist
 test-results
 playwright-report
+graphify-out
+.skillopt-sleep
+.github
+docs
+tests
+scripts
+*.md
+playwright.config.ts
+.prettierrc.json
 *.zip
 *.docx

@@ -2,7 +2,11 @@ FROM node:24-alpine AS build
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci
-COPY . .
+COPY tsconfig*.json vite.config.ts index.html ./
+COPY public ./public
+COPY server ./server
+COPY shared ./shared
+COPY src ./src
 RUN npm run build && npm prune --omit=dev
 
 FROM node:24-alpine
