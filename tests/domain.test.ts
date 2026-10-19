@@ -19,6 +19,7 @@ test('QA-05/06 multilingual CSV previews duplicates and invalid rows', () => {
   );
   assert.equal(result.rows[0].name, 'ທ້າວ ສົມ, ດີ');
   assert.equal(result.rows.length, 1);
+  assert.deepEqual(result.sourceRows, [2]);
   assert.ok(result.errors.some((e) => e.message.includes('Duplicate')));
 });
 test('manifest preview rejects duplicate and unknown column headers', () => {
@@ -66,6 +67,7 @@ test('manifest errors use original CSV lines after blanks and quoted multiline c
       ].join(lineBreak),
     );
     assert.equal(result.rows.length, 1);
+    assert.deepEqual(result.sourceRows, [5]);
     assert.deepEqual(
       result.errors.map((error) => error.path),
       ['row 3.nationality', 'row 7.documentNumber'],

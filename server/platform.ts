@@ -1,5 +1,5 @@
 import { products, insurers, priceFor } from '../shared/products.js';
-import { randomUUID, randomBytes, createHmac } from 'node:crypto';
+import { randomUUID, randomBytes, createHmac, timingSafeEqual } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import {
@@ -624,9 +624,24 @@ export class Platform {
         expectedVersion: expected,
         payload: applicationSchema,
         importBatchId: uuid.optional(),
+        importSelection: z
+          .array(
+            z
+              .object({
+                index: z.number().int().min(0).max(999),
+                sourceRow: z.number().int().min(2),
+                proof: z.string().regex(/^[0-9a-f]{64}$/),
+              })
+              .strict(),
+          )
+          .min(1)
+          .max(1000)
+          .optional(),
       })
       .strict()
       .parse(input);
+    if (body.importSelection && !body.importBatchId)
+      fail(400, 'IMPORT_CHANGED', 'Select a preview batch before applying rows.');
     await this.db.tx(ctx, async (db) => {
       const apply = async () => {
         const row = await this.row(db, id, true);
@@ -645,6 +660,7 @@ export class Platform {
         if (body.payload.kind !== row.kind)
           fail(400, 'KIND_IMMUTABLE', 'Application type cannot change.');
         if (body.importBatchId) {
+          const selection = body.importSelection;
           const batch = (
             await db.query(
               'SELECT * FROM import_batches WHERE id=$1 AND case_id=$2 AND tenant_id=$3 FOR UPDATE',
@@ -655,9 +671,32 @@ export class Platform {
             !batch ||
             batch.actor_id !== ctx.userId ||
             batch.applied_version !== null ||
-            batch.error_count !== 0 ||
-            batch.accepted_count !== body.payload.travellers.length ||
-            batch.rows_digest !== this.importDigest(body.payload.travellers)
+            (selection
+              ? selection.length !== body.payload.travellers.length ||
+                selection.length > batch.accepted_count ||
+                selection.some(({ index, sourceRow, proof }, position) => {
+                  if (
+                    index >= batch.accepted_count ||
+                    (position &&
+                      (index <= selection[position - 1].index ||
+                        sourceRow <= selection[position - 1].sourceRow))
+                  )
+                    return true;
+                  const expectedProof = this.importDigest([
+                    'manifest-row',
+                    body.importBatchId,
+                    index,
+                    sourceRow,
+                    body.payload.travellers[position],
+                  ]);
+                  return !timingSafeEqual(
+                    Buffer.from(proof, 'hex'),
+                    Buffer.from(expectedProof, 'hex'),
+                  );
+                })
+              : batch.error_count !== 0 ||
+                batch.accepted_count !== body.payload.travellers.length ||
+                batch.rows_digest !== this.importDigest(body.payload.travellers))
           )
             fail(
               409,
@@ -682,10 +721,15 @@ export class Platform {
         if (tour)
           await db.query('UPDATE review_grants SET active=false WHERE snapshot_id=$1', [tour.id]);
         if (body.importBatchId) {
-          await db.query('UPDATE import_batches SET applied_version=$1 WHERE id=$2', [
-            row.version + 1,
-            body.importBatchId,
-          ]);
+          await db.query(
+            'UPDATE import_batches SET applied_version=$1,selected_source_rows=$2,selection_digest=$3 WHERE id=$4',
+            [
+              row.version + 1,
+              body.importSelection?.map(({ sourceRow }) => sourceRow) ?? null,
+              body.importSelection ? this.importDigest(body.payload.travellers) : null,
+              body.importBatchId,
+            ],
+          );
           await this.audit(db, ctx, row, 'manifest.import.applied');
         }
         await this.audit(db, ctx, row, 'draft.updated');
@@ -1730,6 +1774,12 @@ export class Platform {
         ],
       );
     });
-    return { ...result, batchId: id };
+    return {
+      ...result,
+      batchId: id,
+      rowProofs: result.rows.map((row, index) =>
+        this.importDigest(['manifest-row', id, index, result.sourceRows[index], row]),
+      ),
+    };
   }
 }

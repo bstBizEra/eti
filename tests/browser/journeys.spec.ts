@@ -147,6 +147,71 @@ test('retail dates highlight proposed bands and friends can be imported without 
   await expect(page.getByText('TeleTour Contract')).toHaveCount(0);
 });
 
+test('purchaser explicitly selects valid rows from an errorful manifest before saving', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByLabel('Demonstration account').selectOption({ label: 'Mali · traveller' });
+  await page.getByRole('link', { name: 'Start an application', exact: true }).click();
+  await page.getByLabel('Destination', { exact: true }).fill('Synthetic selected-row trip');
+  await page.getByRole('button', { name: 'Continue to cover & travellers' }).click();
+  await expect(page).toHaveURL(/#case\/[0-9a-f-]+$/);
+  const caseId = new URL(page.url()).hash.slice('#case/'.length);
+  await page.getByText('Import a CSV or XLSX manifest').click();
+  await page
+    .getByLabel('Or paste CSV')
+    .fill(
+      [
+        'name,nationality,birthDate,documentNumber',
+        'Synthetic Twin,LA,1990-01-01,TEST-CHOICE-A',
+        'Invalid B,11,1990-01-01,TEST-CHOICE-B',
+        ...Array.from(
+          { length: 19 },
+          (_, index) => `Synthetic Other ${index + 1},LA,1990-01-01,TEST-CHOICE-OTHER-${index + 1}`,
+        ),
+        'Synthetic Twin,LA,1990-01-01,TEST-CHOICE-D',
+      ].join('\n'),
+    );
+  await page.getByRole('button', { name: 'Preview manifest' }).click();
+  await expect(page.getByText('21 valid rows · 1 errors')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Confirm and replace draft/ })).toBeDisabled();
+  await page.getByRole('checkbox', { name: 'Select source row 2', exact: true }).focus();
+  await page.keyboard.press('Space');
+  await expect(
+    page.getByRole('checkbox', { name: 'Select source row 2', exact: true }),
+  ).toBeChecked();
+  await page.getByRole('button', { name: 'Next valid rows' }).click();
+  await page.getByRole('checkbox', { name: 'Select source row 23', exact: true }).check();
+  await expect(page.getByText('Selected source rows (2): 2, 23')).toBeVisible();
+  expect(
+    (await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze())
+      .violations,
+  ).toEqual([]);
+  await page
+    .getByRole('button', { name: 'Confirm and replace draft with 2 selected valid rows' })
+    .click();
+  expect(
+    (await (await page.request.get(`/api/v1/cases/${caseId}`)).json()).payload.travellers,
+  ).toHaveLength(0);
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  await expect(page.locator('fieldset.traveller-form')).toHaveCount(2);
+  await expect(page.locator('fieldset.traveller-form').nth(0).getByLabel('Full name')).toHaveValue(
+    'Synthetic Twin',
+  );
+  await expect(page.locator('fieldset.traveller-form').nth(1).getByLabel('Full name')).toHaveValue(
+    'Synthetic Twin',
+  );
+  await expect(
+    page.locator('fieldset.traveller-form').nth(0).getByLabel('Travel document number'),
+  ).toHaveValue('TEST-CHOICE-A');
+  await expect(
+    page.locator('fieldset.traveller-form').nth(1).getByLabel('Travel document number'),
+  ).toHaveValue('TEST-CHOICE-D');
+  expect(
+    (await (await page.request.get(`/api/v1/cases/${caseId}`)).json()).payload.travellers,
+  ).toHaveLength(2);
+});
+
 test('manifest preview pages errors while the report retains every location', async ({ page }) => {
   await page.goto('/');
   await page.getByLabel('Demonstration account').selectOption({ label: 'Mali · traveller' });
@@ -820,6 +885,7 @@ test('assigned officer returns a snapshot without exposing raw identity fields',
   await page.getByRole('button', { name: 'Preview manifest' }).click();
   await expect(page.getByText('1 valid rows · 1 errors')).toBeVisible();
   await expect(page.getByText(/^row 4\.nationality:/)).toBeVisible();
+  await expect(page.getByLabel('Select source row 2')).toBeVisible();
   await expect(page.getByText(/^row 3\./)).toHaveCount(0);
   await page.getByLabel('CSV or XLSX file').setInputFiles('tests/fixtures/synthetic-manifest.xlsx');
   await page.getByRole('button', { name: 'Preview manifest' }).click();

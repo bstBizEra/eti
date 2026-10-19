@@ -1044,6 +1044,11 @@ function DraftEditor({
     [csv, setCsv] = useState(''),
     [sourceKind, setSourceKind] = useState<'csv' | 'xlsx'>('csv'),
     [importBatchId, setImportBatchId] = useState<string | null>(null),
+    [importSelection, setImportSelection] = useState<
+      { index: number; sourceRow: number; proof: string }[] | null
+    >(null),
+    [chosenRows, setChosenRows] = useState<number[]>([]),
+    [validPage, setValidPage] = useState(0),
     [travellerPage, setTravellerPage] = useState(0),
     [invalidTraveller, setInvalidTraveller] = useState<{
       index: number;
@@ -1054,6 +1059,8 @@ function DraftEditor({
       rows: Traveller[];
       errors: FieldError[];
       batchId?: string;
+      rowProofs?: string[];
+      sourceRows?: number[];
     } | null>(null);
   const importGeneration = useRef(0);
   const travellerPageSize = 20;
@@ -1063,7 +1070,10 @@ function DraftEditor({
     const generation = ++importGeneration.current;
     setPreview(null);
     setErrorPage(0);
+    setValidPage(0);
+    setChosenRows([]);
     setImportBatchId(null);
+    setImportSelection(null);
     setCsv('');
     setSourceKind(/\.xlsx$/i.test(file.name) ? 'xlsx' : 'csv');
     if (file.size > 512000 || !/\.(csv|xlsx)$/i.test(file.name)) {
@@ -1127,8 +1137,11 @@ function DraftEditor({
     setTravellerPage(0);
     setInvalidTraveller(null);
     setImportBatchId(null);
+    setImportSelection(null);
     setPreview(null);
     setErrorPage(0);
+    setValidPage(0);
+    setChosenRows([]);
   }, [detail]);
   useEffect(() => {
     if (
@@ -1149,6 +1162,7 @@ function DraftEditor({
   const updateTraveller = (index: number, key: keyof Traveller, value: string) => {
     setInvalidTraveller(null);
     setImportBatchId(null);
+    setImportSelection(null);
     setP({
       ...p,
       travellers: p.travellers.map((t, i) => (i === index ? { ...t, [key]: value } : t)),
@@ -1263,6 +1277,7 @@ function DraftEditor({
               expectedVersion: detail.version,
               payload: p,
               ...(importBatchId ? { importBatchId } : {}),
+              ...(importSelection ? { importSelection } : {}),
             });
           } catch (error) {
             if (error instanceof ApiError) {
@@ -1332,7 +1347,12 @@ function DraftEditor({
             <p>
               <strong>Example only · not saved</strong>
             </p>
-            <div className="table-scroll">
+            <div
+              className="table-scroll"
+              role="region"
+              aria-label="Example traveller table"
+              tabIndex={0}
+            >
               <table>
                 <thead>
                   <tr>
@@ -1368,6 +1388,7 @@ function DraftEditor({
                   onClick={() => {
                     setInvalidTraveller(null);
                     setImportBatchId(null);
+                    setImportSelection(null);
                     setP({ ...p, travellers: p.travellers.filter((_, n) => n !== i) });
                     setTravellerPage(
                       Math.min(
@@ -1497,6 +1518,7 @@ function DraftEditor({
           onClick={() => {
             setInvalidTraveller(null);
             setImportBatchId(null);
+            setImportSelection(null);
             setP({ ...p, travellers: [...p.travellers, emptyTraveller()] });
             setTravellerPage(Math.floor(p.travellers.length / travellerPageSize));
           }}
@@ -1542,7 +1564,10 @@ function DraftEditor({
                     setCsv(e.target.value);
                     setPreview(null);
                     setErrorPage(0);
+                    setValidPage(0);
+                    setChosenRows([]);
                     setImportBatchId(null);
+                    setImportSelection(null);
                     setSourceKind('csv');
                   }}
                   placeholder="name,nationality,birthDate,documentNumber"
@@ -1559,10 +1584,14 @@ function DraftEditor({
                       rows: Traveller[];
                       errors: FieldError[];
                       batchId: string;
+                      rowProofs: string[];
+                      sourceRows: number[];
                     }>('/imports/preview', me, 'POST', { csv, caseId: detail.id, sourceKind });
                     if (generation === importGeneration.current) {
                       setPreview(result);
                       setErrorPage(0);
+                      setValidPage(0);
+                      setChosenRows([]);
                     }
                   }, false);
                 }}
@@ -1636,12 +1665,113 @@ function DraftEditor({
                         setP({ ...p, travellers: preview.rows });
                         setTravellerPage(0);
                         setImportBatchId(preview.batchId ?? null);
+                        setImportSelection(null);
                         setPreview(null);
                       }}
                     >
                       Replace draft manifest with these rows
                     </button>
                   )}
+                  {preview.rows.length > 0 &&
+                    preview.errors.length > 0 &&
+                    preview.batchId &&
+                    preview.rowProofs?.length === preview.rows.length &&
+                    preview.sourceRows?.length === preview.rows.length && (
+                      <fieldset className="valid-row-choices">
+                        <legend>Valid rows to apply</legend>
+                        <p>
+                          Choose the valid rows that will replace the draft manifest. Invalid and
+                          unselected rows will stay out.
+                        </p>
+                        {preview.rows
+                          .slice(validPage * travellerPageSize, (validPage + 1) * travellerPageSize)
+                          .map((row, offset) => {
+                            const index = validPage * travellerPageSize + offset;
+                            return (
+                              <label key={index}>
+                                <input
+                                  type="checkbox"
+                                  aria-label={`Select source row ${preview.sourceRows![index]}`}
+                                  checked={chosenRows.includes(index)}
+                                  onChange={(event) =>
+                                    setChosenRows((current) =>
+                                      event.target.checked
+                                        ? [...current, index].sort((a, b) => a - b)
+                                        : current.filter((value) => value !== index),
+                                    )
+                                  }
+                                />
+                                <span>
+                                  Source row {preview.sourceRows![index]}: {row.name} ·{' '}
+                                  {row.nationality}
+                                </span>
+                              </label>
+                            );
+                          })}
+                        {preview.rows.length > travellerPageSize && (
+                          <nav className="page-controls" aria-label="Valid manifest row pages">
+                            <span className="list-count">
+                              Valid rows {validPage * travellerPageSize + 1}–
+                              {Math.min((validPage + 1) * travellerPageSize, preview.rows.length)}{' '}
+                              of {preview.rows.length}
+                            </span>
+                            <button
+                              type="button"
+                              className="button secondary"
+                              disabled={validPage === 0}
+                              onClick={() => setValidPage(validPage - 1)}
+                            >
+                              Previous valid rows
+                            </button>
+                            <button
+                              type="button"
+                              className="button secondary"
+                              disabled={(validPage + 1) * travellerPageSize >= preview.rows.length}
+                              onClick={() => setValidPage(validPage + 1)}
+                            >
+                              Next valid rows
+                            </button>
+                          </nav>
+                        )}
+                        <button
+                          type="button"
+                          className="button secondary"
+                          onClick={() => setChosenRows(preview.rows.map((_, index) => index))}
+                        >
+                          Select all valid rows
+                        </button>
+                        <p className="selected-row-summary">
+                          Selected source rows ({chosenRows.length}):{' '}
+                          {chosenRows.length
+                            ? chosenRows.map((index) => preview.sourceRows![index]).join(', ')
+                            : 'None'}
+                        </p>
+                        <button
+                          type="button"
+                          className="button secondary"
+                          disabled={chosenRows.length === 0}
+                          onClick={() => {
+                            setInvalidTraveller(null);
+                            setP({
+                              ...p,
+                              travellers: chosenRows.map((index) => preview.rows[index]),
+                            });
+                            setTravellerPage(0);
+                            setImportBatchId(preview.batchId ?? null);
+                            setImportSelection(
+                              chosenRows.map((index) => ({
+                                index,
+                                sourceRow: preview.sourceRows![index],
+                                proof: preview.rowProofs![index],
+                              })),
+                            );
+                            setPreview(null);
+                          }}
+                        >
+                          Confirm and replace draft with {chosenRows.length} selected valid rows
+                        </button>
+                      </fieldset>
+                    )}
                 </div>
               )}
             </details>

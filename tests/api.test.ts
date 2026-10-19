@@ -2160,6 +2160,99 @@ test('invalid manifest preview counts unique valid rows but cannot apply a parti
   assert.equal(current.imports[0].errorCount, 1);
   assert.equal(current.imports[0].appliedVersion, null);
 });
+test('selected valid preview rows apply atomically while invalid and unselected rows stay out', async () => {
+  const operator = await actor(2),
+    preparer = await actor(7),
+    c = await create(operator, 'group');
+  const preview = (
+    await send(operator, 'post', '/imports/preview', {
+      caseId: c.id,
+      sourceKind: 'csv',
+      csv: [
+        'name,nationality,birthDate,documentNumber',
+        'Synthetic A,LA,1990-01-01,TEST-SELECT-A',
+        'Invalid B,11,1990-01-01,TEST-SELECT-B',
+        'Synthetic C,LA,1990-01-01,TEST-SELECT-C',
+        'Synthetic D,LA,1990-01-01,TEST-SELECT-D',
+      ].join('\n'),
+    }).expect(201)
+  ).body;
+  assert.equal(preview.rows.length, 3);
+  assert.equal(preview.errors.length, 1);
+  assert.deepEqual(preview.sourceRows, [2, 4, 5]);
+  assert.equal(preview.rowProofs.length, 3);
+  const selected = [0, 2];
+  const request = {
+    expectedVersion: c.version,
+    payload: { ...c.payload, travellers: selected.map((index) => preview.rows[index]) },
+    importBatchId: preview.batchId,
+    importSelection: selected.map((index) => ({
+      index,
+      sourceRow: preview.sourceRows[index],
+      proof: preview.rowProofs[index],
+    })),
+  };
+  await send(preparer, 'put', `/cases/${c.id}`, request).expect(409);
+  await send(operator, 'put', `/cases/${c.id}`, {
+    ...request,
+    payload: {
+      ...request.payload,
+      travellers: [{ ...preview.rows[0], name: 'Changed A' }, preview.rows[2]],
+    },
+  }).expect(409);
+  await send(operator, 'put', `/cases/${c.id}`, {
+    ...request,
+    importSelection: [request.importSelection[0], request.importSelection[0]],
+  }).expect(409);
+  await send(operator, 'put', `/cases/${c.id}`, {
+    ...request,
+    importSelection: [{ ...request.importSelection[0], sourceRow: 3 }, request.importSelection[1]],
+  }).expect(409);
+  const saved = (await send(operator, 'put', `/cases/${c.id}`, request).expect(200)).body;
+  assert.deepEqual(
+    saved.payload.travellers.map((traveller: { name: string }) => traveller.name),
+    ['Synthetic A', 'Synthetic D'],
+  );
+  assert.equal(saved.version, c.version + 1);
+  assert.equal(saved.imports[0].appliedVersion, saved.version);
+  const lineage = async () =>
+    (
+      await db.pool.query(
+        'SELECT selected_source_rows,selection_digest FROM import_batches WHERE id=$1',
+        [preview.batchId],
+      )
+    ).rows[0];
+  const applied = await lineage();
+  assert.deepEqual(applied.selected_source_rows, [2, 5]);
+  assert.match(applied.selection_digest, /^[0-9a-f]{64}$/);
+  assert.equal(
+    (await send(operator, 'put', `/cases/${c.id}`, request).expect(200)).body.version,
+    2,
+  );
+  await send(operator, 'put', `/cases/${c.id}`, {
+    expectedVersion: saved.version,
+    payload: { ...saved.payload, destination: 'Updated after import' },
+  }).expect(200);
+  assert.deepEqual(await lineage(), applied);
+  await assert.rejects(
+    db.tx({ userId: user(2), tenantId: operator.tenant }, (client) =>
+      client.query('UPDATE import_batches SET selected_source_rows=$1 WHERE id=$2', [
+        [4],
+        preview.batchId,
+      ]),
+    ),
+  );
+  assert.deepEqual(await lineage(), applied);
+  assert.equal(
+    (
+      await db.pool.query(
+        "SELECT count(*)::int AS n FROM audit_events WHERE case_id=$1 AND action='manifest.import.applied'",
+        [c.id],
+      )
+    ).rows[0].n,
+    1,
+  );
+});
 test('individual purchaser can import named friends without creating TeleTour access', async () => {
   const customer = await actor(1),
     other = await actor(6),

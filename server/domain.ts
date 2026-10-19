@@ -110,9 +110,13 @@ function validate(input: unknown, requireTour: boolean, requireEntry: boolean): 
   }
   return errors;
 }
-export function parseManifest(csv: string): { rows: Traveller[]; errors: FieldError[] } {
+export function parseManifest(csv: string): {
+  rows: Traveller[];
+  errors: FieldError[];
+  sourceRows: number[];
+} {
   if (Buffer.byteLength(csv) > 512000)
-    return { rows: [], errors: [{ path: 'file', message: 'CSV exceeds 500 KB.' }] };
+    return { rows: [], errors: [{ path: 'file', message: 'CSV exceeds 500 KB.' }], sourceRows: [] };
   let raw: { record: Record<string, string>; info: { lines: number } }[];
   let invalidHeader = false;
   try {
@@ -147,15 +151,18 @@ export function parseManifest(csv: string): { rows: Traveller[]; errors: FieldEr
             : 'Malformed CSV. Use the supplied four-column template.',
         },
       ],
+      sourceRows: [],
     };
   }
   if (raw.length > 1000)
     return {
       rows: [],
       errors: [{ path: 'file', message: 'Maximum 1,000 travellers per import.' }],
+      sourceRows: [],
     };
   const rows: Traveller[] = [],
     errors: FieldError[] = [],
+    sourceRows: number[] = [],
     seen = new Set<string>();
   let quotedCrLf = 0;
   const guidance = {
@@ -197,8 +204,9 @@ export function parseManifest(csv: string): { rows: Traveller[]; errors: FieldEr
     }
     seen.add(identity);
     rows.push(p.data);
+    sourceRows.push(row);
   });
-  return { rows, errors };
+  return { rows, errors, sourceRows };
 }
 export function reviewerProjection(p: Application) {
   return {
