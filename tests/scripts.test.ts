@@ -5,6 +5,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { existsSync, readdirSync } from 'node:fs';
 import pg from 'pg';
+import { benchmarkRequest } from '../scripts/bench-mix.js';
 
 test('unsafe seed and unknown commands are refused before opening any database connection', async () => {
   let connections = 0;
@@ -94,6 +95,23 @@ test('invalid benchmark parameters are refused before opening a database connect
       server.close((error) => (error ? reject(error) : resolve())),
     );
   }
+});
+
+test('synthetic benchmark distributes the proposed mix across seeded cases', () => {
+  const requests = Array.from({ length: 200 }, (_, index) => benchmarkRequest(index, 10));
+  assert.deepEqual(
+    ['read', 'write', 'quote', 'import'].map(
+      (kind) => requests.filter((request) => request.kind === kind).length,
+    ),
+    [120, 50, 20, 10],
+  );
+  for (const kind of ['quote', 'import'])
+    assert.deepEqual(
+      [
+        ...new Set(requests.filter((request) => request.kind === kind).map((r) => r.caseIndex)),
+      ].sort((a, b) => a - b),
+      [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+    );
 });
 
 test('restore drill rejects unapproved source names before opening a connection', async () => {

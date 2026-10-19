@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Worker } from 'node:worker_threads';
 import { setTimeout as delay } from 'node:timers/promises';
 import { performance } from 'node:perf_hooks';
+import { benchmarkRequest } from './bench-mix.js';
 
 const target = process.env.DATABASE_URL ? new URL(process.env.DATABASE_URL) : undefined;
 if (
@@ -73,29 +74,76 @@ try {
     ],
     itinerary: [],
   });
-  const request = (write: boolean) =>
-    fetch(`${base}/cases${write ? '' : '/page'}`, {
-      method: write ? 'POST' : 'GET',
-      signal: AbortSignal.timeout(15000),
-      headers: {
-        Cookie: cookie,
-        ...(write
+  const request = (kind: 'read' | 'write' | 'quote' | 'import', caseId?: string) =>
+    fetch(
+      `${base}/${kind === 'read' ? 'cases/page' : kind === 'quote' ? `cases/${caseId}/quotes` : kind === 'import' ? 'imports/preview' : 'cases'}`,
+      {
+        method: kind === 'read' ? 'GET' : 'POST',
+        signal: AbortSignal.timeout(15000),
+        headers: {
+          Cookie: cookie,
+          ...(kind !== 'read'
+            ? {
+                'Content-Type': 'application/json',
+                Origin: origin,
+                'X-CSRF-Token': csrf,
+              }
+            : {}),
+        },
+        ...(kind !== 'read'
           ? {
-              'Content-Type': 'application/json',
-              Origin: origin,
-              'X-CSRF-Token': csrf,
+              body: JSON.stringify(
+                kind === 'write'
+                  ? payload()
+                  : kind === 'quote'
+                    ? { productId: 'gold-demo', insurerId: 'demo-a' }
+                    : {
+                        caseId,
+                        sourceKind: 'csv',
+                        csv: 'name,nationality,birthDate,documentNumber\nSynthetic Import,LA,1990-01-01,TEST-IMPORT',
+                      },
+              ),
             }
           : {}),
       },
-      ...(write ? { body: JSON.stringify(payload()) } : {}),
-    });
+    );
+  const draftIds: string[] = [],
+    quoteIds: string[] = [];
   for (let i = 0; i < 20; i++) {
-    const seeded = await request(true);
+    const seeded = await request('write');
     if (seeded.status !== 201) throw new Error(`Synthetic warm-up failed: ${seeded.status}`);
-    await seeded.arrayBuffer();
+    const { id, version } = (await seeded.json()) as { id: string; version: number };
+    if (i % 2 === 0) {
+      draftIds.push(id);
+      continue;
+    }
+    const submitted = await fetch(`${base}/cases/${id}/submit`, {
+      method: 'POST',
+      headers: {
+        Cookie: cookie,
+        'Content-Type': 'application/json',
+        Origin: origin,
+        'X-CSRF-Token': csrf,
+      },
+      body: JSON.stringify({
+        expectedVersion: version,
+        idempotencyKey: randomUUID(),
+        attested: true,
+      }),
+      signal: AbortSignal.timeout(15000),
+    });
+    if (submitted.status !== 201)
+      throw new Error(`Synthetic quote setup failed: ${submitted.status}`);
+    await submitted.arrayBuffer();
+    quoteIds.push(id);
   }
-  const times = { read: [] as number[], write: [] as number[] },
-    failures = { read: 0, write: 0 },
+  const times = {
+      read: [] as number[],
+      write: [] as number[],
+      quote: [] as number[],
+      import: [] as number[],
+    },
+    failures = { read: 0, write: 0, quote: 0, import: 0 },
     inflight = new Set<Promise<void>>();
   let lateSlots = 0,
     capacitySlots = 0,
@@ -121,13 +169,14 @@ try {
         capacitySlots++;
         continue;
       }
-      const kind = i % 4 === 0 ? 'write' : 'read';
+      const { kind, caseIndex } = benchmarkRequest(i, quoteIds.length),
+        caseId = kind === 'quote' ? quoteIds[caseIndex] : draftIds[caseIndex];
       const task = (async () => {
         const began = performance.now();
         try {
-          const response = await request(kind === 'write');
+          const response = await request(kind, caseId);
           await response.arrayBuffer();
-          if (response.status !== (kind === 'write' ? 201 : 200)) failures[kind]++;
+          if (response.status !== (kind === 'read' ? 200 : 201)) failures[kind]++;
           else times[kind].push(performance.now() - began);
         } catch {
           failures[kind]++;
@@ -143,7 +192,9 @@ try {
     values.length
       ? Math.round(values.sort((a, b) => a - b)[Math.ceil(values.length * 0.95) - 1])
       : null;
-  const completed = times.read.length + times.write.length + failures.read + failures.write;
+  const completed =
+    Object.values(times).reduce((sum, values) => sum + values.length, 0) +
+    Object.values(failures).reduce((sum, count) => sum + count, 0);
   const skipped = lateSlots + capacitySlots;
   if (completed + skipped !== planned)
     throw new Error('Benchmark request accounting is incomplete.');
@@ -151,7 +202,8 @@ try {
     JSON.stringify({
       environment:
         'isolated local synthetic HTTP, separate API worker; no gateway or partner calls',
-      workload: '50 ms arrivals: 75% customer list reads, 25% draft creates; no quote or import',
+      workload:
+        '50 ms arrivals: 60% customer list reads, 25% draft creates, 10% synthetic quotes, 5% manifest previews; no async import job',
       requestedRps: rate,
       planned,
       elapsedSeconds: Math.round(elapsedSeconds * 100) / 100,
@@ -161,12 +213,14 @@ try {
       lateSlots,
       capacitySlots,
       maxScheduleLagMs: Math.round(maxScheduleLagMs),
-      successes: { read: times.read.length, write: times.write.length },
+      successes: Object.fromEntries(
+        Object.entries(times).map(([kind, values]) => [kind, values.length]),
+      ),
       failures,
-      p95Ms: { read: p95(times.read), write: p95(times.write) },
+      p95Ms: Object.fromEntries(Object.entries(times).map(([kind, values]) => [kind, p95(values)])),
     }),
   );
-  if (skipped || failures.read || failures.write) process.exitCode = 1;
+  if (skipped || Object.values(failures).some(Boolean)) process.exitCode = 1;
 } finally {
   await server.terminate();
 }
