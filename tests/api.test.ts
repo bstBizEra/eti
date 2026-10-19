@@ -1537,7 +1537,13 @@ test('QA-02 OIDC code and PKCE exchange creates a session without self-provision
     };
     oidcApp = await createApp(db.config);
     const agent = request.agent(oidcApp.getHttpServer());
-    await agent.get('/api/v1/auth/login').expect(500);
+    await agent
+      .get('/api/v1/auth/login')
+      .expect(503)
+      .expect(({ body }) => {
+        assert.equal(body.error.code, 'IDENTITY_UNAVAILABLE');
+        assert.equal(body.error.message, 'Sign-in is temporarily unavailable. Try again.');
+      });
     await agent.get('/api/v1/auth/session').expect(401);
     const login = await agent.get('/api/v1/auth/login').expect(302);
     assert.equal(discoveryAttempts, 2);

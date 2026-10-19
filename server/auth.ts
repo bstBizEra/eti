@@ -28,9 +28,9 @@ export class Auth {
         undefined,
         { execute: [oidc.enableNonRepudiationChecks] },
       )
-      .catch((error) => {
+      .catch(() => {
         this.oidcConfig = undefined;
-        throw error;
+        return fail(503, 'IDENTITY_UNAVAILABLE', 'Sign-in is temporarily unavailable. Try again.');
       }));
   }
   checkOrigin(req: Request) {

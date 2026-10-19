@@ -173,13 +173,15 @@ test('delayed and interrupted disposable restores remove their databases and arc
   const adminUrl = new URL(configured);
   adminUrl.pathname = '/postgres';
   const admin = new pg.Pool({ connectionString: adminUrl.href });
-  const databases = async (pid: number) =>
+  const databases = async (pid: number, baseline: Set<string>) =>
     (
       await admin.query(
         'SELECT datname FROM pg_database WHERE starts_with(datname, $1) OR starts_with(datname, $2)',
         [`etravel_check_${pid}_`, `etravel_restore_${pid}_`],
       )
-    ).rows.map((row: { datname: string }) => row.datname);
+    ).rows
+      .map((row: { datname: string }) => row.datname)
+      .filter((name: string) => !baseline.has(name));
   const archives = (pid: number) =>
     existsSync('.local')
       ? readdirSync('.local').filter((name) => name.startsWith(`restore-drill-${pid}-`))
@@ -191,15 +193,22 @@ test('delayed and interrupted disposable restores remove their databases and arc
       timeout: 60000,
     });
   try {
+    const baseline = new Set<string>(
+      (
+        await admin.query(
+          "SELECT datname FROM pg_database WHERE starts_with(datname, 'etravel_check_') OR starts_with(datname, 'etravel_restore_')",
+        )
+      ).rows.map((row: { datname: string }) => row.datname),
+    );
     const delayed = runRestore({ RESTORE_DRILL_TEST_DELAYED_TARGET_CLOSE: '1' });
     assert.match((await delayed).stdout, /PASS: isolated restore matched \d+ tables/);
-    assert.deepEqual(await databases(delayed.child.pid!), []);
+    assert.deepEqual(await databases(delayed.child.pid!, baseline), []);
     assert.deepEqual(archives(delayed.child.pid!), []);
     const interrupted = runRestore({ RESTORE_DRILL_TEST_INTERRUPT_AFTER_CREATE: '1' });
     await assert.rejects(interrupted, (error: unknown) =>
       String((error as { stderr: string }).stderr).includes('Restore drill interrupted'),
     );
-    assert.deepEqual(await databases(interrupted.child.pid!), []);
+    assert.deepEqual(await databases(interrupted.child.pid!, baseline), []);
     assert.deepEqual(archives(interrupted.child.pid!), []);
   } finally {
     await admin.end();
