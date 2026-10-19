@@ -25,11 +25,12 @@ npm run verify
 npx playwright install chromium
 npm run test:browser
 npm run db:restore-drill
+npm run db:restore-drill:synthetic
 npm run format:check
 npm run bench:local -- 30 60
 ```
 
-API tests use disposable local databases and synthetic fixtures. Browser checks run the individual purchase simulation, XLSX import preview, assigned officer review, workspace switching and sign-out on desktop and phone viewports, including automated accessibility checks. Run the restore drill while the local source is quiescent. It creates and removes a separate database on the isolated local PostgreSQL instance, refuses other database targets and fails if source table data changes during the drill. The optional benchmark takes requests per second (1–90) and duration in seconds (1–900), uses another disposable database and reports only a local synthetic read/draft-write mix; it does not prove the full TRD load target. A hard process kill can leave that disposable database behind, so inspect any `etravel_check_*` database before removing it. Lao navigation is a labelled preview; forms remain English. CI provisions a disposable PostgreSQL service. Tests do not establish partner certification or production acceptance.
+API tests use disposable local databases and synthetic fixtures. Browser checks run the individual purchase simulation, XLSX import preview, assigned officer review, workspace switching and sign-out on desktop and phone viewports, including automated accessibility checks. The synthetic restore drill seeds a disposable source and verifies migration 012 after restoring it; the original restore command checks the quiescent isolated local source. Both remove only their own temporary restore database and fail if source table data changes during the drill. The optional benchmark takes requests per second (1–90) and duration in seconds (1–900), uses another disposable database and reports only a local synthetic read/draft-write mix; it does not prove the full TRD load target. A hard process kill can leave a disposable database behind, so inspect any `etravel_check_*` database before removing it. Lao navigation is a labelled preview; forms remain English. CI provisions a disposable PostgreSQL service. Tests do not establish partner certification or production acceptance.
 
 ## Implementation
 

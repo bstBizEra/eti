@@ -5,8 +5,8 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 
 const mode = process.argv[2];
-if (!['api', 'browser', 'bench'].includes(mode))
-  throw new Error('Choose api, browser or bench checks.');
+if (!['api', 'browser', 'bench', 'restore'].includes(mode))
+  throw new Error('Choose api, browser, bench or restore checks.');
 if (
   mode === 'bench' &&
   (process.argv.length !== 5 ||
@@ -47,7 +47,7 @@ const onSignal = (code: number) => {
 };
 const onInterrupt = () => onSignal(130),
   onTerminate = () => onSignal(143);
-if (mode === 'bench') {
+if (mode === 'bench' || mode === 'restore') {
   process.once('SIGINT', onInterrupt);
   process.once('SIGTERM', onTerminate);
 }
@@ -76,6 +76,11 @@ try {
       process.env.NODE_ENV = 'test';
       process.env.DEV_LOGIN = 'true';
       await import('./bench.js');
+    } else if (mode === 'restore') {
+      process.env.DATABASE_URL = target.href;
+      process.env.NODE_ENV = 'test';
+      process.env.DEV_LOGIN = 'true';
+      await import('./restore-drill.js');
     } else
       process.exitCode = await run(
         mode === 'api'
@@ -94,7 +99,7 @@ try {
   // Only the freshly created, validated disposable database can reach this cleanup.
   if (created) await admin.query(`DROP DATABASE "${name}" WITH (FORCE)`);
   await admin.end();
-  if (mode === 'bench') {
+  if (mode === 'bench' || mode === 'restore') {
     process.off('SIGINT', onInterrupt);
     process.off('SIGTERM', onTerminate);
   }

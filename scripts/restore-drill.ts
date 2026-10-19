@@ -9,13 +9,14 @@ import { Database } from '../server/database.js';
 
 const config = loadConfig(),
   source = new URL(config.databaseUrl);
+const disposable =
+  process.env.NODE_ENV === 'test' && /^\/etravel_check_\d+_[0-9a-f]+$/.test(source.pathname);
 if (
   config.production ||
   source.hostname !== '127.0.0.1' ||
-  source.port !== '55438' ||
-  source.pathname !== '/etravel'
+  (!disposable && (source.port !== '55438' || source.pathname !== '/etravel'))
 )
-  throw new Error('Restore drill only accepts the isolated local eTravel database.');
+  throw new Error('Restore drill only accepts the isolated local or disposable eTravel database.');
 const local = resolve('.local'),
   workspace = resolve('.');
 mkdirSync(local, { recursive: true });
@@ -53,32 +54,30 @@ const command = (tool: string, args: string[]) =>
     },
   );
 const admin = new pg.Pool({ connectionString: adminUrl.href });
-let created = false;
+let created = false,
+  interrupted = false;
+const onInterrupt = () => {
+  interrupted = true;
+  process.exitCode = 130;
+};
+const onTerminate = () => {
+  interrupted = true;
+  process.exitCode = 143;
+};
+process.once('SIGINT', onInterrupt);
+process.once('SIGTERM', onTerminate);
 async function fingerprint(url: string) {
   const pool = new pg.Pool({ connectionString: url });
-  const tables = [
-    'cases',
-    'snapshots',
-    'profile_versions',
-    'import_batches',
-    'review_grants',
-    'decisions',
-    'quotes',
-    'payments',
-    'provisional_confirmations',
-    'insurer_tasks',
-    'notification_records',
-    'bind_attempts',
-    'trip_memberships',
-    'verification_handles',
-    'audit_events',
-    'outbox_events',
-  ];
   try {
     const result: Record<string, string> = {};
-    for (const table of tables) {
-      const rows = (await pool.query(`SELECT * FROM ${table}`)).rows;
-      result[table] = JSON.stringify(rows.map((row) => JSON.stringify(row)).sort());
+    const tables = (
+      await pool.query(
+        "SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY tablename",
+      )
+    ).rows;
+    for (const { tablename } of tables) {
+      const rows = (await pool.query(`SELECT * FROM "${tablename.replaceAll('"', '""')}"`)).rows;
+      result[tablename] = JSON.stringify(rows.map((row) => JSON.stringify(row)).sort());
     }
     return result;
   } finally {
@@ -87,18 +86,39 @@ async function fingerprint(url: string) {
 }
 try {
   const before = await fingerprint(source.href);
-  command('pg_dump', ['--format=custom', '--file=' + archive, '--dbname=etravel']);
+  command('pg_dump', [
+    '--format=custom',
+    '--file=' + archive,
+    '--dbname=' + source.pathname.slice(1),
+  ]);
+  if (interrupted) throw new Error('Restore drill interrupted.');
   await admin.query(`CREATE DATABASE "${name}"`);
   created = true;
+  if (disposable && process.env.RESTORE_DRILL_TEST_INTERRUPT_AFTER_CREATE === '1')
+    process.emit('SIGINT');
+  if (interrupted) throw new Error('Restore drill interrupted.');
   command('pg_restore', ['--exit-on-error', '--dbname=' + name, archive]);
+  if (interrupted) throw new Error('Restore drill interrupted.');
   const restored = new Database({ ...config, databaseUrl: target.href });
   try {
     await restored.verifyRole();
+    const schema = (
+      await restored.pool.query(
+        `SELECT
+          EXISTS(SELECT 1 FROM schema_migrations WHERE version=12) AS migrated,
+          EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid='snapshots'::regclass AND attname='case_reference' AND attnotnull) AS reference_required,
+          EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='snapshots'::regclass AND tgname='snapshot_reference' AND tgenabled='O') AS reference_trigger`,
+      )
+    ).rows[0];
+    if (!schema.migrated || !schema.reference_required || !schema.reference_trigger)
+      throw new Error('Restored migration 012 reference schema is incomplete.');
   } finally {
     await restored.onModuleDestroy();
   }
   const current = await fingerprint(source.href),
     after = await fingerprint(target.href);
+  if (Object.keys(before).join() !== Object.keys(after).join())
+    throw new Error('Restored table set differs from the source.');
   for (const table of Object.keys(before))
     if (before[table] !== current[table])
       throw new Error(`Source changed during restore drill: ${table}. Retry without local writes.`);
@@ -113,5 +133,7 @@ try {
   } finally {
     await admin.end();
     if (contained(local, folder)) rmSync(folder, { recursive: true, force: true });
+    process.off('SIGINT', onInterrupt);
+    process.off('SIGTERM', onTerminate);
   }
 }

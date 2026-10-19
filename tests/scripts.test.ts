@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:net';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { existsSync, readdirSync } from 'node:fs';
+import pg from 'pg';
 
 test('unsafe seed and unknown commands are refused before opening any database connection', async () => {
   let connections = 0;
@@ -91,5 +93,79 @@ test('invalid benchmark parameters are refused before opening a database connect
     await new Promise<void>((resolve, reject) =>
       server.close((error) => (error ? reject(error) : resolve())),
     );
+  }
+});
+
+test('restore drill rejects unapproved source names before opening a connection', async () => {
+  let connections = 0;
+  const server = createServer((socket) => {
+    connections++;
+    socket.destroy();
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = (server.address() as { port: number }).port;
+  try {
+    await assert.rejects(
+      promisify(execFile)(process.execPath, ['--import', 'tsx', 'scripts/restore-drill.ts'], {
+        env: {
+          ...process.env,
+          NODE_ENV: 'test',
+          DATABASE_URL: `postgresql://synthetic:synthetic@127.0.0.1:${port}/etravel_check_invalid`,
+        },
+        windowsHide: true,
+        timeout: 10000,
+      }),
+      (error: unknown) =>
+        String((error as { stderr: string }).stderr).includes(
+          'Restore drill only accepts the isolated local or disposable eTravel database',
+        ),
+    );
+    assert.equal(connections, 0);
+  } finally {
+    await new Promise<void>((resolve, reject) =>
+      server.close((error) => (error ? reject(error) : resolve())),
+    );
+  }
+});
+
+test('interrupted disposable restore removes its database and archive', async (t) => {
+  const configured = process.env.DATABASE_URL;
+  if (!configured || !/^\/etravel_check_\d+_[0-9a-f]+$/.test(new URL(configured).pathname)) {
+    t.skip('requires the disposable API check database');
+    return;
+  }
+  const adminUrl = new URL(configured);
+  adminUrl.pathname = '/postgres';
+  const admin = new pg.Pool({ connectionString: adminUrl.href });
+  const databases = async () =>
+    (
+      await admin.query(
+        "SELECT datname FROM pg_database WHERE datname LIKE 'etravel\\_%' ESCAPE '\\'",
+      )
+    ).rows
+      .map((row: { datname: string }) => row.datname)
+      .sort();
+  const archives = () =>
+    existsSync('.local')
+      ? readdirSync('.local')
+          .filter((name) => name.startsWith('restore-drill-'))
+          .sort()
+      : [];
+  try {
+    const beforeDatabases = await databases();
+    const beforeArchives = archives();
+    await assert.rejects(
+      promisify(execFile)(process.execPath, ['--import', 'tsx', 'scripts/check.ts', 'restore'], {
+        env: { ...process.env, RESTORE_DRILL_TEST_INTERRUPT_AFTER_CREATE: '1' },
+        windowsHide: true,
+        timeout: 60000,
+      }),
+      (error: unknown) =>
+        String((error as { stderr: string }).stderr).includes('Restore drill interrupted'),
+    );
+    assert.deepEqual(await databases(), beforeDatabases);
+    assert.deepEqual(archives(), beforeArchives);
+  } finally {
+    await admin.end();
   }
 });
