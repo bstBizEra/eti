@@ -1477,7 +1477,9 @@ test('QA-02 OIDC code and PKCE exchange creates a session without self-provision
     encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
   let nonce = '',
     challenge = '',
-    tokenCalls = 0;
+    tokenCalls = 0,
+    invalidSignature = false,
+    oidcApp: INestApplication | undefined;
   try {
     process.env.OIDC_ISSUER = issuer;
     process.env.OIDC_CLIENT_ID = clientId;
@@ -1525,12 +1527,13 @@ test('QA-02 OIDC code and PKCE exchange creates a session without self-provision
         return Response.json({
           access_token: 'synthetic-access-token',
           token_type: 'Bearer',
-          id_token: `${payload}.${sign('RSA-SHA256', Buffer.from(payload), privateKey).toString('base64url')}`,
+          id_token: `${payload}.${sign('RSA-SHA256', Buffer.from(invalidSignature ? `${payload}.` : payload), privateKey).toString('base64url')}`,
         });
       }
       throw new Error(`Unexpected synthetic OIDC request: ${url}`);
     };
-    const agent = request.agent(app.getHttpServer());
+    oidcApp = await createApp(db.config);
+    const agent = request.agent(oidcApp.getHttpServer());
     const login = await agent.get('/api/v1/auth/login').expect(302);
     const authorization = new URL(login.headers.location);
     assert.equal(authorization.origin, issuer);
@@ -1564,7 +1567,7 @@ test('QA-02 OIDC code and PKCE exchange creates a session without self-provision
       .get(`/api/v1/auth/callback?code=synthetic-code&state=${state}`)
       .expect(400)
       .expect(({ body }) => assert.equal(body.error.code, 'OIDC_STATE'));
-    const rejected = request.agent(app.getHttpServer());
+    const rejected = request.agent(oidcApp.getHttpServer());
     const retry = await rejected.get('/api/v1/auth/login').expect(302);
     const rejectedAuthorization = new URL(retry.headers.location);
     challenge = rejectedAuthorization.searchParams.get('code_challenge') ?? '';
@@ -1577,11 +1580,29 @@ test('QA-02 OIDC code and PKCE exchange creates a session without self-provision
       .expect(({ body }) => assert.equal(body.error.code, 'OIDC_VERIFICATION'));
     assert.equal(tokenCalls, 2);
     await rejected.get('/api/v1/auth/session').expect(401);
+    const forged = request.agent(oidcApp.getHttpServer());
+    const forgedLogin = await forged.get('/api/v1/auth/login').expect(302);
+    const forgedAuthorization = new URL(forgedLogin.headers.location);
+    challenge = forgedAuthorization.searchParams.get('code_challenge') ?? '';
+    nonce = forgedAuthorization.searchParams.get('nonce') ?? '';
+    invalidSignature = true;
+    await forged
+      .get(
+        `/api/v1/auth/callback?code=synthetic-code&state=${forgedAuthorization.searchParams.get('state')}`,
+      )
+      .expect(401)
+      .expect(({ body }) => assert.equal(body.error.code, 'OIDC_VERIFICATION'));
+    assert.equal(tokenCalls, 3);
+    await forged.get('/api/v1/auth/session').expect(401);
   } finally {
-    globalThis.fetch = priorFetch;
-    for (const [key, value] of Object.entries(priorEnv)) {
-      if (value === undefined) delete process.env[key];
-      else process.env[key] = value;
+    try {
+      await oidcApp?.close();
+    } finally {
+      globalThis.fetch = priorFetch;
+      for (const [key, value] of Object.entries(priorEnv)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
     }
   }
 });

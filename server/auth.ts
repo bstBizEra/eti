@@ -24,6 +24,8 @@ export class Auth {
       new URL(process.env.OIDC_ISSUER!),
       process.env.OIDC_CLIENT_ID!,
       process.env.OIDC_CLIENT_SECRET!,
+      undefined,
+      { execute: [oidc.enableNonRepudiationChecks] },
     ));
   }
   checkOrigin(req: Request) {
