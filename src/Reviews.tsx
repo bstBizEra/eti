@@ -6,6 +6,7 @@ export function ReviewWorkspace({
   page,
   pageNumber,
   onStatus,
+  onReference,
   onPage,
   me,
   busy,
@@ -13,11 +14,13 @@ export function ReviewWorkspace({
 }: ActionProps & {
   page: ReviewPage;
   pageNumber: number;
-  onStatus: (status: ReviewPage['status']) => void;
+  onStatus: (status: ReviewPage['status'], reference: string) => void;
+  onReference: (reference: string) => void;
   onPage: (cursor: string | null) => void;
 }) {
   const reviews = page.items;
   const [selected, setSelected] = useState<string | null>(null),
+    [draftReference, setDraftReference] = useState(page.reference),
     [decisionRecorded, setDecisionRecorded] = useState(false),
     [reason, setReason] = useState(''),
     [outcome, setOutcome] = useState('DEMO_APPROVED');
@@ -37,19 +40,47 @@ export function ReviewWorkspace({
         title={me.role === 'tourism' ? 'Tourism review desk' : 'Security review desk'}
         subtitle={`${page.total} assigned versions · page ${pageNumber}, ${reviews.length} shown. Each decision applies to one frozen version.`}
       />
-      <div className="panel list-filters">
+      <form
+        className="panel list-filters"
+        onSubmit={(event) => {
+          event.preventDefault();
+          onReference(draftReference.trim().toUpperCase());
+        }}
+      >
         <label>
           Review status{' '}
           <select
             value={page.status}
-            onChange={(event) => onStatus(event.target.value as ReviewPage['status'])}
+            onChange={(event) =>
+              onStatus(
+                event.target.value as ReviewPage['status'],
+                draftReference.trim().toUpperCase(),
+              )
+            }
           >
             <option value="all">All assigned</option>
             <option value="pending">Pending this stage</option>
             <option value="decided">Decided this stage</option>
           </select>
         </label>
-      </div>
+        <label>
+          Case reference{' '}
+          <input
+            value={draftReference}
+            maxLength={40}
+            onChange={(event) => setDraftReference(event.target.value)}
+            placeholder="ET-2026-XXXXXXXX"
+          />
+        </label>
+        <button className="button secondary" type="submit">
+          Find assigned case
+        </button>
+        {page.reference && (
+          <button className="button secondary" type="button" onClick={() => onReference('')}>
+            Clear reference
+          </button>
+        )}
+      </form>
       {review ? (
         <>
           <button className="back-link" onClick={() => setSelected(null)}>
@@ -223,11 +254,19 @@ export function ReviewWorkspace({
               <span className="empty-icon">
                 <ListChecks size={29} />
               </span>
-              <h3>{page.total ? 'No versions on this page' : 'You’re all caught up'}</h3>
+              <h3>
+                {page.total
+                  ? 'No versions on this page'
+                  : page.reference
+                    ? 'No assigned case matches this reference'
+                    : 'You’re all caught up'}
+              </h3>
               <p>
                 {page.total
                   ? 'Use Previous to return to assigned versions.'
-                  : 'Assigned submitted snapshots will appear here. Unassigned cases remain private.'}
+                  : page.reference
+                    ? 'Check the reference or clear the filter. Unassigned cases remain private.'
+                    : 'Assigned submitted snapshots will appear here. Unassigned cases remain private.'}
               </p>
             </div>
           )}

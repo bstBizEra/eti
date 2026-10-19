@@ -4,6 +4,67 @@ import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import pg from 'pg';
 
+test('012 backfills searchable references without making snapshots mutable', async () => {
+  const url = new URL(process.env.DATABASE_URL ?? '');
+  if (
+    !['127.0.0.1', 'localhost'].includes(url.hostname) ||
+    !url.pathname.startsWith('/etravel_check_')
+  )
+    throw new Error('Migration trial requires a disposable local database.');
+  const pool = new pg.Pool({ connectionString: url.href });
+  const client = await pool.connect();
+  const schema = `migration_reference_${randomBytes(6).toString('hex')}`;
+  try {
+    await client.query('BEGIN');
+    await client.query(`CREATE SCHEMA "${schema}"`);
+    await client.query(`SET LOCAL search_path TO "${schema}", public`);
+    await client.query(await readFile('server/migrations/001_initial.sql', 'utf8'));
+    const owner = '10000000-0000-4000-8000-000000000501';
+    const tenant = '10000000-0000-4000-8000-000000000502';
+    const caseId = '10000000-0000-4000-8000-000000000503';
+    const snapshot = '10000000-0000-4000-8000-000000000504';
+    await client.query(
+      "INSERT INTO users(id,issuer,subject,name) VALUES($1,'test','owner','Owner')",
+      [owner],
+    );
+    await client.query("INSERT INTO organisations(id,name,kind) VALUES($1,'Operator','operator')", [
+      tenant,
+    ]);
+    await client.query(
+      "INSERT INTO cases(id,tenant_id,owner_id,reference,kind,status,payload) VALUES($1,$2,$3,'ET-2026-EXAMPLE','group','SUBMITTED','sealed')",
+      [caseId, tenant, owner],
+    );
+    await client.query(
+      "INSERT INTO snapshots(id,case_id,tenant_id,version,payload,snapshot_hash,insured_hash) VALUES($1,$2,$3,1,'sealed','hash','insured')",
+      [snapshot, caseId, tenant],
+    );
+    await client.query(await readFile('server/migrations/012_review_reference.sql', 'utf8'));
+    const row = (await client.query('SELECT case_reference FROM snapshots WHERE id=$1', [snapshot]))
+      .rows[0];
+    assert.equal(row.case_reference, 'ET-2026-EXAMPLE');
+    const nextSnapshot = '10000000-0000-4000-8000-000000000505';
+    await client.query(
+      "INSERT INTO snapshots(id,case_id,tenant_id,version,payload,snapshot_hash,insured_hash) VALUES($1,$2,$3,2,'sealed','hash','insured')",
+      [nextSnapshot, caseId, tenant],
+    );
+    assert.equal(
+      (await client.query('SELECT case_reference FROM snapshots WHERE id=$1', [nextSnapshot]))
+        .rows[0].case_reference,
+      'ET-2026-EXAMPLE',
+    );
+    await client.query('SAVEPOINT immutable_check');
+    await assert.rejects(
+      client.query("UPDATE snapshots SET case_reference='CHANGED' WHERE id=$1", [snapshot]),
+      /Immutable/,
+    );
+    await client.query('ROLLBACK TO SAVEPOINT immutable_check');
+    await client.query('ROLLBACK');
+  } finally {
+    client.release();
+    await pool.end();
+  }
+});
+
 test('007 to 008 upgrade marks old group snapshots even when review grants are inactive', async () => {
   const url = new URL(process.env.DATABASE_URL ?? '');
   if (

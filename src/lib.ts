@@ -44,6 +44,7 @@ export type ReviewPage = {
   items: Review[];
   total: number;
   status: 'all' | 'pending' | 'decided';
+  reference: string;
   cursor: string | null;
   nextCursor: string | null;
 };

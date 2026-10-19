@@ -474,14 +474,34 @@ test('officer queue reaches assignments beyond the first hundred without exposin
   const operator = await actor(2),
     tourism = await actor(3),
     created: string[] = [];
+  let firstReference = '';
   for (let i = 0; i < 102; i++) {
     const group = await create(operator, 'group');
+    if (i === 0) firstReference = group.reference;
     created.push((await submitTour(operator, group)).tour.snapshotId);
   }
   const first = (await tourism.agent.get('/api/v1/reviews/page').expect(200)).body;
   assert.equal(first.items.length, 20);
   assert.ok(first.nextCursor);
   assert.ok(first.total >= 102);
+  const byReference = (
+    await tourism.agent
+      .get('/api/v1/reviews/page?reference=' + encodeURIComponent(firstReference.toLowerCase()))
+      .expect(200)
+  ).body;
+  assert.equal(byReference.reference, firstReference);
+  assert.equal(byReference.total, 1);
+  assert.equal(byReference.items[0].id, created[0]);
+  const privateCase = await create(await actor(1));
+  await submit(await actor(1), privateCase);
+  const hidden = (
+    await tourism.agent
+      .get('/api/v1/reviews/page?reference=' + encodeURIComponent(privateCase.reference))
+      .expect(200)
+  ).body;
+  assert.equal(hidden.total, 0);
+  assert.deepEqual(hidden.items, []);
+  await tourism.agent.get('/api/v1/reviews/page?reference=' + 'A'.repeat(41)).expect(400);
   const later = await create(operator, 'group');
   const laterId = (await submitTour(operator, later)).tour.snapshotId;
   let page = first;

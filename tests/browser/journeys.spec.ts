@@ -671,8 +671,17 @@ test('assigned officer returns a snapshot without exposing raw identity fields',
     .getByLabel('Switch demonstration account')
     .selectOption({ label: 'Noy · tourism reviewer' });
   await expect(page.getByRole('heading', { name: 'Tourism review desk' })).toBeVisible();
+  await page.getByLabel('Case reference').fill(c.reference.toLowerCase());
+  await page.getByRole('button', { name: 'Find assigned case' }).click();
+  await expect(page.getByRole('button').filter({ hasText: c.reference })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Next' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Clear reference' }).click();
+  await page.getByLabel('Case reference').fill(c.reference.toLowerCase());
   await page.getByLabel('Review status').selectOption('pending');
   await expect(page.getByLabel('Review status')).toHaveValue('pending');
+  await expect(page.getByLabel('Case reference')).toHaveValue(c.reference);
+  await expect(page.getByRole('button').filter({ hasText: c.reference })).toBeVisible();
+  await page.getByRole('button', { name: 'Clear reference' }).click();
   await expect(page.getByRole('button', { name: 'Previous' })).toBeDisabled();
   await page.getByRole('button', { name: 'Next' }).click();
   await expect(page.getByRole('button', { name: 'Previous' })).toBeEnabled();

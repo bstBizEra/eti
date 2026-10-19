@@ -965,10 +965,11 @@ export class Platform {
   }
   async reviewPage(ctx: Context, input: unknown) {
     roles(ctx, ['tourism', 'security']);
-    const { cursor, status } = z
+    const { cursor, status, reference } = z
       .object({
         cursor: z.string().max(100).optional(),
         status: z.enum(['all', 'pending', 'decided']).default('all'),
+        reference: z.string().trim().toUpperCase().max(40).default(''),
       })
       .strict()
       .parse(input);
@@ -993,12 +994,15 @@ export class Platform {
             : ` AND ${status === 'pending' ? 'NOT ' : ''}EXISTS (SELECT 1 FROM decisions d WHERE d.snapshot_id=s.id AND d.stage=$2)`;
         const scope =
           'FROM snapshots s JOIN review_grants g ON g.snapshot_id=s.id WHERE g.reviewer_id=$1 AND g.active AND g.stage=$2 AND g.reviewer_tenant_id=$3' +
-          decisionFilter;
-        const values = [ctx.userId, ctx.role, ctx.tenantId];
+          decisionFilter +
+          (reference ? ' AND s.case_reference=$4' : '');
+        const values = reference
+          ? [ctx.userId, ctx.role, ctx.tenantId, reference]
+          : [ctx.userId, ctx.role, ctx.tenantId];
         const total = Number((await db.query(`SELECT count(*) ${scope}`, values)).rows[0].count);
         const rows = (
           await db.query(
-            `SELECT s.*,g.stage,to_char(s.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_at ${scope}${match ? ' AND (s.created_at,s.id)<($4::timestamptz,$5::uuid)' : ''} ORDER BY s.created_at DESC,s.id DESC LIMIT 21`,
+            `SELECT s.*,g.stage,to_char(s.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_at ${scope}${match ? ` AND (s.created_at,s.id)<($${values.length + 1}::timestamptz,$${values.length + 2}::uuid)` : ''} ORDER BY s.created_at DESC,s.id DESC LIMIT 21`,
             match ? [...values, match[1], match[2]] : values,
           )
         ).rows;
@@ -1008,6 +1012,7 @@ export class Platform {
           items,
           total,
           status,
+          reference,
           cursor: cursor ?? null,
           nextCursor: rows.length > 20 ? `${last.cursor_at}|${last.id}` : null,
         };
