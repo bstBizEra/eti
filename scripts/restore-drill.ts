@@ -25,7 +25,7 @@ const contained = (parent: string, child: string) => {
   return path !== '' && path !== '..' && !path.startsWith(`..${sep}`) && !isAbsolute(path);
 };
 if (!contained(workspace, local)) throw new Error('Restore directory escaped the workspace.');
-const folder = mkdtempSync(join(local, 'restore-drill-'));
+const folder = mkdtempSync(join(local, `restore-drill-${process.pid}-`));
 if (!contained(local, folder)) throw new Error('Temporary restore path escaped .local.');
 const archive = join(folder, 'backup.dump');
 const name = `etravel_restore_${process.pid}_${randomBytes(4).toString('hex')}`;

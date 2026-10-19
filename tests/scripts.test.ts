@@ -173,46 +173,34 @@ test('delayed and interrupted disposable restores remove their databases and arc
   const adminUrl = new URL(configured);
   adminUrl.pathname = '/postgres';
   const admin = new pg.Pool({ connectionString: adminUrl.href });
-  const databases = async () =>
+  const databases = async (pid: number) =>
     (
       await admin.query(
-        "SELECT datname FROM pg_database WHERE datname LIKE 'etravel\\_%' ESCAPE '\\'",
+        'SELECT datname FROM pg_database WHERE starts_with(datname, $1) OR starts_with(datname, $2)',
+        [`etravel_check_${pid}_`, `etravel_restore_${pid}_`],
       )
-    ).rows
-      .map((row: { datname: string }) => row.datname)
-      .sort();
-  const archives = () =>
+    ).rows.map((row: { datname: string }) => row.datname);
+  const archives = (pid: number) =>
     existsSync('.local')
-      ? readdirSync('.local')
-          .filter((name) => name.startsWith('restore-drill-'))
-          .sort()
+      ? readdirSync('.local').filter((name) => name.startsWith(`restore-drill-${pid}-`))
       : [];
+  const runRestore = (extraEnv: Record<string, string>) =>
+    promisify(execFile)(process.execPath, ['--import', 'tsx', 'scripts/check.ts', 'restore'], {
+      env: { ...process.env, ...extraEnv },
+      windowsHide: true,
+      timeout: 60000,
+    });
   try {
-    const beforeDatabases = await databases();
-    const beforeArchives = archives();
-    const delayed = await promisify(execFile)(
-      process.execPath,
-      ['--import', 'tsx', 'scripts/check.ts', 'restore'],
-      {
-        env: { ...process.env, RESTORE_DRILL_TEST_DELAYED_TARGET_CLOSE: '1' },
-        windowsHide: true,
-        timeout: 60000,
-      },
+    const delayed = runRestore({ RESTORE_DRILL_TEST_DELAYED_TARGET_CLOSE: '1' });
+    assert.match((await delayed).stdout, /PASS: isolated restore matched \d+ tables/);
+    assert.deepEqual(await databases(delayed.child.pid!), []);
+    assert.deepEqual(archives(delayed.child.pid!), []);
+    const interrupted = runRestore({ RESTORE_DRILL_TEST_INTERRUPT_AFTER_CREATE: '1' });
+    await assert.rejects(interrupted, (error: unknown) =>
+      String((error as { stderr: string }).stderr).includes('Restore drill interrupted'),
     );
-    assert.match(delayed.stdout, /PASS: isolated restore matched \d+ tables/);
-    assert.deepEqual(await databases(), beforeDatabases);
-    assert.deepEqual(archives(), beforeArchives);
-    await assert.rejects(
-      promisify(execFile)(process.execPath, ['--import', 'tsx', 'scripts/check.ts', 'restore'], {
-        env: { ...process.env, RESTORE_DRILL_TEST_INTERRUPT_AFTER_CREATE: '1' },
-        windowsHide: true,
-        timeout: 60000,
-      }),
-      (error: unknown) =>
-        String((error as { stderr: string }).stderr).includes('Restore drill interrupted'),
-    );
-    assert.deepEqual(await databases(), beforeDatabases);
-    assert.deepEqual(archives(), beforeArchives);
+    assert.deepEqual(await databases(interrupted.child.pid!), []);
+    assert.deepEqual(archives(interrupted.child.pid!), []);
   } finally {
     await admin.end();
   }
