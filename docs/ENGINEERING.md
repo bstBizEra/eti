@@ -299,7 +299,7 @@ The previously reported 6–12+ months for a small team (4–6 months in an aggr
 
 **Produces:** A draft-only sponsor packet in `docs/Decision_Register.md`; then sponsor, decision-owner and launch-authority names, organizations, decision roles and authority evidence; pilot capabilities/population/channel; explicit in-scope ADRs and sponsor-approved `NOT_IN_PILOT` exclusions; escalation path and requested evidence dates.
 
-- [ ] Prepare a concise sponsor-ready appointment/scope brief within the existing decision register, listing proposed owner roles, the decisions to assign, minimum evidence and blank name/authority fields. Mark role suggestions as unconfirmed; do not add legal conclusions or send the brief externally.
+- [x] Prepare a concise sponsor-ready appointment/scope brief within the existing decision register, listing proposed owner roles, the decisions to assign, minimum evidence and blank name/authority fields. Mark role suggestions as unconfirmed; do not add legal conclusions or send the brief externally.
 - [ ] Obtain the sponsor’s written appointment/charter and pilot-scope decision through the project owner; engineering does not send requests or appoint officials.
 - [ ] Confirm the launch authority's appointment and G5 decision scope are recorded in the charter or a separately authorized artifact.
 - [ ] Record each named owner and authority evidence in the decision docket; retain only an authorized restricted-artifact reference and integrity hash.
