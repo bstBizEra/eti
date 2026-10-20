@@ -259,3 +259,162 @@ Government, insurer, payment, privacy/hosting and operations evidence collection
 ### Schedule and reforecast rule
 
 The previously reported 6–12+ months for a small team (4–6 months in an aggressive case) is a planning estimate, not a committed delivery date. It starts only after G0 owner appointment and assumes timely external decisions and partner contracting; waiting for those parties is unbounded. Reforecast after the sponsor accepts pilot scope and the critical-path owners provide dated evidence commitments. Production remains **NOT READY** until G5 is explicitly accepted.
+
+### Production closure implementation plan
+
+> **For agentic workers:** Use `superpowers:subagent-driven-development` after this plan is reviewed and approved. Each task ends at its stated acceptance gate; do not implement work whose evidence dependency is still open.
+
+**Goal:** Close sponsor-approved production gates and prepare one contract-backed, reviewable launch candidate without asserting authority or coverage prematurely.
+
+**Architecture:** Keep the existing synthetic web/API/PostgreSQL system as the local baseline. Gather government, insurer, payment, privacy/hosting and operations decisions in parallel after G0; implement each external adapter only from its accepted contract and exact behavior trace. Keep issuance fail-closed until candidate-specific G5 approval.
+
+**Tech stack:** Node.js 24, React/TypeScript, NestJS and PostgreSQL 17; Podman may be used for isolated synthetic staging checks.
+
+**Spec:** `docs/ENGINEERING.md` — Production closure and release gates. Decision evidence and owner assignments stay in `docs/Decision_Register.md`; no new standalone plan or spec is created.
+
+#### Global constraints
+
+- Preserve synthetic-only payment, bind and government-review behavior until competent approvals and executed contracts are recorded.
+- Real ePolicy issuance requires the current insured-set hash, applicable group permit approval, verified successful payment, authoritative bind by the selected risk-bearing insurer, and approved eTravel issuance authority.
+- Preserve identity → tenant → object/field authorization → database isolation → audit evidence; never weaken RLS or test as a superuser in place of runtime-role evidence.
+- Keep raw IDs, credentials and unapproved personal data out of prompts, logs, fixtures and issues; do not load real personal data into staging without approved privacy and hosting decisions.
+- Do not contact external parties, connect live endpoints, merge, deploy, change production data or launch without a scoped instruction and verified environment contract.
+- Record local, hosted, reviewer and accountable-owner results separately. Label unrun checks `NOT_RUN` and unresolved owner decisions `PENDING`.
+
+#### Review focus
+
+- A pending permit, settlement, bind or issuance decision must never display coverage; preserve and extend `tests/api.test.ts` cases `QA-11/13/16/17/18/22 scoped group review and demonstration fulfilment preserve no-coverage`, `paid groups prepare pending-status QR before bind and retain handles afterward`, and `QA-16 unknown and declined simulation never produce downloadable coverage` for any changed state behavior.
+- Replayed, delayed or contradictory provider events must not duplicate settlement or move a case backward; add contract-specific callback/idempotency tests in `tests/api.test.ts` after the provider contract defines event identity and ordering.
+- Cross-tenant and reviewer/object access must remain denied; retain `QA-22/26 officer grants enforce the active role and selected agency at API and RLS layers` in `tests/api.test.ts` and add contract-specific scope negatives when required.
+- A changed insured identity, roster, permit or terms version must invalidate dependent evidence; preserve `replacing a traveller cannot transfer an existing QR to the new identity`, `QA-12/14 revision invalidates old quotes and cannot reuse an insurance snapshot`, and stale-version cases in `tests/api.test.ts`.
+- A timeout, expired credential or unavailable partner must fail closed without creating coverage or losing a retryable reconciliation record; add tests against each accepted contract’s timeout, retry and recovery rules before connecting that adapter.
+
+---
+
+### Task 1: Appoint sponsor, define pilot scope and open the docket (G0)
+
+**Files:** Modify `docs/Decision_Register.md`; update the production-closure section in `docs/ENGINEERING.md` only after the sponsor supplies accepted information.
+
+**Consumes:** Existing ADR-002/004/005/006/007/008/009/011/012/013/014/015 rows and the approved G0–G5 design above.
+
+**Produces:** Sponsor and decision-owner names, organization, decision roles and authority evidence; pilot capabilities/population/channel; explicit in-scope ADRs and sponsor-approved `NOT_IN_PILOT` exclusions; escalation path and requested evidence dates.
+
+- [ ] Obtain the sponsor’s written appointment/charter and pilot-scope decision through the project owner; engineering does not send requests or appoint officials.
+- [ ] Record each named owner and authority evidence in the decision docket; retain only an authorized restricted-artifact reference and integrity hash.
+- [ ] Confirm every ADR affecting the pilot is either in scope or explicitly excluded by the sponsor with rationale.
+- [ ] Run `npx prettier --check docs/Decision_Register.md docs/ENGINEERING.md` and `git diff --check`.
+
+**Acceptance:** G0 is `APPROVED` only when a competent sponsor’s scope and named owner assignments are recorded with evidence. Otherwise retain `PENDING`; do not begin live-system design.
+
+### Task 2: Close government authority and insurance product/issuance decisions (G1)
+
+**Files:** Update `docs/Decision_Register.md`; update only the affected maintained product sources in `docs/Document_Register.md` after accepted evidence changes their governed content. The scope-dependent source set may include BRD/PRD/FRD/FSD/TRD/ERD/UX and migrations/tests when behavior changes.
+
+**Consumes:** G0 scope and competent, current evidence for ADR-004/005/006/011/014.
+
+**Produces:** Evidence-backed ministry jurisdiction and review semantics; authoritative licence/reference sources; approved central package, common coverage terms, rate versions and ePolicy wording; selected licensed risk-bearing insurer; bind, eTravel issuance delegation, coverage-start, correction, cancellation and reconciliation rules.
+
+- [ ] Receive current official instruments and a written determination from the competent government/legal owners; counsel must verify current law and applicable delegation rather than rely on an unofficial translation.
+- [ ] Receive the competent Ministry of Finance decision for the package, terms, rates and wording, with version, effective date and scope.
+- [ ] Receive executed terms from each insurer in the pilot naming the risk bearer and defining authoritative bind and any eTravel issuance delegation.
+- [ ] Trace every accepted rule to current requirement and UX sources; create no inferred legal or coverage rule.
+- [ ] If owners choose insurer issuance, record and approve an ADR-011 change, reconcile impacted requirements, UX and state semantics, then revise this plan before implementation.
+- [ ] Record each evidence item and acceptance separately; rejected, expired, out-of-scope or unsigned evidence leaves the relevant ADR `PENDING`.
+
+**Acceptance:** G1 closes only for the exact pilot scope after competent owners accept current instruments, package/rate versions and executed insurer terms. No source change alone closes G1.
+
+### Task 3: Close hosting, privacy and payment contracts (G2)
+
+**Files:** Update `docs/Decision_Register.md`; update `docs/Document_Register.md` and affected requirements only when accepted ADR-002/007/008 decisions change the governed baseline.
+
+**Consumes:** G0 scope and accepted hosting/privacy/payment-owner evidence.
+
+**Produces:** Approved deployment account/region/data flows/processors/backup region; data controller, purpose, classification, retention/deletion, cross-border, audit and incident rules; executed settlement, refund/reversal, signed-event, replay, reconciliation and escalation contract.
+
+- [ ] Receive an approved hosting/residency/processor decision with named account owner and signatory evidence before selecting a live deployment target.
+- [ ] Receive privacy/legal acceptance of the data map, purposes, retention/deletion, cross-border transfers, processors and audit-access rules before staging any real personal data.
+- [ ] Receive executed payment-provider terms for authoritative settlement, refunds/reversals, callback authentication/replay, reconciliation, incident handling and owner responsibilities.
+- [ ] Version each accepted artifact, record conditions and link affected requirement IDs; leave any missing decision `PENDING`.
+- [ ] Run `npx prettier --check docs/Decision_Register.md docs/Document_Register.md` plus `git diff --check` for documentation edits.
+
+**Acceptance:** G2 closes only for the precise environment, data flows and payment contract in the approved pilot scope. Synthetic local checks do not substitute for G2.
+
+### Task 4: Accept service, workload and recovery targets (ADR-009)
+
+**Files:** Update `docs/Decision_Register.md` and `docs/ENGINEERING.md`; source changes are limited to agreed monitoring, deployment or recovery requirements after the owner accepts numeric targets.
+
+**Consumes:** G0 pilot scope, approved hosting/data model, workload assumptions, and business/operations owner appointments.
+
+**Produces:** Owner-accepted workload profile, SLOs, release thresholds, support/on-call ownership, RPO/RTO and recovery acceptance criteria.
+
+- [ ] Obtain named business-service and operations/SRE owners and their acceptance authority.
+- [ ] Record workload shape, peak/steady request assumptions, SLO and alert thresholds, support hours/escalation, RPO and RTO with units and measurement windows.
+- [ ] Map each target to the responsible staging/load/restore/alert check; do not invent targets in engineering.
+- [ ] Rehearse backup/restore, failover, monitoring, incident response and rollback in an approved isolated environment; preserve output against the exact candidate.
+
+**Acceptance:** ADR-009 is `APPROVED` only when the owners accept measurable targets and the matching candidate-specific evidence passes.
+
+### Task 5: Create exact contract-to-implementation traces before live adapter work (G3 entry)
+
+**Files:** Update `docs/ENGINEERING.md` and `docs/Decision_Register.md`; for a later approved code slice, list exact existing source and test paths in that trace before editing them.
+
+**Consumes:** Approved G1/G2 artifacts, requirement IDs, current UX flow, source/migrations and existing tests.
+
+**Produces:** For each independently testable external behavior, an exact trace: requirement → UX flow → API/state behavior → data/migration → QA case → exact candidate checkpoint. The trace names request/response fields, authority for each state transition, idempotency identity, retry/timeout behavior and negative authorization cases as defined by the accepted contract.
+
+- [ ] Compare the accepted contract with current `server/app.ts`, `server/platform.ts`, `shared/`, `server/migrations/`, `tests/api.test.ts` and `tests/browser/journeys.spec.ts`.
+- [ ] Update the canonical engineering plan with the exact affected files, interfaces, migration/rollback needs, failing test names and verification commands for that one bounded increment.
+- [ ] Obtain product and contract-owner review of the trace where behavior depends on their terms.
+- [ ] Stop before code if a required field, state authority, retry rule or acceptance owner remains unspecified; record the blocking ADR and question.
+
+**Acceptance:** No live integration code starts until its accepted contract and trace identify the exact behavior and tests. Different partners remain separate increments.
+
+### Task 6: Implement each approved integration as a separate bounded increment
+
+**Files:** The trace from Task 5 must name exact paths. Expected areas are existing `shared/`, `server/app.ts`, `server/platform.ts`, `server/migrations/`, `tests/api.test.ts` and, for user journeys, `tests/browser/journeys.spec.ts`; do not assume every increment touches every area.
+
+**Consumes:** One approved contract, one reviewed Task 5 trace, and the current exact application baseline.
+
+**Produces:** One adapter/state slice with synthetic contract fixtures, audit/reconciliation behavior, authorization checks, idempotency, and rollback evidence. No real secrets or partner data enter fixtures.
+
+Exact routes, payload types, migration fields, and contract-specific test names cannot be specified before the partner contracts are accepted. Task 5 must add those exact decisions to this canonical plan for the applicable one-partner increment before Task 6 begins; this task defines the shared implementation procedure only.
+
+- [ ] Freeze the exact base revision and working-tree scope; stop if the base or files drift.
+- [ ] Write contract-derived failing API/database tests for success, invalid signature/identity, replay, timeout, stale version, cross-tenant access, and retry as applicable to the contract.
+- [ ] Implement the smallest compatible change and migration only where accepted behavior needs durable state; preserve non-bypass runtime-role and RLS checks.
+- [ ] Add the corresponding browser journey when a customer/officer-visible state or action changes; test keyboard and desktop/phone layouts.
+- [ ] Run `npm run verify`, `npm run test:browser` when UI changes, `npm run format:check`, and the applicable isolated synthetic restore/integration checks; record exact results and revision.
+- [ ] Obtain independent review of the exact diff; address findings and rerun affected checks before advancing.
+
+**Acceptance:** Each slice passes its contract-derived tests locally, has a clean review for its exact candidate, and keeps all unapproved capabilities synthetic/disconnected. Hosted status and owner acceptance remain separate fields.
+
+### Task 7: Complete staging acceptance and assemble the launch dossier (G4)
+
+**Files:** Update `docs/ENGINEERING.md`, `docs/Decision_Register.md` and the existing `docs/PRODUCTION_READINESS_REPORT.md` with candidate-specific evidence; use approved deployment configuration and existing CI workflow only after G2.
+
+**Consumes:** G1–G3 approvals for pilot scope and the integrated exact candidate; G4 owners and numeric targets.
+
+**Produces:** Candidate-specific local verification, hosted run, independent review, security/privacy findings, load/SLO results, backup/restore/failover, alerting and incident/rollback rehearsal, human UAT and evidence register.
+
+- [ ] Freeze candidate commit and base; confirm no unreviewed source/config/migration changes.
+- [ ] Run `npm run verify`, `npm run test:browser`, `npm run format:check` and `npm run db:restore-drill:synthetic`; run approved staging/load/recovery/security checks against the exact environment and owner-accepted targets.
+- [ ] Obtain current hosted verification and independent review for the same candidate; do not reuse old-head runs or reviews.
+- [ ] Record each result as `PASS`, `FAIL`, `BLOCKED`, `NOT_RUN` or `PENDING`, separating local, hosted, reviewer and owner evidence.
+- [ ] Close all high-severity findings and document accepted residual risks, owner, mitigation and stop condition.
+
+**Acceptance:** G4 is accepted only when required checks pass on the exact candidate, every required owner accepts their domain, and no `NOT_RUN`, `PENDING` or `BLOCKED` item is misreported as a pass.
+
+### Task 8: Obtain explicit pilot go/no-go (G5)
+
+**Files:** Update `docs/Decision_Register.md` and `docs/PRODUCTION_READINESS_REPORT.md` with the authorized decision, exact candidate and evidence references.
+
+**Consumes:** Accepted G0–G4 artifacts, current hosted/reviewer results and launch authority's appointment evidence.
+
+**Produces:** Signed or otherwise formally recorded pilot go/no-go, scope/volume limits, start/stop criteria, operational owner, rollback/disable plan and review date.
+
+- [ ] Confirm no required in-scope ADR is `PENDING`, no evidence is expired/superseded and no check is falsely recorded as passing.
+- [ ] Present the exact candidate, residual-risk list, monitoring/stop triggers and rollback steps to the named launch authority.
+- [ ] Record go/no-go and conditions. A no-go keeps production disabled and assigns the next owner action.
+- [ ] Treat actual deployment or live launch as a separate action requiring a verified environment contract and explicit scoped authorization.
+
+**Acceptance:** G5 is `APPROVED` only for the exact candidate and pilot scope formally accepted by the appointed launch authority; no technical agent vote or synthetic test can substitute.
