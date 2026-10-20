@@ -421,3 +421,14 @@ Exact routes, payload types, migration fields, and contract-specific test names 
 - [ ] Treat actual deployment or live launch as a separate action requiring a verified environment contract and explicit scoped authorization.
 
 **Acceptance:** G5 is `APPROVED` only for the exact candidate and pilot scope formally accepted by the appointed launch authority; no technical agent vote or synthetic test can substitute.
+
+## Local synthetic verification checkpoint · 21 October 2026
+
+The application source checkpoint remains `17624ac38f60c19c20a4475834fb32884cdcda3c`; this documentation update starts from `0d7f73a1f988f1f9d43a43186284b247939a8f75` on `codex/requirements-reconciliation`. The source tree has no changes from that code checkpoint; intervening commits changed documentation only. Verification used the isolated synthetic PostgreSQL 17 data directory on loopback port 55439 with a process-scoped database override. The temporary server was stopped after use; Laragon's port 55438 listener was not touched.
+
+- `npm run verify`: initial run **FAIL**, 57/58. `invalid benchmark parameters are refused before opening a database connection` failed its timeout-sensitive child-process assertion after about 10.75 seconds. Focused rerun **PASS**, 1/1 in about 1.9 seconds; unchanged full rerun **PASS**, 58/58, including type checks and production build. Build emitted the existing advisory that a client chunk exceeds 500 kB.
+- `npm run test:browser`: **PASS**, 34/34 desktop/mobile journeys. The harness emitted a Node warning that `NO_COLOR` is ignored when `FORCE_COLOR` is set.
+- `npm run db:restore-drill:synthetic`: **PASS**; 23 tables matched, runtime role remained non-bypass, one synthetic case decrypted, and foreign-owner and foreign-tenant reads were denied.
+- `npm run format:check`, Prettier checks for `docs/Decision_Register.md`, `docs/ENGINEERING.md`, and `docs/PRODUCTION_READINESS_REPORT.md`, and `git diff --check`: **PASS** as supplied for this checkpoint.
+
+Hosted verification for the current candidate: **NOT_RUN**. Accountable sponsor/owner acceptance and authority/partner evidence: **PENDING**. Independent source/runtime review, production rehearsal, deployment and launch: **NOT_RUN**. Production remains **NOT READY**. The existing 6–12+ month small-team / 4–6 month aggressive multi-person estimate remains conditional, with external approval time unbounded. The timeout-sensitive initial failure remains a test timing risk; no decision-register status was changed.
