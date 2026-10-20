@@ -269,3 +269,103 @@ test('013 preserves populated import batches and guards selected lineage after u
     await pool.end();
   }
 });
+
+test('014 preserves tenants and scopes organization administration to the out-of-band grant', async () => {
+  const url = new URL(process.env.DATABASE_URL ?? '');
+  if (
+    !['127.0.0.1', 'localhost'].includes(url.hostname) ||
+    !url.pathname.startsWith('/etravel_check_')
+  )
+    throw new Error('Migration trial requires a disposable local database.');
+  const pool = new pg.Pool({ connectionString: url.href });
+  const client = await pool.connect();
+  const schema = `migration_admin_${randomBytes(6).toString('hex')}`;
+  const admin = '10000000-0000-4000-8000-000000000701';
+  const member = '10000000-0000-4000-8000-000000000702';
+  const operator = '10000000-0000-4000-8000-000000000703';
+  const ministry = '10000000-0000-4000-8000-000000000704';
+  const department = '10000000-0000-4000-8000-000000000705';
+  const caseId = '10000000-0000-4000-8000-000000000706';
+  try {
+    await client.query('BEGIN');
+    await client.query(`CREATE SCHEMA "${schema}"`);
+    await client.query(`SET LOCAL search_path TO "${schema}", public`);
+    for (const file of (await readdir('server/migrations'))
+      .sort()
+      .filter((file) => file.endsWith('.sql') && Number(file.slice(0, 3)) < 14)) {
+      await client.query(await readFile(`server/migrations/${file}`, 'utf8'));
+      await client.query('INSERT INTO schema_migrations(version) VALUES($1)', [
+        Number(file.slice(0, 3)),
+      ]);
+    }
+    await client.query(
+      "INSERT INTO users(id,issuer,subject,name) VALUES($1,'test','admin','Admin'),($2,'test','member','Member')",
+      [admin, member],
+    );
+    await client.query("INSERT INTO organisations(id,name,kind) VALUES($1,'Operator','operator')", [
+      operator,
+    ]);
+    await client.query("INSERT INTO memberships(user_id,tenant_id,role) VALUES($1,$2,'customer')", [
+      member,
+      operator,
+    ]);
+    await client.query(
+      "INSERT INTO cases(id,tenant_id,owner_id,reference,kind,status,payload) VALUES($1,$2,$3,'ADMIN-MIGRATION-CASE','individual','DRAFT','sealed')",
+      [caseId, operator, member],
+    );
+    const before = (await client.query('SELECT id,name,kind FROM organisations ORDER BY id')).rows;
+    await client.query(await readFile('server/migrations/014_organisation_admin.sql', 'utf8'));
+    assert.deepEqual(
+      (await client.query('SELECT id,name,kind,parent_id FROM organisations ORDER BY id')).rows,
+      before.map((row) => ({ ...row, parent_id: null })),
+    );
+    await client.query(
+      "INSERT INTO platform_admin_grants(user_id,granted_by,evidence_ref) VALUES($1,'out-of-band migration fixture','synthetic evidence')",
+      [admin],
+    );
+    await client.query(`GRANT USAGE ON SCHEMA "${schema}" TO etravel_runtime`);
+    await client.query('SET LOCAL ROLE etravel_runtime');
+    await client.query(
+      "SELECT set_config('app.user_id',$1,true),set_config('app.tenant_id','',true)",
+      [admin],
+    );
+    await client.query(
+      "INSERT INTO organisations(id,name,kind,parent_id) VALUES($1,'Ministry','ministry',NULL),($2,'Department','department',$1)",
+      [ministry, department],
+    );
+    await client.query(
+      "INSERT INTO platform_admin_events(id,actor_id,action,organisation_id,object_id,after_state) VALUES('10000000-0000-4000-8000-000000000707',$1,'organisation.created',$2,$2,'{}'::jsonb)",
+      [admin, ministry],
+    );
+    await client.query('SAVEPOINT hierarchy_cycle');
+    await assert.rejects(
+      client.query('UPDATE organisations SET parent_id=$1 WHERE id=$2', [department, ministry]),
+      /cycle/i,
+    );
+    await client.query('ROLLBACK TO SAVEPOINT hierarchy_cycle');
+    await client.query("INSERT INTO memberships(user_id,tenant_id,role) VALUES($1,$2,'tourism')", [
+      member,
+      department,
+    ]);
+    assert.equal((await client.query('SELECT id FROM cases')).rowCount, 0);
+    assert.equal((await client.query('SELECT id FROM platform_admin_events')).rowCount, 1);
+    await client.query('SAVEPOINT admin_self_membership');
+    await assert.rejects(
+      client.query("INSERT INTO memberships(user_id,tenant_id,role) VALUES($1,$2,'insurer')", [
+        admin,
+        operator,
+      ]),
+    );
+    await client.query('ROLLBACK TO SAVEPOINT admin_self_membership');
+    await client.query("SELECT set_config('app.user_id',$1,true)", [member]);
+    assert.deepEqual(
+      (await client.query('SELECT id FROM organisations ORDER BY id')).rows.map((row) => row.id),
+      [operator, department],
+    );
+    assert.equal((await client.query('SELECT id FROM platform_admin_events')).rowCount, 0);
+  } finally {
+    await client.query('ROLLBACK');
+    client.release();
+    await pool.end();
+  }
+});

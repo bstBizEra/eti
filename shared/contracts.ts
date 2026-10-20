@@ -1,5 +1,26 @@
 import { z } from 'zod';
 
+export const organisationKindSchema = z.enum([
+  'individual',
+  'operator',
+  'insurer',
+  'agency',
+  'ministry',
+  'department',
+  'province',
+  'border_office',
+]);
+export type OrganisationKind = z.infer<typeof organisationKindSchema>;
+export const membershipRoleSchema = z.enum([
+  'customer',
+  'preparer',
+  'submitter',
+  'tourism',
+  'security',
+  'insurer',
+]);
+export type MembershipRole = z.infer<typeof membershipRoleSchema>;
+
 export const date = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/)

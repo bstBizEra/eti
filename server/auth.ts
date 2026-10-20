@@ -98,6 +98,20 @@ export class Auth {
       csrf: session.csrf,
     };
   }
+  async platformAdminContext(req: Request, write = false) {
+    const session = (await this.identity(req, write))!;
+    const admin = await this.db.tx(
+      { userId: session.user_id, tenantId: '' },
+      async (db) =>
+        (
+          await db.query('SELECT 1 FROM platform_admin_grants WHERE user_id=$1 AND active', [
+            session.user_id,
+          ])
+        ).rowCount,
+    );
+    if (!admin) fail(403, 'PLATFORM_ADMIN_REQUIRED', 'Platform administrator access is required.');
+    return { userId: session.user_id, name: session.name, csrf: session.csrf };
+  }
   async session(userId: string, res: Response) {
     const token = randomBytes(32).toString('base64url'),
       csrf = randomBytes(32).toString('base64url');

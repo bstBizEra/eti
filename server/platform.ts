@@ -16,6 +16,10 @@ import {
   type Profile,
   type Traveller,
   type InsurerTask,
+  type OrganisationKind,
+  type MembershipRole,
+  organisationKindSchema,
+  membershipRoleSchema,
 } from '../shared/contracts.js';
 import { Database } from './database.js';
 import { fail } from './auth.js';
@@ -34,6 +38,14 @@ import {
 
 const uuid = z.string().uuid();
 const expected = z.number().int().positive();
+const adminOrganisationInput = z
+  .object({
+    name: z.string().trim().min(1).max(160),
+    kind: organisationKindSchema,
+    parentId: z.uuid().nullable(),
+  })
+  .strict();
+const adminMembershipInput = z.object({ role: membershipRoleSchema, active: z.boolean() }).strict();
 type CaseRow = {
   id: string;
   tenant_id: string;
@@ -107,6 +119,158 @@ const insurerTaskView = (row: Record<string, unknown>): InsurerTask => ({
 
 export class Platform {
   constructor(readonly db: Database) {}
+  async adminOrganisations(userId: string) {
+    return this.db.tx({ userId, tenantId: '' }, async (db) =>
+      (
+        await db.query('SELECT id,name,kind,parent_id FROM organisations ORDER BY name,id')
+      ).rows.map((row) => ({
+        id: row.id,
+        name: row.name,
+        kind: row.kind as OrganisationKind,
+        parentId: row.parent_id,
+      })),
+    );
+  }
+  async createAdminOrganisation(userId: string, input: unknown) {
+    const body = adminOrganisationInput.parse(input),
+      id = randomUUID();
+    return this.db.tx({ userId, tenantId: '' }, async (db) => {
+      await db.query('SELECT pg_advisory_xact_lock(7934613)');
+      if (
+        body.parentId &&
+        !(await db.query('SELECT 1 FROM organisations WHERE id=$1', [body.parentId])).rowCount
+      )
+        fail(404, 'ORGANISATION_NOT_FOUND', 'Parent organisation not found.');
+      const row = (
+        await db.query(
+          'INSERT INTO organisations(id,name,kind,parent_id) VALUES($1,$2,$3,$4) RETURNING id,name,kind,parent_id',
+          [id, body.name, body.kind, body.parentId],
+        )
+      ).rows[0];
+      await db.query(
+        'INSERT INTO platform_admin_events(id,actor_id,action,organisation_id,object_id,after_state) VALUES($1,$2,$3,$4,$4,$5)',
+        [
+          randomUUID(),
+          userId,
+          'organisation.created',
+          id,
+          { name: body.name, kind: body.kind, parentId: body.parentId },
+        ],
+      );
+      return {
+        id: row.id,
+        name: row.name,
+        kind: row.kind as OrganisationKind,
+        parentId: row.parent_id,
+      };
+    });
+  }
+  async updateAdminOrganisation(userId: string, id: string, input: unknown) {
+    const organisationId = z.uuid().parse(id),
+      body = adminOrganisationInput.parse(input);
+    return this.db.tx({ userId, tenantId: '' }, async (db) => {
+      await db.query('SELECT pg_advisory_xact_lock(7934613)');
+      if (
+        body.parentId &&
+        !(await db.query('SELECT 1 FROM organisations WHERE id=$1', [body.parentId])).rowCount
+      )
+        fail(404, 'ORGANISATION_NOT_FOUND', 'Parent organisation not found.');
+      const previous = (
+        await db.query('SELECT name,kind,parent_id FROM organisations WHERE id=$1 FOR UPDATE', [
+          organisationId,
+        ])
+      ).rows[0];
+      if (!previous) fail(404, 'ORGANISATION_NOT_FOUND', 'Organisation not found.');
+      const row = (
+        await db.query(
+          'UPDATE organisations SET name=$2,kind=$3,parent_id=$4 WHERE id=$1 RETURNING id,name,kind,parent_id',
+          [organisationId, body.name, body.kind, body.parentId],
+        )
+      ).rows[0];
+      await db.query(
+        'INSERT INTO platform_admin_events(id,actor_id,action,organisation_id,object_id,before_state,after_state) VALUES($1,$2,$3,$4,$4,$5,$6)',
+        [
+          randomUUID(),
+          userId,
+          'organisation.updated',
+          organisationId,
+          { name: previous.name, kind: previous.kind, parentId: previous.parent_id },
+          { name: body.name, kind: body.kind, parentId: body.parentId },
+        ],
+      );
+      return {
+        id: row.id,
+        name: row.name,
+        kind: row.kind as OrganisationKind,
+        parentId: row.parent_id,
+      };
+    });
+  }
+  async adminMemberships(userId: string, organisationId: string) {
+    const id = z.uuid().parse(organisationId);
+    return this.db.tx({ userId, tenantId: '' }, async (db) =>
+      (
+        await db.query(
+          'SELECT m.user_id,u.name,m.role,m.active FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.tenant_id=$1 ORDER BY u.name,m.user_id',
+          [id],
+        )
+      ).rows.map((row) => ({
+        userId: row.user_id,
+        name: row.name,
+        role: row.role as MembershipRole,
+        active: row.active,
+      })),
+    );
+  }
+  async setAdminMembership(
+    userId: string,
+    organisationId: string,
+    memberId: string,
+    input: unknown,
+  ) {
+    const tenantId = z.uuid().parse(organisationId),
+      canonicalUserId = z.uuid().parse(userId).toLowerCase(),
+      targetId = z.uuid().parse(memberId).toLowerCase(),
+      body = adminMembershipInput.parse(input);
+    if (targetId === canonicalUserId)
+      fail(
+        403,
+        'ADMIN_SELF_MEMBERSHIP_DENIED',
+        'Platform administrators cannot change their own workspace membership.',
+      );
+    return this.db.tx({ userId, tenantId: '' }, async (db) => {
+      await db.query('SELECT pg_advisory_xact_lock(7934613)');
+      const organisation = await db.query('SELECT 1 FROM organisations WHERE id=$1', [tenantId]);
+      if (!organisation.rowCount) fail(404, 'ORGANISATION_NOT_FOUND', 'Organisation not found.');
+      const member = await db.query('SELECT 1 FROM users WHERE id=$1', [targetId]);
+      if (!member.rowCount) fail(404, 'USER_NOT_FOUND', 'User not found.');
+      const previous = (
+        await db.query(
+          'SELECT role,active FROM memberships WHERE user_id=$1 AND tenant_id=$2 FOR UPDATE',
+          [targetId, tenantId],
+        )
+      ).rows[0];
+      const row = (
+        await db.query(
+          'INSERT INTO memberships(user_id,tenant_id,role,active) VALUES($1,$2,$3,$4) ON CONFLICT(user_id,tenant_id) DO UPDATE SET role=EXCLUDED.role,active=EXCLUDED.active RETURNING user_id,role,active',
+          [targetId, tenantId, body.role, body.active],
+        )
+      ).rows[0];
+      await db.query(
+        'INSERT INTO platform_admin_events(id,actor_id,action,organisation_id,object_id,before_state,after_state) VALUES($1,$2,$3,$4,$5,$6,$7)',
+        [
+          randomUUID(),
+          userId,
+          'membership.upserted',
+          tenantId,
+          targetId,
+          previous ? { role: previous.role, active: previous.active } : null,
+          { role: row.role, active: row.active },
+        ],
+      );
+      return { userId: row.user_id, role: row.role as MembershipRole, active: row.active };
+    });
+  }
   private async recordMemberships(db: PoolClient, ctx: Context, caseId: string, ids: string[]) {
     if (!ids.length) return;
     await db.query(
