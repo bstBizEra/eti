@@ -2,6 +2,8 @@
 
 Version 1.8 · 19 October 2026 · Proposed design baseline.
 
+Interactive visual companion: [`eTravel_Data_Flow_Journey.html`](eTravel_Data_Flow_Journey.html). This diagram illustrates the data flow and step-by-step journey; this document and `Decision_Register.md` govern the underlying proposed behavior and open decisions.
+
 ## Customer mobile and mini app
 
 1. Welcome and OIDC/social sign-in → choose individual or authorised company context.
