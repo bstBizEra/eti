@@ -42,6 +42,22 @@ export function NewApplication({
   const [entryBorder, setEntryBorder] = useState<Application['entryBorder']>();
   const { catalog, error: referenceError } = useLaoReferences();
   const days = travelDays(startDate, endDate);
+  const destinationField = (
+    <Field label="Destination">
+      <input
+        name="destination"
+        placeholder="e.g. Luang Prabang, Laos"
+        value={destination}
+        onChange={(e) => {
+          setDestination(e.target.value);
+          setDestinationPlace(undefined);
+        }}
+        required
+        minLength={2}
+        maxLength={160}
+      />
+    </Field>
+  );
   return (
     <>
       <a href={next === 'tour' ? '#tele-tour' : '#applications'} className="back-link">
@@ -91,31 +107,20 @@ export function NewApplication({
             </p>
           </div>
         </div>
-        <Field label="Destination">
-          <input
-            name="destination"
-            placeholder="e.g. Luang Prabang, Laos"
-            value={destination}
-            onChange={(e) => {
-              setDestination(e.target.value);
-              setDestinationPlace(undefined);
+        {me.role === 'customer' && destinationField}
+        {me.role === 'customer' && (
+          <PlacePicker
+            key={destination}
+            title="Destination"
+            catalog={catalog}
+            error={referenceError}
+            value={destinationPlace}
+            onChange={(place) => {
+              setDestinationPlace(place);
+              if (place) setDestination(`${place.village.en}, ${place.province.en}`);
             }}
-            required
-            minLength={2}
-            maxLength={160}
           />
-        </Field>
-        <PlacePicker
-          key={destination}
-          title="Destination"
-          catalog={catalog}
-          error={referenceError}
-          value={destinationPlace}
-          onChange={(place) => {
-            setDestinationPlace(place);
-            if (place) setDestination(`${place.village.en}, ${place.province.en}`);
-          }}
-        />
+        )}
         {next === 'insurance' && (
           <BorderPicker
             title="Planned entry"
@@ -129,10 +134,10 @@ export function NewApplication({
             }}
           />
         )}
-        {referenceError && (
+        {referenceError && (me.role === 'customer' || next === 'insurance') && (
           <p className="muted" role="status">
-            Place{next === 'insurance' ? ' and border' : ''} references are unavailable. Enter
-            details manually.
+            {me.role === 'customer' ? 'Place and border' : 'Border'} references are unavailable.
+            Enter details manually.
           </p>
         )}
         <div className="form-grid">
@@ -164,6 +169,7 @@ export function NewApplication({
             />
           </Field>
         </div>
+        {me.role !== 'customer' && destinationField}
         <div className="notice" role="status">
           <strong>
             {days ? `${days} travel day${days === 1 ? '' : 's'}` : 'Check travel dates'}
