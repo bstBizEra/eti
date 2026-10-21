@@ -258,7 +258,7 @@ Government, insurer, payment, privacy/hosting and operations evidence collection
 
 ### Schedule and reforecast rule
 
-The previously reported 6–12+ months for a small team (4–6 months in an aggressive case) is a planning estimate, not a committed delivery date. It starts only after G0 owner appointment and assumes timely external decisions and partner contracting; waiting for those parties is unbounded. Reforecast after the sponsor accepts pilot scope and the critical-path owners provide dated evidence commitments. Production remains **NOT READY** until G5 is explicitly accepted.
+The current planning estimate is **6–12+ months for a small team**, starting only after **G0 closes with the sponsor, named owners and accepted pilot scope**. External approval time is unbounded; no calendar start or production date is committed. Earlier calendar windows and alternate staffing scenarios are superseded. Reforecast when accepted contracts and evidence define the work. Production remains **NOT READY** until G5 is explicitly accepted.
 
 ### Production closure implementation plan
 
@@ -431,4 +431,4 @@ The application source checkpoint remains `17624ac38f60c19c20a4475834fb32884cdcd
 - `npm run db:restore-drill:synthetic`: **PASS**; 23 tables matched, runtime role remained non-bypass, one synthetic case decrypted, and foreign-owner and foreign-tenant reads were denied.
 - `npm run format:check`, Prettier checks for `docs/Decision_Register.md`, `docs/ENGINEERING.md`, and `docs/PRODUCTION_READINESS_REPORT.md`, and `git diff --check`: **PASS** as supplied for this checkpoint.
 
-Hosted verification for the current candidate: **NOT_RUN**. Accountable sponsor/owner acceptance and authority/partner evidence: **PENDING**. Independent source/runtime review, production rehearsal, deployment and launch: **NOT_RUN**. Production remains **NOT READY**. The existing 6–12+ month small-team / 4–6 month aggressive multi-person estimate remains conditional, with external approval time unbounded. The timeout-sensitive initial failure remains a test timing risk; no decision-register status was changed.
+Hosted verification for the current candidate: **NOT_RUN**. Accountable sponsor/owner acceptance and authority/partner evidence: **PENDING**. Independent source/runtime review, production rehearsal, deployment and launch: **NOT_RUN**. Production remains **NOT READY**. The current planning estimate is 6–12+ months for a small team after G0 closes with the sponsor, named owners and accepted pilot scope, with external approval time unbounded. The timeout-sensitive initial failure remains a test timing risk; no decision-register status was changed.
