@@ -75,6 +75,7 @@ self.onmessage = async (event: MessageEvent<ArrayBuffer>) => {
       throw new Error('Use the four-column template headers.');
     const csv = data
       .map((row, index) => {
+        if (index > 0 && row.every((value) => value == null || value === '')) return '';
         if (row.length !== 4 || (index > 0 && typeof row[3] !== 'string'))
           throw new Error('Every row needs four fields; format document numbers as text.');
         return row

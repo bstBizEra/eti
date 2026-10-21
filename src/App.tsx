@@ -7,19 +7,23 @@ import {
   Plus,
   ArrowUpRight,
   UsersRound,
-  UserRound,
   ChevronRight,
   LogOut,
   Globe2,
   Compass,
   Headphones,
   LockKeyhole,
+  RotateCcw,
+  ClipboardPlus,
+  Siren,
+  Hospital,
+  Settings,
 } from 'lucide-react';
 import type { CaseDetail, CaseSummary, InsurerTask } from '../shared/contracts';
-import { api, ApiError, type Me, type Actor, type Review, type CasePage } from './lib';
+import { api, ApiError, type Me, type Actor, type ReviewPage, type CasePage } from './lib';
 import { Brand, ErrorBox, PageHeading } from './components';
 import { Overview, ApplicationList } from './Overview';
-import { NewApplication, ApplicationDetail } from './Applications';
+import { NewApplication, ApplicationDetail, TourDetail } from './Applications';
 import { ReviewWorkspace } from './Reviews';
 import { ProfileEditor } from './Profile';
 import { Verification } from './Verification';
@@ -41,14 +45,21 @@ export function App() {
     [error, setError] = useState<ApiError | null>(null),
     [busy, setBusy] = useState(false),
     [cases, setCases] = useState<CaseSummary[]>([]),
-    [casePage, setCasePage] = useState<CasePage | null>(null),
+    [casePageState, setCasePage] = useState<(CasePage & { key: string }) | null>(null),
+    [tourPageState, setTourPage] = useState<(CasePage & { key: string }) | null>(null),
+    [tourSearchInput, setTourSearchInput] = useState(''),
+    [tourSearch, setTourSearch] = useState(''),
+    [tourOffset, setTourOffset] = useState(0),
     [searchInput, setSearchInput] = useState(''),
     [search, setSearch] = useState(''),
     [kindFilter, setKindFilter] = useState('all'),
     [stateFilter, setStateFilter] = useState('all'),
     [offset, setOffset] = useState(0),
     [detail, setDetail] = useState<CaseDetail | null>(null),
-    [reviews, setReviews] = useState<Review[]>([]),
+    [reviewStatus, setReviewStatus] = useState<ReviewPage['status']>('all'),
+    [reviewReference, setReviewReference] = useState(''),
+    [reviewHistory, setReviewHistory] = useState<(string | null)[]>([null]),
+    [reviewPage, setReviewPage] = useState<(ReviewPage & { key: string }) | null>(null),
     [insurerQueue, setInsurerQueue] = useState<{
       key: string;
       tasks: InsurerTask[];
@@ -56,6 +67,9 @@ export function App() {
     } | null>(null),
     [revision, setRevision] = useState(0),
     [lao, setLao] = useState(false);
+  const workspaceKey = me ? `${me.userId}:${me.tenantId}:${me.role}` : '';
+  const casePage = casePageState?.key === workspaceKey ? casePageState : null;
+  const tourPage = tourPageState?.key === workspaceKey ? tourPageState : null;
   useEffect(() => {
     const abort = new AbortController();
     api<Me>('/me', null, 'GET', undefined, abort.signal)
@@ -87,12 +101,22 @@ export function App() {
           );
           if (active) setInsurerQueue({ key: queueKey, tasks: result });
         } else if (me.role === 'tourism' || me.role === 'security') {
-          const result = await api<Review[]>('/reviews', me, 'GET', undefined, abort.signal);
-          if (active) setReviews(result);
+          const cursor = reviewHistory[reviewHistory.length - 1];
+          const query = new URLSearchParams({ status: reviewStatus });
+          if (reviewReference) query.set('reference', reviewReference);
+          if (cursor) query.set('cursor', cursor);
+          const result = await api<ReviewPage>(
+            `/reviews/page?${query}`,
+            me,
+            'GET',
+            undefined,
+            abort.signal,
+          );
+          if (active) setReviewPage({ ...result, key: queueKey });
         } else {
           const result = await api<CaseSummary[]>('/cases', me, 'GET', undefined, abort.signal);
           if (active) setCases(result);
-          if (route.startsWith('case/')) {
+          if (route.startsWith('case/') || route.startsWith('tour/')) {
             const c = await api<CaseDetail>(
               '/cases/' + route.slice(5),
               me,
@@ -115,7 +139,7 @@ export function App() {
       active = false;
       abort.abort();
     };
-  }, [me, route, revision]);
+  }, [me, route, revision, reviewStatus, reviewReference, reviewHistory]);
   useEffect(() => {
     if (!me || me.role === 'insurer' || route !== 'applications') return;
     const abort = new AbortController();
@@ -127,12 +151,29 @@ export function App() {
     });
     setCasePage(null);
     api<CasePage>('/cases/page?' + query, me, 'GET', undefined, abort.signal)
-      .then(setCasePage)
+      .then((result) => setCasePage({ ...result, key: workspaceKey }))
       .catch((error) => {
         if (!abort.signal.aborted) setError(error as ApiError);
       });
     return () => abort.abort();
   }, [me, route, revision, search, kindFilter, stateFilter, offset]);
+  useEffect(() => {
+    if (!me || (me.role !== 'preparer' && me.role !== 'submitter') || route !== 'tele-tour') return;
+    const abort = new AbortController();
+    const query = new URLSearchParams({
+      q: tourSearch,
+      kind: 'group',
+      state: 'all',
+      offset: String(tourOffset),
+    });
+    setTourPage(null);
+    api<CasePage>('/cases/page?' + query, me, 'GET', undefined, abort.signal)
+      .then((result) => setTourPage({ ...result, key: workspaceKey }))
+      .catch((error) => {
+        if (!abort.signal.aborted) setError(error as ApiError);
+      });
+    return () => abort.abort();
+  }, [me, route, revision, tourSearch, tourOffset]);
   const actionLock = useRef(false);
   async function act(fn: () => Promise<unknown>, refresh = true) {
     if (actionLock.current) return;
@@ -156,7 +197,11 @@ export function App() {
       const user = await api<Me>('/me', null);
       setCases([]);
       setCasePage(null);
-      setReviews([]);
+      setTourPage(null);
+      setReviewPage(null);
+      setReviewStatus('all');
+      setReviewReference('');
+      setReviewHistory([null]);
       setDetail(null);
       setInsurerQueue(null);
       setMe(user);
@@ -175,7 +220,11 @@ export function App() {
       await api('/auth/session', credentials, 'DELETE');
       setCases([]);
       setCasePage(null);
-      setReviews([]);
+      setTourPage(null);
+      setReviewPage(null);
+      setReviewStatus('all');
+      setReviewReference('');
+      setReviewHistory([null]);
       setDetail(null);
       setInsurerQueue(null);
       setMe(null);
@@ -275,17 +324,53 @@ export function App() {
         </footer>
       </div>
     );
+  const groupOperator = me.role === 'preparer' || me.role === 'submitter';
+  const servicePages: Record<string, { title: string; message: string }> = {
+    refund: {
+      title: 'Refund',
+      message:
+        'Refund requests are not available here yet. Payment return and insurance cancellation require separate verified decisions.',
+    },
+    claim: {
+      title: 'Claim',
+      message:
+        'Claims cannot be submitted here yet. If you hold a real policy, follow the verified claims instructions from its insurer.',
+    },
+    sos: {
+      title: 'SOS',
+      message:
+        'This page is not connected to emergency services. For an immediate emergency, contact local emergency services directly.',
+    },
+    hospitals: {
+      title: 'Hospital Directory',
+      message:
+        'No verified insurer hospital network is connected. Confirm a facility and its coverage directly with your insurer.',
+    },
+  };
+  const servicePage = Object.hasOwn(servicePages, route) ? servicePages[route] : null;
   const nav = insurer
     ? [{ id: 'overview', name: 'Insurer queue', icon: BriefcaseBusiness }]
-    : [
-        { id: 'overview', name: lao ? 'ພາບລວມ' : 'Overview', icon: LayoutDashboard },
-        {
-          id: reviewer ? 'reviews' : 'applications',
-          name: reviewer ? (lao ? 'ການທົບທວນ' : 'Review queue') : lao ? 'ໃບສະໝັກ' : 'Applications',
-          icon: reviewer ? ListChecks : BriefcaseBusiness,
-        },
-        ...(!reviewer ? [{ id: 'profile', name: 'Profile', icon: UserRound }] : []),
-      ];
+    : reviewer
+      ? [
+          { id: 'overview', name: lao ? 'ພາບລວມ' : 'Overview', icon: LayoutDashboard },
+          { id: 'reviews', name: lao ? 'ການທົບທວນ' : 'Review queue', icon: ListChecks },
+        ]
+      : [
+          { id: 'overview', name: lao ? 'ພາບລວມ' : 'Overview', icon: LayoutDashboard },
+          {
+            id: 'applications',
+            name: lao ? 'ໃບສະໝັກ' : 'Insure Application',
+            icon: BriefcaseBusiness,
+          },
+          ...(groupOperator
+            ? [{ id: 'tele-tour', name: 'Tele Tour Contract', icon: UsersRound }]
+            : []),
+          { id: 'refund', name: 'Refund', icon: RotateCcw },
+          { id: 'claim', name: 'Claim', icon: ClipboardPlus },
+          { id: 'sos', name: 'SOS', icon: Siren },
+          { id: 'hospitals', name: 'Hospital Directory', icon: Hospital },
+          { id: 'settings', name: 'Settings', icon: Settings },
+        ];
   return (
     <div className="shell">
       <a className="skip-link" href="#main-content">
@@ -294,31 +379,44 @@ export function App() {
       <aside className="sidebar">
         <Brand />
         <div className="workspace-label">YOUR WORKSPACE</div>
-        <nav>
-          {nav.map((n) => (
-            <a
-              key={n.id}
-              href={'#' + n.id}
-              className={
-                route === n.id ||
-                (n.id === 'applications' && (route === 'new' || route.startsWith('case/')))
-                  ? 'active'
-                  : ''
-              }
-            >
-              <n.icon size={20} />
-              <span lang={lao && n.id !== 'profile' ? 'lo' : 'en'}>{n.name}</span>
-              {n.id === 'applications' && (
-                <span className="nav-count">{casePage?.total ?? cases.length}</span>
-              )}
-            </a>
-          ))}
+        <nav aria-label="Workspace navigation">
+          {nav.map((n) => {
+            const active =
+              route === n.id ||
+              (n.id === 'settings' && route === 'profile') ||
+              (n.id === 'applications' && (route === 'new' || route.startsWith('case/'))) ||
+              (n.id === 'tele-tour' && (route === 'new/tour' || route.startsWith('tour/')));
+            return (
+              <a
+                key={n.id}
+                href={'#' + n.id}
+                className={active ? 'active' : ''}
+                aria-current={active ? 'page' : undefined}
+                onFocus={(event) =>
+                  event.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+                }
+              >
+                <n.icon size={20} />
+                <span
+                  lang={lao && ['overview', 'applications', 'reviews'].includes(n.id) ? 'lo' : 'en'}
+                >
+                  {n.name}
+                </span>
+                {n.id === 'applications' && (
+                  <span className="nav-count">{casePage?.total ?? cases.length}</span>
+                )}
+              </a>
+            );
+          })}
         </nav>
         <div className="sidebar-bottom">
           <div className="support-card">
             <Headphones size={24} />
             <strong>A little guidance?</strong>
-            <p>For claims or emergencies, use the contact on your insurer-issued policy.</p>
+            <p>
+              For emergencies, contact local emergency services. Claims need verified insurer
+              details.
+            </p>
           </div>
           <div className="profile">
             <span className="avatar">{me.name[0]}</span>
@@ -368,7 +466,12 @@ export function App() {
                   void act(async () => {
                     const user = await api<Me>('/me', { ...me, tenantId });
                     setCases([]);
-                    setReviews([]);
+                    setCasePage(null);
+                    setTourPage(null);
+                    setReviewPage(null);
+                    setReviewStatus('all');
+                    setReviewReference('');
+                    setReviewHistory([null]);
                     setInsurerQueue(null);
                     setDetail(null);
                     setMe(user);
@@ -426,24 +529,149 @@ export function App() {
           ) : route.startsWith('verify/') ? (
             <Verification token={route.slice(7)} me={me} />
           ) : reviewer ? (
-            <ReviewWorkspace reviews={reviews} me={me} busy={busy} act={act} />
-          ) : route === 'profile' ? (
+            reviewPage?.key === `${me.userId}:${me.tenantId}:${me.role}` &&
+            reviewPage.status === reviewStatus &&
+            reviewPage.reference === reviewReference &&
+            reviewPage.cursor === reviewHistory[reviewHistory.length - 1] ? (
+              <ReviewWorkspace
+                key={`${reviewPage.key}:${reviewStatus}:${reviewReference}:${reviewPage.cursor ?? ''}`}
+                page={reviewPage}
+                pageNumber={reviewHistory.length}
+                onStatus={(status, reference) => {
+                  setReviewPage(null);
+                  setReviewHistory([null]);
+                  setReviewStatus(status);
+                  setReviewReference(reference);
+                }}
+                onReference={(reference) => {
+                  setReviewPage(null);
+                  setReviewHistory([null]);
+                  setReviewReference(reference);
+                }}
+                onPage={(cursor) =>
+                  setReviewHistory((history) =>
+                    cursor ? [...history, cursor] : history.slice(0, -1),
+                  )
+                }
+                me={me}
+                busy={busy}
+                act={act}
+              />
+            ) : (
+              <div className="panel loading" role="status">
+                Loading assigned queue…
+              </div>
+            )
+          ) : route === 'profile' || route === 'settings' ? (
             <ProfileEditor key={me.tenantId} me={me} busy={busy} act={act} />
-          ) : route === 'new' ? (
-            <NewApplication me={me} busy={busy} act={act} />
+          ) : route === 'tele-tour' && groupOperator ? (
+            <>
+              <PageHeading
+                eyebrow="GROUP TRAVEL"
+                title="Tele Tour Contract"
+                subtitle="Open a group case to prepare or review its separate TeleTour submission."
+                action={
+                  <a className="button primary" href="#new/tour">
+                    <Plus size={18} /> New group trip
+                  </a>
+                }
+              />
+              <form
+                className="panel list-filters"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  setTourOffset(0);
+                  setTourSearch(tourSearchInput.trim());
+                }}
+              >
+                <label>
+                  Case reference
+                  <input
+                    placeholder="Search case reference"
+                    value={tourSearchInput}
+                    onChange={(event) => setTourSearchInput(event.target.value)}
+                  />
+                </label>
+                <button className="button secondary">Search</button>
+              </form>
+              {tourPage ? (
+                <>
+                  <p className="list-count">
+                    {tourPage.total} matching group trips · showing{' '}
+                    {tourPage.items.length ? tourPage.offset + 1 : 0}–
+                    {tourPage.offset + tourPage.items.length}
+                  </p>
+                  {tourPage.total > 0 ? (
+                    <ApplicationList cases={tourPage.items} filtered workflow="tour" />
+                  ) : (
+                    <div className="panel" role="status">
+                      {tourSearch
+                        ? 'No group trip matches that reference.'
+                        : 'No group trips yet. Create a shared trip, then add travellers and a TeleTour plan.'}
+                    </div>
+                  )}
+                  <div className="page-controls">
+                    <button
+                      className="button secondary"
+                      disabled={tourOffset === 0}
+                      onClick={() => setTourOffset(Math.max(0, tourOffset - 20))}
+                    >
+                      Previous
+                    </button>
+                    <button
+                      className="button secondary"
+                      disabled={tourPage.nextOffset === null}
+                      onClick={() => setTourOffset(tourPage.nextOffset!)}
+                    >
+                      Next
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <div className="panel loading" role="status">
+                  Loading group trips…
+                </div>
+              )}
+            </>
+          ) : servicePage ? (
+            <>
+              <PageHeading
+                eyebrow="TRAVEL SERVICES"
+                title={servicePage.title}
+                subtitle="Service information only."
+              />
+              <div className="panel" role="status">
+                {servicePage.message}
+              </div>
+            </>
+          ) : route === 'new' || (route === 'new/tour' && groupOperator) ? (
+            <NewApplication
+              me={me}
+              busy={busy}
+              act={act}
+              next={route === 'new/tour' ? 'tour' : 'insurance'}
+            />
           ) : route.startsWith('case/') ? (
             detail ? (
-              <ApplicationDetail detail={detail} me={me} busy={busy} act={act} />
+              <ApplicationDetail key={detail.id} detail={detail} me={me} busy={busy} act={act} />
             ) : (
               <div className="panel loading" role="status">
                 Loading application…
+              </div>
+            )
+          ) : route.startsWith('tour/') && groupOperator ? (
+            detail ? (
+              <TourDetail detail={detail} me={me} busy={busy} act={act} />
+            ) : (
+              <div className="panel loading" role="status">
+                Loading TeleTour case…
               </div>
             )
           ) : route === 'applications' ? (
             <>
               <PageHeading
                 eyebrow="YOUR TRAVEL DESK"
-                title="Applications"
+                title="Insure Application"
                 subtitle="One place for every trip, traveller, and next step."
                 action={
                   <a className="button primary" href="#new">

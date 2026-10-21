@@ -13,7 +13,7 @@ export const travellerSchema = z
     nationality: z
       .string()
       .trim()
-      .length(2)
+      .regex(/^[a-zA-Z]{2}$/, 'Use a two-letter nationality code')
       .transform((v) => v.toUpperCase()),
     birthDate: date,
     documentNumber: z.string().trim().min(3).max(40),
@@ -21,18 +21,47 @@ export const travellerSchema = z
   })
   .strict();
 const licence = z.object({ number: z.string().trim().min(2).max(80), expiresOn: date }).strict();
+const vehicle = licence.extend({
+  capacity: z.number().int().min(1).max(1000),
+  travellerIds: z.array(z.uuid()).min(1).max(1000),
+});
+const referenceLabel = z
+  .object({ id: z.string().min(1).max(40), lo: z.string().max(160), en: z.string().max(160) })
+  .strict();
+const placeReference = z
+  .object({
+    catalogVersion: z.string().min(1).max(80),
+    province: referenceLabel,
+    district: referenceLabel,
+    village: referenceLabel,
+  })
+  .strict();
+const borderReference = z
+  .object({
+    catalogVersion: z.string().min(1).max(80),
+    id: z.string().min(1).max(40),
+    lo: z.string().max(160),
+    en: z.string().max(160),
+    crossingType: z.string().max(40),
+    province: z.string().max(160),
+  })
+  .strict();
 export const applicationSchema = z
   .object({
     kind: z.enum(['individual', 'group']),
     startDate: date,
     endDate: date,
     destination: z.string().trim().min(2).max(160),
+    destinationPlace: placeReference.optional(),
     entryPoint: z.string().trim().min(2).max(160).optional(),
     exitPoint: z.string().trim().min(2).max(160).optional(),
+    entryBorder: borderReference.optional(),
+    exitBorder: borderReference.optional(),
     travellers: z.array(travellerSchema).max(1000),
     companyLicence: licence.optional(),
     guideLicence: licence.optional(),
     vehicleLicence: licence.extend({ capacity: z.number().int().min(1).max(1000) }).optional(),
+    vehicles: z.array(vehicle).min(1).max(1000).optional(),
     itinerary: z
       .array(
         z
@@ -41,6 +70,7 @@ export const applicationSchema = z
             route: z.string().trim().max(300),
             meals: z.string().trim().max(300),
             stay: z.string().trim().max(300),
+            stayPlace: placeReference.optional(),
             shopping: z.string().trim().max(300),
           })
           .strict(),
@@ -49,6 +79,8 @@ export const applicationSchema = z
   })
   .strict();
 export type Application = z.infer<typeof applicationSchema>;
+export type PlaceReference = z.infer<typeof placeReference>;
+export type BorderReference = z.infer<typeof borderReference>;
 export type Traveller = z.infer<typeof travellerSchema>;
 export type FieldError = { path: string; message: string };
 export type Role = 'customer' | 'preparer' | 'submitter' | 'tourism' | 'security' | 'insurer';
@@ -103,6 +135,7 @@ export type CaseDetail = CaseSummary & {
     payload: Application;
     decisions: { stage: string; outcome: string; reason: string; createdAt: string }[];
   } | null;
+  insuranceEntry: Pick<Application, 'entryPoint' | 'entryBorder'> | null;
   verification: { token: string; travellerIndex: number; membershipId: string }[];
   quotes: Quote[];
   payments: Payment[];
@@ -111,15 +144,19 @@ export type CaseDetail = CaseSummary & {
   insurerTask: { status: string } | null;
   audit: { action: string; createdAt: string; actor: string }[];
   errors: FieldError[];
-  imports: {
-    id: string;
-    sourceKind: string;
-    acceptedCount: number;
-    errorCount: number;
-    appliedVersion: number | null;
-    createdAt: string;
-  }[];
+  imports: ImportBatch[];
+  importsNextCursor: string | null;
 };
+export type ImportBatch = {
+  id: string;
+  sourceKind: string;
+  acceptedCount: number;
+  errorCount: number;
+  appliedVersion: number | null;
+  selectedSourceRows: number[] | null;
+  createdAt: string;
+};
+export type ImportPage = { items: ImportBatch[]; nextCursor: string | null };
 export type Quote = {
   id: string;
   insurerId: string;

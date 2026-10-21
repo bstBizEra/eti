@@ -66,7 +66,8 @@ a:focus-visible,
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible,
-summary:focus-visible {
+summary:focus-visible,
+.table-scroll:focus-visible {
   outline: 3px solid #087365;
   outline-offset: 3px;
 }
@@ -333,6 +334,7 @@ code {
   flex-direction: column;
   padding: 37px 22px 0;
   z-index: 5;
+  overflow-y: auto;
 }
 .sidebar .brand {
   margin: 0 7px 48px;
@@ -898,6 +900,7 @@ main#main-content {
   transition: border 0.15s;
 }
 .field input:focus,
+.field select:focus,
 .field textarea:focus {
   border-color: #3b8a71;
 }
@@ -916,6 +919,18 @@ main#main-content {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 0 18px;
+}
+.place-picker {
+  border: 1px solid #e3e9df;
+  border-radius: 8px;
+  min-width: 0;
+  margin: 0 0 17px;
+  padding: 12px 16px 0;
+}
+.place-picker legend {
+  padding: 0 6px;
+  font-size: 12px;
+  font-weight: 650;
 }
 .form-actions {
   display: flex;
@@ -1117,6 +1132,35 @@ main#main-content {
 .import-panel[open] summary {
   margin-bottom: 14px;
 }
+.valid-row-choices {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  margin-top: 16px;
+  padding: 12px;
+}
+.valid-row-choices label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+}
+.valid-row-choices input {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+.selected-row-summary {
+  overflow-wrap: anywhere;
+}
+.shared-editor-details {
+  margin-bottom: 20px;
+}
+.shared-editor-details > summary {
+  cursor: pointer;
+  color: #2c6a53;
+  font-weight: 600;
+  min-height: 44px;
+}
 .frozen-summary > p {
   font-size: 12px;
 }
@@ -1243,6 +1287,100 @@ main#main-content {
   gap: 10px;
   border: 0;
   padding: 0;
+}
+.coverage-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(210px, 3fr);
+  gap: 20px;
+  align-items: start;
+}
+.coverage-inputs,
+.package-selection {
+  min-width: 0;
+}
+.package-selection,
+.payment-methods {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 16px;
+  margin: 0;
+}
+.package-selection legend,
+.payment-methods legend {
+  font-weight: 700;
+  padding: 0 5px;
+}
+.package-option,
+.payment-methods label {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  border: 1px solid #aebdb6;
+  border-radius: 8px;
+  padding: 12px;
+  margin: 10px 0;
+  cursor: pointer;
+}
+.package-option:has(input:checked),
+.payment-methods label:has(input:checked) {
+  border-color: var(--brand);
+  background: #edf7f1;
+}
+.package-option:has(input:disabled) {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.package-option input,
+.payment-methods input {
+  margin-top: 3px;
+  accent-color: var(--brand);
+}
+.package-option small,
+.payment-methods small {
+  display: block;
+  color: var(--muted);
+  margin-top: 4px;
+}
+.coverage-detail {
+  grid-column: 1 / -1;
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.coverage-detail ul {
+  columns: 2;
+  padding-left: 20px;
+}
+.coverage-detail li {
+  break-inside: avoid;
+  margin-bottom: 10px;
+}
+.roster-example {
+  padding: 14px;
+  margin-bottom: 16px;
+  background: #f5f8f7;
+  border-radius: 8px;
+}
+.table-scroll {
+  overflow-x: auto;
+}
+.roster-example table {
+  width: 100%;
+  min-width: 520px;
+  border-collapse: collapse;
+  text-align: left;
+}
+.roster-example th,
+.roster-example td {
+  padding: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.payment-methods {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.payment-methods legend {
+  grid-column: 1 / -1;
 }
 .insurer-choices legend {
   font-weight: 700;
@@ -1569,8 +1707,17 @@ main#main-content {
 .page-controls {
   display: flex;
   justify-content: flex-end;
+  align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
   margin: 15px 0;
+}
+.traveller-pages select {
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0 12px;
+  background: white;
 }
 @media (min-width: 1450px) {
   main#main-content {
@@ -1687,14 +1834,21 @@ main#main-content {
     display: none;
   }
   .sidebar nav {
-    margin-left: auto;
+    flex: 1 0 100%;
+    margin-left: 0;
     flex-direction: row;
     margin-bottom: 17px;
+    overflow-x: auto;
+    padding-inline: 8px;
+    padding-block: 8px;
+    scroll-padding-inline: 8px;
   }
   .sidebar nav a {
     padding: 9px 13px;
     font-size: 12px;
     min-height: 40px;
+    flex: none;
+    white-space: nowrap;
   }
   .shell {
     display: block;
@@ -2092,6 +2246,22 @@ main#main-content {
   .welcome-footer > span {
     max-width: 170px;
     text-align: right;
+  }
+}
+@media (max-width: 1150px) {
+  .coverage-grid {
+    grid-template-columns: 1fr;
+  }
+  .coverage-detail {
+    grid-column: auto;
+  }
+}
+@media (max-width: 680px) {
+  .coverage-detail ul {
+    columns: 1;
+  }
+  .payment-methods {
+    grid-template-columns: 1fr;
   }
 }
 @media (prefers-reduced-motion: reduce) {

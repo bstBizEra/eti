@@ -1,10 +1,12 @@
 # eTravel Insurance Project Agent Instructions
 
-Status: project instructions for `bstBizEra/eti`, 15 October 2026.
+Status: project instructions for `bstBizEra/eti`, 18 October 2026.
 
 ## Mission and sources
 
 Build the eTravel Insurance platform for individual travellers and group tours: a customer mobile/mini app and a responsive officer web app. `docs/Document_Register.md` maps the proposed product baselines. The BizTrust demonstrator is reference code and its synthetic payment or insurer results do not establish real coverage.
+
+The user-defined target is a Lao government travel service led by the Ministry of Culture and Tourism and the Ministry of Public Security. A centrally governed package has common coverage terms across participating insurers; the Ministry of Finance governs the insurance policy framework. eTravel is the intended ePolicy issuer/publisher, while the insurer selected for the case bears the insurance risk. Exact ministry authority, approved package/rate versions and insurer delegation must be evidenced before live issuance. This target does not change the current synthetic runtime or issuance guard (ADR-011).
 
 Follow platform and security controls, the user's scoped request, this file and any closer `AGENTS.md`, then the relevant product documents and tool guidance. When sources conflict, surface the conflict and stop the affected change until it is resolved. The user's scoped request starts local project work.
 
@@ -21,7 +23,7 @@ Follow platform and security controls, the user's scoped request, this file and 
 - Identity → tenant context → object and field authorization → database isolation → audit evidence. Verify cross-tenant negatives before adding business scope.
 - A submitted tour contract version is immutable. A changed manifest, licence or itinerary needs a new snapshot and applicable ministry review. Never reuse approval from a stale version.
 - Government approval, payment settlement and insurer bind are independent authorities. Timeout, upload, QR display and a simulator result cannot advance them.
-- Real policy issuance requires the current insured-set hash, the applicable approval snapshot for a group, verified successful payment and authoritative insurer bind. Synthetic evidence provides no coverage.
+- Real eTravel ePolicy issuance requires the current insured-set hash, the applicable approval snapshot for a group, verified successful payment, authoritative bind by the selected risk-bearing insurer and approved eTravel issuance authority. Synthetic evidence provides no coverage.
 - Agency reviewers receive case- and purpose-scoped access, not unrestricted operator-tenant membership. Licence uploads alone do not mean ministry verification.
 - Identity documents and medical or insurance data are sensitive. Keep raw IDs, credentials and unapproved personal data out of prompts, logs, fixtures and issues.
 

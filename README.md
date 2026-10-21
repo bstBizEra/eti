@@ -2,7 +2,9 @@
 
 Standalone customer and officer web application for individual travel and group tours. Built with React, NestJS and PostgreSQL. The local environment uses synthetic accounts and explicit payment/insurer simulation. It creates no real insurance coverage or official ministry decisions.
 
-Group demonstration: submit the insurance roster, choose a placeholder insurer and proposed package, simulate payment and bind, then submit a separate versioned TeleTour plan for local officer review. Each group traveller receives a case-scoped QR with independent synthetic insurance and TeleTour statuses. The QR does not prove coverage or a permit.
+Target operating model: a Lao government travel service led by the Ministry of Culture and Tourism and Ministry of Public Security, using a Ministry of Finance governed central insurance package with common coverage terms. eTravel intends to issue the ePolicy after authoritative bind; the traveller's selected insurer bears the risk. The governing instruments, approved terms and issuance delegation remain pending (see [ADR-011](docs/Decision_Register.md)).
+
+Group demonstration: start with insurance or a separate versioned TeleTour plan using one shared roster. Choose a placeholder insurer and proposed package, simulate payment, and submit the TeleTour plan for local officer review; synthetic bind is available only after the current review stages approve the matching roster. Each group traveller receives a case-scoped QR with independent synthetic insurance and TeleTour statuses. The QR does not prove coverage or a permit.
 
 ## Run locally
 
@@ -23,10 +25,12 @@ npm run verify
 npx playwright install chromium
 npm run test:browser
 npm run db:restore-drill
+npm run db:restore-drill:synthetic
 npm run format:check
+npm run bench:local -- 30 60
 ```
 
-API tests use disposable local databases and synthetic fixtures. Browser checks run the individual purchase simulation, XLSX import preview, assigned officer review, workspace switching and sign-out on desktop and phone viewports, including automated accessibility checks. Run the restore drill while the local source is quiescent. It creates and removes a separate database on the isolated local PostgreSQL instance, refuses other database targets and fails if source table data changes during the drill. Lao navigation is a labelled preview; forms remain English. CI provisions a disposable PostgreSQL service. Tests do not establish partner certification or production acceptance.
+API tests use disposable local databases and synthetic fixtures. Browser checks run the individual purchase simulation, XLSX import preview, assigned officer review, workspace switching and sign-out on desktop and phone viewports, including automated accessibility checks. The synthetic restore drill seeds a disposable source and verifies migration 012 after restoring it; the original restore command checks the quiescent isolated local source. Both remove only their own temporary restore database and fail if source table data changes during the drill. The optional benchmark takes requests per second (1–90) and duration in seconds (1–900), uses another disposable database and reports only a local synthetic read/draft-write mix; it does not prove the full TRD load target. A hard process kill can leave a disposable database behind, so inspect any `etravel_check_*` database before removing it. Lao navigation is a labelled preview; forms remain English. CI provisions a disposable PostgreSQL service. Tests do not establish partner certification or production acceptance.
 
 ## Implementation
 

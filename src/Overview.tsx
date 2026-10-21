@@ -116,23 +116,29 @@ export function Overview({ me, cases, lao }: { me: Me; cases: CaseSummary[]; lao
 export function ApplicationList({
   cases,
   filtered = false,
+  workflow = 'insurance',
 }: {
   cases: CaseSummary[];
   filtered?: boolean;
+  workflow?: 'insurance' | 'tour';
 }) {
   return (
     <div className="panel application-list">
       {cases.length ? (
         <>
           <div className="list-header">
-            <span>Application</span>
+            <span>{workflow === 'tour' ? 'Group trip' : 'Application'}</span>
             <span>Travel dates</span>
             <span>Travellers</span>
-            <span>Status</span>
+            <span>{workflow === 'tour' ? 'Action' : 'Status'}</span>
             <span />
           </div>
           {cases.map((c) => (
-            <a className="application-row" href={'#case/' + c.id} key={c.id}>
+            <a
+              className="application-row"
+              href={'#' + (workflow === 'tour' ? 'tour/' : 'case/') + c.id}
+              key={c.id}
+            >
               <div className="application-title">
                 <span className="case-icon">
                   {c.kind === 'group' ? <UsersRound size={21} /> : <PlaneTakeoff size={21} />}
@@ -151,7 +157,7 @@ export function ApplicationList({
               <span className="row-travellers">
                 {c.travellerCount} <span>traveller{c.travellerCount === 1 ? '' : 's'}</span>
               </span>
-              <Badge value={c.status} />
+              {workflow === 'tour' ? <span>Open TeleTour</span> : <Badge value={c.status} />}
               <ChevronRight size={18} />
             </a>
           ))}

@@ -102,7 +102,7 @@ class Api {
     return {
       status: 'ok',
       mode: this.db.config.production ? 'live' : 'demonstration',
-      noCoverage: !this.db.config.production,
+      noCoverage: true,
     };
   }
   @Get('health/ready') async ready() {
@@ -205,6 +205,9 @@ class Api {
   @Get('cases/:id') async detail(@Req() req: Request, @Param('id') id: string) {
     return this.platform.detail(await this.auth.context(req), id);
   }
+  @Get('cases/:id/imports') async importsPage(@Req() req: Request, @Param('id') id: string) {
+    return this.platform.importsPage(await this.auth.context(req), id, req.query);
+  }
   @Put('cases/:id') async update(
     @Req() req: Request,
     @Param('id') id: string,
@@ -247,6 +250,9 @@ class Api {
   }
   @Get('reviews') async reviews(@Req() req: Request) {
     return this.platform.reviews(await this.auth.context(req));
+  }
+  @Get('reviews/page') async reviewPage(@Req() req: Request) {
+    return this.platform.reviewPage(await this.auth.context(req), req.query);
   }
   @Post('reviews/:id/decisions') async decide(
     @Req() req: Request,

@@ -1,5 +1,5 @@
 import { products, insurers, priceFor } from '../shared/products.js';
-import { randomUUID, randomBytes, createHmac } from 'node:crypto';
+import { randomUUID, randomBytes, createHmac, timingSafeEqual } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import {
@@ -10,6 +10,7 @@ import {
   type Context,
   type CaseDetail,
   type CaseSummary,
+  type ImportPage,
   type Quote,
   type Payment,
   type Profile,
@@ -58,6 +59,7 @@ const sharedTrip = (p: Application) => ({
   startDate: p.startDate,
   endDate: p.endDate,
   destination: p.destination,
+  destinationPlace: p.destinationPlace,
   travellers: p.travellers,
 });
 const demoInsurerTenants: Record<string, string> = Object.fromEntries(
@@ -141,22 +143,32 @@ export class Platform {
   }
   private groupTravellers(previous: Traveller[], incoming: Traveller[]) {
     const known = new Set(previous.map((row) => row.membershipId).filter(Boolean));
+    const prior = new Map(previous.map((row) => [row.membershipId, row]));
+    const identity = (row: Traveller) =>
+      contentHash([row.nationality, row.birthDate, row.documentNumber]);
     const unchanged = new Map<string, string[]>();
     for (const row of previous) {
       if (!row.membershipId) continue;
-      const { membershipId, ...data } = row;
-      const key = contentHash(data);
-      unchanged.set(key, [...(unchanged.get(key) ?? []), membershipId]);
+      const key = identity(row);
+      unchanged.set(key, [...(unchanged.get(key) ?? []), row.membershipId]);
     }
     const used = new Set<string>();
+    const supplied = new Set<string>();
     const created: string[] = [];
     const rows = incoming.map((row) => {
       const { membershipId, ...data } = row;
-      // shortcut: exact unique import rows retain an ID; changed rows need explicit member mapping.
-      const exact = unchanged.get(contentHash(data));
-      const id = membershipId ?? (exact?.length === 1 ? exact[0] : undefined) ?? randomUUID();
-      if ((membershipId && !known.has(membershipId)) || used.has(id))
+      if (membershipId && (!known.has(membershipId) || supplied.has(membershipId)))
         fail(409, 'MEMBERSHIP_CHANGED', 'Refresh the group roster before saving.');
+      if (membershipId) supplied.add(membershipId);
+      // shortcut: a changed document identity gets a new QR; verified corrections need an owner rule.
+      const exact = unchanged.get(identity(row));
+      const id =
+        (membershipId && identity(prior.get(membershipId)!) === identity(row)
+          ? membershipId
+          : null) ??
+        (!membershipId && exact?.length === 1 ? exact[0] : null) ??
+        randomUUID();
+      if (used.has(id)) fail(409, 'MEMBERSHIP_CHANGED', 'Refresh the group roster before saving.');
       used.add(id);
       if (!known.has(id)) created.push(id);
       return { ...data, membershipId: id };
@@ -436,6 +448,46 @@ export class Platform {
       };
     });
   }
+  private async importHistoryPage(
+    db: PoolClient,
+    id: string,
+    input: unknown = {},
+  ): Promise<ImportPage> {
+    const { cursor } = z
+      .object({ cursor: z.string().max(100).optional() })
+      .strict()
+      .parse(input);
+    const match = cursor?.match(/^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z)\|([0-9a-f-]{36})$/);
+    const date = match ? new Date(match[1]) : null;
+    if (
+      cursor !== undefined &&
+      (!match ||
+        !date ||
+        Number.isNaN(date.valueOf()) ||
+        match[1].startsWith('0000-') ||
+        date.toISOString().slice(0, 19) !== match[1].slice(0, 19) ||
+        !uuid.safeParse(match[2]).success)
+    )
+      fail(400, 'INVALID_CURSOR', 'Import page cursor is invalid.');
+    const rows = (
+      await db.query(
+        `SELECT id,declared_source_kind AS "sourceKind",accepted_count AS "acceptedCount",error_count AS "errorCount",applied_version AS "appliedVersion",selected_source_rows AS "selectedSourceRows",created_at AS "createdAt",to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_at FROM import_batches WHERE case_id=$1${match ? ' AND (created_at,id)<($2::timestamptz,$3::uuid)' : ''} ORDER BY created_at DESC,id DESC LIMIT 11`,
+        match ? [id, match[1], match[2]] : [id],
+      )
+    ).rows;
+    const last = rows[9];
+    return {
+      items: rows.slice(0, 10).map(({ cursor_at: _cursorAt, ...item }) => item),
+      nextCursor: rows.length > 10 ? `${last.cursor_at}|${last.id}` : null,
+    };
+  }
+  async importsPage(ctx: Context, id: string, input: unknown): Promise<ImportPage> {
+    roles(ctx, ['customer', 'preparer', 'submitter']);
+    return this.db.tx(ctx, async (db) => {
+      await this.row(db, id);
+      return this.importHistoryPage(db, id, input);
+    });
+  }
   async detail(ctx: Context, id: string): Promise<CaseDetail> {
     roles(ctx, ['customer', 'preparer', 'submitter']);
     return this.db.tx(ctx, async (db) => {
@@ -475,27 +527,42 @@ export class Platform {
         ).rows[0] ?? null;
       const snapshot = (
         await db.query(
-          'SELECT snapshot_hash,insured_hash,legacy_review_required FROM snapshots WHERE id=$1',
+          'SELECT payload,snapshot_hash,insured_hash,legacy_review_required FROM snapshots WHERE id=$1',
           [row.current_snapshot],
         )
       ).rows[0];
-      const tourRow = row.kind === 'group' ? await this.latestTour(db, id) : null;
-      const tourDecisions = tourRow ? await this.decisions(db, tourRow.id) : [];
-      const tour = tourRow
-        ? {
-            snapshotId: tourRow.id as string,
-            snapshotHash: tourRow.snapshot_hash as string,
-            version: Number(tourRow.version),
-            rosterVersion: tourRow.roster_version === null ? null : Number(tourRow.roster_version),
-            status: this.tourStatus(tourDecisions),
-            payload: decrypt<Snapshot>(
-              tourRow.payload,
-              `${ctx.tenantId}:${tourRow.id}`,
+      const insuranceSnapshot =
+        row.kind === 'group' && snapshot
+          ? decrypt<Snapshot>(
+              snapshot.payload,
+              `${ctx.tenantId}:${row.current_snapshot}`,
               this.db.config.key,
-            ).application,
-            decisions: tourDecisions,
+            )
+          : null;
+      const insuranceEntry = insuranceSnapshot?.application.entryPoint
+        ? {
+            entryPoint: insuranceSnapshot.application.entryPoint,
+            entryBorder: insuranceSnapshot.application.entryBorder,
           }
         : null;
+      const tourRow = row.kind === 'group' ? await this.latestTour(db, id) : null;
+      const tourDecisions = tourRow ? await this.decisions(db, tourRow.id) : [];
+      const tourSnapshot = tourRow
+        ? decrypt<Snapshot>(tourRow.payload, `${ctx.tenantId}:${tourRow.id}`, this.db.config.key)
+        : null;
+      const tour =
+        tourRow && tourSnapshot
+          ? {
+              snapshotId: tourRow.id as string,
+              snapshotHash: tourRow.snapshot_hash as string,
+              version: Number(tourRow.version),
+              rosterVersion:
+                tourRow.roster_version === null ? null : Number(tourRow.roster_version),
+              status: this.tourStatus(tourDecisions),
+              payload: tourSnapshot.application,
+              decisions: tourDecisions,
+            }
+          : null;
       const verification =
         row.kind === 'group'
           ? (
@@ -528,12 +595,7 @@ export class Platform {
           [id],
         )
       ).rows;
-      const imports = (
-        await db.query(
-          'SELECT id,declared_source_kind AS "sourceKind",accepted_count AS "acceptedCount",error_count AS "errorCount",applied_version AS "appliedVersion",created_at AS "createdAt" FROM import_batches WHERE case_id=$1 ORDER BY created_at DESC LIMIT 10',
-          [id],
-        )
-      ).rows;
+      const importPage = await this.importHistoryPage(db, id);
       return {
         ...this.summary(row, p, await this.status(db, row, decisions, bind?.status)),
         payload: p,
@@ -550,6 +612,7 @@ export class Platform {
         ),
         decisions,
         tour,
+        insuranceEntry,
         verification,
         quotes,
         payments,
@@ -558,7 +621,8 @@ export class Platform {
         insurerTask,
         audit,
         errors: validateInsuranceSubmission(p),
-        imports,
+        imports: importPage.items,
+        importsNextCursor: importPage.nextCursor,
       };
     });
   }
@@ -597,70 +661,130 @@ export class Platform {
         expectedVersion: expected,
         payload: applicationSchema,
         importBatchId: uuid.optional(),
+        importSelection: z
+          .array(
+            z
+              .object({
+                index: z.number().int().min(0).max(999),
+                sourceRow: z.number().int().min(2),
+                proof: z.string().regex(/^[0-9a-f]{64}$/),
+              })
+              .strict(),
+          )
+          .min(1)
+          .max(1000)
+          .optional(),
       })
       .strict()
       .parse(input);
+    if (body.importSelection && !body.importBatchId)
+      fail(400, 'IMPORT_CHANGED', 'Select a preview batch before applying rows.');
     await this.db.tx(ctx, async (db) => {
-      const row = await this.row(db, id, true);
-      if (row.status !== 'DRAFT' || row.version !== body.expectedVersion)
-        fail(
-          409,
-          'VERSION_CONFLICT',
-          'This application changed or is frozen. Refresh before editing.',
-        );
-      const tour = row.kind === 'group' ? await this.latestTour(db, id) : null;
-      if (
-        tour &&
-        !['RETURNED', 'REJECTED'].includes(this.tourStatus(await this.decisions(db, tour.id)))
-      )
-        fail(409, 'TOUR_ROSTER_FROZEN', 'The submitted TeleTour trip and roster are frozen.');
-      if (body.payload.kind !== row.kind)
-        fail(400, 'KIND_IMMUTABLE', 'Application type cannot change.');
-      if (body.importBatchId) {
-        const batch = (
-          await db.query(
-            'SELECT * FROM import_batches WHERE id=$1 AND case_id=$2 AND tenant_id=$3 FOR UPDATE',
-            [body.importBatchId, id, ctx.tenantId],
-          )
-        ).rows[0];
-        if (
-          !batch ||
-          batch.actor_id !== ctx.userId ||
-          batch.applied_version !== null ||
-          batch.error_count !== 0 ||
-          batch.accepted_count !== body.payload.travellers.length ||
-          batch.rows_digest !== this.importDigest(body.payload.travellers)
-        )
+      const apply = async () => {
+        const row = await this.row(db, id, true);
+        if (row.status !== 'DRAFT' || row.version !== body.expectedVersion)
           fail(
             409,
-            'IMPORT_CHANGED',
-            'Import preview does not match the saved manifest. Preview the current file again.',
+            'VERSION_CONFLICT',
+            'This application changed or is frozen. Refresh before editing.',
           );
-      }
-      const previous = this.payload(row);
-      const members =
-        row.kind === 'group'
-          ? this.groupTravellers(previous.travellers, body.payload.travellers)
-          : null;
-      const stored = members ? { ...body.payload, travellers: members.rows } : body.payload;
-      const rosterChanged =
-        row.kind === 'group' &&
-        contentHash(sharedTrip(previous)) !== contentHash(sharedTrip(stored));
-      if (members) await this.recordMemberships(db, ctx, id, members.created);
-      await db.query(
-        'UPDATE cases SET payload=$1,version=version+1,roster_version=roster_version+$3,updated_at=now() WHERE id=$2',
-        [encrypt(stored, `${ctx.tenantId}:${id}`, this.db.config.key), id, rosterChanged ? 1 : 0],
-      );
-      if (tour)
-        await db.query('UPDATE review_grants SET active=false WHERE snapshot_id=$1', [tour.id]);
+        const tour = row.kind === 'group' ? await this.latestTour(db, id) : null;
+        if (
+          tour &&
+          !['RETURNED', 'REJECTED'].includes(this.tourStatus(await this.decisions(db, tour.id)))
+        )
+          fail(409, 'TOUR_ROSTER_FROZEN', 'The submitted TeleTour trip and roster are frozen.');
+        if (body.payload.kind !== row.kind)
+          fail(400, 'KIND_IMMUTABLE', 'Application type cannot change.');
+        if (body.importBatchId) {
+          const selection = body.importSelection;
+          const batch = (
+            await db.query(
+              'SELECT * FROM import_batches WHERE id=$1 AND case_id=$2 AND tenant_id=$3 FOR UPDATE',
+              [body.importBatchId, id, ctx.tenantId],
+            )
+          ).rows[0];
+          if (
+            !batch ||
+            batch.actor_id !== ctx.userId ||
+            batch.applied_version !== null ||
+            (selection
+              ? selection.length !== body.payload.travellers.length ||
+                selection.length > batch.accepted_count ||
+                selection.some(({ index, sourceRow, proof }, position) => {
+                  if (
+                    index >= batch.accepted_count ||
+                    (position &&
+                      (index <= selection[position - 1].index ||
+                        sourceRow <= selection[position - 1].sourceRow))
+                  )
+                    return true;
+                  const expectedProof = this.importDigest([
+                    'manifest-row',
+                    body.importBatchId,
+                    index,
+                    sourceRow,
+                    body.payload.travellers[position],
+                  ]);
+                  return !timingSafeEqual(
+                    Buffer.from(proof, 'hex'),
+                    Buffer.from(expectedProof, 'hex'),
+                  );
+                })
+              : batch.error_count !== 0 ||
+                batch.accepted_count !== body.payload.travellers.length ||
+                batch.rows_digest !== this.importDigest(body.payload.travellers))
+          )
+            fail(
+              409,
+              'IMPORT_CHANGED',
+              'Import preview does not match the saved manifest. Preview the current file again.',
+            );
+        }
+        const previous = this.payload(row);
+        const members =
+          row.kind === 'group'
+            ? this.groupTravellers(previous.travellers, body.payload.travellers)
+            : null;
+        const stored = members ? { ...body.payload, travellers: members.rows } : body.payload;
+        const rosterChanged =
+          row.kind === 'group' &&
+          contentHash(sharedTrip(previous)) !== contentHash(sharedTrip(stored));
+        if (members) await this.recordMemberships(db, ctx, id, members.created);
+        await db.query(
+          'UPDATE cases SET payload=$1,version=version+1,roster_version=roster_version+$3,updated_at=now() WHERE id=$2',
+          [encrypt(stored, `${ctx.tenantId}:${id}`, this.db.config.key), id, rosterChanged ? 1 : 0],
+        );
+        if (tour)
+          await db.query('UPDATE review_grants SET active=false WHERE snapshot_id=$1', [tour.id]);
+        if (body.importBatchId) {
+          await db.query(
+            'UPDATE import_batches SET applied_version=$1,selected_source_rows=$2,selection_digest=$3 WHERE id=$4',
+            [
+              row.version + 1,
+              body.importSelection?.map(({ sourceRow }) => sourceRow) ?? null,
+              body.importSelection ? this.importDigest(body.payload.travellers) : null,
+              body.importBatchId,
+            ],
+          );
+          await this.audit(db, ctx, row, 'manifest.import.applied');
+        }
+        await this.audit(db, ctx, row, 'draft.updated');
+        return id;
+      };
       if (body.importBatchId) {
-        await db.query('UPDATE import_batches SET applied_version=$1 WHERE id=$2', [
-          row.version + 1,
+        await this.command(
+          db,
+          ctx,
           body.importBatchId,
-        ]);
-        await this.audit(db, ctx, row, 'manifest.import.applied');
-      }
-      await this.audit(db, ctx, row, 'draft.updated');
+          'manifest.import.apply',
+          { actorId: ctx.userId, id, ...body },
+          apply,
+        );
+        const applied = await this.row(db, id, true);
+        if (applied.status !== 'DRAFT' || applied.version !== body.expectedVersion + 1)
+          fail(409, 'IMPORT_CHANGED', 'This imported draft changed. Refresh before editing.');
+      } else await apply();
     });
     return this.detail(ctx, id);
   }
@@ -690,12 +814,10 @@ export class Platform {
             422,
           );
         const tour = row.kind === 'group' ? await this.latestTour(db, id) : null;
-        if (tour) {
-          const submitted = decrypt<Snapshot>(
-            tour.payload,
-            `${ctx.tenantId}:${tour.id}`,
-            this.db.config.key,
-          );
+        const submitted = tour
+          ? decrypt<Snapshot>(tour.payload, `${ctx.tenantId}:${tour.id}`, this.db.config.key)
+          : null;
+        if (tour && submitted) {
           if (
             contentHash(sharedTrip(submitted.application)) !== contentHash(sharedTrip(p)) ||
             tour.insured_hash !== insuredHash(p.travellers)
@@ -706,6 +828,11 @@ export class Platform {
               'Insurance must use the submitted TeleTour trip and roster.',
             );
         }
+        const applicableTourEntry =
+          tour &&
+          !['RETURNED', 'REJECTED'].includes(this.tourStatus(await this.decisions(db, tour.id)))
+            ? submitted?.application
+            : null;
         const profileIdentity = {
             kind: row.kind === 'individual' ? ('personal' as const) : ('company' as const),
             owner: row.kind === 'individual' ? row.owner_id : row.tenant_id,
@@ -718,6 +845,9 @@ export class Platform {
                 startDate: p.startDate,
                 endDate: p.endDate,
                 destination: p.destination,
+                destinationPlace: p.destinationPlace,
+                entryPoint: applicableTourEntry?.entryPoint ?? p.entryPoint,
+                entryBorder: applicableTourEntry?.entryBorder ?? p.entryBorder,
                 travellers: p.travellers,
                 itinerary: [],
               }
@@ -798,6 +928,14 @@ export class Platform {
           (insuranceRow && insuranceRow.insured_hash !== insuredHash(body.payload.travellers))
         )
           fail(409, 'INSURED_SET_CHANGED', 'TeleTour must use the shared trip and roster.');
+        if (
+          insurance?.application.entryPoint &&
+          contentHash({
+            point: insurance.application.entryPoint,
+            border: insurance.application.entryBorder,
+          }) !== contentHash({ point: body.payload.entryPoint, border: body.payload.entryBorder })
+        )
+          fail(409, 'ENTRY_FROZEN', 'TeleTour must use the submitted insurance entry.');
         const errors = validateSubmission(body.payload);
         if (errors.length)
           throw new (await import('@nestjs/common')).HttpException(
@@ -809,12 +947,36 @@ export class Platform {
             422,
           );
         const prior = await this.latestTour(db, id);
+        const priorApplication = prior
+          ? decrypt<Snapshot>(prior.payload, `${ctx.tenantId}:${prior.id}`, this.db.config.key)
+              .application
+          : null;
+        const legacyVehicleAllowed = priorApplication
+          ? !!priorApplication.vehicleLicence && !priorApplication.vehicles
+          : !!insuranceRow?.legacy_review_required ||
+            source.travellers.some((traveller) => !traveller.membershipId);
+        if (body.payload.vehicleLicence && !legacyVehicleAllowed)
+          fail(422, 'VEHICLE_ASSIGNMENTS_REQUIRED', 'Assign every traveller to a vehicle.');
         if ((prior ? Number(prior.version) : 0) !== body.expectedVersion)
           fail(409, 'VERSION_CONFLICT', 'TeleTour version changed. Refresh before submitting.');
         if (prior) {
           const decisions = await this.decisions(db, prior.id);
           if (!['RETURNED', 'REJECTED'].includes(this.tourStatus(decisions)))
             fail(409, 'TOUR_FROZEN', 'Current TeleTour version is under review or approved.');
+        }
+        const financial = (
+          await db.query(
+            "SELECT EXISTS(SELECT 1 FROM payments p JOIN quotes q ON q.id=p.quote_id WHERE q.snapshot_id=$1 AND p.status='SIMULATED_SUCCEEDED') AS paid, EXISTS(SELECT 1 FROM bind_attempts b JOIN quotes q ON q.id=b.quote_id WHERE q.snapshot_id=$1 AND b.status='SIMULATED_CONFIRMED') AS bound",
+            [row.current_snapshot],
+          )
+        ).rows[0];
+        if (financial.bound || (prior && financial.paid))
+          fail(
+            409,
+            'PAYMENT_LOCK',
+            'A paid or bound group needs a reconciliation/amendment workflow before replacing TeleTour.',
+          );
+        if (prior) {
           await db.query('UPDATE review_grants SET active=false WHERE snapshot_id=$1', [prior.id]);
         }
         const profileIdentity = { kind: 'company' as const, owner: row.tenant_id },
@@ -919,23 +1081,94 @@ export class Platform {
           [ctx.userId, ctx.role, ctx.tenantId],
         )
       ).rows;
-      const result = [];
-      for (const row of rows) {
-        const p = decrypt<Snapshot>(row.payload, `${row.tenant_id}:${row.id}`, this.db.config.key),
-          decisions = await this.decisions(db, row.id);
-        result.push({
-          id: row.id,
-          caseId: row.case_id,
-          reference: p.reference,
-          version: row.version,
-          stage: row.stage,
-          payload: reviewerProjection(p.application),
-          snapshotHash: row.snapshot_hash,
-          decisions,
-        });
-      }
-      return result;
+      return this.reviewItems(db, rows);
     });
+  }
+  async reviewPage(ctx: Context, input: unknown) {
+    roles(ctx, ['tourism', 'security']);
+    const { cursor, status, reference } = z
+      .object({
+        cursor: z.string().max(100).optional(),
+        status: z.enum(['all', 'pending', 'decided']).default('all'),
+        reference: z.string().trim().toUpperCase().max(40).default(''),
+      })
+      .strict()
+      .parse(input);
+    const match = cursor?.match(/^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z)\|([0-9a-f-]{36})$/);
+    const date = match ? new Date(match[1]) : null;
+    if (
+      cursor &&
+      (!match ||
+        !date ||
+        Number.isNaN(date.valueOf()) ||
+        match[1].startsWith('0000-') ||
+        date.toISOString().slice(0, 19) !== match[1].slice(0, 19) ||
+        !uuid.safeParse(match[2]).success)
+    )
+      fail(400, 'INVALID_CURSOR', 'Review page cursor is invalid.');
+    return this.db.tx(
+      ctx,
+      async (db) => {
+        const decisionFilter =
+          status === 'all'
+            ? ''
+            : ` AND ${status === 'pending' ? 'NOT ' : ''}EXISTS (SELECT 1 FROM decisions d WHERE d.snapshot_id=s.id AND d.stage=$2)`;
+        const scope =
+          'FROM snapshots s JOIN review_grants g ON g.snapshot_id=s.id WHERE g.reviewer_id=$1 AND g.active AND g.stage=$2 AND g.reviewer_tenant_id=$3' +
+          decisionFilter +
+          (reference ? ' AND s.case_reference=$4' : '');
+        const values = reference
+          ? [ctx.userId, ctx.role, ctx.tenantId, reference]
+          : [ctx.userId, ctx.role, ctx.tenantId];
+        const total = Number((await db.query(`SELECT count(*) ${scope}`, values)).rows[0].count);
+        const rows = (
+          await db.query(
+            `SELECT s.*,g.stage,to_char(s.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_at ${scope}${match ? ` AND (s.created_at,s.id)<($${values.length + 1}::timestamptz,$${values.length + 2}::uuid)` : ''} ORDER BY s.created_at DESC,s.id DESC LIMIT 21`,
+            match ? [...values, match[1], match[2]] : values,
+          )
+        ).rows;
+        const items = await this.reviewItems(db, rows.slice(0, 20));
+        const last = rows[19];
+        return {
+          items,
+          total,
+          status,
+          reference,
+          cursor: cursor ?? null,
+          nextCursor: rows.length > 20 ? `${last.cursor_at}|${last.id}` : null,
+        };
+      },
+      true,
+    );
+  }
+  private async reviewItems(
+    db: PoolClient,
+    rows: {
+      id: string;
+      tenant_id: string;
+      case_id: string;
+      version: number;
+      stage: string;
+      payload: string;
+      snapshot_hash: string;
+    }[],
+  ) {
+    const result = [];
+    for (const row of rows) {
+      const p = decrypt<Snapshot>(row.payload, `${row.tenant_id}:${row.id}`, this.db.config.key),
+        decisions = await this.decisions(db, row.id);
+      result.push({
+        id: row.id,
+        caseId: row.case_id,
+        reference: p.reference,
+        version: row.version,
+        stage: row.stage,
+        payload: reviewerProjection(p.application),
+        snapshotHash: row.snapshot_hash,
+        decisions,
+      });
+    }
+    return result;
   }
   async decide(ctx: Context, id: string, input: unknown) {
     roles(ctx, ['tourism', 'security']);
@@ -1333,43 +1566,55 @@ export class Platform {
         [id],
       )
     ).rows;
-    let created = 0;
+    const known = new Set(existing.map((row) => row.membership_id));
+    const legacyIndexes = new Set(
+      existing
+        .filter((row) => row.source === 'legacy_qr' && row.legacy_anchor_id === anchorId)
+        .map((row) => Number(row.traveller_index)),
+    );
+    const legacyIds: string[] = [];
+    const handles: {
+      id: string;
+      index: number;
+      tokenHash: string;
+      tokenCipher: string;
+      membershipId: string;
+    }[] = [];
     for (const [index, traveller] of travellers.entries()) {
-      if (
-        existing.some(
-          (row) =>
-            (traveller.membershipId && row.membership_id === traveller.membershipId) ||
-            (!traveller.membershipId &&
-              row.source === 'legacy_qr' &&
-              row.legacy_anchor_id === anchorId &&
-              Number(row.traveller_index) === index),
-        )
-      )
+      if (traveller.membershipId ? known.has(traveller.membershipId) : legacyIndexes.has(index))
         continue;
       const membershipId = traveller.membershipId ?? randomUUID();
-      if (!traveller.membershipId)
-        await db.query(
-          "INSERT INTO trip_memberships(id,case_id,tenant_id,source,legacy_anchor_id) VALUES($1,$2,$3,'legacy_qr',$4)",
-          [membershipId, id, ctx.tenantId, anchorId],
-        );
+      if (!traveller.membershipId) legacyIds.push(membershipId);
       const handleId = randomUUID(),
         token = randomBytes(32).toString('base64url');
-      const result = await db.query(
-        'INSERT INTO verification_handles(id,case_id,tenant_id,traveller_index,insured_hash,token_hash,token_cipher,membership_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (case_id,membership_id) DO NOTHING',
-        [
-          handleId,
-          id,
-          ctx.tenantId,
-          index,
-          insuredSet,
-          hash(token),
-          encrypt(token, `${ctx.tenantId}:${handleId}`, this.db.config.key),
-          membershipId,
-        ],
-      );
-      created += result.rowCount ?? 0;
+      handles.push({
+        id: handleId,
+        index,
+        tokenHash: hash(token),
+        tokenCipher: encrypt(token, `${ctx.tenantId}:${handleId}`, this.db.config.key),
+        membershipId,
+      });
     }
-    return created;
+    if (legacyIds.length)
+      await db.query(
+        "INSERT INTO trip_memberships(id,case_id,tenant_id,source,legacy_anchor_id) SELECT member.id,$2,$3,'legacy_qr',$4 FROM unnest($1::uuid[]) AS member(id)",
+        [legacyIds, id, ctx.tenantId, anchorId],
+      );
+    if (!handles.length) return 0;
+    const result = await db.query(
+      'INSERT INTO verification_handles(id,case_id,tenant_id,traveller_index,insured_hash,token_hash,token_cipher,membership_id) SELECT handle.id,$6,$7,handle.traveller_index,$8,handle.token_hash,handle.token_cipher,handle.membership_id FROM unnest($1::uuid[],$2::integer[],$3::text[],$4::text[],$5::uuid[]) AS handle(id,traveller_index,token_hash,token_cipher,membership_id) ON CONFLICT (case_id,membership_id) DO NOTHING',
+      [
+        handles.map((handle) => handle.id),
+        handles.map((handle) => handle.index),
+        handles.map((handle) => handle.tokenHash),
+        handles.map((handle) => handle.tokenCipher),
+        handles.map((handle) => handle.membershipId),
+        id,
+        ctx.tenantId,
+        insuredSet,
+      ],
+    );
+    return result.rowCount ?? 0;
   }
   async prepareVerification(ctx: Context, id: string) {
     roles(ctx, ['submitter']);
@@ -1400,17 +1645,17 @@ export class Platform {
           'The shared roster does not match a frozen workflow version.',
         );
       if (!tour) {
-        const bound = (
+        const paid = (
           await db.query(
-            "SELECT 1 FROM bind_attempts b JOIN quotes q ON q.id=b.quote_id WHERE q.snapshot_id=$1 AND b.status='SIMULATED_CONFIRMED'",
+            "SELECT 1 FROM payments p JOIN quotes q ON q.id=p.quote_id WHERE q.snapshot_id=$1 AND p.status='SIMULATED_SUCCEEDED'",
             [row.current_snapshot],
           )
         ).rowCount;
-        if (!bound)
+        if (!paid)
           fail(
             409,
-            'INSURANCE_DEMO_REQUIRED',
-            'Complete the demonstration insurance journey first.',
+            'PAYMENT_DEMO_REQUIRED',
+            'Complete the demonstration payment before preparing traveller QR.',
           );
       }
       const created = await this.ensureVerificationHandles(
@@ -1588,6 +1833,12 @@ export class Platform {
         ],
       );
     });
-    return { ...result, batchId: id };
+    return {
+      ...result,
+      batchId: id,
+      rowProofs: result.rows.map((row, index) =>
+        this.importDigest(['manifest-row', id, index, result.sourceRows[index], row]),
+      ),
+    };
   }
 }

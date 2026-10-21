@@ -14,10 +14,12 @@ export class Database {
   async tx<T>(
     context: Pick<Context, 'userId' | 'tenantId'> | undefined,
     fn: (db: PoolClient) => Promise<T>,
+    consistentRead = false,
   ): Promise<T> {
     const db = await this.pool.connect();
     try {
       await db.query('BEGIN');
+      if (consistentRead) await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
       await db.query('SET LOCAL ROLE etravel_runtime');
       await db.query(
         "SELECT set_config('app.user_id',$1,true),set_config('app.tenant_id',$2,true)",

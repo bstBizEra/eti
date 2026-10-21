@@ -1,13 +1,13 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, generateKeyPairSync, randomUUID, sign } from 'node:crypto';
 import request from 'supertest';
 import type { INestApplication } from '@nestjs/common';
 import { createApp } from '../server/app.js';
 import { loadConfig } from '../server/config.js';
 import { Database } from '../server/database.js';
 import type { Application } from '../shared/contracts.js';
-import { decrypt, encrypt, contentHash, insuredHash } from '../server/domain.js';
+import { decrypt, encrypt, contentHash, insuredHash, hash } from '../server/domain.js';
 
 let app: INestApplication, db: Database;
 const origin = 'http://127.0.0.1:5180';
@@ -102,7 +102,15 @@ function tourPayload(insurance: { payload: Application }): Application {
     exitPoint: 'Friendship Bridge',
     companyLicence: { number: 'TEST-COMPANY', expiresOn: '2027-01-01' },
     guideLicence: { number: 'TEST-GUIDE', expiresOn: '2027-01-01' },
-    vehicleLicence: { number: 'TEST-CAR', expiresOn: '2027-01-01', capacity: 20 },
+    vehicleLicence: undefined,
+    vehicles: [
+      {
+        number: 'TEST-CAR',
+        expiresOn: '2027-01-01',
+        capacity: 20,
+        travellerIds: insurance.payload.travellers.map((row) => row.membershipId!),
+      },
+    ],
     itinerary: [
       {
         date: '2026-12-01',
@@ -311,7 +319,49 @@ test('QA-11/13/16/17/18/22 scoped group review and demonstration fulfilment pres
     409,
   );
   await send(operator, 'post', `/cases/${c.id}/simulate-bind`, bind).expect(409);
-  const tour = (await submitTour(operator, frozen)).tour;
+  await send(operator, 'post', `/cases/${c.id}/teletour`, {
+    expectedVersion: 0,
+    idempotencyKey: randomUUID(),
+    attested: true,
+    payload: {
+      ...tourPayload(frozen),
+      vehicles: undefined,
+      vehicleLicence: { number: 'TEST-CAR', expiresOn: '2027-01-01', capacity: 20 },
+    },
+  }).expect(422);
+  const twoVehicles = tourPayload(frozen);
+  twoVehicles.vehicles = [
+    {
+      number: 'TEST-CAR-A',
+      expiresOn: '2027-01-01',
+      capacity: 1,
+      travellerIds: [frozen.payload.travellers[0].membershipId!],
+    },
+    {
+      number: 'TEST-CAR-B',
+      expiresOn: '2027-01-01',
+      capacity: 1,
+      travellerIds: [frozen.payload.travellers[1].membershipId!],
+    },
+  ];
+  await send(operator, 'post', `/cases/${c.id}/teletour`, {
+    expectedVersion: 0,
+    idempotencyKey: randomUUID(),
+    attested: true,
+    payload: {
+      ...twoVehicles,
+      vehicles: [
+        {
+          ...twoVehicles.vehicles[0],
+          travellerIds: [
+            frozen.payload.travellers[0].membershipId!,
+            frozen.payload.travellers[1].membershipId!,
+          ],
+        },
+      ],
+    },
+  }).expect(422);
+  const tour = (await submitTour(operator, frozen, twoVehicles)).tour;
   const prepared = (await operator.agent.get(`/api/v1/cases/${c.id}`).expect(200)).body;
   assert.equal(prepared.demoBindReady, false);
   assert.equal(prepared.verification.length, 2);
@@ -337,6 +387,14 @@ test('QA-11/13/16/17/18/22 scoped group review and demonstration fulfilment pres
   assert.equal(assigned.payload.travellers[0].documentNumber, undefined);
   assert.equal(assigned.payload.travellers[0].birthDate, undefined);
   assert.equal(assigned.payload.companyLicence.number, undefined);
+  assert.deepEqual(
+    assigned.payload.vehicles.map(
+      (vehicle: { travellerIndexes: number[] }) => vehicle.travellerIndexes,
+    ),
+    [[0], [1]],
+  );
+  assert.equal(assigned.payload.vehicles[0].number, undefined);
+  assert.equal(assigned.payload.vehicles[0].travellerIds, undefined);
   await send(other, 'post', `/reviews/${tour.snapshotId}/decisions`, decision).expect(403);
   await send(tourism, 'post', `/reviews/${tour.snapshotId}/decisions`, decision).expect(201);
   await send(tourism, 'post', `/reviews/${tour.snapshotId}/decisions`, decision).expect(409);
@@ -429,6 +487,17 @@ test('TeleTour-first freezes the shared roster and insurance can follow during r
   const insurance = await submit(operator, first);
   assert.equal(insurance.tour.snapshotId, first.tour.snapshotId);
   assert.equal(insurance.snapshotId !== null, true);
+  const tourFirstSnapshot = (
+    await db.pool.query('SELECT payload FROM snapshots WHERE id=$1', [insurance.snapshotId])
+  ).rows[0].payload;
+  assert.equal(
+    decrypt<{ application: Application }>(
+      tourFirstSnapshot,
+      `${operator.tenant}:${insurance.snapshotId}`,
+      db.config.key,
+    ).application.entryPoint,
+    'Wattay airport',
+  );
   const quoted = (
     await send(operator, 'post', `/cases/${group.id}/quotes`, {
       productId: 'gold-demo',
@@ -457,6 +526,128 @@ test('TeleTour-first freezes the shared roster and insurance can follow during r
   assert.equal(paid.insurance.status, 'ISSUANCE_PENDING');
   assert.equal(paid.teletour.status, 'TOURISM_REVIEW');
   assert.equal(paid.noCoverage, true);
+});
+
+test('officer queue reaches assignments beyond the first hundred without exposing identity fields', async () => {
+  const operator = await actor(2),
+    tourism = await actor(3),
+    created: string[] = [];
+  let firstReference = '';
+  for (let i = 0; i < 102; i++) {
+    const group = await create(operator, 'group');
+    if (i === 0) firstReference = group.reference;
+    created.push((await submitTour(operator, group)).tour.snapshotId);
+  }
+  const first = (await tourism.agent.get('/api/v1/reviews/page').expect(200)).body;
+  assert.equal(first.items.length, 20);
+  assert.ok(first.nextCursor);
+  assert.ok(first.total >= 102);
+  const byReference = (
+    await tourism.agent
+      .get('/api/v1/reviews/page?reference=' + encodeURIComponent(firstReference.toLowerCase()))
+      .expect(200)
+  ).body;
+  assert.equal(byReference.reference, firstReference);
+  assert.equal(byReference.total, 1);
+  assert.equal(byReference.items[0].id, created[0]);
+  const privateCase = await create(await actor(1));
+  await submit(await actor(1), privateCase);
+  const hidden = (
+    await tourism.agent
+      .get('/api/v1/reviews/page?reference=' + encodeURIComponent(privateCase.reference))
+      .expect(200)
+  ).body;
+  assert.equal(hidden.total, 0);
+  assert.deepEqual(hidden.items, []);
+  await tourism.agent.get('/api/v1/reviews/page?reference=' + 'A'.repeat(41)).expect(400);
+  const later = await create(operator, 'group');
+  const laterId = (await submitTour(operator, later)).tour.snapshotId;
+  let page = first;
+  let targetHash = '';
+  const seen = new Set<string>();
+  while (true) {
+    for (const item of page.items) {
+      assert.ok(!seen.has(item.id), 'cursor must not repeat an assigned version');
+      seen.add(item.id);
+      if (item.id === created[0]) targetHash = item.snapshotHash;
+    }
+    assert.ok(!JSON.stringify(page.items).includes('documentNumber'));
+    if (!page.nextCursor) break;
+    page = (
+      await tourism.agent
+        .get('/api/v1/reviews/page?cursor=' + encodeURIComponent(page.nextCursor))
+        .expect(200)
+    ).body;
+  }
+  assert.ok(seen.has(created[0]));
+  assert.ok(targetHash);
+  assert.ok(!seen.has(laterId), 'new assignments must not shift an in-progress cursor walk');
+  assert.equal(seen.size, first.total);
+  const pendingBefore = (await tourism.agent.get('/api/v1/reviews/page?status=pending').expect(200))
+    .body;
+  const decidedBefore = (await tourism.agent.get('/api/v1/reviews/page?status=decided').expect(200))
+    .body;
+  assert.equal(pendingBefore.total + decidedBefore.total, first.total + 1);
+  await send(tourism, 'post', `/reviews/${created[0]}/decisions`, {
+    snapshotHash: targetHash,
+    outcome: 'DEMO_APPROVED',
+    reason: 'Synthetic officer queue filter check',
+  }).expect(201);
+  const pendingAfter = (await tourism.agent.get('/api/v1/reviews/page?status=pending').expect(200))
+    .body;
+  const decidedAfter = (await tourism.agent.get('/api/v1/reviews/page?status=decided').expect(200))
+    .body;
+  assert.equal(pendingAfter.total, pendingBefore.total - 1);
+  assert.equal(decidedAfter.total, decidedBefore.total + 1);
+  assert.ok(
+    pendingAfter.items.every(
+      (item: { decisions: { stage: string }[] }) =>
+        !item.decisions.some((decision) => decision.stage === 'tourism'),
+    ),
+  );
+  assert.ok(
+    decidedAfter.items.every((item: { decisions: { stage: string }[] }) =>
+      item.decisions.some((decision) => decision.stage === 'tourism'),
+    ),
+  );
+  const concurrent = await create(operator, 'group');
+  const concurrentId = (await submitTour(operator, concurrent)).tour.snapshotId;
+  const concurrentHash = (
+    await tourism.agent.get('/api/v1/reviews/page?status=pending').expect(200)
+  ).body.items.find((item: { id: string }) => item.id === concurrentId)?.snapshotHash;
+  assert.ok(concurrentHash);
+  const simultaneous = await Promise.all([
+    ...Array.from({ length: 3 }, () =>
+      tourism.agent.get('/api/v1/reviews/page?status=decided').expect(200),
+    ),
+    ...Array.from({ length: 3 }, () =>
+      tourism.agent.get('/api/v1/reviews/page?status=pending').expect(200),
+    ),
+    send(tourism, 'post', `/reviews/${concurrentId}/decisions`, {
+      snapshotHash: concurrentHash,
+      outcome: 'DEMO_APPROVED',
+      reason: 'Synthetic concurrent decision check',
+    }).expect(201),
+  ]);
+  for (const response of simultaneous.slice(0, -1)) {
+    assert.equal(response.body.items.length, Math.min(20, response.body.total));
+    assert.ok(
+      response.body.items.every((item: { decisions: { stage: string }[] }) =>
+        response.body.status === 'pending'
+          ? !item.decisions.some((decision) => decision.stage === 'tourism')
+          : item.decisions.some((decision) => decision.stage === 'tourism'),
+      ),
+    );
+  }
+  await tourism.agent.get('/api/v1/reviews/page?cursor=bad').expect(400);
+  await tourism.agent.get('/api/v1/reviews/page?status=other').expect(400);
+  await tourism.agent
+    .get(
+      '/api/v1/reviews/page?cursor=' +
+        encodeURIComponent(`2026-02-30T00:00:00.000000Z|${created[0]}`),
+    )
+    .expect(400);
+  await operator.agent.get('/api/v1/reviews/page').expect(403);
 });
 
 test('group membership IDs survive draft reorder and bind each QR to the same traveller', async () => {
@@ -501,6 +692,40 @@ test('group membership IDs survive draft reorder and bind each QR to the same tr
   ).body;
   assert.equal(checked.insurance.status, 'NOT_STARTED');
   assert.equal(checked.teletour.status, 'TOURISM_REVIEW');
+});
+
+test('a full-size group creates one stable QR handle per traveller and a retry creates none', async () => {
+  const operator = await actor(2);
+  const payload = draft('group');
+  payload.travellers = Array.from({ length: 1000 }, (_, index) => ({
+    name: `Synthetic Traveller ${index + 1}`,
+    nationality: 'LA',
+    birthDate: '1990-01-01',
+    documentNumber: `TEST-GROUP-${index + 1}`,
+  }));
+  const created = (await send(operator, 'post', '/cases', payload).expect(201)).body;
+  const tour = tourPayload(created);
+  tour.vehicles![0].capacity = 1000;
+  const submitted = await submitTour(operator, created, tour);
+  assert.equal(submitted.verification.length, 1000);
+  assert.equal(submitted.verification[0].membershipId, created.payload.travellers[0].membershipId);
+  assert.equal(
+    submitted.verification[999].membershipId,
+    created.payload.travellers[999].membershipId,
+  );
+  const retried = (
+    await send(operator, 'post', `/cases/${created.id}/verification-handles`, {}).expect(201)
+  ).body;
+  assert.deepEqual(retried.verification, submitted.verification);
+  assert.equal(
+    (
+      await db.pool.query(
+        'SELECT count(*)::int AS count FROM verification_handles WHERE case_id=$1',
+        [created.id],
+      )
+    ).rows[0].count,
+    1000,
+  );
 });
 
 test('group import preserves unchanged membership IDs and rejects foreign or duplicate IDs', async () => {
@@ -575,7 +800,24 @@ test('group import preserves unchanged membership IDs and rejects foreign or dup
 
 test('insurance-first can submit TeleTour after payment while issuance remains pending', async () => {
   const operator = await actor(2),
-    insurance = await submit(operator, await create(operator, 'group'));
+    group = (
+      await send(operator, 'post', '/cases', {
+        ...draft('group'),
+        entryPoint: 'Friendship Bridge',
+      }).expect(201)
+    ).body,
+    insurance = await submit(operator, group);
+  const insuranceFirstSnapshot = (
+    await db.pool.query('SELECT payload FROM snapshots WHERE id=$1', [insurance.snapshotId])
+  ).rows[0].payload;
+  assert.equal(
+    decrypt<{ application: Application }>(
+      insuranceFirstSnapshot,
+      `${operator.tenant}:${insurance.snapshotId}`,
+      db.config.key,
+    ).application.entryPoint,
+    'Friendship Bridge',
+  );
   const quoted = (
     await send(operator, 'post', `/cases/${insurance.id}/quotes`, {
       productId: 'gold-demo',
@@ -596,7 +838,11 @@ test('insurance-first can submit TeleTour after payment while issuance remains p
   await send(operator, 'post', `/payments/${payment.id}/simulate`, {
     outcome: 'success',
   }).expect(201);
-  const tour = await submitTour(operator, insurance);
+  const tour = await submitTour(operator, insurance, {
+    ...tourPayload(insurance),
+    entryPoint: insurance.insuranceEntry.entryPoint,
+    entryBorder: insurance.insuranceEntry.entryBorder,
+  });
   assert.equal(tour.tour.status, 'TOURISM_REVIEW');
   assert.equal(tour.bind, null);
   assert.equal(tour.verification.length, 1);
@@ -755,7 +1001,7 @@ test('group QR reports failed payment and terminal synthetic bind outcomes', asy
   }
 });
 
-test('separate TeleTour versions reject changed rosters, stale writes and reuse of returned approval', async () => {
+test('paid TeleTour rejects changed rosters, stale writes and returned-version resubmission', async () => {
   const operator = await actor(2),
     tourism = await actor(3);
   const insurance = await submit(operator, await create(operator, 'group'));
@@ -830,26 +1076,24 @@ test('separate TeleTour versions reject changed rosters, stale writes and reuse 
     idempotencyKey: randomUUID(),
     outcome: 'confirm',
   }).expect(409);
-  const next = (
-    await send(operator, 'post', `/cases/${insurance.id}/teletour`, {
-      expectedVersion: 1,
-      idempotencyKey: randomUUID(),
-      attested: true,
-      payload: { ...payload, entryPoint: 'Revised entry' },
-    }).expect(201)
-  ).body.tour;
-  assert.equal(next.version, 2);
-  assert.notEqual(next.snapshotId, first.snapshotId);
+  await send(operator, 'post', `/cases/${insurance.id}/teletour`, {
+    expectedVersion: 1,
+    idempotencyKey: randomUUID(),
+    attested: true,
+    payload: { ...payload, entryPoint: 'Revised entry' },
+  })
+    .expect(409)
+    .expect(({ body }) => assert.equal(body.error.code, 'PAYMENT_LOCK'));
   assert.equal(
     (await send(operator, 'post', '/verification/check', { token }).expect(201)).body.insurance
       .status,
-    'ISSUANCE_PENDING',
+    'ISSUANCE_BLOCKED_PERMIT',
   );
   await send(tourism, 'post', `/reviews/${first.snapshotId}/decisions`, {
     snapshotHash: first.snapshotHash,
     outcome: 'DEMO_APPROVED',
     reason: 'Stale approval',
-  }).expect(404);
+  }).expect(409);
   assert.equal(
     (
       await db.pool.query('SELECT count(*) FROM snapshots WHERE case_id=$1 AND purpose=$2', [
@@ -857,7 +1101,7 @@ test('separate TeleTour versions reject changed rosters, stale writes and reuse 
         'teletour',
       ])
     ).rows[0].count,
-    '2',
+    '1',
   );
 });
 
@@ -905,12 +1149,147 @@ test('returned TeleTour permits a versioned roster amendment without reassigning
   assert.equal(next.tour.version, 2);
   assert.equal(next.tour.rosterVersion, 2);
   assert.equal(next.verification[0].token, token);
+  await send(tourism, 'post', `/reviews/${first.tour.snapshotId}/decisions`, {
+    snapshotHash: first.tour.snapshotHash,
+    outcome: 'DEMO_APPROVED',
+    reason: 'Stale approval',
+  }).expect(404);
   const current = (await send(operator, 'post', '/verification/check', { token }).expect(201)).body;
   assert.equal(current.insurance.status, 'NOT_STARTED');
   assert.equal(current.teletour.status, 'TOURISM_REVIEW');
 });
 
-test('pre-migration confirmed groups can prepare QR handles without changing their bind', async () => {
+test('replacing a traveller cannot transfer an existing QR to the new identity', async () => {
+  const operator = await actor(2),
+    tourism = await actor(3),
+    group = await create(operator, 'group');
+  const first = await submitTour(operator, group);
+  const oldToken = first.verification[0].token;
+  await send(tourism, 'post', `/reviews/${first.tour.snapshotId}/decisions`, {
+    snapshotHash: first.tour.snapshotHash,
+    outcome: 'RETURNED',
+    reason: 'Replace the traveller',
+  }).expect(201);
+  const amended = (
+    await send(operator, 'put', `/cases/${group.id}`, {
+      expectedVersion: group.version,
+      payload: {
+        ...group.payload,
+        travellers: [
+          {
+            ...group.payload.travellers[0],
+            name: 'Replacement Synthetic Traveller',
+            nationality: 'TH',
+            birthDate: '1995-01-01',
+            documentNumber: 'TEST-' + randomUUID().slice(0, 8),
+          },
+        ],
+      },
+    }).expect(200)
+  ).body;
+  assert.notEqual(
+    amended.payload.travellers[0].membershipId,
+    group.payload.travellers[0].membershipId,
+  );
+  const next = (
+    await send(operator, 'post', `/cases/${group.id}/teletour`, {
+      expectedVersion: first.tour.version,
+      idempotencyKey: randomUUID(),
+      attested: true,
+      payload: tourPayload(amended),
+    }).expect(201)
+  ).body;
+  assert.notEqual(next.verification[0].token, oldToken);
+  const oldCheck = (
+    await send(operator, 'post', '/verification/check', { token: oldToken }).expect(201)
+  ).body;
+  assert.equal(oldCheck.insurance.status, 'CANNOT_CONFIRM');
+  assert.equal(oldCheck.teletour.status, 'CANNOT_CONFIRM');
+  const newCheck = (
+    await send(operator, 'post', '/verification/check', {
+      token: next.verification[0].token,
+    }).expect(201)
+  ).body;
+  assert.equal(newCheck.teletour.status, 'TOURISM_REVIEW');
+});
+
+test('insurance rejects a stale selected border and uses a corrected entry after TeleTour return', async () => {
+  const operator = await actor(2),
+    tourism = await actor(3),
+    group = await create(operator, 'group');
+  const stale = (
+    await send(operator, 'put', `/cases/${group.id}`, {
+      expectedVersion: group.version,
+      payload: {
+        ...group.payload,
+        entryPoint: 'Forged crossing',
+        entryBorder: {
+          catalogVersion: 'stale',
+          id: '1',
+          lo: 'Forged',
+          en: 'Forged crossing',
+          crossingType: 'international',
+          province: 'Forged',
+        },
+      },
+    }).expect(200)
+  ).body;
+  const invalid = await send(operator, 'post', `/cases/${group.id}/submit`, {
+    expectedVersion: stale.version,
+    idempotencyKey: randomUUID(),
+    attested: true,
+  }).expect(422);
+  assert.equal(invalid.body.error.fields[0].path, 'entryBorder');
+  const corrected = (
+    await send(operator, 'put', `/cases/${group.id}`, {
+      expectedVersion: stale.version,
+      payload: { ...stale.payload, entryPoint: undefined, entryBorder: undefined },
+    }).expect(200)
+  ).body;
+  const first = await submitTour(operator, corrected);
+  await send(tourism, 'post', `/reviews/${first.tour.snapshotId}/decisions`, {
+    snapshotHash: first.tour.snapshotHash,
+    outcome: 'RETURNED',
+    reason: 'Correct the planned entry',
+  }).expect(201);
+  const returned = (await operator.agent.get(`/api/v1/cases/${group.id}`).expect(200)).body;
+  const amended = (
+    await send(operator, 'put', `/cases/${group.id}`, {
+      expectedVersion: returned.version,
+      payload: { ...returned.payload, entryPoint: 'Revised entry', entryBorder: undefined },
+    }).expect(200)
+  ).body;
+  const insurance = await submit(operator, amended);
+  const snapshot = (
+    await db.pool.query('SELECT payload FROM snapshots WHERE id=$1', [insurance.snapshotId])
+  ).rows[0].payload;
+  assert.equal(
+    decrypt<{ application: Application }>(
+      snapshot,
+      `${operator.tenant}:${insurance.snapshotId}`,
+      db.config.key,
+    ).application.entryPoint,
+    'Revised entry',
+  );
+  assert.equal(insurance.insuranceEntry.entryPoint, 'Revised entry');
+  await send(operator, 'post', `/cases/${group.id}/teletour`, {
+    expectedVersion: first.tour.version,
+    idempotencyKey: randomUUID(),
+    attested: true,
+    payload: tourPayload(amended),
+  }).expect(409);
+  const next = (
+    await send(operator, 'post', `/cases/${group.id}/teletour`, {
+      expectedVersion: first.tour.version,
+      idempotencyKey: randomUUID(),
+      attested: true,
+      payload: { ...tourPayload(amended), entryPoint: 'Revised entry', entryBorder: undefined },
+    }).expect(201)
+  ).body;
+  assert.equal(next.tour.payload.entryPoint, 'Revised entry');
+});
+
+test('paid groups prepare pending-status QR before bind and retain handles afterward', async () => {
   const operator = await actor(2),
     preparer = await actor(7),
     group = await submit(operator, await create(operator, 'group'));
@@ -931,18 +1310,25 @@ test('pre-migration confirmed groups can prepare QR handles without changing the
       method: 'card',
     }).expect(201)
   ).body;
+  await send(operator, 'post', `/cases/${group.id}/verification-handles`, {}).expect(409);
   await send(operator, 'post', `/payments/${payment.id}/simulate`, { outcome: 'success' }).expect(
     201,
   );
-  await send(operator, 'post', `/cases/${group.id}/verification-handles`, {}).expect(409);
+  const prepared = (
+    await send(operator, 'post', `/cases/${group.id}/verification-handles`, {}).expect(201)
+  ).body;
+  assert.equal(prepared.verification.length, 1);
+  const pending = (
+    await send(operator, 'post', '/verification/check', {
+      token: prepared.verification[0].token,
+    }).expect(201)
+  ).body;
+  assert.equal(pending.insurance.status, 'ISSUANCE_PENDING');
+  assert.equal(pending.teletour.status, 'NOT_SUBMITTED');
   const legacyBind = randomUUID();
   await db.pool.query(
     "INSERT INTO bind_attempts(id,case_id,tenant_id,quote_id,status) VALUES($1,$2,$3,$4,'SIMULATED_CONFIRMED')",
     [legacyBind, group.id, operator.tenant, quote.id],
-  );
-  assert.deepEqual(
-    (await operator.agent.get(`/api/v1/cases/${group.id}`).expect(200)).body.verification,
-    [],
   );
   await operator.agent
     .post(`/api/v1/cases/${group.id}/verification-handles`)
@@ -958,13 +1344,9 @@ test('pre-migration confirmed groups can prepare QR handles without changing the
   assert.equal(
     (await db.pool.query('SELECT count(*) FROM verification_handles WHERE case_id=$1', [group.id]))
       .rows[0].count,
-    '0',
+    '1',
   );
   await send(preparer, 'post', `/cases/${group.id}/verification-handles`, {}).expect(403);
-  const prepared = (
-    await send(operator, 'post', `/cases/${group.id}/verification-handles`, {}).expect(201)
-  ).body;
-  assert.equal(prepared.verification.length, 1);
   const repeated = (
     await send(operator, 'post', `/cases/${group.id}/verification-handles`, {}).expect(201)
   ).body;
@@ -972,6 +1354,23 @@ test('pre-migration confirmed groups can prepare QR handles without changing the
   assert.equal(
     (await db.pool.query('SELECT id FROM bind_attempts WHERE quote_id=$1', [quote.id])).rows[0].id,
     legacyBind,
+  );
+  await send(operator, 'post', `/cases/${group.id}/teletour`, {
+    expectedVersion: 0,
+    idempotencyKey: randomUUID(),
+    attested: true,
+    payload: tourPayload(group),
+  })
+    .expect(409)
+    .expect(({ body }) => assert.equal(body.error.code, 'PAYMENT_LOCK'));
+  assert.equal(
+    (
+      await db.pool.query(
+        "SELECT count(*) FROM snapshots WHERE case_id=$1 AND purpose='teletour'",
+        [group.id],
+      )
+    ).rows[0].count,
+    '0',
   );
 });
 
@@ -1120,6 +1519,59 @@ test('production configuration rejects local sign-in', () => {
   }
 });
 
+test('production configuration rejects unverified database TLS and mismatched OIDC', () => {
+  const names = [
+    'NODE_ENV',
+    'DEV_LOGIN',
+    'DATABASE_URL',
+    'APP_ORIGIN',
+    'OIDC_ISSUER',
+    'OIDC_CLIENT_ID',
+    'OIDC_CLIENT_SECRET',
+    'OIDC_REDIRECT_URI',
+  ];
+  const prior = names.map((name) => process.env[name]);
+  try {
+    const url = new URL(db.config.databaseUrl);
+    url.searchParams.set('sslmode', 'require');
+    Object.assign(process.env, {
+      NODE_ENV: 'production',
+      DEV_LOGIN: 'false',
+      DATABASE_URL: url.href,
+      APP_ORIGIN: 'https://eti.invalid',
+      OIDC_ISSUER: 'https://oidc.invalid',
+      OIDC_CLIENT_ID: 'synthetic',
+      OIDC_CLIENT_SECRET: 'synthetic-only',
+      OIDC_REDIRECT_URI: 'https://eti.invalid/api/v1/auth/callback',
+    });
+    assert.throws(() => loadConfig(), /sslmode=verify-full/);
+    url.searchParams.set('sslmode', 'verify-full');
+    process.env.DATABASE_URL = url.href;
+    process.env.OIDC_ISSUER = 'http://oidc.invalid';
+    assert.throws(() => loadConfig(), /Production OIDC/);
+    process.env.OIDC_ISSUER = 'https://oidc.invalid';
+    process.env.OIDC_REDIRECT_URI = 'https://wrong.invalid/api/v1/auth/callback';
+    assert.throws(() => loadConfig(), /Production OIDC/);
+  } finally {
+    names.forEach((name, index) => {
+      if (prior[index] === undefined) delete process.env[name];
+      else process.env[name] = prior[index];
+    });
+  }
+});
+
+test('production database startup rejects its privileged migration identity', async () => {
+  const privileged = new Database({ ...db.config, production: true, devLogin: false });
+  try {
+    await assert.rejects(
+      privileged.verifyRole(),
+      /Production connection must not be a privileged migration identity or table owner/,
+    );
+  } finally {
+    await privileged.onModuleDestroy();
+  }
+});
+
 test('QA-02/25 expired sessions and forged identity callback are rejected', async () => {
   const a = await actor(6);
   await db.pool.query("UPDATE sessions SET expires_at=now()-interval '1 second' WHERE user_id=$1", [
@@ -1136,6 +1588,233 @@ test('QA-02/25 expired sessions and forged identity callback are rejected', asyn
     .set('Content-Type', 'application/json')
     .send('{broken')
     .expect(400);
+});
+
+test('QA-02 OIDC callback rejects expired and replayed state without creating a session', async () => {
+  const state = randomUUID();
+  const agent = request.agent(app.getHttpServer());
+  await db.pool.query(
+    "INSERT INTO oidc_transactions VALUES($1,'synthetic-verifier','synthetic-nonce',now()-interval '1 second')",
+    [hash(state)],
+  );
+  await agent
+    .get(`/api/v1/auth/callback?state=${state}`)
+    .set('Cookie', `etravel_oidc=${state}`)
+    .expect(400)
+    .expect(({ body }) => assert.equal(body.error.code, 'OIDC_REPLAY'));
+  await db.pool.query(
+    "UPDATE oidc_transactions SET expires_at=now()+interval '10 minutes' WHERE state_hash=$1",
+    [hash(state)],
+  );
+  const prior = process.env.OIDC_ISSUER;
+  try {
+    process.env.OIDC_ISSUER = '';
+    await agent
+      .get(`/api/v1/auth/callback?state=${state}`)
+      .set('Cookie', `etravel_oidc=${state}`)
+      .expect(401)
+      .expect(({ body }) => assert.equal(body.error.code, 'OIDC_VERIFICATION'));
+  } finally {
+    if (prior === undefined) delete process.env.OIDC_ISSUER;
+    else process.env.OIDC_ISSUER = prior;
+  }
+  await agent
+    .get(`/api/v1/auth/callback?state=${state}`)
+    .set('Cookie', `etravel_oidc=${state}`)
+    .expect(400)
+    .expect(({ body }) => assert.equal(body.error.code, 'OIDC_REPLAY'));
+  await agent.get('/api/v1/auth/session').expect(401);
+});
+
+test('QA-02 OIDC code and PKCE exchange creates a session without self-provisioning access', async () => {
+  const issuer = 'https://synthetic-issuer.example',
+    clientId = 'synthetic-client',
+    subject = `synthetic-${randomUUID()}`,
+    redirectUri = `${origin}/api/v1/auth/callback`,
+    priorFetch = globalThis.fetch,
+    priorEnv = Object.fromEntries(
+      ['OIDC_ISSUER', 'OIDC_CLIENT_ID', 'OIDC_CLIENT_SECRET', 'OIDC_REDIRECT_URI'].map((key) => [
+        key,
+        process.env[key],
+      ]),
+    ),
+    { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 }),
+    encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  let nonce = '',
+    challenge = '',
+    tokenIssuer = issuer,
+    tokenAudience = clientId,
+    tokenCalls = 0,
+    discoveryAttempts = 0,
+    invalidSignature = false,
+    oidcApp: INestApplication | undefined;
+  try {
+    process.env.OIDC_ISSUER = issuer;
+    process.env.OIDC_CLIENT_ID = clientId;
+    process.env.OIDC_CLIENT_SECRET = 'synthetic-secret';
+    process.env.OIDC_REDIRECT_URI = redirectUri;
+    globalThis.fetch = async (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (url === `${issuer}/.well-known/openid-configuration`) {
+        if (++discoveryAttempts === 1) return Response.json({}, { status: 503 });
+        return Response.json({
+          issuer,
+          authorization_endpoint: `${issuer}/authorize`,
+          token_endpoint: `${issuer}/token`,
+          jwks_uri: `${issuer}/jwks`,
+          response_types_supported: ['code'],
+          subject_types_supported: ['public'],
+          id_token_signing_alg_values_supported: ['RS256'],
+          code_challenge_methods_supported: ['S256'],
+        });
+      }
+      if (url === `${issuer}/jwks`)
+        return Response.json({
+          keys: [{ ...publicKey.export({ format: 'jwk' }), kid: 'test-key' }],
+        });
+      if (url === `${issuer}/token`) {
+        const form = new URLSearchParams(init?.body as string);
+        assert.equal(form.get('grant_type'), 'authorization_code');
+        assert.equal(form.get('redirect_uri'), redirectUri);
+        assert.equal(form.get('code'), 'synthetic-code');
+        assert.equal(
+          createHash('sha256')
+            .update(form.get('code_verifier') ?? '')
+            .digest('base64url'),
+          challenge,
+        );
+        const now = Math.floor(Date.now() / 1000);
+        const payload = `${encode({ alg: 'RS256', kid: 'test-key' })}.${encode({
+          iss: tokenIssuer,
+          sub: subject,
+          aud: tokenAudience,
+          iat: now,
+          exp: now + 300,
+          nonce,
+          name: 'Synthetic OIDC Traveller',
+        })}`;
+        tokenCalls++;
+        return Response.json({
+          access_token: 'synthetic-access-token',
+          token_type: 'Bearer',
+          id_token: `${payload}.${sign('RSA-SHA256', Buffer.from(invalidSignature ? `${payload}.` : payload), privateKey).toString('base64url')}`,
+        });
+      }
+      throw new Error(`Unexpected synthetic OIDC request: ${url}`);
+    };
+    oidcApp = await createApp(db.config);
+    const agent = request.agent(oidcApp.getHttpServer());
+    await agent
+      .get('/api/v1/auth/login')
+      .expect(503)
+      .expect(({ body }) => {
+        assert.equal(body.error.code, 'IDENTITY_UNAVAILABLE');
+        assert.equal(body.error.message, 'Sign-in is temporarily unavailable. Try again.');
+      });
+    await agent.get('/api/v1/auth/session').expect(401);
+    const login = await agent.get('/api/v1/auth/login').expect(302);
+    assert.equal(discoveryAttempts, 2);
+    const authorization = new URL(login.headers.location);
+    assert.equal(authorization.origin, issuer);
+    assert.equal(authorization.searchParams.get('redirect_uri'), redirectUri);
+    assert.equal(authorization.searchParams.get('code_challenge_method'), 'S256');
+    nonce = authorization.searchParams.get('nonce') ?? '';
+    challenge = authorization.searchParams.get('code_challenge') ?? '';
+    assert.ok(nonce && challenge);
+    const state = authorization.searchParams.get('state');
+    assert.ok(state);
+    await agent
+      .get(`/api/v1/auth/callback?code=synthetic-code&state=${state}`)
+      .expect(302)
+      .expect('Location', origin);
+    await agent.get('/api/v1/auth/session').expect(200);
+    await agent.get('/api/v1/cases').expect(403);
+    const linked = await db.pool.query('SELECT id FROM users WHERE issuer=$1 AND subject=$2', [
+      issuer,
+      subject,
+    ]);
+    assert.equal(linked.rowCount, 1);
+    assert.equal(
+      (
+        await db.pool.query('SELECT count(*)::int AS n FROM memberships WHERE user_id=$1', [
+          linked.rows[0].id,
+        ])
+      ).rows[0].n,
+      0,
+    );
+    await agent
+      .get(`/api/v1/auth/callback?code=synthetic-code&state=${state}`)
+      .expect(400)
+      .expect(({ body }) => assert.equal(body.error.code, 'OIDC_STATE'));
+    const rejected = request.agent(oidcApp.getHttpServer());
+    const retry = await rejected.get('/api/v1/auth/login').expect(302);
+    const rejectedAuthorization = new URL(retry.headers.location);
+    challenge = rejectedAuthorization.searchParams.get('code_challenge') ?? '';
+    nonce = 'incorrect-synthetic-nonce';
+    await rejected
+      .get(
+        `/api/v1/auth/callback?code=synthetic-code&state=${rejectedAuthorization.searchParams.get('state')}`,
+      )
+      .expect(401)
+      .expect(({ body }) => assert.equal(body.error.code, 'OIDC_VERIFICATION'));
+    assert.equal(tokenCalls, 2);
+    await rejected.get('/api/v1/auth/session').expect(401);
+    const forged = request.agent(oidcApp.getHttpServer());
+    const forgedLogin = await forged.get('/api/v1/auth/login').expect(302);
+    const forgedAuthorization = new URL(forgedLogin.headers.location);
+    challenge = forgedAuthorization.searchParams.get('code_challenge') ?? '';
+    nonce = forgedAuthorization.searchParams.get('nonce') ?? '';
+    invalidSignature = true;
+    await forged
+      .get(
+        `/api/v1/auth/callback?code=synthetic-code&state=${forgedAuthorization.searchParams.get('state')}`,
+      )
+      .expect(401)
+      .expect(({ body }) => assert.equal(body.error.code, 'OIDC_VERIFICATION'));
+    assert.equal(tokenCalls, 3);
+    await forged.get('/api/v1/auth/session').expect(401);
+    const wrongIssuer = request.agent(oidcApp.getHttpServer());
+    const wrongIssuerLogin = await wrongIssuer.get('/api/v1/auth/login').expect(302);
+    const wrongIssuerAuthorization = new URL(wrongIssuerLogin.headers.location);
+    challenge = wrongIssuerAuthorization.searchParams.get('code_challenge') ?? '';
+    nonce = wrongIssuerAuthorization.searchParams.get('nonce') ?? '';
+    invalidSignature = false;
+    tokenIssuer = 'https://other-synthetic-issuer.example';
+    await wrongIssuer
+      .get(
+        `/api/v1/auth/callback?code=synthetic-code&state=${wrongIssuerAuthorization.searchParams.get('state')}`,
+      )
+      .expect(401)
+      .expect(({ body }) => assert.equal(body.error.code, 'OIDC_VERIFICATION'));
+    assert.equal(tokenCalls, 4);
+    await wrongIssuer.get('/api/v1/auth/session').expect(401);
+    const wrongAudience = request.agent(oidcApp.getHttpServer());
+    const wrongAudienceLogin = await wrongAudience.get('/api/v1/auth/login').expect(302);
+    const wrongAudienceAuthorization = new URL(wrongAudienceLogin.headers.location);
+    challenge = wrongAudienceAuthorization.searchParams.get('code_challenge') ?? '';
+    nonce = wrongAudienceAuthorization.searchParams.get('nonce') ?? '';
+    tokenIssuer = issuer;
+    tokenAudience = 'other-synthetic-client';
+    await wrongAudience
+      .get(
+        `/api/v1/auth/callback?code=synthetic-code&state=${wrongAudienceAuthorization.searchParams.get('state')}`,
+      )
+      .expect(401)
+      .expect(({ body }) => assert.equal(body.error.code, 'OIDC_VERIFICATION'));
+    assert.equal(tokenCalls, 5);
+    await wrongAudience.get('/api/v1/auth/session').expect(401);
+    assert.equal(discoveryAttempts, 2);
+  } finally {
+    try {
+      await oidcApp?.close();
+    } finally {
+      globalThis.fetch = priorFetch;
+      for (const [key, value] of Object.entries(priorEnv)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  }
 });
 
 test('QA-22/26 officer grants enforce the active role and selected agency at API and RLS layers', async () => {
@@ -1187,6 +1866,21 @@ test('QA-22/26 officer grants enforce the active role and selected agency at API
       (await tourism.agent.get('/api/v1/reviews').set('X-Tenant-ID', tenantId).expect(200)).body,
       [],
     );
+    const page = (
+      await tourism.agent.get('/api/v1/reviews/page').set('X-Tenant-ID', tenantId).expect(200)
+    ).body;
+    assert.equal(page.total, 0);
+    assert.deepEqual(page.items, []);
+    for (const status of ['pending', 'decided']) {
+      const filtered = (
+        await tourism.agent
+          .get(`/api/v1/reviews/page?status=${status}`)
+          .set('X-Tenant-ID', tenantId)
+          .expect(200)
+      ).body;
+      assert.equal(filtered.total, 0);
+      assert.deepEqual(filtered.items, []);
+    }
     await send(tourism, 'post', `/reviews/${tour.snapshotId}/decisions`, decision)
       .set('X-Tenant-ID', tenantId)
       .expect(404);
@@ -1217,6 +1911,10 @@ test('QA-22/26 officer grants enforce the active role and selected agency at API
       await tourism.agent.get('/api/v1/reviews').set('X-Tenant-ID', tourism.tenant).expect(200)
     ).body;
     assert.ok(queue.some((r: { id: string }) => r.id === tour.snapshotId));
+    const page = (
+      await tourism.agent.get('/api/v1/reviews/page').set('X-Tenant-ID', tourism.tenant).expect(200)
+    ).body;
+    assert.ok(page.items.some((r: { id: string }) => r.id === tour.snapshotId));
     await send(tourism, 'post', `/reviews/${tour.snapshotId}/decisions`, decision)
       .set('X-Tenant-ID', tourism.tenant)
       .expect(201);
@@ -1461,16 +2159,34 @@ test('PR-06 import preview lineage is scoped, keyed and applied only with matchi
   ).body;
   assert.equal(preview.rows.length, 1);
   assert.equal(preview.errors.length, 0);
-  const saved = (
-    await send(preparer, 'put', `/cases/${c.id}`, {
-      expectedVersion: 1,
-      payload: { ...c.payload, travellers: preview.rows },
-      importBatchId: preview.batchId,
-    }).expect(200)
-  ).body;
+  const importRequest = {
+    expectedVersion: 1,
+    payload: { ...c.payload, travellers: preview.rows },
+    importBatchId: preview.batchId,
+  };
+  const [savedResponse, simultaneousResponse] = await Promise.all([
+    send(preparer, 'put', `/cases/${c.id}`, importRequest).expect(200),
+    send(preparer, 'put', `/cases/${c.id}`, importRequest).expect(200),
+  ]);
+  const saved = savedResponse.body;
+  assert.equal(simultaneousResponse.body.version, 2);
   assert.equal(saved.imports[0].appliedVersion, 2);
   assert.equal(saved.imports[0].sourceKind, 'csv');
+  assert.equal(saved.imports[0].selectedSourceRows, null);
   assert.ok(!JSON.stringify(saved.imports).includes('TEST-IMPORT'));
+  const replay = (await send(preparer, 'put', `/cases/${c.id}`, importRequest).expect(200)).body;
+  assert.equal(replay.version, 2);
+  assert.equal(replay.imports[0].appliedVersion, 2);
+  assert.equal(
+    (
+      await db.pool.query(
+        "SELECT count(*)::int AS n FROM audit_events WHERE case_id=$1 AND action='manifest.import.applied'",
+        [c.id],
+      )
+    ).rows[0].n,
+    1,
+  );
+  await send(operator, 'put', `/cases/${c.id}`, importRequest).expect(409);
   const stored = (
     await db.pool.query('SELECT source_digest,rows_digest FROM import_batches WHERE id=$1', [
       preview.batchId,
@@ -1504,6 +2220,179 @@ test('PR-06 import preview lineage is scoped, keyed and applied only with matchi
       (await client.query('SELECT 1 FROM import_batches WHERE id=$1', [preview.batchId])).rowCount,
       0,
     ),
+  );
+  const changed = (
+    await send(preparer, 'put', `/cases/${c.id}`, {
+      expectedVersion: 2,
+      payload: { ...saved.payload, destination: 'Vang Vieng' },
+    }).expect(200)
+  ).body;
+  assert.equal(changed.version, 3);
+  await send(preparer, 'put', `/cases/${c.id}`, importRequest).expect(409);
+});
+
+test('case import history pages older batches without exposing another tenant or source values', async () => {
+  const operator = await actor(2),
+    unrelated = await actor(5),
+    c = await create(operator, 'group'),
+    csv =
+      'name,nationality,birthDate,documentNumber\nSynthetic History,LA,1990-01-01,TEST-HISTORY\n';
+  const ids: string[] = [];
+  for (let i = 0; i < 12; i++) {
+    const preview = (
+      await send(operator, 'post', '/imports/preview', {
+        caseId: c.id,
+        sourceKind: 'csv',
+        csv,
+      }).expect(201)
+    ).body;
+    ids.push(preview.batchId);
+  }
+  const detail = (await operator.agent.get(`/api/v1/cases/${c.id}`).expect(200)).body;
+  assert.equal(detail.imports.length, 10);
+  assert.ok(detail.importsNextCursor);
+  await send(operator, 'post', '/imports/preview', {
+    caseId: c.id,
+    sourceKind: 'csv',
+    csv,
+  }).expect(201);
+  const older = (
+    await operator.agent
+      .get(`/api/v1/cases/${c.id}/imports?cursor=${encodeURIComponent(detail.importsNextCursor)}`)
+      .expect(200)
+  ).body;
+  assert.deepEqual(
+    older.items.map((item: { id: string }) => item.id),
+    ids.slice(0, 2).reverse(),
+  );
+  assert.equal(older.nextCursor, null);
+  assert.ok(!JSON.stringify({ detail: detail.imports, older }).includes('TEST-HISTORY'));
+  await unrelated.agent.get(`/api/v1/cases/${c.id}/imports`).expect(404);
+  await operator.agent.get(`/api/v1/cases/${c.id}/imports?cursor=invalid`).expect(400);
+  await operator.agent
+    .get(
+      `/api/v1/cases/${c.id}/imports?cursor=${encodeURIComponent('2026-02-30T00:00:00.000000Z|' + ids[0])}`,
+    )
+    .expect(400);
+});
+test('invalid manifest preview counts unique valid rows but cannot apply a partial roster', async () => {
+  const operator = await actor(2),
+    c = await create(operator, 'group');
+  const preview = (
+    await send(operator, 'post', '/imports/preview', {
+      caseId: c.id,
+      sourceKind: 'csv',
+      csv: 'name,nationality,birthDate,documentNumber\nSynthetic A,LA,1990-01-01,TEST-DUPLICATE\nSynthetic B,LA,1990-01-01,TEST-DUPLICATE\n',
+    }).expect(201)
+  ).body;
+  assert.equal(preview.rows.length, 1);
+  assert.equal(preview.errors.length, 1);
+  await send(operator, 'put', `/cases/${c.id}`, {
+    expectedVersion: c.version,
+    payload: { ...c.payload, travellers: preview.rows },
+    importBatchId: preview.batchId,
+  }).expect(409);
+  const current = (await operator.agent.get(`/api/v1/cases/${c.id}`).expect(200)).body;
+  assert.equal(current.version, c.version);
+  assert.equal(current.imports[0].acceptedCount, 1);
+  assert.equal(current.imports[0].errorCount, 1);
+  assert.equal(current.imports[0].appliedVersion, null);
+});
+test('selected valid preview rows apply atomically while invalid and unselected rows stay out', async () => {
+  const operator = await actor(2),
+    preparer = await actor(7),
+    c = await create(operator, 'group');
+  const preview = (
+    await send(operator, 'post', '/imports/preview', {
+      caseId: c.id,
+      sourceKind: 'csv',
+      csv: [
+        'name,nationality,birthDate,documentNumber',
+        'Synthetic A,LA,1990-01-01,TEST-SELECT-A',
+        'Invalid B,11,1990-01-01,TEST-SELECT-B',
+        'Synthetic C,LA,1990-01-01,TEST-SELECT-C',
+        'Synthetic D,LA,1990-01-01,TEST-SELECT-D',
+      ].join('\n'),
+    }).expect(201)
+  ).body;
+  assert.equal(preview.rows.length, 3);
+  assert.equal(preview.errors.length, 1);
+  assert.deepEqual(preview.sourceRows, [2, 4, 5]);
+  assert.equal(preview.rowProofs.length, 3);
+  const selected = [0, 2];
+  const request = {
+    expectedVersion: c.version,
+    payload: { ...c.payload, travellers: selected.map((index) => preview.rows[index]) },
+    importBatchId: preview.batchId,
+    importSelection: selected.map((index) => ({
+      index,
+      sourceRow: preview.sourceRows[index],
+      proof: preview.rowProofs[index],
+    })),
+  };
+  await send(preparer, 'put', `/cases/${c.id}`, request).expect(409);
+  await send(operator, 'put', `/cases/${c.id}`, {
+    ...request,
+    payload: {
+      ...request.payload,
+      travellers: [{ ...preview.rows[0], name: 'Changed A' }, preview.rows[2]],
+    },
+  }).expect(409);
+  await send(operator, 'put', `/cases/${c.id}`, {
+    ...request,
+    importSelection: [request.importSelection[0], request.importSelection[0]],
+  }).expect(409);
+  await send(operator, 'put', `/cases/${c.id}`, {
+    ...request,
+    importSelection: [{ ...request.importSelection[0], sourceRow: 3 }, request.importSelection[1]],
+  }).expect(409);
+  const saved = (await send(operator, 'put', `/cases/${c.id}`, request).expect(200)).body;
+  assert.deepEqual(
+    saved.payload.travellers.map((traveller: { name: string }) => traveller.name),
+    ['Synthetic A', 'Synthetic D'],
+  );
+  assert.equal(saved.version, c.version + 1);
+  assert.equal(saved.imports[0].appliedVersion, saved.version);
+  assert.deepEqual(saved.imports[0].selectedSourceRows, [2, 5]);
+  const lineage = async () =>
+    (
+      await db.pool.query(
+        'SELECT selected_source_rows,selection_digest FROM import_batches WHERE id=$1',
+        [preview.batchId],
+      )
+    ).rows[0];
+  const applied = await lineage();
+  assert.deepEqual(applied.selected_source_rows, [2, 5]);
+  assert.match(applied.selection_digest, /^[0-9a-f]{64}$/);
+  assert.equal(
+    (await send(operator, 'put', `/cases/${c.id}`, request).expect(200)).body.version,
+    2,
+  );
+  const edited = (
+    await send(operator, 'put', `/cases/${c.id}`, {
+      expectedVersion: saved.version,
+      payload: { ...saved.payload, destination: 'Updated after import' },
+    }).expect(200)
+  ).body;
+  assert.deepEqual(edited.imports[0].selectedSourceRows, [2, 5]);
+  assert.deepEqual(await lineage(), applied);
+  await assert.rejects(
+    db.tx({ userId: user(2), tenantId: operator.tenant }, (client) =>
+      client.query('UPDATE import_batches SET selected_source_rows=$1 WHERE id=$2', [
+        [4],
+        preview.batchId,
+      ]),
+    ),
+  );
+  assert.deepEqual(await lineage(), applied);
+  assert.equal(
+    (
+      await db.pool.query(
+        "SELECT count(*)::int AS n FROM audit_events WHERE case_id=$1 AND action='manifest.import.applied'",
+        [c.id],
+      )
+    ).rows[0].n,
+    1,
   );
 });
 test('individual purchaser can import named friends without creating TeleTour access', async () => {

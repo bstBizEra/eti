@@ -7,6 +7,7 @@ import {
   type Traveller,
   type FieldError,
 } from '../shared/contracts.js';
+import { referenceErrors } from './references.js';
 
 function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
@@ -48,6 +49,7 @@ function validate(input: unknown, requireTour: boolean, requireEntry: boolean): 
     return parsed.error.issues.map((e) => ({ path: e.path.join('.'), message: e.message }));
   const p = parsed.data,
     errors: FieldError[] = [];
+  errors.push(...referenceErrors(p, requireTour));
   if (p.endDate < p.startDate)
     errors.push({ path: 'endDate', message: 'End date must follow the start date.' });
   if (!p.travellers.length)
@@ -72,17 +74,65 @@ function validate(input: unknown, requireTour: boolean, requireEntry: boolean): 
       errors.push({ path: 'entryPoint', message: 'Entry point is required.' });
     if (requireEntry && !p.exitPoint)
       errors.push({ path: 'exitPoint', message: 'Exit point is required.' });
-    for (const field of ['companyLicence', 'guideLicence', 'vehicleLicence'] as const) {
+    for (const field of ['companyLicence', 'guideLicence'] as const) {
       if (!p[field])
         errors.push({ path: field, message: 'Licence details are required for group review.' });
       else if (p[field].expiresOn < p.endDate)
         errors.push({ path: field, message: 'Licence must be valid through the trip.' });
     }
+    if (p.vehicles && p.vehicleLicence)
+      errors.push({ path: 'vehicles', message: 'Use one vehicle assignment format.' });
+    if (!p.vehicles && !p.vehicleLicence)
+      errors.push({ path: 'vehicles', message: 'Add vehicle assignments for every traveller.' });
+    if (p.vehicleLicence && p.vehicleLicence.expiresOn < p.endDate)
+      errors.push({ path: 'vehicleLicence', message: 'Licence must be valid through the trip.' });
     if (p.vehicleLicence && p.vehicleLicence.capacity < p.travellers.length)
       errors.push({
         path: 'vehicleLicence',
         message: 'Vehicle capacity is below the traveller count.',
       });
+    if (p.vehicles) {
+      const roster = new Set(p.travellers.map((row) => row.membershipId));
+      const assigned = new Set<string>();
+      const vehicleNumbers = new Set<string>();
+      if (roster.has(undefined) || roster.size !== p.travellers.length)
+        errors.push({
+          path: 'travellers',
+          message: 'Vehicle assignments need unique saved traveller IDs.',
+        });
+      p.vehicles.forEach((vehicle, index) => {
+        const number = vehicle.number.toUpperCase().replace(/\s/g, '');
+        if (vehicleNumbers.has(number))
+          errors.push({
+            path: `vehicles.${index}.number`,
+            message: 'Vehicle licence is duplicated.',
+          });
+        vehicleNumbers.add(number);
+        if (vehicle.expiresOn < p.endDate)
+          errors.push({
+            path: `vehicles.${index}.expiresOn`,
+            message: 'Licence must be valid through the trip.',
+          });
+        if (vehicle.travellerIds.length > vehicle.capacity)
+          errors.push({
+            path: `vehicles.${index}.capacity`,
+            message: 'Assigned travellers exceed vehicle capacity.',
+          });
+        vehicle.travellerIds.forEach((id) => {
+          if (!roster.has(id) || assigned.has(id))
+            errors.push({
+              path: `vehicles.${index}.travellerIds`,
+              message: 'Assignment is stale or duplicated.',
+            });
+          assigned.add(id);
+        });
+      });
+      if (assigned.size !== p.travellers.length)
+        errors.push({
+          path: 'vehicles',
+          message: 'Assign every traveller to exactly one vehicle.',
+        });
+    }
     const days = Math.round((Date.parse(p.endDate) - Date.parse(p.startDate)) / 86400000) + 1;
     const unique = new Set(p.itinerary.map((d) => d.date));
     if (
@@ -108,48 +158,103 @@ function validate(input: unknown, requireTour: boolean, requireEntry: boolean): 
   }
   return errors;
 }
-export function parseManifest(csv: string): { rows: Traveller[]; errors: FieldError[] } {
+export function parseManifest(csv: string): {
+  rows: Traveller[];
+  errors: FieldError[];
+  sourceRows: number[];
+} {
   if (Buffer.byteLength(csv) > 512000)
-    return { rows: [], errors: [{ path: 'file', message: 'CSV exceeds 500 KB.' }] };
-  let raw: unknown[];
+    return { rows: [], errors: [{ path: 'file', message: 'CSV exceeds 500 KB.' }], sourceRows: [] };
+  let raw: { record: Record<string, string>; info: { lines: number } }[];
+  let invalidHeader = false;
   try {
     raw = parse(csv, {
-      columns: true,
+      columns: (header: string[]) => {
+        const names = header.map((name) => name.trim()),
+          expected = new Set(['name', 'nationality', 'birthDate', 'documentNumber']);
+        if (
+          names.length !== expected.size ||
+          new Set(names).size !== expected.size ||
+          names.some((name) => !expected.has(name))
+        ) {
+          invalidHeader = true;
+          throw new Error('Invalid manifest header');
+        }
+        return names;
+      },
       bom: true,
       skip_empty_lines: true,
       max_record_size: 2000,
       trim: true,
+      info: true,
     });
   } catch {
     return {
       rows: [],
-      errors: [{ path: 'file', message: 'Malformed CSV. Use the supplied four-column template.' }],
+      errors: [
+        {
+          path: 'file',
+          message: invalidHeader
+            ? 'Use the supplied four-column template without duplicate or unknown headers.'
+            : 'Malformed CSV. Use the supplied four-column template.',
+        },
+      ],
+      sourceRows: [],
     };
   }
   if (raw.length > 1000)
     return {
       rows: [],
       errors: [{ path: 'file', message: 'Maximum 1,000 travellers per import.' }],
+      sourceRows: [],
     };
   const rows: Traveller[] = [],
     errors: FieldError[] = [],
+    sourceRows: number[] = [],
     seen = new Set<string>();
-  raw.forEach((r, i) => {
-    const p = travellerSchema.safeParse(r);
+  let quotedCrLf = 0;
+  const guidance = {
+    name: 'Enter a full name (2–160 characters).',
+    nationality: 'Use a two-letter nationality code.',
+    birthDate: 'Use a valid date in YYYY-MM-DD format.',
+    documentNumber: 'Enter a travel document number (3–40 characters).',
+  };
+  raw.forEach(({ record, info }) => {
+    const fields = Object.values(record);
+    // csv-parse counts both bytes of a quoted CRLF; report the record's first physical line.
+    quotedCrLf += fields.reduce((n, value) => n + (value.match(/\r\n/g)?.length ?? 0), 0);
+    const row =
+      info.lines -
+      quotedCrLf -
+      fields.reduce((n, value) => n + (value.match(/\r\n|\r|\n/g)?.length ?? 0), 0);
+    const p = travellerSchema.safeParse(record);
     if (!p.success) {
-      errors.push({
-        path: `row ${i + 2}`,
-        message: 'Check name, two-letter nationality, birthDate and documentNumber.',
-      });
+      const invalidFields = new Set<string>();
+      for (const issue of p.error.issues) {
+        const field = String(issue.path[0]);
+        if (invalidFields.has(field)) continue;
+        invalidFields.add(field);
+        errors.push({
+          path: `row ${row}.${field}`,
+          message:
+            guidance[field as keyof typeof guidance] ?? 'Check this row against the template.',
+        });
+      }
       return;
     }
     const identity = `${p.data.nationality}:${p.data.documentNumber.toUpperCase().replace(/\s/g, '')}`;
-    if (seen.has(identity))
-      errors.push({ path: `row ${i + 2}`, message: 'Duplicate traveller document.' });
+    if (seen.has(identity)) {
+      errors.push({
+        path: `row ${row}.documentNumber`,
+        message: 'Duplicate traveller document in this file.',
+      });
+      return;
+    }
     seen.add(identity);
     rows.push(p.data);
+    sourceRows.push(row);
   });
-  return { rows, errors };
+  return { rows, errors, sourceRows };
 }
 export function reviewerProjection(p: Application) {
   return {
@@ -168,5 +273,14 @@ export function reviewerProjection(p: Application) {
           provenance: 'DECLARED_UNVERIFIED',
         }
       : null,
+    vehicles:
+      p.vehicles?.map((vehicle) => ({
+        expiresOn: vehicle.expiresOn,
+        capacity: vehicle.capacity,
+        travellerIndexes: vehicle.travellerIds.map((id) =>
+          p.travellers.findIndex((row) => row.membershipId === id),
+        ),
+        provenance: 'DECLARED_UNVERIFIED',
+      })) ?? null,
   };
 }

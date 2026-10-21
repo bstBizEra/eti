@@ -1,13 +1,30 @@
 import { useEffect, useState } from 'react';
 import { ListChecks, ChevronRight, Check, ArrowLeft, FileCheck2 } from 'lucide-react';
-import { api, date, type Review, type ActionProps } from './lib';
+import { api, date, type ReviewPage, type ActionProps } from './lib';
 import { Field, Badge, PageHeading } from './components';
-export function ReviewWorkspace({ reviews, me, busy, act }: ActionProps & { reviews: Review[] }) {
+export function ReviewWorkspace({
+  page,
+  pageNumber,
+  onStatus,
+  onReference,
+  onPage,
+  me,
+  busy,
+  act,
+}: ActionProps & {
+  page: ReviewPage;
+  pageNumber: number;
+  onStatus: (status: ReviewPage['status'], reference: string) => void;
+  onReference: (reference: string) => void;
+  onPage: (cursor: string | null) => void;
+}) {
+  const reviews = page.items;
   const [selected, setSelected] = useState<string | null>(null),
+    [draftReference, setDraftReference] = useState(page.reference),
+    [decisionRecorded, setDecisionRecorded] = useState(false),
     [reason, setReason] = useState(''),
     [outcome, setOutcome] = useState('DEMO_APPROVED');
-  const review = reviews.find((r) => r.id === selected),
-    pending = reviews.filter((r) => !r.decisions.some((d) => d.stage === me.role));
+  const review = reviews.find((r) => r.id === selected);
   useEffect(() => {
     setReason('');
     setOutcome('DEMO_APPROVED');
@@ -21,8 +38,49 @@ export function ReviewWorkspace({ reviews, me, busy, act }: ActionProps & { revi
       <PageHeading
         eyebrow="ASSIGNED CASES ONLY"
         title={me.role === 'tourism' ? 'Tourism review desk' : 'Security review desk'}
-        subtitle={`${pending.length} pending ${pending.length === 1 ? 'review' : 'reviews'}. Each decision applies to one frozen version.`}
+        subtitle={`${page.total} assigned versions · page ${pageNumber}, ${reviews.length} shown. Each decision applies to one frozen version.`}
       />
+      <form
+        className="panel list-filters"
+        onSubmit={(event) => {
+          event.preventDefault();
+          onReference(draftReference.trim().toUpperCase());
+        }}
+      >
+        <label>
+          Review status{' '}
+          <select
+            value={page.status}
+            onChange={(event) =>
+              onStatus(
+                event.target.value as ReviewPage['status'],
+                draftReference.trim().toUpperCase(),
+              )
+            }
+          >
+            <option value="all">All assigned</option>
+            <option value="pending">Pending this stage</option>
+            <option value="decided">Decided this stage</option>
+          </select>
+        </label>
+        <label>
+          Case reference{' '}
+          <input
+            value={draftReference}
+            maxLength={40}
+            onChange={(event) => setDraftReference(event.target.value)}
+            placeholder="ET-2026-XXXXXXXX"
+          />
+        </label>
+        <button className="button secondary" type="submit">
+          Find assigned case
+        </button>
+        {page.reference && (
+          <button className="button secondary" type="button" onClick={() => onReference('')}>
+            Clear reference
+          </button>
+        )}
+      </form>
       {review ? (
         <>
           <button className="back-link" onClick={() => setSelected(null)}>
@@ -35,11 +93,31 @@ export function ReviewWorkspace({ reviews, me, busy, act }: ActionProps & { revi
                 {review.reference} · VERSION {review.version}
               </span>
               <h2>{review.payload.destination}</h2>
+              {review.payload.destinationPlace && (
+                <p>
+                  Destination: {review.payload.destinationPlace.province.en} /{' '}
+                  {review.payload.destinationPlace.district.en} /{' '}
+                  {review.payload.destinationPlace.village.en} · reference{' '}
+                  {review.payload.destinationPlace.catalogVersion}
+                </p>
+              )}
               <p>
                 {date(review.payload.startDate)} – {date(review.payload.endDate)}
               </p>
-              {review.payload.entryPoint && <p>Entry point: {review.payload.entryPoint}</p>}
-              {review.payload.exitPoint && <p>Exit point: {review.payload.exitPoint}</p>}
+              {review.payload.entryPoint && (
+                <p>
+                  Planned entry Border of Access: {review.payload.entryPoint}
+                  {review.payload.entryBorder &&
+                    ` · ${review.payload.entryBorder.crossingType}, ${review.payload.entryBorder.province} · reference ${review.payload.entryBorder.catalogVersion}`}
+                </p>
+              )}
+              {review.payload.exitPoint && (
+                <p>
+                  Planned exit Border of Access: {review.payload.exitPoint}
+                  {review.payload.exitBorder &&
+                    ` · ${review.payload.exitBorder.crossingType}, ${review.payload.exitBorder.province} · reference ${review.payload.exitBorder.catalogVersion}`}
+                </p>
+              )}
               <h3>Travellers · permitted fields</h3>
               <div className="review-travellers">
                 {review.payload.travellers.map((t, i) => (
@@ -51,11 +129,29 @@ export function ReviewWorkspace({ reviews, me, busy, act }: ActionProps & { revi
                 ))}
               </div>
               <h3>Licence declarations</h3>
-              {(['companyLicence', 'guideLicence', 'vehicleLicence'] as const).map((k) => (
+              {(['companyLicence', 'guideLicence'] as const).map((k) => (
                 <p key={k} className="licence-status">
                   <span>
                     {k.replace('Licence', '')} · valid until{' '}
                     {review.payload[k]?.expiresOn ?? 'Missing'}
+                  </span>
+                  <Badge value="UNVERIFIED" />
+                </p>
+              ))}
+              {review.payload.vehicleLicence && (
+                <p className="licence-status">
+                  <span>
+                    Vehicle · valid until {review.payload.vehicleLicence.expiresOn} ·{' '}
+                    {review.payload.vehicleLicence.capacity} seats
+                  </span>
+                  <Badge value="UNVERIFIED" />
+                </p>
+              )}
+              {review.payload.vehicles?.map((vehicle, index) => (
+                <p className="licence-status" key={index}>
+                  <span>
+                    Vehicle {index + 1} · valid until {vehicle.expiresOn} · {vehicle.capacity} seats
+                    · travellers {vehicle.travellerIndexes.map((i) => i + 1).join(', ')}
                   </span>
                   <Badge value="UNVERIFIED" />
                 </p>
@@ -68,6 +164,14 @@ export function ReviewWorkspace({ reviews, me, busy, act }: ActionProps & { revi
                   <small>
                     Meals: {d.meals} · Stay: {d.stay} · Shopping: {d.shopping}
                   </small>
+                  {d.stayPlace && (
+                    <small>
+                      {' '}
+                      · Location: {d.stayPlace.province.en} / {d.stayPlace.district.en} /{' '}
+                      {d.stayPlace.village.en} · village {d.stayPlace.village.id} · reference{' '}
+                      {d.stayPlace.catalogVersion}
+                    </small>
+                  )}
                 </div>
               ))}
               <p className="fineprint">
@@ -91,13 +195,14 @@ export function ReviewWorkspace({ reviews, me, busy, act }: ActionProps & { revi
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
-                    void act(() =>
-                      api(`/reviews/${review.id}/decisions`, me, 'POST', {
+                    void act(async () => {
+                      await api(`/reviews/${review.id}/decisions`, me, 'POST', {
                         snapshotHash: review.snapshotHash,
                         outcome,
                         reason,
-                      }),
-                    );
+                      });
+                      if (page.status === 'pending') setDecisionRecorded(true);
+                    });
                   }}
                 >
                   <Field label="Outcome">
@@ -130,10 +235,22 @@ export function ReviewWorkspace({ reviews, me, busy, act }: ActionProps & { revi
         </>
       ) : (
         <div className="panel">
+          {decisionRecorded && (
+            <p className="success-copy" role="status">
+              Decision recorded. Find this version under Decided this stage.
+            </p>
+          )}
           {reviews.length ? (
             <div className="review-queue">
               {reviews.map((r) => (
-                <button key={r.id} className="review-queue-row" onClick={() => setSelected(r.id)}>
+                <button
+                  key={r.id}
+                  className="review-queue-row"
+                  onClick={() => {
+                    setSelected(r.id);
+                    setDecisionRecorded(false);
+                  }}
+                >
                   <span className="case-icon">
                     <FileCheck2 size={21} />
                   </span>
@@ -155,10 +272,38 @@ export function ReviewWorkspace({ reviews, me, busy, act }: ActionProps & { revi
               <span className="empty-icon">
                 <ListChecks size={29} />
               </span>
-              <h3>You’re all caught up</h3>
-              <p>Assigned submitted snapshots will appear here. Unassigned cases remain private.</p>
+              <h3>
+                {page.total
+                  ? 'No versions on this page'
+                  : page.reference
+                    ? 'No assigned case matches this reference'
+                    : 'You’re all caught up'}
+              </h3>
+              <p>
+                {page.total
+                  ? 'Use Previous to return to assigned versions.'
+                  : page.reference
+                    ? 'Check the reference or clear the filter. Unassigned cases remain private.'
+                    : 'Assigned submitted snapshots will appear here. Unassigned cases remain private.'}
+              </p>
             </div>
           )}
+          <div className="page-controls">
+            <button
+              className="button secondary"
+              disabled={pageNumber === 1}
+              onClick={() => onPage(null)}
+            >
+              Previous
+            </button>
+            <button
+              className="button secondary"
+              disabled={page.nextCursor === null}
+              onClick={() => onPage(page.nextCursor)}
+            >
+              Next
+            </button>
+          </div>
         </div>
       )}
     </>
