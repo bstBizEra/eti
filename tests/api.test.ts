@@ -369,6 +369,18 @@ test('platform admin manages synthetic organizations and memberships without cas
       .set('X-CSRF-Token', session.csrf)
       .send({})
       .expect(403);
+    await admin
+      .post(`/api/v1/quotes/${randomUUID()}/payment`)
+      .set('Origin', origin)
+      .set('X-CSRF-Token', session.csrf)
+      .send({ idempotencyKey: randomUUID(), method: 'card' })
+      .expect(403);
+    await admin
+      .post(`/api/v1/payments/${randomUUID()}/simulate`)
+      .set('Origin', origin)
+      .set('X-CSRF-Token', session.csrf)
+      .send({ outcome: 'success' })
+      .expect(403);
     await db.tx({ userId: id, tenantId: '' }, async (client) => {
       assert.equal((await client.query('SELECT id FROM cases')).rowCount, 0);
       assert.equal((await client.query('SELECT id FROM insurer_tasks')).rowCount, 0);
