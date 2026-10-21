@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, request } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { readFile } from 'node:fs/promises';
 
@@ -106,6 +106,170 @@ test('retail dates highlight proposed bands and friends can be imported without 
   await page.getByRole('button', { name: 'Save draft' }).click();
   await expect(page.getByText('Your saved draft passes the application checks.')).toBeVisible();
   await expect(page.getByText('TeleTour Contract')).toHaveCount(0);
+});
+
+test('group operator can submit and amend TeleTour on desktop and phone', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel('Demonstration account').selectOption({ label: 'Sone · tour operator' });
+  await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
+  const me = await (await page.request.get('/api/v1/me')).json();
+  const created = await page.request.post('/api/v1/cases', {
+    headers: { Origin: 'http://127.0.0.1:5182', 'X-CSRF-Token': me.csrf },
+    data: {
+      kind: 'group',
+      destination: 'TeleTour-first browser journey',
+      startDate: '2026-12-01',
+      endDate: '2026-12-01',
+      travellers: [
+        {
+          name: 'Synthetic Group Traveller',
+          nationality: 'LA',
+          birthDate: '1990-01-01',
+          documentNumber: 'TEST-TOUR-FIRST',
+        },
+      ],
+      itinerary: [
+        {
+          date: '2026-12-01',
+          route: 'Vientiane to Luang Prabang',
+          meals: 'Lunch',
+          stay: 'Guesthouse',
+          shopping: 'None',
+        },
+      ],
+      companyLicence: { number: 'TEST-COMPANY', expiresOn: '2027-01-01' },
+      guideLicence: { number: 'TEST-GUIDE', expiresOn: '2027-01-01' },
+      vehicleLicence: { number: 'TEST-CAR', expiresOn: '2027-01-01', capacity: 10 },
+    },
+  });
+  expect(created.ok(), await created.text()).toBe(true);
+  const c = await created.json();
+  await page.goto('/#case/' + c.id);
+  const tour = page.locator('#teletour');
+  await expect(tour.getByRole('heading', { name: 'TeleTour Contract' })).toBeVisible();
+  await tour.getByLabel('Entry point').fill('Wattay airport');
+  await tour.getByLabel('Exit point').fill('Friendship Bridge');
+  await tour.getByRole('button', { name: 'Review TeleTour version' }).click();
+  await tour.getByRole('button', { name: 'Confirm and submit version' }).click();
+  await expect(tour.getByText('TeleTour version 1')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Shared trip and roster frozen' })).toBeVisible();
+  await expect(page.locator('#verification img')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.locator('#verification a').first().click();
+  await expect(page.getByRole('heading', { name: 'Insurance status' })).toBeVisible();
+  await expect(page.getByText('Not started')).toBeVisible();
+  await expect(page.getByText('No real coverage or permit')).toBeVisible();
+  const audit = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  expect(audit.violations.map((v) => v.id)).toEqual([]);
+  const first = await (await page.request.get(`/api/v1/cases/${c.id}`)).json();
+  const reviewer = await request.newContext({ baseURL: 'http://127.0.0.1:5182' });
+  try {
+    await reviewer.post('/api/v1/auth/dev', {
+      headers: { Origin: 'http://127.0.0.1:5182' },
+      data: { userId: '00000000-0000-4000-8000-000000000003' },
+    });
+    const reviewerMe = await (await reviewer.get('/api/v1/me')).json();
+    const returned = await reviewer.post(`/api/v1/reviews/${first.tour.snapshotId}/decisions`, {
+      headers: { Origin: 'http://127.0.0.1:5182', 'X-CSRF-Token': reviewerMe.csrf },
+      data: {
+        snapshotHash: first.tour.snapshotHash,
+        outcome: 'RETURNED',
+        reason: 'Correct the roster',
+      },
+    });
+    expect(returned.ok(), await returned.text()).toBe(true);
+  } finally {
+    await reviewer.dispose();
+  }
+  await page.goto('/#case/' + c.id);
+  await page.getByLabel('Full name', { exact: true }).fill('Corrected Group Traveller');
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  await expect(page.getByText('Corrected Group Traveller')).toBeVisible();
+  await tour.getByRole('button', { name: 'Review TeleTour version' }).click();
+  await tour.getByRole('button', { name: 'Confirm and submit version' }).click();
+  await expect(tour.getByText('TeleTour version 2')).toBeVisible();
+  const amended = await (await page.request.get(`/api/v1/cases/${c.id}`)).json();
+  expect(amended.tour.payload.travellers[0].name).toBe('Corrected Group Traveller');
+  expect(amended.verification[0].token).toBe(first.verification[0].token);
+});
+
+test('insurer portal shows only its assigned synthetic pre-review summaries', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel('Demonstration account').selectOption({ label: 'Sone · tour operator' });
+  await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
+  const me = await (await page.request.get('/api/v1/me')).json();
+  const headers = { Origin: 'http://127.0.0.1:5182', 'X-CSRF-Token': me.csrf };
+  const created = await page.request.post('/api/v1/cases', {
+    headers,
+    data: {
+      kind: 'group',
+      destination: 'Synthetic insurer queue trip',
+      startDate: '2026-12-01',
+      endDate: '2026-12-01',
+      travellers: [
+        {
+          name: 'Synthetic Insurer Traveller',
+          nationality: 'LA',
+          birthDate: '1990-01-01',
+          documentNumber: 'TEST-INSURER-PORTAL',
+        },
+      ],
+      itinerary: [],
+    },
+  });
+  expect(created.ok(), await created.text()).toBe(true);
+  const c = await created.json();
+  const submitted = await page.request.post(`/api/v1/cases/${c.id}/submit`, {
+    headers,
+    data: { expectedVersion: c.version, idempotencyKey: crypto.randomUUID(), attested: true },
+  });
+  expect(submitted.ok(), await submitted.text()).toBe(true);
+  const quoted = await page.request.post(`/api/v1/cases/${c.id}/quotes`, {
+    headers,
+    data: { productId: 'gold-demo', insurerId: 'demo-a' },
+  });
+  expect(quoted.ok(), await quoted.text()).toBe(true);
+  const q = (await quoted.json()).quotes[0];
+  const accepted = await page.request.post(`/api/v1/quotes/${q.id}/accept`, {
+    headers,
+    data: { termsVersion: q.termsVersion, accepted: true },
+  });
+  expect(accepted.ok(), await accepted.text()).toBe(true);
+  const payment = await page.request.post(`/api/v1/quotes/${q.id}/payment`, {
+    headers,
+    data: { idempotencyKey: crypto.randomUUID(), method: 'card' },
+  });
+  expect(payment.ok(), await payment.text()).toBe(true);
+  const paid = await page.request.post(`/api/v1/payments/${(await payment.json()).id}/simulate`, {
+    headers,
+    data: { outcome: 'success' },
+  });
+  expect(paid.ok(), await paid.text()).toBe(true);
+  await page
+    .getByLabel('Switch demonstration account')
+    .selectOption({ label: 'Insurer A · demo portal' });
+  await expect(page.getByRole('heading', { name: 'Insurer pre-review queue' })).toBeVisible();
+  await expect(page.getByText(c.reference)).toBeVisible();
+  await expect(page.locator('#main-content')).not.toContainText('Synthetic Insurer Traveller');
+  await page.route('**/api/v1/insurer/tasks', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 350));
+    await route.fulfill({
+      status: 503,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: { message: 'Synthetic insurer queue unavailable' } }),
+    });
+  });
+  await page
+    .getByLabel('Switch demonstration account')
+    .selectOption({ label: 'Insurer B · demo portal' });
+  await expect(page.locator('#main-content')).not.toContainText(c.reference);
+  await expect(page.getByText('Synthetic insurer queue unavailable')).toBeVisible();
+  await expect(page.getByText('Insurer queue could not be loaded.')).toBeVisible();
+  await expect(page.getByText('No pre-review tasks')).toHaveCount(0);
+  await expect(page.locator('#main-content')).not.toContainText(c.reference);
+  await page.unroute('**/api/v1/insurer/tasks');
 });
 
 test('workspace choice and partial Lao language stay explicit, with sign-out on both layouts', async ({
@@ -258,22 +422,19 @@ test('assigned officer returns a snapshot without exposing raw identity fields',
       })
     ).ok(),
   ).toBe(true);
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Run demonstration bind' })).toHaveCount(0);
   expect(
     (
       await page.request.post(`/api/v1/cases/${c.id}/simulate-bind`, {
         headers,
         data: { quoteId: quote.id, idempotencyKey: crypto.randomUUID(), outcome: 'confirm' },
       })
-    ).ok(),
-  ).toBe(true);
+    ).status(),
+  ).toBe(409);
   await page.reload();
   await expect(page.getByRole('heading', { name: 'TeleTour Contract' })).toBeVisible();
-  await expect(page.locator('#verification img')).toBeVisible();
-  await page.locator('#verification a').first().click();
-  await expect(page.getByRole('heading', { name: 'Insurance status' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'TeleTour status' })).toBeVisible();
-  await expect(page.getByText('No real coverage or permit')).toBeVisible();
-  await page.goto('/#case/' + c.id);
+  await expect(page.locator('#verification img')).toHaveCount(0);
   const tour = page.locator('#teletour');
   await tour.getByLabel('Entry point').fill('Wattay airport');
   await tour.getByLabel('Exit point').fill('Friendship Bridge');
@@ -281,8 +442,15 @@ test('assigned officer returns a snapshot without exposing raw identity fields',
   await tour.getByLabel('Route').fill('Vientiane to Luang Prabang');
   await tour.getByLabel('Meals').fill('Lunch');
   await tour.getByLabel('Accommodation').fill('Guesthouse');
-  await tour.getByRole('button', { name: 'Submit TeleTour version' }).click();
+  await tour.getByRole('button', { name: 'Review TeleTour version' }).click();
+  await tour.getByRole('button', { name: 'Confirm and submit version' }).click();
   await expect(tour.getByText('TeleTour version 1')).toBeVisible();
+  await expect(page.locator('#verification img')).toBeVisible();
+  await page.locator('#verification a').first().click();
+  await expect(page.getByRole('heading', { name: 'Insurance status' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'TeleTour status' })).toBeVisible();
+  await expect(page.getByText('No real coverage or permit')).toBeVisible();
+  await page.goto('/#case/' + c.id);
   await page
     .getByLabel('Switch demonstration account')
     .selectOption({ label: 'Noy · tourism reviewer' });
@@ -299,6 +467,17 @@ test('assigned officer returns a snapshot without exposing raw identity fields',
   await page.getByRole('button', { name: 'Record immutable decision' }).click();
   await expect(
     page.getByText('An immutable decision has been recorded for this stage.'),
+  ).toBeVisible();
+  await page
+    .getByLabel('Switch demonstration account')
+    .selectOption({ label: 'Sone · tour operator' });
+  await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
+  await page.goto('/#case/' + c.id);
+  await expect(page.getByRole('heading', { name: /Officer browser journey/ })).toBeVisible();
+  await expect(
+    page.getByText(
+      /Insurance issuance is blocked; payment cancellation or refund needs a separate assessment/,
+    ),
   ).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   const audit = await new AxeBuilder({ page })

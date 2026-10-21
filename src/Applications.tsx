@@ -63,7 +63,7 @@ export function NewApplication({ me, busy, act }: ActionProps) {
             <p>
               {me.role === 'customer'
                 ? 'For you and the people travelling with you.'
-                : 'Insure the shared traveller roster first, then submit a separate TeleTour contract.'}
+                : 'Start with insurance or TeleTour using one shared trip and traveller roster.'}
             </p>
           </div>
         </div>
@@ -182,7 +182,18 @@ export function ApplicationDetail({
       <div className="detail-layout">
         <section>
           {d.status === 'DRAFT' ? (
-            <DraftEditor detail={d} me={me} busy={busy} act={act} />
+            d.tour && !['RETURNED', 'REJECTED'].includes(d.tour.status) ? (
+              <div className="panel frozen-summary">
+                <h2>Shared trip and roster frozen</h2>
+                <p>
+                  TeleTour version {d.tour.version} uses these {d.travellerCount} travellers. You
+                  can submit insurance from this trip while review continues. Shared details need a
+                  versioned amendment before they can change.
+                </p>
+              </div>
+            ) : (
+              <DraftEditor detail={d} me={me} busy={busy} act={act} />
+            )
           ) : (
             <>
               <div className="panel frozen-summary">
@@ -450,7 +461,7 @@ export function ApplicationDetail({
                             Simulate failure
                           </button>
                         </div>
-                      ) : payment.status === 'SIMULATED_SUCCEEDED' && !d.bind ? (
+                      ) : payment.status === 'SIMULATED_SUCCEEDED' && !d.bind && d.demoBindReady ? (
                         <div className="simulation-controls">
                           <Field label="Demonstration insurer outcome">
                             <select
@@ -490,6 +501,21 @@ export function ApplicationDetail({
                       </span>
                     </div>
                   )}
+                  {d.kind === 'group' && d.provisional && !d.bind && (
+                    <div className="notice" role="status">
+                      <strong>eTI provisional confirmation</strong>
+                      <span>
+                        Demonstration payment received. Insurance issuance is pending; this is not a
+                        policy or coverage.{' '}
+                        {d.insurerTask
+                          ? 'Insurer pre-review is queued in the local portal. External email is not connected.'
+                          : 'Insurer pre-review is not assigned yet.'}{' '}
+                        {d.tour && ['RETURNED', 'REJECTED'].includes(d.tour.status)
+                          ? 'TeleTour needs correction or has been rejected. Insurance issuance is blocked; payment cancellation or refund needs a separate assessment.'
+                          : 'You can continue TeleTour while review is pending.'}
+                      </span>
+                    </div>
+                  )}
                   {d.status === 'DEMO_COMPLETE' && (
                     <button
                       className="button secondary"
@@ -514,54 +540,56 @@ export function ApplicationDetail({
                   )}
                 </div>
               )}
-              {d.kind === 'group' && d.status === 'DEMO_COMPLETE' && (
-                <>
-                  <TourEditor
-                    key={`${d.id}-${d.tour?.version ?? 0}-${d.tour?.status ?? ''}`}
-                    detail={d}
-                    me={me}
-                    busy={busy}
-                    act={act}
-                  />
-                  <div className="panel" id="verification">
-                    <h2>Traveller verification QR</h2>
-                    <p className="muted">
-                      Each traveller has one QR showing separate insurance and TeleTour
-                      demonstration statuses. Share only with an authorised person. No real coverage
-                      or permit is created.
-                    </p>
-                    {d.verification.length < d.travellerCount &&
-                      (me.role === 'submitter' ? (
-                        <button
-                          className="button secondary"
-                          disabled={busy}
-                          onClick={() =>
-                            void act(() =>
-                              api(`/cases/${d.id}/verification-handles`, me, 'POST', {}),
-                            )
-                          }
-                        >
-                          Prepare traveller QR
-                        </button>
-                      ) : (
-                        <p>Ask a submitter in this workspace to prepare the traveller QR.</p>
-                      ))}
-                    <div className="verification-grid">
-                      {d.verification.map(({ token, travellerIndex }) => (
-                        <TravellerQR
-                          key={token}
-                          token={token}
-                          name={
-                            d.payload.travellers[travellerIndex]?.name ??
-                            `Traveller ${travellerIndex + 1}`
-                          }
-                        />
-                      ))}
-                    </div>
-                  </div>
-                </>
-              )}
             </>
+          )}
+          {d.kind === 'group' &&
+            !['TOURISM_REVIEW', 'SECURITY_REVIEW', 'CORRECTION_REQUIRED', 'REJECTED'].includes(
+              d.status,
+            ) && (
+              <TourEditor
+                key={`${d.id}-${d.rosterVersion}-${d.tour?.version ?? 0}-${d.tour?.status ?? ''}`}
+                detail={d}
+                me={me}
+                busy={busy}
+                act={act}
+              />
+            )}
+          {d.kind === 'group' && (d.verification.length > 0 || d.status === 'DEMO_COMPLETE') && (
+            <div className="panel" id="verification">
+              <h2>Traveller verification QR</h2>
+              <p className="muted">
+                Each traveller has one QR showing separate insurance and TeleTour demonstration
+                statuses. Share only with an authorised person. No real coverage or permit is
+                created.
+              </p>
+              {d.verification.length < d.travellerCount &&
+                (me.role === 'submitter' ? (
+                  <button
+                    className="button secondary"
+                    disabled={busy}
+                    onClick={() =>
+                      void act(() => api(`/cases/${d.id}/verification-handles`, me, 'POST', {}))
+                    }
+                  >
+                    Prepare traveller QR
+                  </button>
+                ) : (
+                  <p>Ask a submitter in this workspace to prepare the traveller QR.</p>
+                ))}
+              <div className="verification-grid">
+                {d.verification.map(({ token, travellerIndex, membershipId }) => (
+                  <TravellerQR
+                    key={token}
+                    token={token}
+                    name={
+                      d.payload.travellers.find(
+                        (traveller) => traveller.membershipId === membershipId,
+                      )?.name ?? `Traveller ${travellerIndex + 1}`
+                    }
+                  />
+                ))}
+              </div>
+            </div>
           )}
         </section>
         <aside className="case-aside">
@@ -1010,11 +1038,25 @@ function DraftEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDeta
 
 function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetail }) {
   const tour = detail.tour;
+  const [reviewing, setReviewing] = useState(false);
+  const reviewHeading = useRef<HTMLHeadingElement>(null);
+  const entryInput = useRef<HTMLInputElement>(null);
+  const reviewed = useRef(false);
   const [p, setP] = useState<Application>(() => ({
     ...detail.payload,
     ...tour?.payload,
-    itinerary: tour?.payload.itinerary ?? [],
+    startDate: detail.payload.startDate,
+    endDate: detail.payload.endDate,
+    destination: detail.payload.destination,
+    travellers: detail.payload.travellers,
+    itinerary: tour?.payload.itinerary ?? detail.payload.itinerary,
   }));
+  useEffect(() => {
+    if (reviewing) {
+      reviewed.current = true;
+      reviewHeading.current?.focus();
+    } else if (reviewed.current) entryInput.current?.focus();
+  }, [reviewing]);
   const editable =
     me.role === 'submitter' && (!tour || ['RETURNED', 'REJECTED'].includes(tour.status));
   function generateDays() {
@@ -1047,7 +1089,7 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
         <Badge value={tour?.status ?? 'NOT_SUBMITTED'} />
       </div>
       <p className="muted">
-        The frozen insurance trip and {p.travellers.length} traveller
+        The shared trip and {p.travellers.length} traveller
         {p.travellers.length === 1 ? '' : 's'} are reused. Each TeleTour submission creates a
         separate immutable version. Local reviewer decisions are demonstrations, not government
         permits.
@@ -1076,23 +1118,17 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
       {me.role === 'preparer' && (
         <p>Only a submitter in this workspace can submit a TeleTour version.</p>
       )}
-      {editable && (
+      {editable && !reviewing && (
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            void act(() =>
-              api(`/cases/${detail.id}/teletour`, me, 'POST', {
-                expectedVersion: tour?.version ?? 0,
-                idempotencyKey: crypto.randomUUID(),
-                attested: true,
-                payload: p,
-              }),
-            );
+            setReviewing(true);
           }}
         >
           <div className="form-grid">
             <Field label="Entry point">
               <input
+                ref={entryInput}
                 required
                 minLength={2}
                 maxLength={160}
@@ -1229,10 +1265,106 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
               </div>
             </fieldset>
           ))}
-          <button className="button primary" disabled={busy || p.itinerary.length === 0}>
-            Submit TeleTour version <ArrowUpRight size={16} />
+          <button
+            className="button primary"
+            disabled={busy || p.itinerary.length !== travelDays(p.startDate, p.endDate)}
+          >
+            Review TeleTour version <ArrowUpRight size={16} />
           </button>
         </form>
+      )}
+      {editable && reviewing && (
+        <div role="region" aria-labelledby="tour-review-title">
+          <h3 id="tour-review-title" ref={reviewHeading} tabIndex={-1}>
+            Review TeleTour version {(tour?.version ?? 0) + 1}
+          </h3>
+          <p className="muted">
+            Confirm the shared trip, roster and declared evidence. Submission freezes this version
+            for separate Tourism and Public Security demonstration review.
+          </p>
+          <dl className="summary-grid">
+            <div>
+              <dt>Trip and dates</dt>
+              <dd>
+                {p.destination} · {date(p.startDate)} – {date(p.endDate)}
+              </dd>
+            </div>
+            <div>
+              <dt>Entry and exit</dt>
+              <dd>
+                {p.entryPoint} → {p.exitPoint}
+              </dd>
+            </div>
+          </dl>
+          <h4>Traveller roster · {p.travellers.length}</h4>
+          <div className="traveller-summary" role="list">
+            {p.travellers.map((traveller, index) => (
+              <div key={traveller.membershipId ?? index} role="listitem">
+                <span className="mini-avatar">{index + 1}</span>
+                <strong>{traveller.name}</strong>
+                <span>
+                  {traveller.nationality} · document ending {traveller.documentNumber.slice(-3)}
+                </span>
+              </div>
+            ))}
+          </div>
+          <h4>Licence declarations · unverified</h4>
+          <dl className="summary-grid">
+            {(['companyLicence', 'guideLicence', 'vehicleLicence'] as const).map((key) => (
+              <div key={key}>
+                <dt>
+                  {key === 'companyLicence'
+                    ? 'Company'
+                    : key === 'guideLicence'
+                      ? 'Guide'
+                      : 'Vehicle'}
+                </dt>
+                <dd>
+                  {p[key]?.number} · valid until {p[key]?.expiresOn}
+                  {key === 'vehicleLicence' ? ` · ${p.vehicleLicence?.capacity} seats` : ''}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <h4>Daily travel plan</h4>
+          <div role="list">
+            {p.itinerary.map((day) => (
+              <div className="itinerary-day" key={day.date} role="listitem">
+                <strong>{date(day.date)}</strong>
+                <p>Route: {day.route}</p>
+                <p>Meals: {day.meals}</p>
+                <p>Accommodation: {day.stay}</p>
+                <p>Shopping: {day.shopping}</p>
+              </div>
+            ))}
+          </div>
+          <div className="notice" role="note">
+            This is a local demonstration submission. Licence declarations and reviewer decisions
+            are not government verification or a permit.
+          </div>
+          <div className="form-actions">
+            <button className="button secondary" type="button" onClick={() => setReviewing(false)}>
+              Edit details
+            </button>
+            <button
+              className="button primary"
+              type="button"
+              disabled={busy}
+              onClick={() =>
+                void act(() =>
+                  api(`/cases/${detail.id}/teletour`, me, 'POST', {
+                    expectedVersion: tour?.version ?? 0,
+                    idempotencyKey: crypto.randomUUID(),
+                    attested: true,
+                    payload: p,
+                  }),
+                )
+              }
+            >
+              Confirm and submit version <ArrowUpRight size={16} />
+            </button>
+          </div>
+        </div>
       )}
     </section>
   );

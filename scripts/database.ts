@@ -151,6 +151,14 @@ try {
         'operator',
         'Phet · tour preparer',
       ],
+      ...['A', 'B', 'C', 'D', 'E'].map((letter, index) => [
+        `00000000-0000-4000-8000-${String(index + 8).padStart(12, '0')}`,
+        `00000000-0000-4000-8000-${String(index + 201).padStart(12, '0')}`,
+        'insurer',
+        `Demo Insurer ${letter}`,
+        'insurer',
+        `Insurer ${letter} · demo portal`,
+      ]),
     ];
     for (const [user, tenant, role, name, kind, display] of seeds) {
       await client.query(

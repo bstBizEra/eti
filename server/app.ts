@@ -184,6 +184,12 @@ class Api {
   @Get('cases') async list(@Req() req: Request) {
     return this.platform.list(await this.auth.context(req));
   }
+  @Get('insurer/tasks') async insurerTasks(@Req() req: Request) {
+    return this.platform.insurerTasks(await this.auth.context(req));
+  }
+  @Get('insurer/tasks/:id') async insurerTask(@Req() req: Request, @Param('id') id: string) {
+    return this.platform.insurerTask(await this.auth.context(req), id);
+  }
   @Get('cases/page') async page(@Req() req: Request) {
     return this.platform.page(await this.auth.context(req), req.query);
   }

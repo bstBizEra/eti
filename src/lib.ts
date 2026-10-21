@@ -91,6 +91,13 @@ export const label = (value: string) =>
     SIMULATED_SUCCEEDED: 'Payment simulated',
     SIMULATED_FAILED: 'Payment failed (demo)',
     PENDING: 'Payment pending',
+    NOT_STARTED: 'Not started',
+    NOT_SUBMITTED: 'Not submitted',
+    PAYMENT_PENDING: 'Payment pending',
+    PAYMENT_FAILED: 'Payment failed (demo)',
+    ISSUANCE_PENDING: 'Insurance issuance pending',
+    ISSUANCE_BLOCKED_PERMIT: 'Insurance issuance blocked by TeleTour decision',
+    PRE_REVIEW_DEMO: 'Pre-review (demo)',
   })[value] ?? value.replaceAll('_', ' ').toLowerCase();
 export const money = (amount: number, currency: string) =>
   new Intl.NumberFormat('en', { style: 'currency', currency, maximumFractionDigits: 0 }).format(

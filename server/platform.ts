@@ -13,6 +13,8 @@ import {
   type Quote,
   type Payment,
   type Profile,
+  type Traveller,
+  type InsurerTask,
 } from '../shared/contracts.js';
 import { Database } from './database.js';
 import { fail } from './auth.js';
@@ -39,6 +41,7 @@ type CaseRow = {
   kind: 'individual' | 'group';
   status: string;
   version: number;
+  roster_version: number;
   payload: string;
   current_snapshot: string | null;
   updated_at: Date;
@@ -50,6 +53,19 @@ type Snapshot = {
   version: number;
   profile: { tenantId: string; kind: 'personal' | 'company'; ownerId: string; version: number };
 };
+const sharedTrip = (p: Application) => ({
+  kind: p.kind,
+  startDate: p.startDate,
+  endDate: p.endDate,
+  destination: p.destination,
+  travellers: p.travellers,
+});
+const demoInsurerTenants: Record<string, string> = Object.fromEntries(
+  ['a', 'b', 'c', 'd', 'e'].map((letter, index) => [
+    `demo-${letter}`,
+    `00000000-0000-4000-8000-${String(index + 201).padStart(12, '0')}`,
+  ]),
+);
 const roles = (ctx: Context, allowed: string[]) => {
   if (!allowed.includes(ctx.role))
     fail(403, 'ROLE_DENIED', 'Your role cannot perform this action.');
@@ -75,9 +91,78 @@ const paymentView = (p: Record<string, unknown>): Payment => ({
   currency: String(p.currency),
   synthetic: Boolean(p.synthetic),
 });
+const insurerTaskView = (row: Record<string, unknown>): InsurerTask => ({
+  id: String(row.id),
+  caseReference: String(row.case_reference),
+  insurerId: String(row.insurer_id),
+  productName: String(row.product_name),
+  travellerCount: Number(row.traveller_count),
+  amountMinor: Number(row.amount_minor),
+  currency: String(row.currency),
+  status: 'PRE_REVIEW_DEMO',
+  createdAt: new Date(row.created_at as string).toISOString(),
+});
 
 export class Platform {
   constructor(readonly db: Database) {}
+  private async recordMemberships(db: PoolClient, ctx: Context, caseId: string, ids: string[]) {
+    if (!ids.length) return;
+    await db.query(
+      "INSERT INTO trip_memberships(id,case_id,tenant_id,source) SELECT unnest($1::uuid[]),$2,$3,'case'",
+      [ids, caseId, ctx.tenantId],
+    );
+  }
+  async insurerTasks(ctx: Context): Promise<InsurerTask[]> {
+    roles(ctx, ['insurer']);
+    this.demo();
+    return this.db.tx(ctx, async (db) =>
+      (
+        await db.query(
+          'SELECT * FROM insurer_tasks WHERE insurer_tenant_id=$1 ORDER BY created_at DESC LIMIT 100',
+          [ctx.tenantId],
+        )
+      ).rows.map(insurerTaskView),
+    );
+  }
+  async insurerTask(ctx: Context, id: string): Promise<InsurerTask> {
+    roles(ctx, ['insurer']);
+    this.demo();
+    uuid.parse(id);
+    return this.db.tx(ctx, async (db) => {
+      const task = (
+        await db.query('SELECT * FROM insurer_tasks WHERE id=$1 AND insurer_tenant_id=$2', [
+          id,
+          ctx.tenantId,
+        ])
+      ).rows[0];
+      if (!task) fail(404, 'NOT_FOUND', 'Insurer task was not found.');
+      return insurerTaskView(task);
+    });
+  }
+  private groupTravellers(previous: Traveller[], incoming: Traveller[]) {
+    const known = new Set(previous.map((row) => row.membershipId).filter(Boolean));
+    const unchanged = new Map<string, string[]>();
+    for (const row of previous) {
+      if (!row.membershipId) continue;
+      const { membershipId, ...data } = row;
+      const key = contentHash(data);
+      unchanged.set(key, [...(unchanged.get(key) ?? []), membershipId]);
+    }
+    const used = new Set<string>();
+    const created: string[] = [];
+    const rows = incoming.map((row) => {
+      const { membershipId, ...data } = row;
+      // shortcut: exact unique import rows retain an ID; changed rows need explicit member mapping.
+      const exact = unchanged.get(contentHash(data));
+      const id = membershipId ?? (exact?.length === 1 ? exact[0] : undefined) ?? randomUUID();
+      if ((membershipId && !known.has(membershipId)) || used.has(id))
+        fail(409, 'MEMBERSHIP_CHANGED', 'Refresh the group roster before saving.');
+      used.add(id);
+      if (!known.has(id)) created.push(id);
+      return { ...data, membershipId: id };
+    });
+    return { rows, created };
+  }
   private importDigest(value: unknown) {
     return createHmac('sha256', Buffer.from(this.db.config.key, 'base64'))
       .update(contentHash(value))
@@ -375,8 +460,24 @@ export class Platform {
             [row.current_snapshot],
           )
         ).rows[0] ?? null;
+      const provisional =
+        (
+          await db.query(
+            'SELECT status,created_at AS "createdAt" FROM provisional_confirmations WHERE snapshot_id=$1',
+            [row.current_snapshot],
+          )
+        ).rows[0] ?? null;
+      const insurerTask =
+        (
+          await db.query('SELECT status FROM insurer_tasks WHERE snapshot_id=$1', [
+            row.current_snapshot,
+          ])
+        ).rows[0] ?? null;
       const snapshot = (
-        await db.query('SELECT snapshot_hash FROM snapshots WHERE id=$1', [row.current_snapshot])
+        await db.query(
+          'SELECT snapshot_hash,insured_hash,legacy_review_required FROM snapshots WHERE id=$1',
+          [row.current_snapshot],
+        )
       ).rows[0];
       const tourRow = row.kind === 'group' ? await this.latestTour(db, id) : null;
       const tourDecisions = tourRow ? await this.decisions(db, tourRow.id) : [];
@@ -385,6 +486,7 @@ export class Platform {
             snapshotId: tourRow.id as string,
             snapshotHash: tourRow.snapshot_hash as string,
             version: Number(tourRow.version),
+            rosterVersion: tourRow.roster_version === null ? null : Number(tourRow.roster_version),
             status: this.tourStatus(tourDecisions),
             payload: decrypt<Snapshot>(
               tourRow.payload,
@@ -398,17 +500,27 @@ export class Platform {
         row.kind === 'group'
           ? (
               await db.query(
-                'SELECT id,traveller_index,token_cipher FROM verification_handles WHERE case_id=$1 ORDER BY traveller_index',
+                'SELECT h.id,h.traveller_index,h.token_cipher,h.membership_id,m.source,m.legacy_anchor_id FROM verification_handles h JOIN trip_memberships m ON m.id=h.membership_id WHERE h.case_id=$1 ORDER BY h.traveller_index',
                 [id],
               )
-            ).rows.map((handle) => ({
-              token: decrypt<string>(
-                handle.token_cipher,
-                `${ctx.tenantId}:${handle.id}`,
-                this.db.config.key,
-              ),
-              travellerIndex: Number(handle.traveller_index),
-            }))
+            ).rows
+              .filter((handle) =>
+                handle.source === 'case'
+                  ? p.travellers.some(
+                      (traveller) => traveller.membershipId === handle.membership_id,
+                    )
+                  : handle.legacy_anchor_id === row.current_snapshot ||
+                    handle.legacy_anchor_id === tourRow?.id,
+              )
+              .map((handle) => ({
+                token: decrypt<string>(
+                  handle.token_cipher,
+                  `${ctx.tenantId}:${handle.id}`,
+                  this.db.config.key,
+                ),
+                travellerIndex: Number(handle.traveller_index),
+                membershipId: handle.membership_id as string,
+              }))
           : [];
       const audit = (
         await db.query(
@@ -425,14 +537,25 @@ export class Platform {
       return {
         ...this.summary(row, p, await this.status(db, row, decisions, bind?.status)),
         payload: p,
+        rosterVersion: Number(row.roster_version),
         snapshotId: row.current_snapshot,
         snapshotHash: snapshot?.snapshot_hash ?? null,
+        demoBindReady: Boolean(
+          row.kind === 'individual' ||
+          snapshot?.legacy_review_required ||
+          (tourRow &&
+            this.tourStatus(tourDecisions) === 'DEMO_APPROVED' &&
+            Number(tourRow.roster_version ?? 1) === Number(row.roster_version) &&
+            tourRow.insured_hash === snapshot?.insured_hash),
+        ),
         decisions,
         tour,
         verification,
         quotes,
         payments,
         bind,
+        provisional,
+        insurerTask,
         audit,
         errors: validateInsuranceSubmission(p),
         imports,
@@ -446,6 +569,8 @@ export class Platform {
       fail(403, 'ROLE_DENIED', 'Use an operator workspace for group tours.');
     if (ctx.role !== 'customer' && p.kind !== 'group')
       fail(403, 'ROLE_DENIED', 'Use your individual workspace for personal travel.');
+    const members = p.kind === 'group' ? this.groupTravellers([], p.travellers) : null;
+    const stored = members ? { ...p, travellers: members.rows } : p;
     const id = randomUUID(),
       reference = `ET-${new Date().getUTCFullYear()}-${randomUUID().slice(0, 8).toUpperCase()}`;
     await this.db.tx(ctx, async (db) => {
@@ -457,9 +582,10 @@ export class Platform {
           ctx.userId,
           reference,
           p.kind,
-          encrypt(p, `${ctx.tenantId}:${id}`, this.db.config.key),
+          encrypt(stored, `${ctx.tenantId}:${id}`, this.db.config.key),
         ],
       );
+      if (members) await this.recordMemberships(db, ctx, id, members.created);
       await this.audit(db, ctx, { id, tenant_id: ctx.tenantId }, 'application.created');
     });
     return this.detail(ctx, id);
@@ -482,6 +608,12 @@ export class Platform {
           'VERSION_CONFLICT',
           'This application changed or is frozen. Refresh before editing.',
         );
+      const tour = row.kind === 'group' ? await this.latestTour(db, id) : null;
+      if (
+        tour &&
+        !['RETURNED', 'REJECTED'].includes(this.tourStatus(await this.decisions(db, tour.id)))
+      )
+        fail(409, 'TOUR_ROSTER_FROZEN', 'The submitted TeleTour trip and roster are frozen.');
       if (body.payload.kind !== row.kind)
         fail(400, 'KIND_IMMUTABLE', 'Application type cannot change.');
       if (body.importBatchId) {
@@ -505,10 +637,22 @@ export class Platform {
             'Import preview does not match the saved manifest. Preview the current file again.',
           );
       }
-      await db.query('UPDATE cases SET payload=$1,version=version+1,updated_at=now() WHERE id=$2', [
-        encrypt(body.payload, `${ctx.tenantId}:${id}`, this.db.config.key),
-        id,
-      ]);
+      const previous = this.payload(row);
+      const members =
+        row.kind === 'group'
+          ? this.groupTravellers(previous.travellers, body.payload.travellers)
+          : null;
+      const stored = members ? { ...body.payload, travellers: members.rows } : body.payload;
+      const rosterChanged =
+        row.kind === 'group' &&
+        contentHash(sharedTrip(previous)) !== contentHash(sharedTrip(stored));
+      if (members) await this.recordMemberships(db, ctx, id, members.created);
+      await db.query(
+        'UPDATE cases SET payload=$1,version=version+1,roster_version=roster_version+$3,updated_at=now() WHERE id=$2',
+        [encrypt(stored, `${ctx.tenantId}:${id}`, this.db.config.key), id, rosterChanged ? 1 : 0],
+      );
+      if (tour)
+        await db.query('UPDATE review_grants SET active=false WHERE snapshot_id=$1', [tour.id]);
       if (body.importBatchId) {
         await db.query('UPDATE import_batches SET applied_version=$1 WHERE id=$2', [
           row.version + 1,
@@ -545,6 +689,23 @@ export class Platform {
             },
             422,
           );
+        const tour = row.kind === 'group' ? await this.latestTour(db, id) : null;
+        if (tour) {
+          const submitted = decrypt<Snapshot>(
+            tour.payload,
+            `${ctx.tenantId}:${tour.id}`,
+            this.db.config.key,
+          );
+          if (
+            contentHash(sharedTrip(submitted.application)) !== contentHash(sharedTrip(p)) ||
+            tour.insured_hash !== insuredHash(p.travellers)
+          )
+            fail(
+              409,
+              'INSURED_SET_CHANGED',
+              'Insurance must use the submitted TeleTour trip and roster.',
+            );
+        }
         const profileIdentity = {
             kind: row.kind === 'individual' ? ('personal' as const) : ('company' as const),
             owner: row.kind === 'individual' ? row.owner_id : row.tenant_id,
@@ -574,7 +735,7 @@ export class Platform {
             },
           };
         await db.query(
-          'INSERT INTO snapshots(id,case_id,tenant_id,version,payload,snapshot_hash,insured_hash) VALUES($1,$2,$3,$4,$5,$6,$7)',
+          'INSERT INTO snapshots(id,case_id,tenant_id,version,payload,snapshot_hash,insured_hash,roster_version) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',
           [
             snapshotId,
             id,
@@ -583,6 +744,7 @@ export class Platform {
             encrypt(payload, `${ctx.tenantId}:${snapshotId}`, this.db.config.key),
             contentHash(payload),
             insuredHash(p.travellers),
+            row.roster_version,
           ],
         );
         await db.query(
@@ -611,49 +773,31 @@ export class Platform {
     await this.db.tx(ctx, async (db) =>
       this.command(db, ctx, body.idempotencyKey, 'teletour.submit', { id, ...body }, async () => {
         const row = await this.row(db, id, true);
-        if (row.kind !== 'group' || row.status !== 'SUBMITTED' || body.payload.kind !== 'group')
-          fail(409, 'GROUP_INSURANCE_REQUIRED', 'Submit group insurance before TeleTour.');
-        const bind = (
-          await db.query(
-            'SELECT b.status FROM bind_attempts b JOIN quotes q ON q.id=b.quote_id WHERE q.snapshot_id=$1 ORDER BY q.expires_at DESC LIMIT 1',
-            [row.current_snapshot],
-          )
-        ).rows[0];
-        if (bind?.status !== 'SIMULATED_CONFIRMED')
-          fail(
-            409,
-            'INSURANCE_DEMO_REQUIRED',
-            'Complete the demonstration insurance journey first.',
-          );
-        const insuranceRow = (
-          await db.query('SELECT * FROM snapshots WHERE id=$1 AND purpose=$2', [
-            row.current_snapshot,
-            'insurance',
-          ])
-        ).rows[0];
-        if (!insuranceRow)
+        if (row.kind !== 'group' || body.payload.kind !== 'group')
+          fail(409, 'GROUP_REQUIRED', 'TeleTour is available only for group trips.');
+        const insuranceRow = row.current_snapshot
+          ? (
+              await db.query('SELECT * FROM snapshots WHERE id=$1 AND purpose=$2', [
+                row.current_snapshot,
+                'insurance',
+              ])
+            ).rows[0]
+          : null;
+        if (row.status === 'SUBMITTED' && !insuranceRow)
           fail(409, 'INSURANCE_SNAPSHOT_MISSING', 'Insurance snapshot is missing.');
-        const insurance = decrypt<Snapshot>(
-          insuranceRow.payload,
-          `${ctx.tenantId}:${insuranceRow.id}`,
-          this.db.config.key,
-        );
-        const shared = (p: Application) => ({
-          kind: p.kind,
-          startDate: p.startDate,
-          endDate: p.endDate,
-          destination: p.destination,
-          travellers: p.travellers,
-        });
+        const insurance = insuranceRow
+          ? decrypt<Snapshot>(
+              insuranceRow.payload,
+              `${ctx.tenantId}:${insuranceRow.id}`,
+              this.db.config.key,
+            )
+          : null;
+        const source = insurance?.application ?? this.payload(row);
         if (
-          contentHash(shared(insurance.application)) !== contentHash(shared(body.payload)) ||
-          insuranceRow.insured_hash !== insuredHash(body.payload.travellers)
+          contentHash(sharedTrip(source)) !== contentHash(sharedTrip(body.payload)) ||
+          (insuranceRow && insuranceRow.insured_hash !== insuredHash(body.payload.travellers))
         )
-          fail(
-            409,
-            'INSURED_SET_CHANGED',
-            'TeleTour must use the frozen insurance trip and roster.',
-          );
+          fail(409, 'INSURED_SET_CHANGED', 'TeleTour must use the shared trip and roster.');
         const errors = validateSubmission(body.payload);
         if (errors.length)
           throw new (await import('@nestjs/common')).HttpException(
@@ -673,16 +817,23 @@ export class Platform {
             fail(409, 'TOUR_FROZEN', 'Current TeleTour version is under review or approved.');
           await db.query('UPDATE review_grants SET active=false WHERE snapshot_id=$1', [prior.id]);
         }
+        const profileIdentity = { kind: 'company' as const, owner: row.tenant_id },
+          profile = insurance ? null : await this.profileRow(db, ctx, profileIdentity);
         const snapshotId = randomUUID(),
           version = body.expectedVersion + 1,
           snapshot: Snapshot = {
             application: body.payload,
             reference: row.reference,
             version,
-            profile: insurance.profile,
+            profile: insurance?.profile ?? {
+              tenantId: row.tenant_id,
+              kind: 'company',
+              ownerId: row.tenant_id,
+              version: profile?.version ?? 0,
+            },
           };
         await db.query(
-          "INSERT INTO snapshots(id,case_id,tenant_id,version,payload,snapshot_hash,insured_hash,purpose) VALUES($1,$2,$3,$4,$5,$6,$7,'teletour')",
+          "INSERT INTO snapshots(id,case_id,tenant_id,version,payload,snapshot_hash,insured_hash,purpose,roster_version) VALUES($1,$2,$3,$4,$5,$6,$7,'teletour',$8)",
           [
             snapshotId,
             id,
@@ -690,8 +841,17 @@ export class Platform {
             version,
             encrypt(snapshot, `${ctx.tenantId}:${snapshotId}`, this.db.config.key),
             contentHash(snapshot),
-            insuranceRow.insured_hash,
+            insuredHash(body.payload.travellers),
+            row.roster_version,
           ],
+        );
+        await this.ensureVerificationHandles(
+          db,
+          ctx,
+          id,
+          body.payload.travellers,
+          insuredHash(body.payload.travellers),
+          snapshotId,
         );
         for (const [reviewer, stage, agency] of [
           [
@@ -1018,7 +1178,7 @@ export class Platform {
         fail(409, 'SNAPSHOT_CHANGED', 'This payment belongs to a superseded version.');
       const p = (
         await db.query(
-          'SELECT p.*,q.case_id,q.snapshot_id FROM payments p JOIN quotes q ON q.id=p.quote_id JOIN cases c ON c.id=q.case_id AND c.current_snapshot=q.snapshot_id WHERE p.id=$1 FOR UPDATE OF p',
+          'SELECT p.*,q.case_id,q.snapshot_id,q.insurer_id,q.product_name FROM payments p JOIN quotes q ON q.id=p.quote_id JOIN cases c ON c.id=q.case_id AND c.current_snapshot=q.snapshot_id WHERE p.id=$1 FOR UPDATE OF p',
           [id],
         )
       ).rows[0];
@@ -1035,6 +1195,40 @@ export class Platform {
           'payment.' + status.toLowerCase(),
           p.snapshot_id,
         );
+        if (status === 'SIMULATED_SUCCEEDED' && current.kind === 'group') {
+          await db.query(
+            "INSERT INTO provisional_confirmations(id,case_id,tenant_id,snapshot_id,payment_id,status) VALUES($1,$2,$3,$4,$5,'DEMO_PAYMENT_RECEIVED')",
+            [randomUUID(), current.id, ctx.tenantId, p.snapshot_id, p.id],
+          );
+          const insurerTenant = demoInsurerTenants[p.insurer_id];
+          if (insurerTenant) {
+            const taskId = randomUUID();
+            await db.query(
+              "INSERT INTO insurer_tasks(id,case_id,tenant_id,insurer_tenant_id,snapshot_id,quote_id,payment_id,insurer_id,case_reference,product_name,traveller_count,amount_minor,currency,status) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'PRE_REVIEW_DEMO')",
+              [
+                taskId,
+                current.id,
+                ctx.tenantId,
+                insurerTenant,
+                p.snapshot_id,
+                p.quote_id,
+                p.id,
+                p.insurer_id,
+                current.reference,
+                p.product_name,
+                this.payload(current).travellers.length,
+                p.amount_minor,
+                p.currency,
+              ],
+            );
+            await db.query(
+              "INSERT INTO notification_records(id,case_id,tenant_id,task_id,channel,status) VALUES($1,$2,$3,$4,'LOCAL_QUEUE','QUEUED_DEMO')",
+              [randomUUID(), current.id, ctx.tenantId, taskId],
+            );
+            await this.outbox(db, current, 'insurer.pre_review.queued.demo', taskId);
+            await this.audit(db, ctx, current, 'insurer.pre_review.queued.demo', p.snapshot_id);
+          }
+        }
       }
       return { status, synthetic: true, noCoverage: true };
     });
@@ -1070,6 +1264,21 @@ export class Platform {
           ).rowCount;
           if (!payment)
             fail(409, 'PAYMENT_REQUIRED', 'A confirmed demonstration payment is required first.');
+          if (row.kind === 'group' && !snapshot.legacy_review_required) {
+            const tour = await this.latestTour(db, id);
+            const approved =
+              tour && this.tourStatus(await this.decisions(db, tour.id)) === 'DEMO_APPROVED';
+            if (
+              !approved ||
+              Number(tour.roster_version ?? 1) !== Number(row.roster_version) ||
+              tour.insured_hash !== snapshot.insured_hash
+            )
+              fail(
+                409,
+                'PERMIT_REVIEW_REQUIRED',
+                'Complete the current TeleTour review before the demonstration insurer response.',
+              );
+          }
           const prior = (
             await db.query('SELECT id,status FROM bind_attempts WHERE quote_id=$1', [q.id])
           ).rows[0];
@@ -1089,8 +1298,9 @@ export class Platform {
               db,
               ctx,
               id,
-              p.travellers.length,
+              p.travellers,
               snapshot.insured_hash,
+              snapshot.id,
             );
           await this.audit(
             db,
@@ -1113,21 +1323,39 @@ export class Platform {
     db: PoolClient,
     ctx: Context,
     id: string,
-    count: number,
+    travellers: Traveller[],
     insuredSet: string,
+    anchorId: string,
   ) {
-    const existing = new Set<number>(
-      (
-        await db.query('SELECT traveller_index FROM verification_handles WHERE case_id=$1', [id])
-      ).rows.map((row) => Number(row.traveller_index)),
-    );
+    const existing = (
+      await db.query(
+        'SELECT h.membership_id,h.traveller_index,m.source,m.legacy_anchor_id FROM verification_handles h JOIN trip_memberships m ON m.id=h.membership_id WHERE h.case_id=$1',
+        [id],
+      )
+    ).rows;
     let created = 0;
-    for (let index = 0; index < count; index++) {
-      if (existing.has(index)) continue;
+    for (const [index, traveller] of travellers.entries()) {
+      if (
+        existing.some(
+          (row) =>
+            (traveller.membershipId && row.membership_id === traveller.membershipId) ||
+            (!traveller.membershipId &&
+              row.source === 'legacy_qr' &&
+              row.legacy_anchor_id === anchorId &&
+              Number(row.traveller_index) === index),
+        )
+      )
+        continue;
+      const membershipId = traveller.membershipId ?? randomUUID();
+      if (!traveller.membershipId)
+        await db.query(
+          "INSERT INTO trip_memberships(id,case_id,tenant_id,source,legacy_anchor_id) VALUES($1,$2,$3,'legacy_qr',$4)",
+          [membershipId, id, ctx.tenantId, anchorId],
+        );
       const handleId = randomUUID(),
         token = randomBytes(32).toString('base64url');
       const result = await db.query(
-        'INSERT INTO verification_handles(id,case_id,tenant_id,traveller_index,insured_hash,token_hash,token_cipher) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (case_id,traveller_index) DO NOTHING',
+        'INSERT INTO verification_handles(id,case_id,tenant_id,traveller_index,insured_hash,token_hash,token_cipher,membership_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (case_id,membership_id) DO NOTHING',
         [
           handleId,
           id,
@@ -1136,6 +1364,7 @@ export class Platform {
           insuredSet,
           hash(token),
           encrypt(token, `${ctx.tenantId}:${handleId}`, this.db.config.key),
+          membershipId,
         ],
       );
       created += result.rowCount ?? 0;
@@ -1148,37 +1377,58 @@ export class Platform {
     uuid.parse(id);
     await this.db.tx(ctx, async (db) => {
       const row = await this.row(db, id, true);
-      if (row.kind !== 'group' || row.status !== 'SUBMITTED' || !row.current_snapshot)
-        fail(409, 'GROUP_INSURANCE_REQUIRED', 'Submitted group insurance is required.');
+      if (row.kind !== 'group') fail(409, 'GROUP_REQUIRED', 'A group trip is required.');
       const p = this.payload(row);
-      const snapshot = (
-        await db.query("SELECT insured_hash FROM snapshots WHERE id=$1 AND purpose='insurance'", [
-          row.current_snapshot,
-        ])
-      ).rows[0];
-      if (!snapshot || snapshot.insured_hash !== insuredHash(p.travellers))
+      const snapshot = row.current_snapshot
+        ? (
+            await db.query(
+              "SELECT insured_hash FROM snapshots WHERE id=$1 AND purpose='insurance'",
+              [row.current_snapshot],
+            )
+          ).rows[0]
+        : null;
+      const tour = await this.latestTour(db, id);
+      const frozenHash = snapshot?.insured_hash ?? tour?.insured_hash;
+      if (
+        !frozenHash ||
+        frozenHash !== insuredHash(p.travellers) ||
+        (tour && tour.insured_hash !== frozenHash)
+      )
         fail(
           409,
           'INSURED_SET_CHANGED',
-          'The insured set does not match the frozen insurance version.',
+          'The shared roster does not match a frozen workflow version.',
         );
-      const bound = (
-        await db.query(
-          "SELECT 1 FROM bind_attempts b JOIN quotes q ON q.id=b.quote_id WHERE q.snapshot_id=$1 AND b.status='SIMULATED_CONFIRMED'",
-          [row.current_snapshot],
-        )
-      ).rowCount;
-      if (!bound)
-        fail(409, 'INSURANCE_DEMO_REQUIRED', 'Complete the demonstration insurance journey first.');
+      if (!tour) {
+        const bound = (
+          await db.query(
+            "SELECT 1 FROM bind_attempts b JOIN quotes q ON q.id=b.quote_id WHERE q.snapshot_id=$1 AND b.status='SIMULATED_CONFIRMED'",
+            [row.current_snapshot],
+          )
+        ).rowCount;
+        if (!bound)
+          fail(
+            409,
+            'INSURANCE_DEMO_REQUIRED',
+            'Complete the demonstration insurance journey first.',
+          );
+      }
       const created = await this.ensureVerificationHandles(
         db,
         ctx,
         id,
-        p.travellers.length,
-        snapshot.insured_hash,
+        p.travellers,
+        frozenHash,
+        row.current_snapshot ?? tour.id,
       );
       if (created)
-        await this.audit(db, ctx, row, 'verification.handles.prepared.demo', row.current_snapshot);
+        await this.audit(
+          db,
+          ctx,
+          row,
+          'verification.handles.prepared.demo',
+          row.current_snapshot ?? tour.id,
+        );
     });
     return this.detail(ctx, id);
   }
@@ -1217,38 +1467,90 @@ export class Platform {
     if (!tokenHash) fail(404, 'NOT_FOUND', 'Verification reference not found.');
     return this.db.tx(ctx, async (db) => {
       const handle = (
-        await db.query('SELECT * FROM verification_handles WHERE token_hash=$1', [tokenHash])
+        await db.query(
+          'SELECT h.*,m.source,m.legacy_anchor_id FROM verification_handles h JOIN trip_memberships m ON m.id=h.membership_id WHERE h.token_hash=$1',
+          [tokenHash],
+        )
       ).rows[0];
       if (!handle) fail(404, 'NOT_FOUND', 'Verification reference not found.');
       const row = await this.row(db, handle.case_id);
-      if (row.kind !== 'group' || !row.current_snapshot)
-        fail(404, 'NOT_FOUND', 'Verification reference not found.');
-      const snapshot = (
-        await db.query('SELECT insured_hash FROM snapshots WHERE id=$1 AND purpose=$2', [
-          row.current_snapshot,
-          'insurance',
-        ])
-      ).rows[0];
-      const bind = (
-        await db.query(
-          'SELECT b.status FROM bind_attempts b JOIN quotes q ON q.id=b.quote_id WHERE q.snapshot_id=$1',
-          [row.current_snapshot],
-        )
-      ).rows[0];
+      if (row.kind !== 'group') fail(404, 'NOT_FOUND', 'Verification reference not found.');
+      const snapshot = row.current_snapshot
+        ? (
+            await db.query(
+              'SELECT id,insured_hash,payload,roster_version FROM snapshots WHERE id=$1 AND purpose=$2',
+              [row.current_snapshot, 'insurance'],
+            )
+          ).rows[0]
+        : null;
+      const bind = row.current_snapshot
+        ? (
+            await db.query(
+              'SELECT b.status FROM bind_attempts b JOIN quotes q ON q.id=b.quote_id WHERE q.snapshot_id=$1 ORDER BY q.expires_at DESC LIMIT 1',
+              [row.current_snapshot],
+            )
+          ).rows[0]
+        : null;
+      const payment = row.current_snapshot
+        ? (
+            await db.query('SELECT status FROM payments WHERE snapshot_id=$1', [
+              row.current_snapshot,
+            ])
+          ).rows[0]
+        : null;
       const tourRow = await this.latestTour(db, row.id);
       const tourDecisions = tourRow ? await this.decisions(db, tourRow.id) : [];
       const lastCheckedAt = new Date().toISOString();
+      const memberMatches = (source: { id: string; payload: string } | null) =>
+        source &&
+        (handle.source === 'legacy_qr'
+          ? handle.legacy_anchor_id === row.current_snapshot ||
+            handle.legacy_anchor_id === tourRow?.id
+          : decrypt<Snapshot>(
+              source.payload,
+              `${ctx.tenantId}:${source.id}`,
+              this.db.config.key,
+            ).application.travellers.some(
+              (traveller) => traveller.membershipId === handle.membership_id,
+            ));
+      const currentSource = (
+        source: { roster_version: number | null; insured_hash: string } | null,
+      ) =>
+        source &&
+        Number(source.roster_version ?? 1) === Number(row.roster_version) &&
+        (handle.source !== 'legacy_qr' || source.insured_hash === handle.insured_hash);
+      const matching = currentSource(snapshot) && memberMatches(snapshot);
       return {
         insurance: {
-          status:
-            snapshot?.insured_hash === handle.insured_hash && bind?.status === 'SIMULATED_CONFIRMED'
-              ? 'DEMO_CONFIRMED'
-              : 'CANNOT_CONFIRM',
+          status: !snapshot
+            ? currentSource(tourRow) && memberMatches(tourRow)
+              ? 'NOT_STARTED'
+              : 'CANNOT_CONFIRM'
+            : !matching
+              ? 'CANNOT_CONFIRM'
+              : bind?.status === 'SIMULATED_CONFIRMED'
+                ? 'DEMO_CONFIRMED'
+                : bind?.status === 'SIMULATED_DECLINED'
+                  ? 'DEMO_DECLINED'
+                  : bind?.status === 'SIMULATED_UNKNOWN'
+                    ? 'BIND_UNKNOWN'
+                    : payment?.status === 'SIMULATED_FAILED'
+                      ? 'PAYMENT_FAILED'
+                      : payment?.status === 'SIMULATED_SUCCEEDED'
+                        ? tourRow &&
+                          ['RETURNED', 'REJECTED'].includes(this.tourStatus(tourDecisions))
+                          ? 'ISSUANCE_BLOCKED_PERMIT'
+                          : 'ISSUANCE_PENDING'
+                        : 'PAYMENT_PENDING',
           source: 'local synthetic insurance',
           lastCheckedAt,
         },
         teletour: {
-          status: tourRow ? this.tourStatus(tourDecisions) : 'NOT_SUBMITTED',
+          status: tourRow
+            ? currentSource(tourRow) && memberMatches(tourRow)
+              ? this.tourStatus(tourDecisions)
+              : 'CANNOT_CONFIRM'
+            : 'NOT_SUBMITTED',
           source: 'local synthetic TeleTour',
           lastCheckedAt,
         },

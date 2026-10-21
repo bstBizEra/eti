@@ -17,6 +17,7 @@ export const travellerSchema = z
       .transform((v) => v.toUpperCase()),
     birthDate: date,
     documentNumber: z.string().trim().min(3).max(40),
+    membershipId: z.uuid().optional(),
   })
   .strict();
 const licence = z.object({ number: z.string().trim().min(2).max(80), expiresOn: date }).strict();
@@ -50,7 +51,7 @@ export const applicationSchema = z
 export type Application = z.infer<typeof applicationSchema>;
 export type Traveller = z.infer<typeof travellerSchema>;
 export type FieldError = { path: string; message: string };
-export type Role = 'customer' | 'preparer' | 'submitter' | 'tourism' | 'security';
+export type Role = 'customer' | 'preparer' | 'submitter' | 'tourism' | 'security' | 'insurer';
 export type Context = { userId: string; tenantId: string; role: Role; name: string };
 export const personalProfileSchema = z
   .object({
@@ -88,21 +89,26 @@ export type CaseSummary = {
 };
 export type CaseDetail = CaseSummary & {
   payload: Application;
+  rosterVersion: number;
   snapshotId: string | null;
   snapshotHash: string | null;
+  demoBindReady: boolean;
   decisions: { stage: string; outcome: string; reason: string; createdAt: string }[];
   tour: {
     snapshotId: string;
     snapshotHash: string;
     version: number;
+    rosterVersion: number | null;
     status: string;
     payload: Application;
     decisions: { stage: string; outcome: string; reason: string; createdAt: string }[];
   } | null;
-  verification: { token: string; travellerIndex: number }[];
+  verification: { token: string; travellerIndex: number; membershipId: string }[];
   quotes: Quote[];
   payments: Payment[];
   bind: { status: string } | null;
+  provisional: { status: string; createdAt: string } | null;
+  insurerTask: { status: string } | null;
   audit: { action: string; createdAt: string; actor: string }[];
   errors: FieldError[];
   imports: {
@@ -134,4 +140,15 @@ export type Payment = {
   amountMinor: number;
   currency: string;
   synthetic: boolean;
+};
+export type InsurerTask = {
+  id: string;
+  caseReference: string;
+  insurerId: string;
+  productName: string;
+  travellerCount: number;
+  amountMinor: number;
+  currency: string;
+  status: 'PRE_REVIEW_DEMO';
+  createdAt: string;
 };

@@ -741,6 +741,13 @@ main#main-content {
   padding: 0;
   overflow: hidden;
 }
+.insurer-tasks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 16px;
+  padding: 0;
+  list-style: none;
+}
 .list-header,
 .application-row {
   display: grid;

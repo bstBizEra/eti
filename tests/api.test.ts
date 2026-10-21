@@ -257,6 +257,7 @@ test('QA-11/13/16/17/18/22 scoped group review and demonstration fulfilment pres
             ...c.payload.travellers[0],
             name: 'Second Synthetic Traveller',
             documentNumber: 'TEST-SECOND',
+            membershipId: undefined,
           },
         ],
       },
@@ -267,7 +268,7 @@ test('QA-11/13/16/17/18/22 scoped group review and demonstration fulfilment pres
     expectedVersion: 0,
     idempotencyKey: randomUUID(),
     attested: true,
-    payload: tourPayload(frozen),
+    payload: { ...tourPayload(frozen), destination: 'Changed destination' },
   }).expect(409);
   const quoted = (
       await send(operator, 'post', `/cases/${c.id}/quotes`, {
@@ -309,24 +310,22 @@ test('QA-11/13/16/17/18/22 scoped group review and demonstration fulfilment pres
   await send(operator, 'post', `/payments/${payment.id}/simulate`, { outcome: 'failure' }).expect(
     409,
   );
-  const bound = (await send(operator, 'post', `/cases/${c.id}/simulate-bind`, bind).expect(201))
-    .body;
-  assert.equal(bound.noCoverage, true);
-  await send(operator, 'post', `/cases/${c.id}/simulate-bind`, bind).expect(201);
-  const completed = (await operator.agent.get(`/api/v1/cases/${c.id}`).expect(200)).body;
-  assert.equal(completed.verification.length, 2);
-  assert.notEqual(completed.verification[0].token, completed.verification[1].token);
-  const token = completed.verification[0].token;
+  await send(operator, 'post', `/cases/${c.id}/simulate-bind`, bind).expect(409);
+  const tour = (await submitTour(operator, frozen)).tour;
+  const prepared = (await operator.agent.get(`/api/v1/cases/${c.id}`).expect(200)).body;
+  assert.equal(prepared.demoBindReady, false);
+  assert.equal(prepared.verification.length, 2);
+  assert.notEqual(prepared.verification[0].token, prepared.verification[1].token);
+  const token = prepared.verification[0].token;
   const beforeTour = (await send(operator, 'post', '/verification/check', { token }).expect(201))
     .body;
   await send(operator, 'post', '/verification/check', { token: 42 }).expect(404);
-  assert.equal(beforeTour.insurance.status, 'DEMO_CONFIRMED');
-  assert.equal(beforeTour.teletour.status, 'NOT_SUBMITTED');
+  assert.equal(beforeTour.insurance.status, 'ISSUANCE_PENDING');
+  assert.equal(beforeTour.teletour.status, 'TOURISM_REVIEW');
   assert.equal(beforeTour.noCoverage, true);
   assert.equal(beforeTour.noPermit, true);
   assert.ok(!JSON.stringify(beforeTour).includes('documentNumber'));
   await send(other, 'post', '/verification/check', { token }).expect(404);
-  const tour = (await submitTour(operator, completed)).tour;
   const decision = {
     snapshotHash: tour.snapshotHash,
     outcome: 'DEMO_APPROVED',
@@ -341,7 +340,16 @@ test('QA-11/13/16/17/18/22 scoped group review and demonstration fulfilment pres
   await send(other, 'post', `/reviews/${tour.snapshotId}/decisions`, decision).expect(403);
   await send(tourism, 'post', `/reviews/${tour.snapshotId}/decisions`, decision).expect(201);
   await send(tourism, 'post', `/reviews/${tour.snapshotId}/decisions`, decision).expect(409);
+  await send(operator, 'post', `/cases/${c.id}/simulate-bind`, bind).expect(409);
   await send(security, 'post', `/reviews/${tour.snapshotId}/decisions`, decision).expect(201);
+  assert.equal(
+    (await operator.agent.get(`/api/v1/cases/${c.id}`).expect(200)).body.demoBindReady,
+    true,
+  );
+  const bound = (await send(operator, 'post', `/cases/${c.id}/simulate-bind`, bind).expect(201))
+    .body;
+  assert.equal(bound.noCoverage, true);
+  await send(operator, 'post', `/cases/${c.id}/simulate-bind`, bind).expect(201);
   const verified = (await send(operator, 'post', '/verification/check', { token }).expect(201))
     .body;
   assert.equal(verified.insurance.status, 'DEMO_CONFIRMED');
@@ -382,18 +390,369 @@ test('QA-12/14 revision invalidates old quotes and cannot reuse an insurance sna
   await send(operator, 'post', `/cases/${group.id}/revise`, {
     expectedVersion: group.version,
   }).expect(201);
-  await send(operator, 'post', `/cases/${group.id}/teletour`, {
-    expectedVersion: 0,
-    idempotencyKey: randomUUID(),
-    attested: true,
-    payload: tourPayload(group),
-  }).expect(409);
-  assert.deepEqual(
-    (await tourism.agent.get('/api/v1/reviews').expect(200)).body.filter(
+  const tourFirst = (
+    await send(operator, 'post', `/cases/${group.id}/teletour`, {
+      expectedVersion: 0,
+      idempotencyKey: randomUUID(),
+      attested: true,
+      payload: tourPayload(group),
+    }).expect(201)
+  ).body;
+  assert.equal(tourFirst.snapshotId, null);
+  assert.equal(tourFirst.tour.version, 1);
+  assert.ok(
+    (await tourism.agent.get('/api/v1/reviews').expect(200)).body.some(
       (r: { caseId: string }) => r.caseId === group.id,
     ),
-    [],
   );
+});
+
+test('TeleTour-first freezes the shared roster and insurance can follow during review', async () => {
+  const operator = await actor(2),
+    other = await actor(5),
+    group = await create(operator, 'group');
+  const first = await submitTour(operator, group);
+  assert.equal(first.status, 'DRAFT');
+  assert.equal(first.snapshotId, null);
+  assert.equal(first.tour.status, 'TOURISM_REVIEW');
+  assert.equal(first.verification.length, 1);
+  const token = first.verification[0].token;
+  const initial = (await send(operator, 'post', '/verification/check', { token }).expect(201)).body;
+  assert.equal(initial.insurance.status, 'NOT_STARTED');
+  assert.equal(initial.teletour.status, 'TOURISM_REVIEW');
+  assert.equal(initial.noCoverage, true);
+  await send(other, 'post', '/verification/check', { token }).expect(404);
+  await send(operator, 'put', `/cases/${group.id}`, {
+    expectedVersion: group.version,
+    payload: { ...group.payload, destination: 'Changed destination' },
+  }).expect(409);
+  const insurance = await submit(operator, first);
+  assert.equal(insurance.tour.snapshotId, first.tour.snapshotId);
+  assert.equal(insurance.snapshotId !== null, true);
+  const quoted = (
+    await send(operator, 'post', `/cases/${group.id}/quotes`, {
+      productId: 'gold-demo',
+      insurerId: 'demo-a',
+    }).expect(201)
+  ).body;
+  assert.equal(quoted.quotes.length, 1);
+  const pending = (await send(operator, 'post', '/verification/check', { token }).expect(201)).body;
+  assert.equal(pending.insurance.status, 'PAYMENT_PENDING');
+  assert.equal(pending.teletour.status, 'TOURISM_REVIEW');
+  const quote = quoted.quotes[0];
+  await send(operator, 'post', `/quotes/${quote.id}/accept`, {
+    termsVersion: quote.termsVersion,
+    accepted: true,
+  }).expect(201);
+  const payment = (
+    await send(operator, 'post', `/quotes/${quote.id}/payment`, {
+      idempotencyKey: randomUUID(),
+      method: 'lao_qr',
+    }).expect(201)
+  ).body;
+  await send(operator, 'post', `/payments/${payment.id}/simulate`, {
+    outcome: 'success',
+  }).expect(201);
+  const paid = (await send(operator, 'post', '/verification/check', { token }).expect(201)).body;
+  assert.equal(paid.insurance.status, 'ISSUANCE_PENDING');
+  assert.equal(paid.teletour.status, 'TOURISM_REVIEW');
+  assert.equal(paid.noCoverage, true);
+});
+
+test('group membership IDs survive draft reorder and bind each QR to the same traveller', async () => {
+  const operator = await actor(2);
+  const payload = draft('group');
+  payload.travellers.push({
+    ...payload.travellers[0],
+    name: 'Second Synthetic Traveller',
+    documentNumber: 'TEST-' + randomUUID().slice(0, 8),
+  });
+  const created = (await send(operator, 'post', '/cases', payload).expect(201)).body;
+  const [firstId, secondId] = created.payload.travellers.map(
+    (traveller: { membershipId: string }) => traveller.membershipId,
+  );
+  assert.match(firstId, /^[0-9a-f-]{36}$/);
+  assert.match(secondId, /^[0-9a-f-]{36}$/);
+  assert.notEqual(firstId, secondId);
+  const reordered = (
+    await send(operator, 'put', `/cases/${created.id}`, {
+      expectedVersion: created.version,
+      payload: {
+        ...created.payload,
+        travellers: [...created.payload.travellers].reverse(),
+      },
+    }).expect(200)
+  ).body;
+  assert.deepEqual(
+    reordered.payload.travellers.map(
+      (traveller: { membershipId: string }) => traveller.membershipId,
+    ),
+    [secondId, firstId],
+  );
+  const tour = await submitTour(operator, reordered);
+  assert.deepEqual(
+    tour.verification.map((handle: { membershipId: string }) => handle.membershipId),
+    [secondId, firstId],
+  );
+  const checked = (
+    await send(operator, 'post', '/verification/check', {
+      token: tour.verification[0].token,
+    }).expect(201)
+  ).body;
+  assert.equal(checked.insurance.status, 'NOT_STARTED');
+  assert.equal(checked.teletour.status, 'TOURISM_REVIEW');
+});
+
+test('group import preserves unchanged membership IDs and rejects foreign or duplicate IDs', async () => {
+  const operator = await actor(2),
+    other = await actor(5);
+  const payload = draft('group');
+  payload.travellers.push({
+    ...payload.travellers[0],
+    name: 'Second Synthetic Traveller',
+    documentNumber: 'TEST-' + randomUUID().slice(0, 8),
+  });
+  const created = (await send(operator, 'post', '/cases', payload).expect(201)).body;
+  const foreign = await create(other, 'group');
+  await send(operator, 'put', `/cases/${created.id}`, {
+    expectedVersion: created.version,
+    payload: {
+      ...created.payload,
+      travellers: [
+        {
+          ...created.payload.travellers[0],
+          membershipId: foreign.payload.travellers[0].membershipId,
+        },
+        created.payload.travellers[1],
+      ],
+    },
+  }).expect(409);
+  await send(operator, 'put', `/cases/${created.id}`, {
+    expectedVersion: created.version,
+    payload: {
+      ...created.payload,
+      travellers: [
+        created.payload.travellers[0],
+        {
+          ...created.payload.travellers[1],
+          membershipId: created.payload.travellers[0].membershipId,
+        },
+      ],
+    },
+  }).expect(409);
+  const csv = [
+    'name,nationality,birthDate,documentNumber',
+    ...[...payload.travellers]
+      .reverse()
+      .map((row) => `${row.name},${row.nationality},${row.birthDate},${row.documentNumber}`),
+  ].join('\n');
+  const preview = (
+    await send(operator, 'post', '/imports/preview', {
+      caseId: created.id,
+      sourceKind: 'csv',
+      csv,
+    }).expect(201)
+  ).body;
+  const imported = (
+    await send(operator, 'put', `/cases/${created.id}`, {
+      expectedVersion: created.version,
+      payload: { ...created.payload, travellers: preview.rows },
+      importBatchId: preview.batchId,
+    }).expect(200)
+  ).body;
+  assert.deepEqual(
+    imported.payload.travellers.map((row: { membershipId: string }) => row.membershipId),
+    created.payload.travellers.map((row: { membershipId: string }) => row.membershipId).reverse(),
+  );
+  await db.tx({ userId: user(5), tenantId: other.tenant }, async (client) =>
+    assert.equal(
+      (await client.query('SELECT id FROM trip_memberships WHERE case_id=$1', [created.id]))
+        .rowCount,
+      0,
+    ),
+  );
+});
+
+test('insurance-first can submit TeleTour after payment while issuance remains pending', async () => {
+  const operator = await actor(2),
+    insurance = await submit(operator, await create(operator, 'group'));
+  const quoted = (
+    await send(operator, 'post', `/cases/${insurance.id}/quotes`, {
+      productId: 'gold-demo',
+      insurerId: 'demo-a',
+    }).expect(201)
+  ).body;
+  const quote = quoted.quotes[0];
+  await send(operator, 'post', `/quotes/${quote.id}/accept`, {
+    termsVersion: quote.termsVersion,
+    accepted: true,
+  }).expect(201);
+  const payment = (
+    await send(operator, 'post', `/quotes/${quote.id}/payment`, {
+      idempotencyKey: randomUUID(),
+      method: 'card',
+    }).expect(201)
+  ).body;
+  await send(operator, 'post', `/payments/${payment.id}/simulate`, {
+    outcome: 'success',
+  }).expect(201);
+  const tour = await submitTour(operator, insurance);
+  assert.equal(tour.tour.status, 'TOURISM_REVIEW');
+  assert.equal(tour.bind, null);
+  assert.equal(tour.verification.length, 1);
+  const result = (
+    await send(operator, 'post', '/verification/check', {
+      token: tour.verification[0].token,
+    }).expect(201)
+  ).body;
+  assert.equal(result.insurance.status, 'ISSUANCE_PENDING');
+  assert.equal(result.teletour.status, 'TOURISM_REVIEW');
+  assert.equal(result.noCoverage, true);
+});
+
+test('successful group demo payment creates one private insurer pre-review task', async () => {
+  const operator = await actor(2),
+    insurerA = await actor(8),
+    insurerB = await actor(9),
+    insurance = await submit(operator, await create(operator, 'group'));
+  const quoted = (
+    await send(operator, 'post', `/cases/${insurance.id}/quotes`, {
+      productId: 'gold-demo',
+      insurerId: 'demo-a',
+    }).expect(201)
+  ).body;
+  const quote = quoted.quotes[0];
+  await send(operator, 'post', `/quotes/${quote.id}/accept`, {
+    termsVersion: quote.termsVersion,
+    accepted: true,
+  }).expect(201);
+  const payment = (
+    await send(operator, 'post', `/quotes/${quote.id}/payment`, {
+      idempotencyKey: randomUUID(),
+      method: 'card',
+    }).expect(201)
+  ).body;
+  await send(operator, 'post', `/payments/${payment.id}/simulate`, {
+    outcome: 'success',
+  }).expect(201);
+  await send(operator, 'post', `/payments/${payment.id}/simulate`, {
+    outcome: 'success',
+  }).expect(201);
+  const detail = (await operator.agent.get(`/api/v1/cases/${insurance.id}`).expect(200)).body;
+  assert.equal(detail.provisional.status, 'DEMO_PAYMENT_RECEIVED');
+  assert.equal(detail.bind, null);
+  const tasks = (await insurerA.agent.get('/api/v1/insurer/tasks').expect(200)).body;
+  const own = tasks.filter(
+    (task: { caseReference: string }) => task.caseReference === insurance.reference,
+  );
+  assert.equal(own.length, 1);
+  assert.equal(own[0].status, 'PRE_REVIEW_DEMO');
+  assert.equal(own[0].travellerCount, 1);
+  assert.ok(!JSON.stringify(own).includes('Synthetic Traveller'));
+  assert.ok(!JSON.stringify(own).includes('documentNumber'));
+  await insurerB.agent.get(`/api/v1/insurer/tasks/${own[0].id}`).expect(404);
+  assert.ok(
+    !(await insurerB.agent.get('/api/v1/insurer/tasks').expect(200)).body.some(
+      (task: { caseReference: string }) => task.caseReference === insurance.reference,
+    ),
+  );
+  await operator.agent.get('/api/v1/insurer/tasks').expect(403);
+  await db.tx({ userId: user(9), tenantId: insurerB.tenant }, async (client) =>
+    assert.equal(
+      (await client.query('SELECT id FROM insurer_tasks WHERE id=$1', [own[0].id])).rowCount,
+      0,
+    ),
+  );
+  assert.equal(
+    (await db.pool.query('SELECT count(*) FROM insurer_tasks WHERE case_id=$1', [insurance.id]))
+      .rows[0].count,
+    '1',
+  );
+  assert.equal(
+    (
+      await db.pool.query('SELECT count(*) FROM notification_records WHERE case_id=$1', [
+        insurance.id,
+      ])
+    ).rows[0].count,
+    '1',
+  );
+  const tour = await submitTour(operator, insurance);
+  const tourism = await actor(3);
+  await send(tourism, 'post', `/reviews/${tour.tour.snapshotId}/decisions`, {
+    snapshotHash: tour.tour.snapshotHash,
+    outcome: 'REJECTED',
+    reason: 'Synthetic permit rejection',
+  }).expect(201);
+  const checked = (
+    await send(operator, 'post', '/verification/check', {
+      token: tour.verification[0].token,
+    }).expect(201)
+  ).body;
+  assert.equal(checked.insurance.status, 'ISSUANCE_BLOCKED_PERMIT');
+  assert.equal(checked.teletour.status, 'REJECTED');
+  assert.equal(checked.noCoverage, true);
+});
+
+test('group QR reports failed payment and terminal synthetic bind outcomes', async () => {
+  const operator = await actor(2),
+    tourism = await actor(3),
+    security = await actor(4);
+  for (const outcome of ['failure', 'decline', 'unknown'] as const) {
+    const tour = await submitTour(operator, await create(operator, 'group'));
+    const insurance = await submit(operator, tour);
+    const quoted = (
+      await send(operator, 'post', `/cases/${insurance.id}/quotes`, {
+        productId: 'gold-demo',
+        insurerId: 'demo-a',
+      }).expect(201)
+    ).body;
+    const quote = quoted.quotes[0];
+    await send(operator, 'post', `/quotes/${quote.id}/accept`, {
+      termsVersion: quote.termsVersion,
+      accepted: true,
+    }).expect(201);
+    const payment = (
+      await send(operator, 'post', `/quotes/${quote.id}/payment`, {
+        idempotencyKey: randomUUID(),
+        method: 'card',
+      }).expect(201)
+    ).body;
+    await send(operator, 'post', `/payments/${payment.id}/simulate`, {
+      outcome: outcome === 'failure' ? 'failure' : 'success',
+    }).expect(201);
+    if (outcome !== 'failure') {
+      const decision = {
+        snapshotHash: tour.tour.snapshotHash,
+        outcome: 'DEMO_APPROVED',
+        reason: 'Synthetic reviewed permit',
+      };
+      await send(tourism, 'post', `/reviews/${tour.tour.snapshotId}/decisions`, decision).expect(
+        201,
+      );
+      await send(security, 'post', `/reviews/${tour.tour.snapshotId}/decisions`, decision).expect(
+        201,
+      );
+      await send(operator, 'post', `/cases/${insurance.id}/simulate-bind`, {
+        quoteId: quote.id,
+        idempotencyKey: randomUUID(),
+        outcome,
+      }).expect(201);
+    }
+    const verified = (
+      await send(operator, 'post', '/verification/check', {
+        token: tour.verification[0].token,
+      }).expect(201)
+    ).body;
+    assert.equal(
+      verified.insurance.status,
+      { failure: 'PAYMENT_FAILED', decline: 'DEMO_DECLINED', unknown: 'BIND_UNKNOWN' }[outcome],
+    );
+    assert.equal(
+      verified.teletour.status,
+      outcome === 'failure' ? 'TOURISM_REVIEW' : 'DEMO_APPROVED',
+    );
+    assert.equal(verified.noCoverage, true);
+  }
 });
 
 test('separate TeleTour versions reject changed rosters, stale writes and reuse of returned approval', async () => {
@@ -425,7 +784,7 @@ test('separate TeleTour versions reject changed rosters, stale writes and reuse 
     quoteId: quote.id,
     idempotencyKey: randomUUID(),
     outcome: 'confirm',
-  }).expect(201);
+  }).expect(409);
   const tampered = tourPayload(insurance);
   tampered.travellers = [{ ...tampered.travellers[0], name: 'Different Person' }];
   await send(operator, 'post', `/cases/${insurance.id}/teletour`, {
@@ -444,6 +803,8 @@ test('separate TeleTour versions reject changed rosters, stale writes and reuse 
     await send(operator, 'post', `/cases/${insurance.id}/teletour`, command).expect(201)
   ).body.tour;
   assert.equal(replay.snapshotId, first.snapshotId);
+  const token = (await operator.agent.get(`/api/v1/cases/${insurance.id}`).expect(200)).body
+    .verification[0].token;
   await send(operator, 'post', `/cases/${insurance.id}/teletour`, {
     ...command,
     idempotencyKey: randomUUID(),
@@ -459,6 +820,16 @@ test('separate TeleTour versions reject changed rosters, stale writes and reuse 
   }).expect(201);
   const returned = (await operator.agent.get(`/api/v1/cases/${insurance.id}`).expect(200)).body;
   assert.equal(returned.tour.status, 'RETURNED');
+  assert.equal(
+    (await send(operator, 'post', '/verification/check', { token }).expect(201)).body.insurance
+      .status,
+    'ISSUANCE_BLOCKED_PERMIT',
+  );
+  await send(operator, 'post', `/cases/${insurance.id}/simulate-bind`, {
+    quoteId: quote.id,
+    idempotencyKey: randomUUID(),
+    outcome: 'confirm',
+  }).expect(409);
   const next = (
     await send(operator, 'post', `/cases/${insurance.id}/teletour`, {
       expectedVersion: 1,
@@ -469,6 +840,11 @@ test('separate TeleTour versions reject changed rosters, stale writes and reuse 
   ).body.tour;
   assert.equal(next.version, 2);
   assert.notEqual(next.snapshotId, first.snapshotId);
+  assert.equal(
+    (await send(operator, 'post', '/verification/check', { token }).expect(201)).body.insurance
+      .status,
+    'ISSUANCE_PENDING',
+  );
   await send(tourism, 'post', `/reviews/${first.snapshotId}/decisions`, {
     snapshotHash: first.snapshotHash,
     outcome: 'DEMO_APPROVED',
@@ -483,6 +859,55 @@ test('separate TeleTour versions reject changed rosters, stale writes and reuse 
     ).rows[0].count,
     '2',
   );
+});
+
+test('returned TeleTour permits a versioned roster amendment without reassigning its QR', async () => {
+  const operator = await actor(2),
+    tourism = await actor(3),
+    group = await create(operator, 'group');
+  const first = await submitTour(operator, group);
+  const token = first.verification[0].token;
+  await send(tourism, 'post', `/reviews/${first.tour.snapshotId}/decisions`, {
+    snapshotHash: first.tour.snapshotHash,
+    outcome: 'RETURNED',
+    reason: 'Correct the shared roster',
+  }).expect(201);
+  const amended = (
+    await send(operator, 'put', `/cases/${group.id}`, {
+      expectedVersion: group.version,
+      payload: {
+        ...group.payload,
+        travellers: [{ ...group.payload.travellers[0], name: 'Corrected Synthetic Traveller' }],
+      },
+    }).expect(200)
+  ).body;
+  assert.equal(amended.rosterVersion, 2);
+  assert.equal(
+    amended.payload.travellers[0].membershipId,
+    group.payload.travellers[0].membershipId,
+  );
+  const stale = (await send(operator, 'post', '/verification/check', { token }).expect(201)).body;
+  assert.equal(stale.insurance.status, 'CANNOT_CONFIRM');
+  assert.equal(stale.teletour.status, 'CANNOT_CONFIRM');
+  await send(operator, 'post', `/cases/${group.id}/submit`, {
+    expectedVersion: amended.version,
+    idempotencyKey: randomUUID(),
+    attested: true,
+  }).expect(409);
+  const next = (
+    await send(operator, 'post', `/cases/${group.id}/teletour`, {
+      expectedVersion: first.tour.version,
+      idempotencyKey: randomUUID(),
+      attested: true,
+      payload: tourPayload(amended),
+    }).expect(201)
+  ).body;
+  assert.equal(next.tour.version, 2);
+  assert.equal(next.tour.rosterVersion, 2);
+  assert.equal(next.verification[0].token, token);
+  const current = (await send(operator, 'post', '/verification/check', { token }).expect(201)).body;
+  assert.equal(current.insurance.status, 'NOT_STARTED');
+  assert.equal(current.teletour.status, 'TOURISM_REVIEW');
 });
 
 test('pre-migration confirmed groups can prepare QR handles without changing their bind', async () => {
@@ -589,6 +1014,10 @@ test('pre-migration immutable group review remains decidable without new TeleTou
   assert.equal(
     (await operator.agent.get(`/api/v1/cases/${group.id}`).expect(200)).body.status,
     'READY_FOR_QUOTE',
+  );
+  assert.equal(
+    (await operator.agent.get(`/api/v1/cases/${group.id}`).expect(200)).body.demoBindReady,
+    true,
   );
   await send(operator, 'post', `/cases/${group.id}/quotes`, {
     productId: 'gold-demo',
@@ -738,7 +1167,7 @@ test('QA-22/26 officer grants enforce the active role and selected agency at API
     quoteId: q.id,
     idempotencyKey: randomUUID(),
     outcome: 'confirm',
-  }).expect(201);
+  }).expect(409);
   const tour = (await submitTour(operator, frozen)).tour;
   const decision = {
     snapshotHash: tour.snapshotHash,

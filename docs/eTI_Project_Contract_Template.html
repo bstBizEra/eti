@@ -1,0 +1,476 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Draft eTI project contract layout shared by all insurers" />
+    <title>eTI Project Contract · Draft Template</title>
+    <style>
+      :root {
+        font:
+          14px/1.4 'Noto Sans Lao',
+          'Noto Sans',
+          'Lao UI',
+          Arial,
+          sans-serif;
+        color: #25332b;
+        background: #eef0f1;
+        --green: #70b977;
+        --mint: #d8f3e4;
+        --line: #789187;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 20px;
+      }
+      main {
+        width: min(100%, 210mm);
+        min-height: 297mm;
+        margin: auto;
+        padding: 12mm 10mm 9mm;
+        background: #fff;
+        box-shadow: 0 2px 14px #0002;
+      }
+      .masthead {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        align-items: center;
+        gap: 12px;
+        border-bottom: 5px solid var(--green);
+        padding-bottom: 7px;
+        margin-bottom: 10px;
+      }
+      .brand {
+        color: #367c42;
+        font-size: 1.15rem;
+        font-weight: 700;
+      }
+      .brand small {
+        display: block;
+        font-size: 0.75rem;
+      }
+      .heading {
+        text-align: right;
+      }
+      .heading .lo {
+        display: block;
+        font-size: 0.8rem;
+      }
+      h1 {
+        margin: 0;
+        font-size: 1.2rem;
+        line-height: 1.2;
+      }
+      .draft {
+        display: inline-block;
+        margin: 0 0 9px;
+        padding: 3px 7px;
+        border: 2px solid #a52a2a;
+        color: #8d2525;
+        font-weight: 700;
+      }
+      .notice {
+        margin: 0 0 10px;
+        padding: 7px 9px;
+        border-left: 4px solid #a52a2a;
+        background: #fff4f1;
+      }
+      .section {
+        margin: 9px 0 11px;
+      }
+      .section-title {
+        border: 1px solid #79be8a;
+        padding: 4px 6px;
+        background: linear-gradient(100deg, #66b56d, #a6dfb8 58%, var(--mint));
+        color: #173e2d;
+        text-align: center;
+        font-weight: 700;
+      }
+      .section-title .lo {
+        display: block;
+        font-size: 0.78rem;
+      }
+      .scroll {
+        overflow-x: auto;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        table-layout: fixed;
+      }
+      th,
+      td {
+        border: 1px solid var(--line);
+        padding: 4px 5px;
+        vertical-align: top;
+        overflow-wrap: anywhere;
+      }
+      th {
+        background: #f1faf4;
+        font-weight: 700;
+      }
+      .summary {
+        min-width: 590px;
+        text-align: center;
+      }
+      .summary th {
+        font-size: 0.78rem;
+      }
+      .roster {
+        min-width: 680px;
+      }
+      .premium {
+        min-width: 620px;
+      }
+      .benefits th:last-child,
+      .benefits td:last-child {
+        width: 28%;
+      }
+      .detail th {
+        width: 34%;
+      }
+      .status {
+        min-width: 530px;
+      }
+      .status th {
+        width: 29%;
+      }
+      p {
+        margin: 5px 0;
+      }
+      .muted {
+        color: #42574b;
+        font-size: 0.82rem;
+      }
+      .pending {
+        color: #87520a;
+        font-weight: 700;
+      }
+      .footer {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 16px;
+        align-items: end;
+        margin-top: 12px;
+      }
+      .verify {
+        border: 1px dashed var(--line);
+        min-height: 54px;
+        padding: 7px;
+      }
+      .signature {
+        border-top: 1px dotted var(--line);
+        padding-top: 5px;
+        text-align: center;
+      }
+      @media (max-width: 760px) {
+        :root {
+          font-size: 16px;
+        }
+        body {
+          padding: 0;
+          background: #fff;
+        }
+        main {
+          min-height: 0;
+          padding: 14px 10px;
+          box-shadow: none;
+        }
+        .masthead {
+          grid-template-columns: 1fr;
+        }
+        .heading {
+          text-align: left;
+        }
+        .footer {
+          grid-template-columns: 1fr;
+        }
+      }
+      @page {
+        size: A4;
+        margin: 0;
+      }
+      @media print {
+        :root {
+          font-size: 11px;
+          background: #fff;
+        }
+        body {
+          padding: 0;
+        }
+        main {
+          width: 210mm;
+          min-height: 297mm;
+          padding: 10mm;
+          box-shadow: none;
+        }
+        .section,
+        .masthead,
+        .notice,
+        .footer {
+          break-inside: avoid;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main aria-label="Draft eTI project contract">
+      <header class="masthead">
+        <div class="brand">[Approved project name]<small>eTravel Insurance Project</small></div>
+        <div class="heading">
+          <span class="lo">[Approved Lao project-contract title]</span>
+          <h1>eTI Project Contract &amp; Insurance Request Schedule</h1>
+        </div>
+      </header>
+      <strong class="draft">DRAFT TEMPLATE · NOT VALID FOR ISSUANCE</strong>
+      <p class="notice" role="note">
+        This records a proposed eTI project transaction and insurance request. It is separate from
+        the insurer policy and TeleTour permit. It does not confirm insurance coverage, insurer
+        bind, government approval or a refund right.
+      </p>
+
+      <section class="section" aria-labelledby="project-title">
+        <div id="project-title" class="section-title">
+          <span class="lo">[Approved Lao section title]</span>Title and Request Detail
+        </div>
+        <p class="muted">
+          Project contract [eTI contract ID] · case [Opaque case ID] · version [Version] · recorded
+          [Record time] · issuer [Approved eTI issuing entity]
+        </p>
+        <div class="scroll">
+          <table class="summary">
+            <thead>
+              <tr>
+                <th scope="col">Insurer policy number</th>
+                <th scope="col">Type of cover</th>
+                <th scope="col">Package</th>
+                <th scope="col">Travel agent name</th>
+                <th scope="col">Border access</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>[Pending insurer policy number]</td>
+                <td>[Requested cover type]</td>
+                <td>[Proposed package and version]</td>
+                <td>[Verified legal name]</td>
+                <td>[Trip reference]</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="muted">
+          Selected insurer: [Approved insurer legal name]. The insurer policy number remains pending
+          until authoritative insurer issuance.
+        </p>
+      </section>
+
+      <section class="section" aria-labelledby="roster-title">
+        <div id="roster-title" class="section-title">
+          <span class="lo">[Approved Lao section title]</span>Traveller List · Restricted Annex
+        </div>
+        <p class="muted">
+          Frozen roster [Frozen roster version] · [Integrity reference] · [Count from frozen roster]
+          travellers
+        </p>
+        <div class="scroll">
+          <table class="roster">
+            <thead>
+              <tr>
+                <th scope="col">No.</th>
+                <th scope="col">Traveller name</th>
+                <th scope="col">Gender</th>
+                <th scope="col">Passport No.</th>
+                <th scope="col">Date of birth</th>
+                <th scope="col">Nationality</th>
+              </tr>
+            </thead>
+            <tbody data-repeat="Traveller_List">
+              <tr>
+                <td>[Traveller number]</td>
+                <td>[Traveller name]</td>
+                <td>[Gender]</td>
+                <td>[Protected passport number]</td>
+                <td>[Date of birth]</td>
+                <td>[Nationality]</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="muted">
+          Render identity fields only in an access-controlled annex after privacy approval. Never
+          place passport numbers, birth dates or medical data in email alerts or public QR.
+        </p>
+      </section>
+
+      <section class="section" aria-labelledby="trip-title">
+        <div id="trip-title" class="section-title">
+          <span class="lo">[Approved Lao section title]</span>Travel Schedule
+        </div>
+        <div class="scroll">
+          <table class="detail">
+            <tbody>
+              <tr>
+                <th scope="row">Departure date</th>
+                <td>[Departure date] · [Border access detail]</td>
+              </tr>
+              <tr>
+                <th scope="row">Requested coverage period</th>
+                <td>[Start date] – [End date] ([Travel days] days) · [Time zone]</td>
+              </tr>
+              <tr>
+                <th scope="row">Insurer policy issue date</th>
+                <td>[Pending insurer issue date] · no coverage inferred</td>
+              </tr>
+              <tr>
+                <th scope="row">Route and trip version</th>
+                <td>[Route reference] · [Immutable version]</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="payment-title">
+        <div id="payment-title" class="section-title">
+          <span class="lo">[Approved Lao section title]</span>Proposed Premium Information
+          ([Currency])
+        </div>
+        <div class="scroll">
+          <table class="premium">
+            <tbody>
+              <tr>
+                <th scope="row">Proposed premium per traveller</th>
+                <td>[Premium per traveller]</td>
+                <th scope="row">Duty rate</th>
+                <td>[Duty rate]</td>
+              </tr>
+              <tr>
+                <th scope="row">Traveller count</th>
+                <td>[Count from frozen roster]</td>
+                <th scope="row">Duty amount</th>
+                <td>[Duty amount]</td>
+              </tr>
+              <tr>
+                <th scope="row">Base premium</th>
+                <td>[Base premium]</td>
+                <th scope="row">Registration fee</th>
+                <td>[Registration fee]</td>
+              </tr>
+              <tr>
+                <th scope="row" colspan="3">Illustrative total premium ([Currency])</th>
+                <td><strong>[Total premium]</strong></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="muted">
+          Quote [Accepted quote and terms version] · payment [Provider-confirmed status] · provider
+          reference [Provider reference] · checked [Date, time and time zone]. These figures require
+          insurer and payment approval; this page is not a payment-provider receipt.
+        </p>
+      </section>
+
+      <section class="section" aria-labelledby="benefits-title">
+        <div id="benefits-title" class="section-title">
+          <span class="lo">[Approved Lao section title]</span>Proposed Benefits · Not Effective
+          Cover
+        </div>
+        <div class="scroll">
+          <table class="benefits">
+            <thead>
+              <tr>
+                <th scope="col">Benefit requested</th>
+                <th scope="col">Illustrative limit ([Currency])</th>
+              </tr>
+            </thead>
+            <tbody data-repeat="Benefits">
+              <tr>
+                <td>[Benefit name]</td>
+                <td>[Illustrative benefit limit]</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="muted">
+          Insurer product, limits, exclusions and policy wording are pending approval. This table
+          does not establish cover.
+        </p>
+      </section>
+
+      <section class="section" aria-labelledby="status-title">
+        <div id="status-title" class="section-title">
+          <span class="lo">[Approved Lao section title]</span>Independent Status at Issue Time
+        </div>
+        <div class="scroll">
+          <table class="status">
+            <tbody>
+              <tr>
+                <th scope="row">eTI project contract</th>
+                <td>[Draft / issued / superseded] · [Version and source time]</td>
+              </tr>
+              <tr>
+                <th scope="row">Insurer policy</th>
+                <td>[Not issued / pending / verified issued] · [Insurer source and check time]</td>
+              </tr>
+              <tr>
+                <th scope="row">TeleTour permit · group only</th>
+                <td>
+                  [Not applied / under review / approved / other verified state] · [Permit version
+                  and check time]
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="muted">
+          The same eTI layout applies to every insurer. Only approved insurer identity and product
+          data vary. Later decisions produce new status evidence; they do not rewrite this version.
+        </p>
+      </section>
+
+      <section class="section" aria-labelledby="terms-title">
+        <div id="terms-title" class="section-title">
+          <span class="lo">[Approved Lao section title]</span>Project Terms and Authorization
+        </div>
+        <div class="scroll">
+          <table class="detail">
+            <tbody>
+              <tr>
+                <th scope="row">Issuer and project obligations</th>
+                <td class="pending">[Approved legal entity, wording and version required]</td>
+              </tr>
+              <tr>
+                <th scope="row">Customer consent and effective event</th>
+                <td class="pending">[Approved wording and event required]</td>
+              </tr>
+              <tr>
+                <th scope="row">Amendment, cancellation and refund</th>
+                <td class="pending">[Approved project and payment rules required]</td>
+              </tr>
+              <tr>
+                <th scope="row">Insurer policy terms</th>
+                <td class="pending">[Insurer-issued wording and exclusions pending]</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <footer class="footer muted">
+        <div class="verify">
+          <strong>Support and verification</strong><br />[Approved support hotline] · [Authenticated
+          eTI portal reference, if approved]<br />QR layout reserved until verifier access and
+          disclosure rules are approved.
+        </div>
+        <div class="signature">
+          <span class="pending">[eTI signer and signature method awaiting approval]</span><br />eTI
+          issuing entity · not an insurer signature
+        </div>
+      </footer>
+    </main>
+  </body>
+</html>
