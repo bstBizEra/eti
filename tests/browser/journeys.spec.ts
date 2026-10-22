@@ -296,8 +296,10 @@ test('group trip compares date-matched premiums and previews selected coverage',
   await page.setViewportSize({ width: 995, height: 900 });
   const left = await page.locator('.new-trip-fields').boundingBox();
   const right = await page.locator('.new-trip-pricing').boundingBox();
+  const insurerBounds = await page.locator('.new-trip-insurer').boundingBox();
   const coverageBounds = await coverage.boundingBox();
   expect(left && right && left.x + left.width <= right.x).toBe(true);
+  expect(insurerBounds && right && insurerBounds.width > right.width).toBe(true);
   expect(coverageBounds && right && coverageBounds.width > right.width).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: info.outputPath('premium-comparison-995.png'), fullPage: true });
@@ -321,6 +323,13 @@ test('group trip compares date-matched premiums and previews selected coverage',
   await page.getByRole('button', { name: 'Edit trip & cover' }).click();
   await expect(page.getByRole('radio', { name: /Platinum/ })).toBeChecked();
   await expect(page.getByRole('radio', { name: 'Placeholder insurer C' })).toBeChecked();
+  const editableInsurerBounds = await page.locator('.coverage-insurer').boundingBox();
+  const editableFieldsBounds = await page.locator('.coverage-inputs').boundingBox();
+  expect(
+    editableInsurerBounds &&
+      editableFieldsBounds &&
+      editableInsurerBounds.width >= editableFieldsBounds.width,
+  ).toBe(true);
   await page.getByText('Import a CSV or XLSX manifest').click();
   await page
     .getByLabel('Or paste CSV')

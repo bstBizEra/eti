@@ -1051,8 +1051,10 @@ main#main-content {
 .new-trip-pricing > p {
   margin: 0 0 12px;
 }
-.new-trip-pricing .insurer-choices {
-  margin-top: 20px;
+.new-trip-insurer {
+  margin-top: 24px;
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
 }
 .premium-days {
   color: var(--brand);
@@ -1469,8 +1471,8 @@ main#main-content {
   margin-top: 4px;
 }
 .insurer-choices {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 10px;
   border: 0;
   padding: 0;
@@ -1480,6 +1482,9 @@ main#main-content {
   grid-template-columns: minmax(0, 7fr) minmax(210px, 3fr);
   gap: 20px;
   align-items: start;
+}
+.coverage-insurer {
+  grid-column: 1 / -1;
 }
 .coverage-inputs,
 .package-selection {

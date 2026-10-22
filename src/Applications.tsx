@@ -266,13 +266,17 @@ export function NewApplication({
                   })}
                 </tbody>
               </table>
-              <InsurerChoices selectedId={selectedInsurerId} onChange={setSelectedInsurerId} />
-              <p className="fineprint">
-                Placeholder insurers share these proposed rates. No insurer offer is approved.
-              </p>
             </aside>
           )}
         </div>
+        {next === 'insurance' && (
+          <div className="new-trip-insurer">
+            <InsurerChoices selectedId={selectedInsurerId} onChange={setSelectedInsurerId} />
+            <p className="fineprint">
+              Placeholder insurers share these proposed rates. No insurer offer is approved.
+            </p>
+          </div>
+        )}
         {next === 'insurance' && (
           <section className="new-trip-coverage" aria-label="Selected coverage preview">
             <h3>Coverage list · {selectedProduct.name}</h3>
@@ -1226,14 +1230,7 @@ function CoverChoice({
   const days = travelDays(startDate, endDate);
   return (
     <div className="coverage-grid">
-      <div className="coverage-inputs">
-        {children}
-        <InsurerChoices selectedId={insurerId} onChange={onInsurerChange} />
-        <p className="fineprint">
-          A–E are placeholders with the same proposed price and benefits; no insurer offer or logo
-          is approved.
-        </p>
-      </div>
+      <div className="coverage-inputs">{children}</div>
       <fieldset className="package-selection">
         <legend>Choose one package</legend>
         <p className="fineprint">
@@ -1271,6 +1268,13 @@ function CoverChoice({
             : ''}
         </p>
       </fieldset>
+      <div className="coverage-insurer">
+        <InsurerChoices selectedId={insurerId} onChange={onInsurerChange} />
+        <p className="fineprint">
+          A–E are placeholders with the same proposed price and benefits; no insurer offer or logo
+          is approved.
+        </p>
+      </div>
       <section className="coverage-detail" aria-label="Proposed package coverage details">
         <h3>{selectedProduct?.name ?? 'Package'} · proposed coverage details</h3>
         {band ? (
