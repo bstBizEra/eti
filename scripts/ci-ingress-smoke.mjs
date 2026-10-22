@@ -23,6 +23,24 @@ function run(...args) {
   return execFileSync(engine, args, { cwd: root, encoding: 'utf8' }).trim();
 }
 
+function servedUpstreams(logs) {
+  return new Set(
+    [...logs.matchAll(/^\S+ status=200 upstream=(127\.0\.0\.1:418[01])$/gm)].map(
+      (match) => match[1],
+    ),
+  );
+}
+
+assert.deepEqual(
+  [
+    ...servedUpstreams(
+      '127.0.0.1 status=200 upstream=127.0.0.1:4180, 127.0.0.1:4181\n127.0.0.1 status=200 upstream=127.0.0.1:4181',
+    ),
+  ],
+  ['127.0.0.1:4181'],
+  'A failed upstream attempt must not count as a serving replica',
+);
+
 async function ready(check, label) {
   for (let attempt = 0; attempt < 40; attempt++) {
     try {
@@ -37,8 +55,9 @@ async function ready(check, label) {
 
 function start(suffix, args, network = name) {
   const container = `${name}-${suffix}`;
-  run('run', '-d', '--name', container, '--network', network, ...args);
+  run('create', '--name', container, '--network', network, ...args);
   containers.push(container);
+  run('start', container);
   return container;
 }
 
@@ -143,9 +162,7 @@ try {
     assert.equal((await fetch(url)).status, 200);
     await delay(250);
   }
-  const upstreams = new Set(
-    [...run('logs', ingress).matchAll(/upstream=([\d.]+:418[01])/g)].map((match) => match[1]),
-  );
+  const upstreams = servedUpstreams(run('logs', ingress));
   assert.equal(upstreams.size, 2, 'Both private API replicas must serve through the ingress');
 
   await delay(2500);
@@ -170,7 +187,7 @@ try {
   let cleanupFailed = false;
   for (const container of containers.reverse()) {
     try {
-      run('rm', '-f', container);
+      run('rm', '-f', '-v', container);
     } catch (error) {
       cleanupFailed = true;
       console.error(`Cleanup failed for ${container}: ${error.message}`);
