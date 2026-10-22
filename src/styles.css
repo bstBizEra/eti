@@ -751,6 +751,12 @@ main#main-content {
   list-style: none;
 }
 .list-header,
+.trip-workflows {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 16px;
+}
+
 .application-row {
   display: grid;
   grid-template-columns: minmax(180px, 2fr) 1.2fr 0.8fr 1.3fr 15px;

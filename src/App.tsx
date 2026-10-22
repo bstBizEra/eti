@@ -23,6 +23,7 @@ import type { CaseDetail, CaseSummary, InsurerTask } from '../shared/contracts';
 import { api, ApiError, type Me, type Actor, type ReviewPage, type CasePage } from './lib';
 import { Brand, ErrorBox, PageHeading } from './components';
 import { Overview, ApplicationList } from './Overview';
+import { TripOverview } from './TripOverview';
 import { NewApplication, ApplicationDetail, TourDetail } from './Applications';
 import { ReviewWorkspace } from './Reviews';
 import { ProfileEditor } from './Profile';
@@ -141,7 +142,11 @@ export function App() {
         } else {
           const result = await api<CaseSummary[]>('/cases', me, 'GET', undefined, abort.signal);
           if (active) setCases(result);
-          if (route.startsWith('case/') || route.startsWith('tour/')) {
+          if (
+            route.startsWith('case/') ||
+            route.startsWith('tour/') ||
+            (route.startsWith('trip/') && (me.role === 'preparer' || me.role === 'submitter'))
+          ) {
             const c = await api<CaseDetail>(
               '/cases/' + route.slice(5),
               me,
@@ -157,7 +162,11 @@ export function App() {
           if (me.role === 'insurer') setInsurerQueue({ key: queueKey, tasks: [], failed: true });
           else if (me.role === 'tourism' || me.role === 'security')
             setLoadFailure({ target: 'reviews', key: reviewKey });
-          else if (route.startsWith('case/') || route.startsWith('tour/'))
+          else if (
+            route.startsWith('case/') ||
+            route.startsWith('tour/') ||
+            route.startsWith('trip/')
+          )
             setLoadFailure({ target: 'detail', key: detailKey });
           setError(e as ApiError);
         }
@@ -419,7 +428,8 @@ export function App() {
               route === n.id ||
               (reviewer && n.id === 'overview' && route === 'reviews') ||
               (n.id === 'settings' && route === 'profile') ||
-              (n.id === 'applications' && (route === 'new' || route.startsWith('case/'))) ||
+              (n.id === 'applications' &&
+                (route === 'new' || route.startsWith('case/') || route.startsWith('trip/'))) ||
               (n.id === 'tele-tour' && (route === 'new/tour' || route.startsWith('tour/')));
             return (
               <a
@@ -691,6 +701,22 @@ export function App() {
               act={act}
               next={route === 'new/tour' ? 'tour' : 'insurance'}
             />
+          ) : route.startsWith('trip/') && groupOperator ? (
+            detail ? (
+              detail.kind === 'group' ? (
+                <TripOverview detail={detail} />
+              ) : (
+                <div className="panel" role="status">
+                  This is an individual trip.
+                </div>
+              )
+            ) : failed('detail', `${workspaceKey}:${route}`) ? (
+              retryPanel('Trip could not be loaded.', 'Retry trip')
+            ) : (
+              <div className="panel loading" role="status">
+                Loading trip…
+              </div>
+            )
           ) : route.startsWith('case/') ? (
             detail ? (
               <ApplicationDetail key={detail.id} detail={detail} me={me} busy={busy} act={act} />

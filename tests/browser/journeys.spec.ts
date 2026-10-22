@@ -375,6 +375,73 @@ test('TeleTour chooser pages group cases and finds an older reference', async ({
   await expect(page.getByText(olderReference)).toBeVisible();
 });
 
+test('group trip has one overview with separate insurance and TeleTour states', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByLabel('Demonstration account').selectOption({ label: 'Sone · tour operator' });
+  await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
+  const me = await (await page.request.get('/api/v1/me')).json();
+  const headers = { Origin: 'http://127.0.0.1:5182', 'X-CSRF-Token': me.csrf };
+  const created = await page.request.post('/api/v1/cases', {
+    headers,
+    data: {
+      kind: 'group',
+      destination: 'Shared trip overview journey',
+      startDate: '2026-12-01',
+      endDate: '2026-12-02',
+      travellers: [
+        {
+          name: 'Synthetic Group Member',
+          nationality: 'LA',
+          birthDate: '1990-01-01',
+          documentNumber: 'TEST-SHARED-TRIP',
+        },
+      ],
+      itinerary: [],
+    },
+  });
+  expect(created.ok(), await created.text()).toBe(true);
+  const c = await created.json();
+  const submitted = await page.request.post(`/api/v1/cases/${c.id}/submit`, {
+    headers,
+    data: { expectedVersion: c.version, idempotencyKey: crypto.randomUUID(), attested: true },
+  });
+  expect(submitted.ok(), await submitted.text()).toBe(true);
+
+  await page.getByRole('link', { name: 'Insure Application' }).click();
+  await expect(page.locator('.application-row', { hasText: c.reference })).toHaveCount(1);
+  await page.locator('.application-row', { hasText: c.reference }).click();
+  await expect(page).toHaveURL(new RegExp(`#trip/${c.id}$`));
+  await expect(page.getByRole('heading', { name: 'Shared trip overview journey' })).toBeVisible();
+  const insurance = page.getByRole('region', { name: 'Insurance workflow' });
+  const tour = page.getByRole('region', { name: 'TeleTour workflow' });
+  await expect(insurance).toContainText('Ready for a quote');
+  await expect(tour).toContainText('Not submitted');
+  await expect(insurance.getByRole('link', { name: 'Open insurance' })).toHaveAttribute(
+    'href',
+    `#case/${c.id}`,
+  );
+  await expect(tour.getByRole('link', { name: 'Open TeleTour' })).toHaveAttribute(
+    'href',
+    `#tour/${c.id}`,
+  );
+  await insurance.getByRole('link', { name: 'Open insurance' }).click();
+  await expect(page).toHaveURL(new RegExp(`#case/${c.id}$`));
+  await page.goto(`/#tour/${c.id}`);
+  await expect(page.getByRole('heading', { name: 'TeleTour Contract' })).toBeVisible();
+
+  await page.getByLabel('Switch demonstration account').selectOption({
+    label: 'Vieng · unrelated operator',
+  });
+  await expect
+    .poll(async () => (await (await page.request.get('/api/v1/me')).json()).name)
+    .toBe('Vieng · unrelated operator');
+  await page.goto(`/#trip/${c.id}`);
+  await expect(page.locator('#main-content')).not.toContainText(c.reference);
+  await expect(page.getByText('Trip could not be loaded.')).toBeVisible();
+});
+
 test('TeleTour distributes vehicle assignments and pages preview without losing a later traveller', async ({
   page,
 }) => {
