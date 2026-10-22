@@ -229,6 +229,11 @@ test('platform admin manages synthetic organizations and memberships without cas
     await admin.post('/api/v1/auth/dev').set('Origin', origin).send({ userId: id }).expect(201);
     const { body: session } = await admin.get('/api/v1/auth/session').expect(200);
     const unauthorised = await actor(1);
+    await unauthorised.agent.get('/api/v1/admin/session').expect(403);
+    const { body: adminSession } = await admin.get('/api/v1/admin/session').expect(200);
+    assert.equal(adminSession.userId, id);
+    assert.equal(adminSession.csrf, session.csrf);
+    await admin.get('/api/v1/me').expect(403);
     await unauthorised.agent.get('/api/v1/admin/organisations').expect(403);
     await admin.get('/api/v1/admin/organisations').expect(200);
     await admin

@@ -2,6 +2,51 @@ import { test, expect, request, type Locator } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { readFile } from 'node:fs/promises';
 
+test('restricted admin console edits metadata and membership without case access', async ({
+  page,
+}) => {
+  const actors = (await (await page.request.get('/api/v1/auth/actors')).json()) as {
+    id: string;
+    name: string;
+  }[];
+  const administrator = actors.find((actor) => actor.name === 'Ari · synthetic platform admin');
+  expect(administrator).toBeDefined();
+  await page.request.post('/api/v1/auth/dev', {
+    headers: { Origin: 'http://127.0.0.1:5182' },
+    data: { userId: administrator!.id },
+  });
+  await page.goto('/#admin');
+  await expect(page.getByRole('heading', { name: 'Platform administration' })).toBeVisible();
+  await page
+    .getByRole('combobox', { name: 'Organization', exact: true })
+    .selectOption('00000000-0000-4000-8000-000000000102');
+  await page.getByLabel('Organization name').fill('Synthetic Mekong Journeys');
+  await page.getByLabel('Confirm organization change').check();
+  await page.getByRole('button', { name: 'Save organization' }).click();
+  await expect(page.getByText('Organization saved.')).toBeVisible();
+  await page.getByLabel('Member user ID').fill('00000000-0000-4000-8000-000000000002');
+  await page.getByLabel('Member role').selectOption('preparer');
+  await page.getByLabel('Confirm membership change').check();
+  await page.getByRole('button', { name: 'Save membership' }).click();
+  await expect(page.getByText('Membership saved.')).toBeVisible();
+  await expect(page.getByText('Sone · tour operator')).toBeVisible();
+  expect((await page.request.get('/api/v1/cases')).status()).toBe(403);
+  expect((await page.request.get('/api/v1/reviews')).status()).toBe(403);
+  expect((await page.request.get('/api/v1/insurer/tasks')).status()).toBe(403);
+
+  const ordinary = actors.find((actor) => actor.name === 'Mali · traveller')!;
+  await page.request.post('/api/v1/auth/dev', {
+    headers: { Origin: 'http://127.0.0.1:5182' },
+    data: { userId: ordinary.id },
+  });
+  await page.reload();
+  await expect(page.getByText('Platform administrator access is required.')).toBeVisible();
+  await expect(page.getByText('Synthetic Mekong Journeys')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await page.getByLabel('Admin demonstration account').selectOption(administrator!.id);
+  await expect(page.getByRole('combobox', { name: 'Organization', exact: true })).toBeVisible();
+});
+
 test('individual application to demonstration evidence, responsive and accessible', async ({
   page,
 }, info) => {

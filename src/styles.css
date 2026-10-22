@@ -757,6 +757,67 @@ main#main-content {
   gap: 16px;
 }
 
+.admin-shell {
+  min-height: 100vh;
+  background: var(--surface, #f6f8f6);
+}
+.admin-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  justify-content: space-between;
+  padding: 16px max(20px, calc((100vw - 1200px) / 2));
+  background: white;
+}
+.admin-main {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 32px 20px;
+}
+.admin-layout {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 20px;
+}
+.admin-layout .field {
+  display: flex;
+  flex-direction: column;
+  margin: 16px 0;
+}
+.admin-layout input,
+.admin-layout select {
+  max-width: 100%;
+}
+.admin-confirm {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 14px 0;
+}
+.admin-members {
+  padding: 0;
+  list-style: none;
+}
+.admin-members li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid #dce5df;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  .admin-header {
+    flex-wrap: wrap;
+  }
+  .admin-main {
+    padding: 20px 14px;
+  }
+  .admin-members li {
+    flex-direction: column;
+  }
+}
+
 .application-row {
   display: grid;
   grid-template-columns: minmax(180px, 2fr) 1.2fr 0.8fr 1.3fr 15px;

@@ -29,6 +29,7 @@ import { ReviewWorkspace } from './Reviews';
 import { ProfileEditor } from './Profile';
 import { Verification } from './Verification';
 import { InsurerWorkspace } from './Insurer';
+import { AdminConsole } from './Admin';
 function useRoute() {
   const [route, setRoute] = useState(location.hash.slice(1) || 'overview');
   useEffect(() => {
@@ -240,7 +241,13 @@ export function App() {
     await act(async () => {
       const verificationRoute = location.hash.startsWith('#verify/');
       await api('/auth/dev', null, 'POST', { userId: id });
-      const user = await api<Me>('/me', null);
+      let user: Me | null = null;
+      try {
+        user = await api<Me>('/me', null);
+      } catch (cause) {
+        if (!(cause instanceof ApiError) || cause.status !== 403) throw cause;
+        await api('/admin/session', null);
+      }
       setCases([]);
       setCasePage(null);
       setTourPage(null);
@@ -251,7 +258,7 @@ export function App() {
       setDetail(null);
       setInsurerQueue(null);
       setMe(user);
-      if (!verificationRoute) location.hash = 'overview';
+      if (!verificationRoute) location.hash = user ? 'overview' : 'admin';
     });
   }
   async function logout() {
@@ -284,6 +291,8 @@ export function App() {
         Opening your travel workspace…
       </div>
     );
+  if (route === 'admin')
+    return <AdminConsole key={revision} actors={actors} onLogin={login} onLogout={logout} />;
   if (!me)
     return (
       <div className="welcome">

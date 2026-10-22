@@ -181,6 +181,9 @@ class Api {
     );
     return { ...ctx, memberships, mode: this.db.config.production ? 'live' : 'demonstration' };
   }
+  @Get('admin/session') async adminSession(@Req() req: Request) {
+    return this.auth.platformAdminContext(req);
+  }
   @Get('admin/organisations') async adminOrganisations(@Req() req: Request) {
     const admin = await this.auth.platformAdminContext(req);
     return this.platform.adminOrganisations(admin.userId);
