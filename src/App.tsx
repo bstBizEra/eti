@@ -155,7 +155,7 @@ export function App() {
             (route.startsWith('trip/') && (me.role === 'preparer' || me.role === 'submitter'))
           ) {
             const c = await api<CaseDetail>(
-              '/cases/' + route.slice(5),
+              '/cases/' + route.slice(5).split('?')[0],
               me,
               'GET',
               undefined,
@@ -746,7 +746,18 @@ export function App() {
             )
           ) : route.startsWith('case/') ? (
             detail ? (
-              <ApplicationDetail key={detail.id} detail={detail} me={me} busy={busy} act={act} />
+              <ApplicationDetail
+                key={detail.id}
+                detail={detail}
+                me={me}
+                busy={busy}
+                act={act}
+                initialProductId={
+                  new URLSearchParams(route.split('?')[1]).get('package') === 'platinum-demo'
+                    ? 'platinum-demo'
+                    : 'gold-demo'
+                }
+              />
             ) : failed('detail', `${workspaceKey}:${route}`) ? (
               retryPanel('Application could not be loaded.', 'Retry application')
             ) : (

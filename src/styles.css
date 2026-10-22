@@ -1026,6 +1026,108 @@ main#main-content {
   max-width: 700px;
   padding: 30px;
 }
+.new-form-pricing {
+  max-width: 1120px;
+}
+.new-trip-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 0.9fr);
+  gap: 24px;
+  align-items: start;
+}
+.new-trip-fields,
+.new-trip-pricing {
+  min-width: 0;
+}
+.new-trip-pricing {
+  border-left: 1px solid var(--line);
+  padding-left: 22px;
+}
+.new-trip-pricing > h3,
+.new-trip-coverage h3 {
+  margin: 0 0 8px;
+  font-size: 17px;
+}
+.new-trip-pricing > p {
+  margin: 0 0 12px;
+}
+.premium-days {
+  color: var(--brand);
+  font-weight: 700;
+}
+.premium-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 12px;
+}
+.premium-table th,
+.premium-table td {
+  border-bottom: 1px solid var(--line);
+  padding: 9px 5px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.premium-table td {
+  text-align: right;
+}
+.premium-table th[scope='row'] {
+  width: 32%;
+  font-weight: 600;
+}
+.premium-table th small {
+  display: block;
+  color: var(--brand);
+  font-size: 10px;
+}
+.premium-table tr[aria-current='true'] {
+  background: #edf7f1;
+}
+.premium-choice {
+  width: 100%;
+  padding: 5px 3px;
+  border: 1px solid var(--brand);
+  border-radius: 6px;
+  background: white;
+  color: var(--brand);
+  font: inherit;
+  font-weight: 700;
+  text-align: center;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.premium-choice[aria-pressed='true'] {
+  background: var(--brand);
+  color: white;
+}
+.new-trip-coverage {
+  margin-top: 24px;
+  border-top: 1px solid var(--line);
+  padding-top: 20px;
+}
+.new-trip-coverage > p {
+  margin: 8px 0 12px;
+}
+.coverage-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 13px;
+}
+.coverage-table th,
+.coverage-table td {
+  padding: 12px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.coverage-table thead th {
+  background: var(--canvas);
+}
+.coverage-table th:first-child {
+  width: 42%;
+}
 .form-section-title {
   display: flex;
   gap: 14px;
@@ -1889,6 +1991,16 @@ main#main-content {
   .app-footer {
     padding-left: 26px;
     padding-right: 26px;
+  }
+}
+@media (max-width: 900px) {
+  .new-trip-grid {
+    grid-template-columns: 1fr;
+  }
+  .new-trip-pricing {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+    padding: 20px 0 0;
   }
 }
 @media (max-width: 900px) {

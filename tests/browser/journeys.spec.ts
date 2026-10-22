@@ -222,7 +222,12 @@ test('retail dates highlight proposed bands and friends can be imported without 
   const end = new Date(Date.parse(start) + 3 * 86400000).toISOString().slice(0, 10);
   await page.getByLabel('Planned exit date / requested cover end').fill(end);
   await expect(page.getByText(/4 travel days/)).toBeVisible();
-  await expect(page.getByText(/Platinum .* per person/)).toBeVisible();
+  await expect(
+    page
+      .getByRole('table', { name: 'Proposed premiums per person' })
+      .locator('tr[aria-current="true"]'),
+  ).toContainText('4–7 days');
+  await expect(page.getByRole('button', { name: /Select Platinum/ })).toBeVisible();
   await page.getByLabel('Destination', { exact: true }).fill('Synthetic friends trip');
   await page.getByRole('button', { name: 'Continue to cover & travellers' }).click();
   await page.getByText('Import a CSV or XLSX manifest').click();
@@ -254,6 +259,52 @@ test('retail dates highlight proposed bands and friends can be imported without 
   await page.getByRole('button', { name: 'Save draft' }).click();
   await expect(page.getByText('Your saved draft passes the application checks.')).toBeVisible();
   await expect(page.getByText('TeleTour Contract')).toHaveCount(0);
+});
+
+test('group trip compares date-matched premiums and previews selected coverage', async ({
+  page,
+}, info) => {
+  await page.goto('/');
+  await page.getByLabel('Demonstration account').selectOption({ label: 'Sone · tour operator' });
+  await page.getByRole('link', { name: 'Start an application', exact: true }).click();
+  const prices = page.getByRole('table', { name: 'Proposed premiums per person' });
+  await expect(prices.locator('tr[aria-current="true"]')).toContainText('1 day');
+  await expect(page.getByRole('button', { name: /Select Platinum/ })).toHaveCount(0);
+  const start = await page.getByLabel('Planned entry date / requested cover start').inputValue();
+  const endInput = page.getByLabel('Planned exit date / requested cover end');
+  const fourDayEnd = new Date(Date.parse(start) + 3 * 86400000).toISOString().slice(0, 10);
+  await endInput.fill(fourDayEnd);
+  await expect(prices.locator('tr[aria-current="true"]')).toContainText('4–7 days');
+  await page.getByRole('button', { name: /Select Platinum/ }).click();
+  await expect(page.getByRole('heading', { name: 'Coverage list · Platinum' })).toBeVisible();
+  const coverage = page.getByRole('table', { name: 'Proposed coverage limits' });
+  await expect(coverage.getByRole('row', { name: /Accident medical expenses/ })).toContainText(
+    'LAK 75,000,000',
+  );
+  await endInput.fill(start);
+  await expect(prices.locator('tr[aria-current="true"]')).toContainText('1 day');
+  await expect(page.getByRole('heading', { name: 'Coverage list · Gold' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Select Platinum/ })).toHaveCount(0);
+  await endInput.fill(fourDayEnd);
+  await page.getByRole('button', { name: /Select Platinum/ }).click();
+  await page.setViewportSize({ width: 995, height: 900 });
+  const left = await page.locator('.new-trip-fields').boundingBox();
+  const right = await page.locator('.new-trip-pricing').boundingBox();
+  const coverageBounds = await coverage.boundingBox();
+  expect(left && right && left.x + left.width <= right.x).toBe(true);
+  expect(coverageBounds && right && coverageBounds.width > right.width).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: info.outputPath('premium-comparison-995.png'), fullPage: true });
+  await page.setViewportSize({ width: 320, height: 720 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  const accessibility = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  expect(accessibility.violations.map((violation) => violation.id)).toEqual([]);
+  await page.screenshot({ path: info.outputPath('premium-comparison-320.png'), fullPage: true });
+  await page.getByLabel('Destination', { exact: true }).fill('Synthetic premium comparison trip');
+  await page.getByRole('button', { name: 'Continue to cover & travellers' }).click();
+  await expect(page.getByRole('radio', { name: /Platinum/ })).toBeChecked();
 });
 
 test('purchaser explicitly selects valid rows from an errorful manifest before saving', async ({
