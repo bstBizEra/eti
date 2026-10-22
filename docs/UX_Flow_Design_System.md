@@ -94,6 +94,36 @@ Local demonstration: the QR carries a random lookup token in the browser fragmen
 
 Assigned queue → scoped case snapshot → documents and validation flags → decision with reason/reference → audit trail. Ministry of Culture and Tourism and Ministry of Public Security roles see only their assigned stage and permitted fields. The portal scales from wide desktop table to tablet and phone cards, with filters available without horizontal overflow. No officer can infer another tenant's records by changing an ID.
 
+## Frontend information architecture audit · 22 October 2026
+
+This is a source-based inventory of the local synthetic frontend at `13c7693`. It describes current navigation, then proposes task-based changes for validation. It does not approve a live service or replace the product and decision registers.
+
+| Role | Current entry and depth | Task destination |
+| --- | --- | --- |
+| Traveller | Sign in → Overview → Insure Application → case | Create or find a trip; edit travellers; submit a frozen insurance version; inspect quote, simulated payment and separate statuses. Settings holds the personal profile. |
+| Group operator | Sign in → Overview or either case list → shared group case | Insurance and TeleTour open separate views of the same trip and roster. Each has its own submission and status. A case-scoped traveller QR displays both synthetic statuses. Settings holds the company profile. |
+| Tourism or security officer | Sign in → Overview or Review queue → assigned version | Filter assigned versions, inspect the permitted snapshot and record a stage decision. Both current menu entries render the same review workspace. |
+| Insurer | Sign in → Insurer queue | Read assigned synthetic pre-review summaries. The UI has no task-detail or bind action. |
+| Platform administrator | No frontend route | Organization and membership APIs exist, protected by a separate out-of-band admin grant; no administration console exists. |
+
+The global header contains workspace selection, a partial Lao navigation preview and sign-out. The customer/operator primary menu also contains Refund, Claim, SOS and Hospital Directory, whose current pages are information only. The underlying content model remains `workspace → case → separate insurance and TeleTour versions`, with purpose-scoped officer assignments, insurer tasks and case-owned QR handles; see the ERD, migrations and current API for field-level authority.
+
+### Gaps and proposed task paths
+
+| Priority | Current gap and source | Proposed path or label | Boundary |
+| --- | --- | --- | --- |
+| P1 | Officer `#overview` and `#reviews` both render the review queue (`src/App.tsx`). | Use one **Assigned reviews** entry until a distinct dashboard has a tested purpose. | Keep assigned-case and field restrictions. |
+| P1 | Failed case, group-list or review fetches can leave a loading panel in place while a separate error banner appears (`src/App.tsx`). | Replace the affected panel with an error and a Retry action; preserve search and workspace context. Reuse the retry pattern already present in `src/Profile.tsx`. | Do not reveal another tenant's cached data on retry or workspace switch. |
+| P2 | Refund, Claim, SOS and Hospital Directory look like active primary services although their pages are information only (`src/App.tsx`). | Label them as information, keep emergency guidance easy to reach, and group the non-emergency entries under **Help and services** after a tree test. | Do not imply request intake, emergency dispatch, provider acceptance or coverage. |
+| P2 | Group cases appear in separate insurance and TeleTour lists, requiring users to rediscover the same trip (`src/App.tsx`, `src/Overview.tsx`). | Make a **Trip overview** the common entry, with two independent workflow cards showing status, last update and next action. Keep the current cross-links until the new path is validated. | Never combine a permit decision, payment or insurer bind into one approval state. |
+| P2 | Overview counts use the most recent 100 cases (`src/Overview.tsx`, `server/platform.ts`). | Say **Recent 100** beside each count or use a scoped count endpoint before claiming a total. | Preserve tenant isolation. |
+| P2 | Insurer UI stops at a summary queue while the scoped task-detail API returns only a summary (`src/Insurer.tsx`, `server/platform.ts`). | Define the minimum permitted pre-review detail and next action with the insurer owner, then add a bounded detail view. | No live bind, private roster or external notification before contract and privacy acceptance. |
+| P2 | Organization administration has API and audit controls but no UI (`server/app.ts`, `src/App.tsx`). | Add a separate admin-only organization and membership console with explicit grant checks and confirmation of membership changes. | Admin grant must never confer case or issuance access. |
+
+### Validate before changing the menu
+
+Run a first-click and tree test with traveller, group operator, officer and insurer representatives for five tasks: start insurance, resume a group TeleTour, find an assigned review, inspect an insurer task, and find emergency guidance. Record the first choice, completion path, wrong turns and wording used. Then walk each role on desktop and 320/390 px widths with keyboard and Lao/English copy, checking back paths, empty/error states and tenant-switch isolation. Target a clear task destination within three navigation choices. This research and the full role walkthrough are **NOT_RUN** for this source audit. Live payment, issuance, public QR, refund, claim and emergency workflows remain subject to the pending authority and partner decisions in `Decision_Register.md`.
+
 ## Proposed tokens
 
 | Token | Value | Use |
