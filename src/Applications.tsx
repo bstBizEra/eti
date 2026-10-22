@@ -44,7 +44,6 @@ export function NewApplication({
   const [selectedInsurerId, setSelectedInsurerId] = useState('demo-a');
   const { catalog, error: referenceError } = useLaoReferences();
   const days = travelDays(startDate, endDate);
-  const selectedProduct = products.find((product) => product.id === selectedProductId)!;
   const selectedBand = bandFor(selectedProductId, startDate, endDate);
   const destinationField = (
     <Field label="Destination">
@@ -205,113 +204,19 @@ export function NewApplication({
             )}
           </div>
           {next === 'insurance' && (
-            <aside className="new-trip-pricing" aria-label="Proposed package comparison">
-              <h3>Compare proposed packages</h3>
-              <p className="fineprint">
-                Demonstration rates per person · LAK. No cover is confirmed.
-              </p>
-              <p className="premium-days" role="status">
-                {days
-                  ? `${days} travel day${days === 1 ? '' : 's'} selected`
-                  : 'Select valid cover start and end dates'}
-              </p>
-              <table className="premium-table" aria-label="Proposed premiums per person">
-                <thead>
-                  <tr>
-                    <th scope="col">Days</th>
-                    {products.map((product) => (
-                      <th scope="col" key={product.id}>
-                        {product.name}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {products[0].bands.map(({ minDays, maxDays }) => {
-                    const current = days !== null && minDays <= days && days <= maxDays;
-                    const bandLabel =
-                      minDays === maxDays ? `${minDays} day` : `${minDays}–${maxDays} days`;
-                    return (
-                      <tr key={minDays} aria-current={current ? 'true' : undefined}>
-                        <th scope="row">
-                          {bandLabel}
-                          {current && <small>Selected dates</small>}
-                        </th>
-                        {products.map((product) => {
-                          const band = product.bands.find(
-                            (item) => item.minDays === minDays && item.maxDays === maxDays,
-                          );
-                          return (
-                            <td key={product.id}>
-                              {band && current ? (
-                                <button
-                                  type="button"
-                                  className="premium-choice"
-                                  aria-label={`Select ${product.name}, ${money(band.amountMinor, product.currency)} per person`}
-                                  aria-pressed={selectedProductId === product.id}
-                                  onClick={() => setSelectedProductId(product.id)}
-                                >
-                                  {(band.amountMinor / 100).toLocaleString('en-US')}
-                                </button>
-                              ) : band ? (
-                                (band.amountMinor / 100).toLocaleString('en-US')
-                              ) : (
-                                '—'
-                              )}
-                            </td>
-                          );
-                        })}
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </aside>
+            <PremiumComparison
+              startDate={startDate}
+              endDate={endDate}
+              productId={selectedProductId}
+              onProductChange={setSelectedProductId}
+            />
           )}
         </div>
         {next === 'insurance' && (
-          <div className="new-trip-insurer">
-            <InsurerChoices selectedId={selectedInsurerId} onChange={setSelectedInsurerId} />
-            <p className="fineprint">
-              Placeholder insurers share these proposed rates. No insurer offer is approved.
-            </p>
-          </div>
+          <InsurerSelection selectedId={selectedInsurerId} onChange={setSelectedInsurerId} />
         )}
         {next === 'insurance' && (
-          <section className="new-trip-coverage" aria-label="Selected coverage preview">
-            <h3>Coverage list · {selectedProduct.name}</h3>
-            {selectedBand ? (
-              <>
-                <p>{selectedProduct.description}</p>
-                <table className="coverage-table" aria-label="Proposed coverage limits">
-                  <thead>
-                    <tr>
-                      <th scope="col">Coverage item</th>
-                      <th scope="col">Proposed amount / limit</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {selectedProduct.features.map((feature) => {
-                      const separator = feature.indexOf(':');
-                      return (
-                        <tr key={feature}>
-                          <th scope="row">{feature.slice(0, separator)}</th>
-                          <td>{feature.slice(separator + 1).trim()}</td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-                <p className="fineprint">{selectedProduct.exclusions}</p>
-              </>
-            ) : (
-              <p>No proposed demonstration package covers the selected dates.</p>
-            )}
-            <p className="fineprint">
-              Preview only · confirm the package with the insured travellers before quotation.
-              Requested dates are not confirmed cover dates.
-            </p>
-          </section>
+          <CoveragePreview startDate={startDate} endDate={endDate} productId={selectedProductId} />
         )}
         <div className="form-actions">
           <a href={next === 'tour' ? '#tele-tour' : '#applications'} className="button secondary">
@@ -1206,6 +1111,154 @@ function InsurerChoices({
   );
 }
 
+function PremiumComparison({
+  startDate,
+  endDate,
+  productId,
+  onProductChange,
+  travellerCount = 0,
+}: {
+  startDate: string;
+  endDate: string;
+  productId: string;
+  onProductChange: (id: string) => void;
+  travellerCount?: number;
+}) {
+  const days = travelDays(startDate, endDate);
+  const selectedProduct = products.find((product) => product.id === productId);
+  const selectedBand = bandFor(productId, startDate, endDate);
+  return (
+    <aside className="new-trip-pricing" aria-label="Proposed package comparison">
+      <h3>Compare proposed packages</h3>
+      <p className="fineprint">Demonstration rates per person · LAK. No cover is confirmed.</p>
+      <p className="premium-days" role="status">
+        {days
+          ? `${days} travel day${days === 1 ? '' : 's'} selected`
+          : 'Select valid cover start and end dates'}
+        {selectedBand && selectedProduct && travellerCount > 0
+          ? ` · Estimated total ${money(selectedBand.amountMinor * travellerCount, selectedProduct.currency)}`
+          : ''}
+      </p>
+      <table className="premium-table" aria-label="Proposed premiums per person">
+        <thead>
+          <tr>
+            <th scope="col">Days</th>
+            {products.map((product) => (
+              <th scope="col" key={product.id}>
+                {product.name}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {products[0].bands.map(({ minDays, maxDays }) => {
+            const current = days !== null && minDays <= days && days <= maxDays;
+            return (
+              <tr key={minDays} aria-current={current ? 'true' : undefined}>
+                <th scope="row">
+                  {minDays === maxDays ? `${minDays} day` : `${minDays}–${maxDays} days`}
+                  {current && <small>Selected dates</small>}
+                </th>
+                {products.map((product) => {
+                  const band = product.bands.find(
+                    (item) => item.minDays === minDays && item.maxDays === maxDays,
+                  );
+                  return (
+                    <td key={product.id}>
+                      {band && current ? (
+                        <button
+                          type="button"
+                          className="premium-choice"
+                          aria-label={`Select ${product.name}, ${money(band.amountMinor, product.currency)} per person`}
+                          aria-pressed={productId === product.id}
+                          onClick={() => onProductChange(product.id)}
+                        >
+                          {(band.amountMinor / 100).toLocaleString('en-US')}
+                        </button>
+                      ) : band ? (
+                        (band.amountMinor / 100).toLocaleString('en-US')
+                      ) : (
+                        '—'
+                      )}
+                    </td>
+                  );
+                })}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </aside>
+  );
+}
+
+function InsurerSelection({
+  selectedId,
+  onChange,
+}: {
+  selectedId: string;
+  onChange: (id: string) => void;
+}) {
+  return (
+    <div className="new-trip-insurer coverage-insurer">
+      <InsurerChoices selectedId={selectedId} onChange={onChange} />
+      <p className="fineprint">
+        Placeholder insurers share these proposed rates. No insurer offer is approved.
+      </p>
+    </div>
+  );
+}
+
+function CoveragePreview({
+  startDate,
+  endDate,
+  productId,
+}: {
+  startDate: string;
+  endDate: string;
+  productId: string;
+}) {
+  const selectedProduct = products.find((product) => product.id === productId);
+  const band = bandFor(productId, startDate, endDate);
+  return (
+    <section className="new-trip-coverage" aria-label="Selected coverage preview">
+      <h3>Coverage list · {selectedProduct?.name ?? 'Package'}</h3>
+      {band && selectedProduct ? (
+        <>
+          <p>{selectedProduct.description}</p>
+          <table className="coverage-table" aria-label="Proposed coverage limits">
+            <thead>
+              <tr>
+                <th scope="col">Coverage item</th>
+                <th scope="col">Proposed amount / limit</th>
+              </tr>
+            </thead>
+            <tbody>
+              {selectedProduct.features.map((feature) => {
+                const separator = feature.indexOf(':');
+                return (
+                  <tr key={feature}>
+                    <th scope="row">{feature.slice(0, separator)}</th>
+                    <td>{feature.slice(separator + 1).trim()}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          <p className="fineprint">{selectedProduct.exclusions}</p>
+          <p className="fineprint">Proposal version {selectedProduct.termsVersion}.</p>
+        </>
+      ) : (
+        <p>No proposed demonstration package covers the selected dates.</p>
+      )}
+      <p className="fineprint">
+        Preview only · confirm the package with the insured travellers before quotation. Requested
+        dates are not confirmed cover dates.
+      </p>
+    </section>
+  );
+}
+
 function CoverChoice({
   children,
   startDate,
@@ -1225,79 +1278,21 @@ function CoverChoice({
   productId: string;
   onProductChange: (id: string) => void;
 }) {
-  const selectedProduct = products.find((product) => product.id === productId);
-  const band = bandFor(productId, startDate, endDate);
-  const days = travelDays(startDate, endDate);
   return (
-    <div className="coverage-grid">
-      <div className="coverage-inputs">{children}</div>
-      <fieldset className="package-selection">
-        <legend>Choose one package</legend>
-        <p className="fineprint">
-          Gold is selected by default. Dates highlight the matching price band.
-        </p>
-        {products.map((product) => {
-          const priceBand = bandFor(product.id, startDate, endDate);
-          return (
-            <label className="package-option" key={product.id}>
-              <input
-                type="radio"
-                name="package"
-                value={product.id}
-                checked={productId === product.id}
-                disabled={!priceBand}
-                onChange={() => onProductChange(product.id)}
-              />
-              <span>
-                <strong>{product.name}</strong>
-                <small>
-                  {priceBand
-                    ? `${priceBand.minDays}–${priceBand.maxDays} day band · ${money(priceBand.amountMinor, product.currency)} per person`
-                    : 'Unavailable for these dates'}
-                </small>
-              </span>
-            </label>
-          );
-        })}
-        <p role="status" className="fineprint">
-          {days
-            ? `${days} inclusive travel day${days === 1 ? '' : 's'}`
-            : 'Check the entry and exit dates'}
-          {band && travellerCount > 0
-            ? ` · Estimated total ${money(band.amountMinor * travellerCount, selectedProduct!.currency)}`
-            : ''}
-        </p>
-      </fieldset>
-      <div className="coverage-insurer">
-        <InsurerChoices selectedId={insurerId} onChange={onInsurerChange} />
-        <p className="fineprint">
-          A–E are placeholders with the same proposed price and benefits; no insurer offer or logo
-          is approved.
-        </p>
+    <>
+      <div className="new-trip-grid">
+        <div className="new-trip-fields coverage-inputs">{children}</div>
+        <PremiumComparison
+          startDate={startDate}
+          endDate={endDate}
+          productId={productId}
+          onProductChange={onProductChange}
+          travellerCount={travellerCount}
+        />
       </div>
-      <section className="coverage-detail" aria-label="Proposed package coverage details">
-        <h3>{selectedProduct?.name ?? 'Package'} · proposed coverage details</h3>
-        {band ? (
-          <>
-            <p>{selectedProduct!.description}</p>
-            <ul>
-              {selectedProduct!.features.map((feature) => (
-                <li key={feature}>{feature}</li>
-              ))}
-            </ul>
-            <p>
-              <strong>Terms and exclusions:</strong> {selectedProduct!.exclusions}
-            </p>
-            <p className="fineprint">
-              Proposal version {selectedProduct!.termsVersion}. Requested dates are not confirmed
-              cover dates.
-            </p>
-          </>
-        ) : (
-          <p>No proposed demonstration package covers the selected dates.</p>
-        )}
-      </section>
-    </div>
+      <InsurerSelection selectedId={insurerId} onChange={onInsurerChange} />
+      <CoveragePreview startDate={startDate} endDate={endDate} productId={productId} />
+    </>
   );
 }
 
@@ -1480,31 +1475,38 @@ function DraftEditor({
       'name,nationality,birthDate,documentNumber\nSynthetic Traveller,LA,1990-01-01,TEST-001\n',
     );
   }
+  const destinationInput = (
+    <Field label="Destination">
+      <input
+        required
+        minLength={2}
+        maxLength={160}
+        value={p.destination}
+        onChange={(e) => setP({ ...p, destination: e.target.value, destinationPlace: undefined })}
+      />
+    </Field>
+  );
+  const showPlace = p.kind === 'individual' || Boolean(p.destinationPlace);
+  const placeInput = (
+    <PlacePicker
+      key={`${detail.version}:${p.destination}`}
+      title="Destination"
+      catalog={catalog}
+      error={referenceError}
+      value={p.destinationPlace}
+      onChange={(place) =>
+        setP({
+          ...p,
+          destinationPlace: place,
+          destination: place ? `${place.village.en}, ${place.province.en}` : p.destination,
+        })
+      }
+    />
+  );
   const tripInputs = (
     <>
-      <Field label="Destination">
-        <input
-          required
-          minLength={2}
-          maxLength={160}
-          value={p.destination}
-          onChange={(e) => setP({ ...p, destination: e.target.value, destinationPlace: undefined })}
-        />
-      </Field>
-      <PlacePicker
-        key={`${detail.version}:${p.destination}`}
-        title="Destination"
-        catalog={catalog}
-        error={referenceError}
-        value={p.destinationPlace}
-        onChange={(place) =>
-          setP({
-            ...p,
-            destinationPlace: place,
-            destination: place ? `${place.village.en}, ${place.province.en}` : p.destination,
-          })
-        }
-      />
+      {p.kind === 'individual' && destinationInput}
+      {p.kind === 'individual' && placeInput}
       {workflow === 'insurance' && (
         <BorderPicker
           title="Planned entry"
@@ -1517,10 +1519,10 @@ function DraftEditor({
           }
         />
       )}
-      {referenceError && (
+      {referenceError && (showPlace || workflow === 'insurance') && (
         <p className="muted" role="status">
-          Place{workflow === 'insurance' ? ' and border' : ''} references are unavailable. Enter
-          details manually.
+          {showPlace ? (workflow === 'insurance' ? 'Place and border' : 'Place') : 'Border'}
+          {' references are unavailable. Enter details manually.'}
         </p>
       )}
       <div className="form-grid">
@@ -1552,6 +1554,19 @@ function DraftEditor({
           />
         </Field>
       </div>
+      {p.kind === 'group' && (
+        <>
+          {destinationInput}
+          <details className="optional-place">
+            <summary>
+              {p.destinationPlace
+                ? 'Edit saved Lao administrative location'
+                : 'Add Lao administrative location (optional)'}
+            </summary>
+            {placeInput}
+          </details>
+        </>
+      )}
       {workflow === 'insurance' && (
         <p className="fineprint">
           Requested dates are not confirmed cover dates. The insurer determines the actual policy

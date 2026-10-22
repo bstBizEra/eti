@@ -331,8 +331,28 @@ test('group trip compares date-matched premiums and previews selected coverage',
   expect(checksBounds && tourBounds && checksBounds.y < tourBounds.y).toBe(true);
   await page.screenshot({ path: info.outputPath('traveller-step-320.png'), fullPage: true });
   await page.getByRole('button', { name: 'Edit trip & cover' }).click();
-  await expect(page.getByRole('radio', { name: /Platinum/ })).toBeChecked();
+  await expect(page.getByRole('button', { name: /Select Platinum/ })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(page.getByRole('table', { name: 'Proposed premiums per person' })).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Proposed coverage limits' })).toBeVisible();
   await expect(page.getByRole('radio', { name: 'Placeholder insurer C' })).toBeChecked();
+  await expect(page.locator('.draft-editor .place-picker')).not.toBeVisible();
+  await page.setViewportSize({ width: 995, height: 900 });
+  const editEntry995 = await page.getByLabel('Planned entry · Border of Access').boundingBox();
+  const editDestination995 = await page.getByLabel('Destination', { exact: true }).boundingBox();
+  expect(editEntry995 && editDestination995 && editEntry995.y < editDestination995.y).toBe(true);
+  const editFields995 = await page.locator('.coverage-inputs').boundingBox();
+  const editPricing995 = await page.locator('.draft-editor .new-trip-pricing').boundingBox();
+  expect(
+    editFields995 && editPricing995 && editFields995.x + editFields995.width <= editPricing995.x,
+  ).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: info.outputPath('edited-trip-995.png'), fullPage: true });
+  await page.setViewportSize({ width: 320, height: 720 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: info.outputPath('edited-trip-320.png'), fullPage: true });
   const editableInsurerBounds = await page.locator('.coverage-insurer').boundingBox();
   const editableFieldsBounds = await page.locator('.coverage-inputs').boundingBox();
   expect(
@@ -1004,6 +1024,7 @@ test('group operator can submit and amend TeleTour on desktop and phone', async 
   await page.getByRole('button', { name: 'Remove traveller 2' }).click();
   await page.getByLabel('Planned entry · Border of Access').selectOption('');
   await page.getByLabel('Planned entry checkpoint detail').fill('Revised manual entry');
+  await page.getByText('Add Lao administrative location (optional)').click();
   const destinationPlace = page.locator('.draft-editor .place-picker').first();
   await destinationPlace.getByLabel('Province / ແຂວງ').selectOption(String(province.pid));
   await destinationPlace.getByLabel('District / ເມືອງ').selectOption(String(district.did));

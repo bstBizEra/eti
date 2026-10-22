@@ -1034,6 +1034,9 @@ main#main-content {
   gap: 24px;
   align-items: start;
 }
+.draft-editor {
+  container-type: inline-size;
+}
 .new-trip-fields,
 .new-trip-pricing {
   min-width: 0;
@@ -1161,6 +1164,19 @@ main#main-content {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 280px;
   gap: 24px;
+}
+.detail-layout:has(.draft-editor) {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 1120px;
+}
+.detail-layout:has(.draft-editor) > .case-aside {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 20px;
+  align-items: start;
+}
+.detail-layout:has(.draft-editor) > .case-aside .panel {
+  margin-bottom: 0;
 }
 .detail-layout > section {
   min-width: 0;
@@ -1393,6 +1409,18 @@ main#main-content {
   font-weight: 600;
   min-height: 44px;
 }
+.optional-place {
+  margin-top: 8px;
+}
+.optional-place > summary {
+  color: var(--brand);
+  cursor: pointer;
+  font-weight: 600;
+  padding: 10px 0;
+}
+.optional-place[open] > .place-picker {
+  margin-top: 10px;
+}
 .frozen-summary > p {
   font-size: 12px;
 }
@@ -1520,32 +1548,16 @@ main#main-content {
   border: 0;
   padding: 0;
 }
-.coverage-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 7fr) minmax(210px, 3fr);
-  gap: 20px;
-  align-items: start;
-}
-.coverage-insurer {
-  grid-column: 1 / -1;
-}
-.coverage-inputs,
-.package-selection {
-  min-width: 0;
-}
-.package-selection,
 .payment-methods {
   border: 1px solid var(--line);
   border-radius: 9px;
   padding: 16px;
   margin: 0;
 }
-.package-selection legend,
 .payment-methods legend {
   font-weight: 700;
   padding: 0 5px;
 }
-.package-option,
 .payment-methods label {
   display: flex;
   align-items: flex-start;
@@ -1556,38 +1568,18 @@ main#main-content {
   margin: 10px 0;
   cursor: pointer;
 }
-.package-option:has(input:checked),
 .payment-methods label:has(input:checked) {
   border-color: var(--brand);
   background: #edf7f1;
 }
-.package-option:has(input:disabled) {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-.package-option input,
 .payment-methods input {
   margin-top: 3px;
   accent-color: var(--brand);
 }
-.package-option small,
 .payment-methods small {
   display: block;
   color: var(--muted);
   margin-top: 4px;
-}
-.coverage-detail {
-  grid-column: 1 / -1;
-  border-top: 1px solid var(--line);
-  padding-top: 16px;
-}
-.coverage-detail ul {
-  columns: 2;
-  padding-left: 20px;
-}
-.coverage-detail li {
-  break-inside: avoid;
-  margin-bottom: 10px;
 }
 .roster-empty {
   margin: 14px 0 0;
@@ -2042,6 +2034,16 @@ main#main-content {
     padding: 20px 0 0;
   }
 }
+@container (max-width: 620px) {
+  .new-trip-grid {
+    grid-template-columns: 1fr;
+  }
+  .new-trip-pricing {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+    padding: 20px 0 0;
+  }
+}
 @media (max-width: 900px) {
   .sidebar {
     position: static;
@@ -2485,18 +2487,7 @@ main#main-content {
     text-align: right;
   }
 }
-@media (max-width: 1150px) {
-  .coverage-grid {
-    grid-template-columns: 1fr;
-  }
-  .coverage-detail {
-    grid-column: auto;
-  }
-}
 @media (max-width: 680px) {
-  .coverage-detail ul {
-    columns: 1;
-  }
   .payment-methods {
     grid-template-columns: 1fr;
   }
