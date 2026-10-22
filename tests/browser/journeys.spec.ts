@@ -373,7 +373,7 @@ test('group trip compares date-matched premiums and previews selected coverage',
   await page.getByRole('button', { name: 'Submit frozen version' }).click();
   await expect(progress.locator('[aria-current="step"]')).toContainText('Payment');
   await page.getByRole('button', { name: 'Get demonstration quote' }).first().click();
-  await expect(page.getByText('Placeholder insurer C')).toBeVisible();
+  await expect(page.locator('.purchase-panel').getByText('Placeholder insurer C')).toBeVisible();
   const caseId = page.url().split('#case/')[1].split('?')[0];
   const quoted = await (await page.request.get(`/api/v1/cases/${caseId}`)).json();
   expect(quoted.quotes[0]).toMatchObject({ productId: 'platinum-demo', insurerId: 'demo-c' });
