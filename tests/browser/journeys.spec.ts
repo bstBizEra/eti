@@ -42,10 +42,24 @@ test('restricted admin console edits metadata and membership without case access
   const memberGate = new Promise<void>((resolve) => (releaseMembers = resolve));
   let membersRouted!: () => void;
   const membersContinued = new Promise<void>((resolve) => (membersRouted = resolve));
-  await page.route(`**/api/v1/admin/organisations/${orgId}/memberships`, async (route) => {
-    if (route.request().method() === 'GET') await memberGate;
+  let membershipWrites = 0;
+  let membershipReads = 0;
+  await page.route(`**/api/v1/admin/organisations/${orgId}/memberships/*`, async (route) => {
+    if (route.request().method() === 'PUT') membershipWrites++;
     await route.continue();
-    if (route.request().method() === 'GET') membersRouted();
+  });
+  await page.route(`**/api/v1/admin/organisations/${orgId}/memberships`, async (route) => {
+    if (route.request().method() === 'GET' && membershipReads++ === 0) {
+      await memberGate;
+      await route.fulfill({
+        status: 503,
+        contentType: 'application/json',
+        body: '{"error":"Unavailable"}',
+      });
+      membersRouted();
+    } else {
+      await route.continue();
+    }
   });
   const reloadingMembers = page.waitForRequest(
     (request) =>
@@ -57,8 +71,16 @@ test('restricted admin console edits metadata and membership without case access
   await expect(page.getByRole('combobox', { name: 'Organization', exact: true })).toBeDisabled();
   releaseMembers();
   await membersContinued;
-  await page.unroute(`**/api/v1/admin/organisations/${orgId}/memberships`);
   await expect(page.getByText('Membership saved.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Save membership' })).toBeDisabled();
+  await expect(page.getByText('Membership list could not be refreshed.')).toBeVisible();
+  await page.getByRole('button', { name: 'Retry memberships' }).click();
+  await expect(
+    page.getByRole('button', { name: 'Edit membership Synthetic admin target' }),
+  ).toBeVisible();
+  expect(membershipWrites).toBe(1);
+  await page.unroute(`**/api/v1/admin/organisations/${orgId}/memberships`);
+  await page.unroute(`**/api/v1/admin/organisations/${orgId}/memberships/*`);
   await page.getByRole('button', { name: 'Edit membership Synthetic admin target' }).click();
   await expect(page.getByLabel('Active membership')).not.toBeChecked();
   await page.getByLabel('Confirm membership change').check();

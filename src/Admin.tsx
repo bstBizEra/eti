@@ -52,6 +52,7 @@ export function AdminConsole({
   const [error, setError] = useState<ApiError | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [membershipRefreshFailed, setMembershipRefreshFailed] = useState(false);
   useEffect(() => {
     const abort = new AbortController();
     setLoading(true);
@@ -94,6 +95,7 @@ export function AdminConsole({
     setActive(true);
     setConfirmMember(false);
     setMembers([]);
+    setMembershipRefreshFailed(false);
     const abort = new AbortController();
     api<Member[]>(
       `/admin/organisations/${selected}/memberships`,
@@ -102,9 +104,15 @@ export function AdminConsole({
       undefined,
       abort.signal,
     )
-      .then(setMembers)
+      .then((list) => {
+        setMembers(list);
+        setMembershipRefreshFailed(false);
+      })
       .catch((cause) => {
-        if (!abort.signal.aborted) setError(cause as ApiError);
+        if (!abort.signal.aborted) {
+          setError(cause as ApiError);
+          setMembershipRefreshFailed(true);
+        }
       });
     return () => abort.abort();
   }, [organisations, selected, session]);
@@ -152,17 +160,48 @@ export function AdminConsole({
           active,
         },
       );
+      if (selectedRef.current === organisationId) {
+        setConfirmMember(false);
+        setMessage('Membership saved.');
+      }
+      try {
+        const updated = await api<Member[]>(
+          `/admin/organisations/${organisationId}/memberships`,
+          null,
+        );
+        if (selectedRef.current === organisationId) {
+          setMembers(updated);
+          setMembershipRefreshFailed(false);
+        }
+      } catch (cause) {
+        if (selectedRef.current === organisationId) {
+          setMembers([]);
+          setMembershipRefreshFailed(true);
+          setError(cause as ApiError);
+        }
+      }
+    } catch (cause) {
+      setError(cause as ApiError);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function retryMemberships() {
+    if (!selected || busy) return;
+    const organisationId = selected;
+    setBusy(true);
+    setError(null);
+    try {
       const updated = await api<Member[]>(
         `/admin/organisations/${organisationId}/memberships`,
         null,
       );
       if (selectedRef.current === organisationId) {
         setMembers(updated);
-        setConfirmMember(false);
-        setMessage('Membership saved.');
+        setMembershipRefreshFailed(false);
       }
     } catch (cause) {
-      setError(cause as ApiError);
+      if (selectedRef.current === organisationId) setError(cause as ApiError);
     } finally {
       setBusy(false);
     }
@@ -246,6 +285,7 @@ export function AdminConsole({
                       setRole('customer');
                       setActive(true);
                       setConfirmMember(false);
+                      setMembershipRefreshFailed(false);
                       setMessage('');
                     }}
                   >
@@ -317,6 +357,19 @@ export function AdminConsole({
               </form>
               <div className="panel">
                 <h2>Memberships</h2>
+                {membershipRefreshFailed && (
+                  <div className="notice" role="status">
+                    Membership list could not be refreshed.{' '}
+                    <button
+                      className="button secondary"
+                      type="button"
+                      disabled={busy}
+                      onClick={retryMemberships}
+                    >
+                      Retry memberships
+                    </button>
+                  </div>
+                )}
                 <ul className="admin-members">
                   {members.map((member) => (
                     <li key={member.userId}>
