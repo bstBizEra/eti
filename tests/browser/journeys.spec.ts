@@ -369,6 +369,7 @@ test('group trip compares date-matched premiums and previews selected coverage',
   await page.getByRole('button', { name: 'Preview manifest' }).click();
   await page.getByRole('button', { name: 'Replace draft manifest with these rows' }).click();
   await page.getByRole('button', { name: 'Save draft' }).click();
+  await expect(page.getByText('Your saved draft passes the application checks.')).toBeVisible();
   await page.getByLabel('I have checked the traveller details').check();
   await page.getByRole('button', { name: 'Submit frozen version' }).click();
   await expect(progress.locator('[aria-current="step"]')).toContainText('Payment');
