@@ -846,18 +846,6 @@ export function ApplicationDetail({
             </div>
           )}
           <GroupVerification detail={d} me={me} busy={busy} act={act} />
-          {d.kind === 'group' && (
-            <div className="panel">
-              <h2>TeleTour Contract</h2>
-              <p>
-                Separate group document · <Badge value={d.tour?.status ?? 'NOT_SUBMITTED'} />
-              </p>
-              <p className="muted">Use this trip and roster in the parallel TeleTour workflow.</p>
-              <a className="button secondary" href={`#tour/${d.id}`}>
-                Open TeleTour <ArrowUpRight size={16} />
-              </a>
-            </div>
-          )}
         </section>
         <aside className="case-aside">
           {d.status === 'DRAFT' ? (
@@ -972,6 +960,18 @@ export function ApplicationDetail({
             ))}
           </div>
         </aside>
+        {d.kind === 'group' && (
+          <div className="panel group-tour-followup">
+            <h2>TeleTour Contract</h2>
+            <p>
+              Separate group document · <Badge value={d.tour?.status ?? 'NOT_SUBMITTED'} />
+            </p>
+            <p className="muted">Use this trip and roster in the parallel TeleTour workflow.</p>
+            <a className="button secondary" href={`#tour/${d.id}`}>
+              Open TeleTour <ArrowUpRight size={16} />
+            </a>
+          </div>
+        )}
       </div>
     </>
   );
@@ -1560,6 +1560,28 @@ function DraftEditor({
       )}
     </>
   );
+  const manualTravellerActions = (
+    <div className="manual-traveller-actions">
+      <button
+        type="button"
+        className="button secondary"
+        disabled={p.travellers.length >= 1000}
+        onClick={() => {
+          setInvalidTraveller(null);
+          setImportBatchId(null);
+          setImportSelection(null);
+          setP({ ...p, travellers: [...p.travellers, emptyTraveller()] });
+          setTravellerPage(Math.floor(p.travellers.length / travellerPageSize));
+        }}
+      >
+        <Plus size={17} />
+        Add traveller
+      </button>
+      <button type="button" className="text-link" onClick={template}>
+        Download CSV template <Download size={14} />
+      </button>
+    </div>
+  );
   return (
     <form
       className="draft-editor"
@@ -1596,10 +1618,24 @@ function DraftEditor({
         });
       }}
     >
-      <div className="panel">
-        <h2>{workflow === 'insurance' ? 'Step 01 · Trip & cover' : 'Shared trip'}</h2>
+      <div
+        className={
+          workflow === 'insurance' && !editingTrip ? 'panel trip-summary-compact' : 'panel'
+        }
+      >
         {workflow === 'insurance' && !editingTrip ? (
           <>
+            <div className="trip-summary-title">
+              <h2>Step 01 · Trip & cover</h2>
+              <button
+                type="button"
+                className="button secondary"
+                aria-label="Edit trip & cover"
+                onClick={() => setEditingTrip(true)}
+              >
+                Edit
+              </button>
+            </div>
             <p>
               {p.destination} · requested cover {date(p.startDate)} – {date(p.endDate)}
             </p>
@@ -1607,24 +1643,27 @@ function DraftEditor({
               {products.find((product) => product.id === productId)?.name} ·{' '}
               {insurers.find((insurer) => insurer.id === insurerId)?.name} · proposed only
             </p>
-            <button type="button" className="button secondary" onClick={() => setEditingTrip(true)}>
-              Edit trip & cover
-            </button>
           </>
         ) : workflow === 'insurance' ? (
-          <CoverChoice
-            startDate={p.startDate}
-            endDate={p.endDate}
-            travellerCount={p.travellers.length}
-            insurerId={insurerId}
-            onInsurerChange={onInsurerChange}
-            productId={productId}
-            onProductChange={onProductChange}
-          >
-            {tripInputs}
-          </CoverChoice>
+          <>
+            <h2>Step 01 · Trip & cover</h2>
+            <CoverChoice
+              startDate={p.startDate}
+              endDate={p.endDate}
+              travellerCount={p.travellers.length}
+              insurerId={insurerId}
+              onInsurerChange={onInsurerChange}
+              productId={productId}
+              onProductChange={onProductChange}
+            >
+              {tripInputs}
+            </CoverChoice>
+          </>
         ) : (
-          tripInputs
+          <>
+            <h2>Shared trip</h2>
+            {tripInputs}
+          </>
         )}
       </div>
       <div className="panel">
@@ -1655,36 +1694,7 @@ function DraftEditor({
           </p>
         )}
         {p.travellers.length === 0 && (
-          <div className="roster-example">
-            <p>
-              <strong>Example only · not saved</strong>
-            </p>
-            <div
-              className="table-scroll"
-              role="region"
-              aria-label="Example traveller table"
-              tabIndex={0}
-            >
-              <table>
-                <thead>
-                  <tr>
-                    <th>Full name</th>
-                    <th>Nationality</th>
-                    <th>Date of birth</th>
-                    <th>Travel document number</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td>Sample Traveller</td>
-                    <td>LA</td>
-                    <td>1990-01-01</td>
-                    <td>TEST-001</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
+          <p className="roster-empty">No travellers in this draft yet.</p>
         )}
         {p.travellers.slice(firstTraveller, firstTraveller + travellerPageSize).map((t, offset) => {
           const i = firstTraveller + offset;
@@ -1823,24 +1833,7 @@ function DraftEditor({
             </button>
           </nav>
         )}
-        <button
-          type="button"
-          className="button secondary"
-          disabled={p.travellers.length >= 1000}
-          onClick={() => {
-            setInvalidTraveller(null);
-            setImportBatchId(null);
-            setImportSelection(null);
-            setP({ ...p, travellers: [...p.travellers, emptyTraveller()] });
-            setTravellerPage(Math.floor(p.travellers.length / travellerPageSize));
-          }}
-        >
-          <Plus size={17} />
-          Add traveller
-        </button>
-        <button type="button" className="text-link" onClick={template}>
-          Download CSV template <Download size={14} />
-        </button>
+        {p.kind === 'individual' && manualTravellerActions}
         {(p.kind === 'group' || p.kind === 'individual') && (
           <>
             {preview?.errors.length ? (
@@ -1848,10 +1841,12 @@ function DraftEditor({
                 Manifest preview: {preview.errors[0].message}
               </p>
             ) : null}
-            <details className="import-panel">
+            <details className={p.kind === 'group' ? 'import-panel group-import' : 'import-panel'}>
               <summary>
                 <Upload size={16} />
-                Import a CSV or XLSX manifest
+                {p.kind === 'group'
+                  ? 'Import traveller list (CSV/XLSX)'
+                  : 'Import a CSV or XLSX manifest'}
               </summary>
               <p>
                 Preview up to 1,000 rows before replacing your draft manifest. Nothing is saved
@@ -2089,6 +2084,7 @@ function DraftEditor({
             </details>
           </>
         )}
+        {p.kind === 'group' && manualTravellerActions}
       </div>
       <div className="save-bar">
         <span>

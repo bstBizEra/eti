@@ -142,7 +142,7 @@ test('individual application to demonstration evidence, responsive and accessibl
     .getByLabel('Planned entry · Border of Access')
     .selectOption(String(borders.checkpoints[0].id));
   await page.getByRole('button', { name: 'Continue to traveller list' }).click();
-  await expect(page.getByText('Example only · not saved')).toBeVisible();
+  await expect(page.getByText('No travellers in this draft yet.')).toBeVisible();
   await expect(page.locator('.draft-editor > .panel').first()).toContainText(
     'Gold · Placeholder insurer A · proposed only',
   );
@@ -318,7 +318,17 @@ test('group trip compares date-matched premiums and previews selected coverage',
   await expect(page.locator('.draft-editor > .panel').first()).toContainText(
     'Platinum · Placeholder insurer C · proposed only',
   );
+  await expect(page.locator('.trip-summary-compact')).toBeVisible();
+  await expect(page.getByText('No travellers in this draft yet.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Edit trip & cover' })).toBeVisible();
+  const importBounds = await page.locator('.group-import summary').boundingBox();
+  const addBounds = await page.getByRole('button', { name: 'Add traveller' }).boundingBox();
+  const checksBounds = await page
+    .getByRole('heading', { name: 'Application checks' })
+    .boundingBox();
+  const tourBounds = await page.getByRole('heading', { name: 'TeleTour Contract' }).boundingBox();
+  expect(importBounds && addBounds && importBounds.y < addBounds.y).toBe(true);
+  expect(checksBounds && tourBounds && checksBounds.y < tourBounds.y).toBe(true);
   await page.screenshot({ path: info.outputPath('traveller-step-320.png'), fullPage: true });
   await page.getByRole('button', { name: 'Edit trip & cover' }).click();
   await expect(page.getByRole('radio', { name: /Platinum/ })).toBeChecked();
@@ -330,7 +340,7 @@ test('group trip compares date-matched premiums and previews selected coverage',
       editableFieldsBounds &&
       editableInsurerBounds.width >= editableFieldsBounds.width,
   ).toBe(true);
-  await page.getByText('Import a CSV or XLSX manifest').click();
+  await page.getByText('Import traveller list (CSV/XLSX)').click();
   await page
     .getByLabel('Or paste CSV')
     .fill(
@@ -1664,7 +1674,7 @@ test('assigned officer returns a snapshot without exposing raw identity fields',
   expect(created.ok()).toBe(true);
   const c = await created.json();
   await page.goto('/#case/' + c.id);
-  await page.getByText('Import a CSV or XLSX manifest').click();
+  await page.getByText('Import traveller list (CSV/XLSX)').click();
   await page
     .getByLabel('CSV or XLSX file')
     .setInputFiles('tests/fixtures/synthetic-oversized.xlsx');
