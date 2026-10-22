@@ -120,9 +120,25 @@ The global header contains workspace selection, a partial Lao navigation preview
 | P2 | Insurer UI stops at a summary queue while the scoped task-detail API returns only a summary (`src/Insurer.tsx`, `server/platform.ts`). | Define the minimum permitted pre-review detail and next action with the insurer owner, then add a bounded detail view. | No live bind, private roster or external notification before contract and privacy acceptance. |
 | P2 | Organization administration has API and audit controls but no UI (`server/app.ts`, `src/App.tsx`). | Add a separate admin-only organization and membership console with explicit grant checks and confirmation of membership changes. | Admin grant must never confer case or issuance access. |
 
+The current local candidate collapses the two officer menu entries into **Assigned reviews** and keeps `#reviews` as an older URL alias. Browser and human validation of that change are **NOT_RUN**.
+
 ### Validate before changing the menu
 
 Run a first-click and tree test with traveller, group operator, officer and insurer representatives for five tasks: start insurance, resume a group TeleTour, find an assigned review, inspect an insurer task, and find emergency guidance. Record the first choice, completion path, wrong turns and wording used. Then walk each role on desktop and 320/390 px widths with keyboard and Lao/English copy, checking back paths, empty/error states and tenant-switch isolation. Target a clear task destination within three navigation choices. This research and the full role walkthrough are **NOT_RUN** for this source audit. Live payment, issuance, public QR, refund, claim and emergency workflows remain subject to the pending authority and partner decisions in `Decision_Register.md`.
+
+### Target web and mobile task map
+
+Use the same authenticated responsive web application and case identifiers on desktop and phone. The mobile layout must preserve the task, status, draft and back path when the viewport changes; it is not a second source of business state. Native packaging, mini-app adapters, offline case storage and installability require separate channel and privacy decisions.
+
+| Audience | Desktop and phone entry | Primary path | Backend boundary |
+| --- | --- | --- | --- |
+| Traveller or purchaser | My trips → trip | Create individual or group draft → roster → insurance terms/quote → synthetic payment status → separate insurance and permit results where applicable. | Customer membership and case ownership; another insured person does not inherit the purchaser's access. |
+| Tour agent or operator | Group trips → trip overview | Prepare shared roster and itinerary → submit insurance or TeleTour independently → respond to correction on a new version → track both next actions. `preparer` and `submitter` are existing operator memberships, not a new global agent role. | Operator tenant membership, object permissions, immutable submissions and case RLS. |
+| Tourism or security officer | Assigned reviews → assigned version | Filter queue → inspect purpose-scoped snapshot → record stage decision and reason → return to queue. Phone uses cards and the same decision controls. | Active agency membership plus assigned case/stage grant; organization hierarchy alone grants nothing. |
+| Insurer user | Assigned insurer tasks → task | Review a permitted summary now; a scoped detail and next action require an accepted insurer data contract. | Selected-insurer assignment and minimal fields; no live bind action in the current UI. |
+| Platform administrator | Separate administration entry, pending UI | Manage organization metadata and memberships with explicit confirmations and audit history. | Out-of-band admin grant; no case, review, payment, insurer-task or issuance privilege from that grant. |
+
+Every task view needs loading, empty, error with retry, pending, and completed states; show source and last-checked time for external statuses. A phone viewport does not reduce authorization checks. Target WCAG 2.2 AA reflow, keyboard and touch behavior across both layouts, then validate with human role walkthroughs. The current frontend only partially implements this target map; the gaps above and `ENGINEERING.md` define the build order.
 
 ## Proposed tokens
 

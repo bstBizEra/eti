@@ -351,10 +351,7 @@ export function App() {
   const nav = insurer
     ? [{ id: 'overview', name: 'Insurer queue', icon: BriefcaseBusiness }]
     : reviewer
-      ? [
-          { id: 'overview', name: lao ? 'ພາບລວມ' : 'Overview', icon: LayoutDashboard },
-          { id: 'reviews', name: lao ? 'ການທົບທວນ' : 'Review queue', icon: ListChecks },
-        ]
+      ? [{ id: 'overview', name: lao ? 'ການທົບທວນ' : 'Assigned reviews', icon: ListChecks }]
       : [
           { id: 'overview', name: lao ? 'ພາບລວມ' : 'Overview', icon: LayoutDashboard },
           {
@@ -383,6 +380,7 @@ export function App() {
           {nav.map((n) => {
             const active =
               route === n.id ||
+              (reviewer && n.id === 'overview' && route === 'reviews') ||
               (n.id === 'settings' && route === 'profile') ||
               (n.id === 'applications' && (route === 'new' || route.startsWith('case/'))) ||
               (n.id === 'tele-tour' && (route === 'new/tour' || route.startsWith('tour/')));
