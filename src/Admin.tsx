@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { MembershipRole, OrganisationKind } from '../shared/contracts';
 import { api, ApiError, type Actor } from './lib';
 import { Brand, ErrorBox, PageHeading } from './components';
@@ -37,6 +37,8 @@ export function AdminConsole({
   const [session, setSession] = useState<Session | null>(null);
   const [organisations, setOrganisations] = useState<Organisation[]>([]);
   const [selected, setSelected] = useState('');
+  const selectedRef = useRef(selected);
+  selectedRef.current = selected;
   const [members, setMembers] = useState<Member[]>([]);
   const [name, setName] = useState('');
   const [kind, setKind] = useState<OrganisationKind>('operator');
@@ -136,17 +138,29 @@ export function AdminConsole({
   async function saveMembership(event: FormEvent) {
     event.preventDefault();
     if (!credentials || !confirmMember || !selected || busy) return;
+    const organisationId = selected;
     setBusy(true);
     setError(null);
     setMessage('');
     try {
-      await api(`/admin/organisations/${selected}/memberships/${memberId}`, credentials, 'PUT', {
-        role,
-        active,
-      });
-      setMembers(await api<Member[]>(`/admin/organisations/${selected}/memberships`, null));
-      setConfirmMember(false);
-      setMessage('Membership saved.');
+      await api(
+        `/admin/organisations/${organisationId}/memberships/${memberId}`,
+        credentials,
+        'PUT',
+        {
+          role,
+          active,
+        },
+      );
+      const updated = await api<Member[]>(
+        `/admin/organisations/${organisationId}/memberships`,
+        null,
+      );
+      if (selectedRef.current === organisationId) {
+        setMembers(updated);
+        setConfirmMember(false);
+        setMessage('Membership saved.');
+      }
     } catch (cause) {
       setError(cause as ApiError);
     } finally {
@@ -223,7 +237,9 @@ export function AdminConsole({
                   Organization
                   <select
                     value={selected}
+                    disabled={busy}
                     onChange={(event) => {
+                      selectedRef.current = event.target.value;
                       setSelected(event.target.value);
                       setMembers([]);
                       setMemberId('');

@@ -38,7 +38,27 @@ test('restricted admin console edits metadata and membership without case access
   await expect(page.getByLabel('Member role')).toHaveValue('preparer');
   await page.getByLabel('Active membership').uncheck();
   await page.getByLabel('Confirm membership change').check();
+  let releaseMembers!: () => void;
+  const memberGate = new Promise<void>((resolve) => (releaseMembers = resolve));
+  let membersRouted!: () => void;
+  const membersContinued = new Promise<void>((resolve) => (membersRouted = resolve));
+  await page.route(`**/api/v1/admin/organisations/${orgId}/memberships`, async (route) => {
+    if (route.request().method() === 'GET') await memberGate;
+    await route.continue();
+    if (route.request().method() === 'GET') membersRouted();
+  });
+  const reloadingMembers = page.waitForRequest(
+    (request) =>
+      request.url().endsWith(`/api/v1/admin/organisations/${orgId}/memberships`) &&
+      request.method() === 'GET',
+  );
   await page.getByRole('button', { name: 'Save membership' }).click();
+  await reloadingMembers;
+  await expect(page.getByRole('combobox', { name: 'Organization', exact: true })).toBeDisabled();
+  releaseMembers();
+  await membersContinued;
+  await page.unroute(`**/api/v1/admin/organisations/${orgId}/memberships`);
+  await expect(page.getByText('Membership saved.')).toBeVisible();
   await page.getByRole('button', { name: 'Edit membership Synthetic admin target' }).click();
   await expect(page.getByLabel('Active membership')).not.toBeChecked();
   await page.getByLabel('Confirm membership change').check();
