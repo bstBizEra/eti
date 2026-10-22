@@ -1325,6 +1325,40 @@ test('switching tenant never renders the previous paged application list', async
   await expect(page.locator('#main-content')).not.toContainText(reference);
 });
 
+test('switching to an unprovisioned account clears the prior case view', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel('Demonstration account').selectOption({ label: 'Sone · tour operator' });
+  await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
+  const me = await (await page.request.get('/api/v1/me')).json();
+  const created = await page.request.post('/api/v1/cases', {
+    headers: { Origin: 'http://127.0.0.1:5182', 'X-CSRF-Token': me.csrf },
+    data: {
+      kind: 'group',
+      destination: 'Account switch isolation trip',
+      startDate: '2026-12-01',
+      endDate: '2026-12-02',
+      travellers: [],
+      itinerary: [],
+    },
+  });
+  expect(created.ok(), await created.text()).toBe(true);
+  const trip = await created.json();
+  await page.goto(`/#trip/${trip.id}`);
+  await expect(page.locator('#main-content')).toContainText(trip.reference);
+  const switched = page.waitForResponse(
+    (response) =>
+      response.url().endsWith('/api/v1/auth/dev') && response.request().method() === 'POST',
+  );
+  await page.getByLabel('Switch demonstration account').selectOption({
+    label: 'Synthetic no-access account',
+  });
+  expect((await switched).ok()).toBe(true);
+  await expect(page.getByRole('heading', { name: 'Welcome to eTravel' })).toBeVisible();
+  await expect(page.locator('body')).not.toContainText(trip.reference);
+  expect((await page.request.get(`/api/v1/cases/${trip.id}`)).status()).toBe(403);
+  expect((await page.request.get('/api/v1/admin/session')).status()).toBe(403);
+});
+
 test('switching tenant aborts an in-flight application page without showing old data', async ({
   page,
 }) => {

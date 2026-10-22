@@ -184,6 +184,9 @@ try {
       "INSERT INTO users(id,issuer,subject,name) VALUES('00000000-0000-4000-8000-000000000014','local-development','00000000-0000-4000-8000-000000000014','Synthetic admin target') ON CONFLICT DO NOTHING",
     );
     await client.query(
+      "INSERT INTO users(id,issuer,subject,name) VALUES('00000000-0000-4000-8000-000000000015','local-development','00000000-0000-4000-8000-000000000015','Synthetic no-access account') ON CONFLICT DO NOTHING",
+    );
+    await client.query(
       "INSERT INTO memberships(user_id,tenant_id,role) VALUES('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000102','preparer') ON CONFLICT DO NOTHING",
     );
     await client.query('COMMIT');

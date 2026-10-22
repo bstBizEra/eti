@@ -249,13 +249,6 @@ export function App() {
     await act(async () => {
       const verificationRoute = location.hash.startsWith('#verify/');
       await api('/auth/dev', null, 'POST', { userId: id });
-      let user: Me | null = null;
-      try {
-        user = await api<Me>('/me', null);
-      } catch (cause) {
-        if (!(cause instanceof ApiError) || cause.status !== 403) throw cause;
-        await api('/admin/session', null);
-      }
       setCases(null);
       setCasePage(null);
       setTourPage(null);
@@ -265,6 +258,21 @@ export function App() {
       setReviewHistory([null]);
       setDetail(null);
       setInsurerQueue(null);
+      setLoadFailure(null);
+      setSearchInput('');
+      setSearch('');
+      setTourSearchInput('');
+      setTourSearch('');
+      setOffset(0);
+      setTourOffset(0);
+      setMe(null);
+      let user: Me | null = null;
+      try {
+        user = await api<Me>('/me', null);
+      } catch (cause) {
+        if (!(cause instanceof ApiError) || cause.status !== 403) throw cause;
+        await api('/admin/session', null);
+      }
       setMe(user);
       if (!verificationRoute) location.hash = user ? 'overview' : 'admin';
     });
