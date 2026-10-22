@@ -1051,6 +1051,9 @@ main#main-content {
 .new-trip-pricing > p {
   margin: 0 0 12px;
 }
+.new-trip-pricing .insurer-choices {
+  margin-top: 20px;
+}
 .premium-days {
   color: var(--brand);
   font-weight: 700;
@@ -1578,6 +1581,10 @@ main#main-content {
   border: 1px solid #aebdb6;
   border-radius: 8px;
   cursor: pointer;
+}
+.insurer-choices label:has(input:checked) {
+  border-color: var(--brand);
+  background: #edf7f1;
 }
 .insurer-mark {
   display: inline-grid;
@@ -2340,11 +2347,15 @@ main#main-content {
     font-size: 18px;
   }
   .progress-track {
-    gap: 13px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 13px 8px;
     padding: 12px;
+    overflow-x: visible;
   }
   .progress-track > div {
     font-size: 10px;
+    white-space: normal;
   }
   .progress-track > div > span {
     width: 18px;

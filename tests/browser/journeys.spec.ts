@@ -141,10 +141,12 @@ test('individual application to demonstration evidence, responsive and accessibl
   await page
     .getByLabel('Planned entry · Border of Access')
     .selectOption(String(borders.checkpoints[0].id));
-  await page.getByRole('button', { name: 'Continue to cover & travellers' }).click();
+  await page.getByRole('button', { name: 'Continue to traveller list' }).click();
   await expect(page.getByText('Example only · not saved')).toBeVisible();
-  await expect(page.getByRole('radio', { name: /Gold/ })).toBeChecked();
-  await expect(page.getByRole('radio', { name: /Platinum/ })).toBeDisabled();
+  await expect(page.locator('.draft-editor > .panel').first()).toContainText(
+    'Gold · Placeholder insurer A · proposed only',
+  );
+  await expect(page.getByRole('button', { name: 'Edit trip & cover' })).toBeVisible();
   await page.getByRole('button', { name: 'Add traveller' }).click();
   await page.getByLabel('Full name', { exact: true }).fill('Synthetic Browser Traveller');
   await page.getByLabel('Date of birth', { exact: true }).fill('1990-01-01');
@@ -169,7 +171,7 @@ test('individual application to demonstration evidence, responsive and accessibl
   await page.getByRole('button', { name: 'Get demonstration quote' }).first().click();
   await page.getByLabel('I confirm the listed travellers').check();
   await page.getByRole('button', { name: 'Accept demonstration terms' }).click();
-  const caseId = page.url().split('#case/')[1];
+  const caseId = page.url().split('#case/')[1].split('?')[0];
   const expiredQuote = (await (await page.request.get(`/api/v1/cases/${caseId}`)).json()).quotes[0];
   await page.clock.setFixedTime(new Date(Date.parse(expiredQuote.expiresAt) + 1000));
   await page.reload();
@@ -229,7 +231,7 @@ test('retail dates highlight proposed bands and friends can be imported without 
   ).toContainText('4–7 days');
   await expect(page.getByRole('button', { name: /Select Platinum/ })).toBeVisible();
   await page.getByLabel('Destination', { exact: true }).fill('Synthetic friends trip');
-  await page.getByRole('button', { name: 'Continue to cover & travellers' }).click();
+  await page.getByRole('button', { name: 'Continue to traveller list' }).click();
   await page.getByText('Import a CSV or XLSX manifest').click();
   await page
     .getByLabel('Or paste CSV')
@@ -267,6 +269,9 @@ test('group trip compares date-matched premiums and previews selected coverage',
   await page.goto('/');
   await page.getByLabel('Demonstration account').selectOption({ label: 'Sone · tour operator' });
   await page.getByRole('link', { name: 'Start an application', exact: true }).click();
+  const progress = page.getByRole('region', { name: 'Application progress' });
+  await expect(progress.locator(':scope > div')).toHaveCount(4);
+  await expect(progress.locator('[aria-current="step"]')).toContainText('Trip & cover');
   const prices = page.getByRole('table', { name: 'Proposed premiums per person' });
   await expect(prices.locator('tr[aria-current="true"]')).toContainText('1 day');
   await expect(page.getByRole('button', { name: /Select Platinum/ })).toHaveCount(0);
@@ -287,6 +292,7 @@ test('group trip compares date-matched premiums and previews selected coverage',
   await expect(page.getByRole('button', { name: /Select Platinum/ })).toHaveCount(0);
   await endInput.fill(fourDayEnd);
   await page.getByRole('button', { name: /Select Platinum/ }).click();
+  await page.getByRole('radio', { name: 'Placeholder insurer C' }).check();
   await page.setViewportSize({ width: 995, height: 900 });
   const left = await page.locator('.new-trip-fields').boundingBox();
   const right = await page.locator('.new-trip-pricing').boundingBox();
@@ -297,14 +303,51 @@ test('group trip compares date-matched premiums and previews selected coverage',
   await page.screenshot({ path: info.outputPath('premium-comparison-995.png'), fullPage: true });
   await page.setViewportSize({ width: 320, height: 720 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await progress.scrollIntoViewIfNeeded();
+  await expect(progress.locator(':scope > div').nth(3)).toBeInViewport();
   const accessibility = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
     .analyze();
   expect(accessibility.violations.map((violation) => violation.id)).toEqual([]);
   await page.screenshot({ path: info.outputPath('premium-comparison-320.png'), fullPage: true });
   await page.getByLabel('Destination', { exact: true }).fill('Synthetic premium comparison trip');
-  await page.getByRole('button', { name: 'Continue to cover & travellers' }).click();
+  await page.getByRole('button', { name: 'Continue to traveller list' }).click();
+  await expect(progress.locator('[aria-current="step"]')).toContainText('Traveller list');
+  await expect(page.locator('.draft-editor > .panel').first()).toContainText(
+    'Platinum · Placeholder insurer C · proposed only',
+  );
+  await expect(page.getByRole('button', { name: 'Edit trip & cover' })).toBeVisible();
+  await page.screenshot({ path: info.outputPath('traveller-step-320.png'), fullPage: true });
+  await page.getByRole('button', { name: 'Edit trip & cover' }).click();
   await expect(page.getByRole('radio', { name: /Platinum/ })).toBeChecked();
+  await expect(page.getByRole('radio', { name: 'Placeholder insurer C' })).toBeChecked();
+  await page.getByText('Import a CSV or XLSX manifest').click();
+  await page
+    .getByLabel('Or paste CSV')
+    .fill(
+      'name,nationality,birthDate,documentNumber\nSynthetic Group Member,LA,1990-01-01,TEST-GROUP-FLOW\n',
+    );
+  await page.getByRole('button', { name: 'Preview manifest' }).click();
+  await page.getByRole('button', { name: 'Replace draft manifest with these rows' }).click();
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  await page.getByLabel('I have checked the traveller details').check();
+  await page.getByRole('button', { name: 'Submit frozen version' }).click();
+  await expect(progress.locator('[aria-current="step"]')).toContainText('Payment');
+  await page.getByRole('button', { name: 'Get demonstration quote' }).first().click();
+  await expect(page.getByText('Placeholder insurer C')).toBeVisible();
+  const caseId = page.url().split('#case/')[1].split('?')[0];
+  const quoted = await (await page.request.get(`/api/v1/cases/${caseId}`)).json();
+  expect(quoted.quotes[0]).toMatchObject({ productId: 'platinum-demo', insurerId: 'demo-c' });
+  await page.getByLabel('I confirm the listed travellers').check();
+  await page.getByRole('button', { name: 'Accept demonstration terms' }).click();
+  await page.getByRole('button', { name: 'Create demonstration payment' }).click();
+  await page.getByRole('button', { name: 'Simulate successful payment' }).click();
+  await expect(progress.locator('[aria-current="step"]')).toContainText('QR verify & ePolicy');
+  await expect(page.getByText('ePolicy download unavailable.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Download workflow record' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Prepare traveller QR' }).click();
+  await expect(page.locator('#verification img')).toHaveCount(1);
+  await page.screenshot({ path: info.outputPath('verification-step-320.png'), fullPage: true });
 });
 
 test('purchaser explicitly selects valid rows from an errorful manifest before saving', async ({
@@ -314,9 +357,9 @@ test('purchaser explicitly selects valid rows from an errorful manifest before s
   await page.getByLabel('Demonstration account').selectOption({ label: 'Mali · traveller' });
   await page.getByRole('link', { name: 'Start an application', exact: true }).click();
   await page.getByLabel('Destination', { exact: true }).fill('Synthetic selected-row trip');
-  await page.getByRole('button', { name: 'Continue to cover & travellers' }).click();
-  await expect(page).toHaveURL(/#case\/[0-9a-f-]+$/);
-  const caseId = new URL(page.url()).hash.slice('#case/'.length);
+  await page.getByRole('button', { name: 'Continue to traveller list' }).click();
+  await expect(page).toHaveURL(/#case\/[0-9a-f-]+\?step=travellers/);
+  const caseId = new URL(page.url()).hash.slice('#case/'.length).split('?')[0];
   await page.getByText('Import a CSV or XLSX manifest').click();
   await page
     .getByLabel('Or paste CSV')
@@ -407,7 +450,7 @@ test('manifest preview pages errors while the report retains every location', as
   await expect(page.getByRole('link', { name: 'Start an application', exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'Start an application', exact: true }).click();
   await page.getByLabel('Destination', { exact: true }).fill('Synthetic error report trip');
-  await page.getByRole('button', { name: 'Continue to cover & travellers' }).click();
+  await page.getByRole('button', { name: 'Continue to traveller list' }).click();
   await page.getByText('Import a CSV or XLSX manifest').click();
   const header = 'name,nationality,birthDate,documentNumber';
   const invalidRows = Array.from(
@@ -1540,8 +1583,8 @@ test('insurance and TeleTour form controls reflow with user text spacing at 320p
   expect(await spacingApplied()).toBe(true);
   await page.getByLabel('Destination', { exact: true }).fill('Synthetic narrow trip');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await withinViewport(page.getByRole('button', { name: 'Continue to cover & travellers' }));
-  await page.getByRole('button', { name: 'Continue to cover & travellers' }).click();
+  await withinViewport(page.getByRole('button', { name: 'Continue to traveller list' }));
+  await page.getByRole('button', { name: 'Continue to traveller list' }).click();
   await expect(page.getByRole('button', { name: 'Add traveller' })).toBeVisible();
   await page.getByRole('button', { name: 'Add traveller' }).click();
   await page.getByLabel('Full name', { exact: true }).fill('Synthetic Narrow Traveller');
@@ -1552,7 +1595,7 @@ test('insurance and TeleTour form controls reflow with user text spacing at 320p
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await withinViewport(page.getByLabel('Travel document number'));
   await withinViewport(page.getByRole('button', { name: 'Save draft' }));
-  const caseId = page.url().split('#case/')[1];
+  const caseId = page.url().split('#case/')[1].split('?')[0];
   await page.goto('/#tour/' + caseId);
   await expect(page.getByRole('heading', { name: 'Plan and evidence' })).toBeVisible();
   expect(await spacingApplied()).toBe(true);

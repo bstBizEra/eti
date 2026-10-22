@@ -757,6 +757,12 @@ export function App() {
                     ? 'platinum-demo'
                     : 'gold-demo'
                 }
+                initialInsurerId={
+                  new URLSearchParams(route.split('?')[1]).get('insurer') ?? 'demo-a'
+                }
+                startAtTravellers={
+                  new URLSearchParams(route.split('?')[1]).get('step') === 'travellers'
+                }
               />
             ) : failed('detail', `${workspaceKey}:${route}`) ? (
               retryPanel('Application could not be loaded.', 'Retry application')

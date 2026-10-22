@@ -41,6 +41,7 @@ export function NewApplication({
   const [entryPoint, setEntryPoint] = useState('');
   const [entryBorder, setEntryBorder] = useState<Application['entryBorder']>();
   const [selectedProductId, setSelectedProductId] = useState('gold-demo');
+  const [selectedInsurerId, setSelectedInsurerId] = useState('demo-a');
   const { catalog, error: referenceError } = useLaoReferences();
   const days = travelDays(startDate, endDate);
   const selectedProduct = products.find((product) => product.id === selectedProductId)!;
@@ -68,14 +69,15 @@ export function NewApplication({
         {next === 'tour' ? 'TeleTour cases' : 'All applications'}
       </a>
       <PageHeading
-        eyebrow="LET’S BEGIN"
+        eyebrow={next === 'insurance' ? 'STEP 01 · TRIP & COVER' : 'LET’S BEGIN'}
         title={me.role === 'customer' ? 'Start an insurance application' : 'Create a group trip'}
         subtitle={
           me.role === 'customer'
-            ? 'Create a trip draft, then add the insured travellers and choose proposed cover. No policy is issued at this step.'
-            : 'Save the shared trip first. Insurance and TeleTour can then proceed separately. No document is issued at this step.'
+            ? 'Set the trip, proposed package and insurer. Add travellers next. No policy is issued at this step.'
+            : 'Set the shared trip, proposed package and insurer. Add the group roster next; TeleTour proceeds separately.'
         }
       />
+      {next === 'insurance' && <InsuranceProgress activeStep={0} group={me.role !== 'customer'} />}
       <form
         className={`panel new-form${next === 'insurance' ? ' new-form-pricing' : ''}`}
         onSubmit={(e) => {
@@ -93,12 +95,15 @@ export function NewApplication({
               travellers: [],
               itinerary: [],
             });
+            const choices = new URLSearchParams({
+              step: 'travellers',
+              package: selectedProductId,
+              insurer: selectedInsurerId,
+            });
             location.hash =
               (next === 'tour' ? 'tour/' : 'case/') +
               c.id +
-              (next === 'insurance' && selectedProductId !== 'gold-demo'
-                ? `?package=${selectedProductId}`
-                : '');
+              (next === 'insurance' ? `?${choices}` : '');
           });
         }}
       >
@@ -261,6 +266,10 @@ export function NewApplication({
                   })}
                 </tbody>
               </table>
+              <InsurerChoices selectedId={selectedInsurerId} onChange={setSelectedInsurerId} />
+              <p className="fineprint">
+                Placeholder insurers share these proposed rates. No insurer offer is approved.
+              </p>
             </aside>
           )}
         </div>
@@ -304,13 +313,39 @@ export function NewApplication({
           <a href={next === 'tour' ? '#tele-tour' : '#applications'} className="button secondary">
             Cancel
           </a>
-          <button className="button primary" disabled={busy}>
-            {next === 'tour' ? 'Continue to TeleTour' : 'Continue to cover & travellers'}{' '}
+          <button
+            className="button primary"
+            disabled={busy || (next === 'insurance' && !selectedBand)}
+          >
+            {next === 'tour' ? 'Continue to TeleTour' : 'Continue to traveller list'}{' '}
             <ChevronRight size={17} />
           </button>
         </div>
       </form>
     </>
+  );
+}
+
+function InsuranceProgress({ activeStep, group }: { activeStep: number; group: boolean }) {
+  const steps = [
+    'Trip & cover',
+    'Traveller list',
+    'Payment',
+    group ? 'QR verify & ePolicy' : 'Status & documents',
+  ];
+  return (
+    <div className="progress-track" role="region" aria-label="Application progress" tabIndex={0}>
+      {steps.map((step, index) => (
+        <div
+          key={step}
+          className={index < activeStep ? 'done' : ''}
+          aria-current={index === activeStep ? 'step' : undefined}
+        >
+          <span>{index < activeStep ? <Check size={13} /> : index + 1}</span>
+          {step}
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -320,15 +355,25 @@ export function ApplicationDetail({
   busy,
   act,
   initialProductId = 'gold-demo',
-}: ActionProps & { detail: CaseDetail; initialProductId?: string }) {
+  initialInsurerId = 'demo-a',
+  startAtTravellers = false,
+}: ActionProps & {
+  detail: CaseDetail;
+  initialProductId?: string;
+  initialInsurerId?: string;
+  startAtTravellers?: boolean;
+}) {
   // shortcut: draft plan choice is local until quoted; persist it when approved product terms exist.
   const initialEligibleProductId = bandFor(initialProductId, d.startDate, d.endDate)
     ? initialProductId
     : 'gold-demo';
+  const initialSelectedInsurerId = insurers.some((insurer) => insurer.id === initialInsurerId)
+    ? initialInsurerId
+    : 'demo-a';
   const [attested, setAttested] = useState(false),
     [accepted, setAccepted] = useState(false),
     [paymentMethod, setPaymentMethod] = useState<'card' | 'lao_qr'>('lao_qr'),
-    [insurerId, setInsurerId] = useState('demo-a'),
+    [insurerId, setInsurerId] = useState(initialSelectedInsurerId),
     [productId, setProductId] = useState(initialEligibleProductId),
     [bindOutcome, setBindOutcome] = useState('confirm'),
     [imports, setImports] = useState(d.imports),
@@ -377,9 +422,9 @@ export function ApplicationDetail({
     setAccepted(false);
   }, [d.id, d.version]);
   useEffect(() => {
-    setInsurerId('demo-a');
+    setInsurerId(initialSelectedInsurerId);
     setProductId(initialEligibleProductId);
-  }, [d.id, initialEligibleProductId]);
+  }, [d.id, initialEligibleProductId, initialSelectedInsurerId]);
   const payment = d.payments[0],
     q = d.quotes.find((q) => q.id === payment?.quoteId) ?? d.quotes[0],
     quoteExpired = q ? new Date(q.expiresAt).getTime() <= Date.now() : false,
@@ -397,13 +442,8 @@ export function ApplicationDetail({
       setProductId(q.productId);
     }
   }, [d.id, q?.id]);
-  const steps = ['Cover & travellers', 'Review & payment', 'Status & documents'];
   const activeStep =
-    d.status === 'DRAFT' || (d.status === 'READY_FOR_QUOTE' && !q)
-      ? 0
-      : payment?.status === 'SIMULATED_SUCCEEDED' || d.bind
-        ? 2
-        : 1;
+    d.status === 'DRAFT' ? 1 : payment?.status === 'SIMULATED_SUCCEEDED' || d.bind ? 3 : 2;
   return (
     <>
       <a href="#applications" className="back-link">
@@ -416,20 +456,7 @@ export function ApplicationDetail({
         subtitle={`${date(d.startDate)} – ${date(d.endDate)} · ${d.kind === 'group' ? 'Group tour' : 'Individual trip'}`}
         action={<Badge value={d.status} />}
       />
-      <div className="progress-track" role="region" aria-label="Application progress" tabIndex={0}>
-        {steps.map((s, i) => (
-          <div
-            key={s}
-            className={i < activeStep || d.status === 'DEMO_COMPLETE' ? 'done' : ''}
-            aria-current={i === activeStep ? 'step' : undefined}
-          >
-            <span>
-              {i < activeStep || d.status === 'DEMO_COMPLETE' ? <Check size={13} /> : i + 1}
-            </span>
-            {s}
-          </div>
-        ))}
-      </div>
+      <InsuranceProgress activeStep={activeStep} group={d.kind === 'group'} />
       <div className="detail-layout">
         <section>
           {d.status === 'DRAFT' ? (
@@ -452,6 +479,7 @@ export function ApplicationDetail({
                 onInsurerChange={setInsurerId}
                 productId={productId}
                 onProductChange={setProductId}
+                startAtTravellers={startAtTravellers}
               />
             )
           ) : (
@@ -528,7 +556,7 @@ export function ApplicationDetail({
                 !payment &&
                 (!q?.acceptedAt || quoteExpired) && (
                   <div className="panel">
-                    <h2>Section 01 · Choose proposed cover</h2>
+                    <h2>Step 03 · Review cover and request quote</h2>
                     <CoverChoice
                       startDate={d.startDate}
                       endDate={d.endDate}
@@ -564,7 +592,7 @@ export function ApplicationDetail({
                 )}
               {q && (
                 <div className="panel purchase-panel">
-                  <span className="eyebrow">STEP 02 · REVIEW TOTAL & PAYMENT</span>
+                  <span className="eyebrow">STEP 03 · PAYMENT</span>
                   <h2>{q.productName}</h2>
                   <p className="muted">
                     {insurers.find((i) => i.id === q.insurerId)?.name ??
@@ -771,32 +799,49 @@ export function ApplicationDetail({
                         </span>
                       </div>
                     )}
-                  {d.status === 'DEMO_COMPLETE' && (
-                    <button
-                      className="button secondary"
-                      disabled={busy}
-                      onClick={() =>
-                        void act(async () => {
-                          const data = await api(`/cases/${d.id}/evidence`, me);
-                          const url = URL.createObjectURL(
-                            new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }),
-                          );
-                          const link = document.createElement('a');
-                          link.href = url;
-                          link.download = 'etravel-demonstration.json';
-                          link.click();
-                          setTimeout(() => URL.revokeObjectURL(url), 1000);
-                        })
-                      }
-                    >
-                      <Download size={17} />
-                      Download workflow record
-                    </button>
-                  )}
                 </div>
               )}
             </>
           )}
+          {(payment?.status === 'SIMULATED_SUCCEEDED' || d.status === 'DEMO_COMPLETE') && (
+            <div className="panel" role="region" aria-label="Step 04 verification and documents">
+              <span className="eyebrow">
+                {d.kind === 'group'
+                  ? 'STEP 04 · QR VERIFY & EPOLICY'
+                  : 'STEP 04 · STATUS & DOCUMENTS'}
+              </span>
+              <h2>Verification and documents</h2>
+              <p role="status">
+                <strong>ePolicy download unavailable.</strong> This demonstration has no
+                authoritative insurer bind or approved eTravel issuance authority.
+                {d.kind === 'group' &&
+                  ' A QR reports separate statuses; it does not prove coverage or a permit.'}
+              </p>
+              {d.status === 'DEMO_COMPLETE' && (
+                <button
+                  className="button secondary"
+                  disabled={busy}
+                  onClick={() =>
+                    void act(async () => {
+                      const data = await api(`/cases/${d.id}/evidence`, me);
+                      const url = URL.createObjectURL(
+                        new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }),
+                      );
+                      const link = document.createElement('a');
+                      link.href = url;
+                      link.download = 'etravel-demonstration.json';
+                      link.click();
+                      setTimeout(() => URL.revokeObjectURL(url), 1000);
+                    })
+                  }
+                >
+                  <Download size={17} />
+                  Download workflow record
+                </button>
+              )}
+            </div>
+          )}
+          <GroupVerification detail={d} me={me} busy={busy} act={act} />
           {d.kind === 'group' && (
             <div className="panel">
               <h2>TeleTour Contract</h2>
@@ -809,7 +854,6 @@ export function ApplicationDetail({
               </a>
             </div>
           )}
-          <GroupVerification detail={d} me={me} busy={busy} act={act} />
         </section>
         <aside className="case-aside">
           {d.status === 'DRAFT' ? (
@@ -1129,6 +1173,35 @@ function TravellerQR({ token, name }: { token: string; name: string }) {
   );
 }
 
+function InsurerChoices({
+  selectedId,
+  onChange,
+}: {
+  selectedId: string;
+  onChange: (id: string) => void;
+}) {
+  return (
+    <fieldset className="insurer-choices">
+      <legend>Choose one insurer · demonstration</legend>
+      {insurers.map((insurer) => (
+        <label key={insurer.id}>
+          <input
+            type="radio"
+            name="insurer"
+            value={insurer.id}
+            checked={selectedId === insurer.id}
+            onChange={() => onChange(insurer.id)}
+          />
+          <span className="insurer-mark" aria-hidden="true">
+            {insurer.mark}
+          </span>
+          <span>{insurer.name}</span>
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
 function CoverChoice({
   children,
   startDate,
@@ -1155,24 +1228,7 @@ function CoverChoice({
     <div className="coverage-grid">
       <div className="coverage-inputs">
         {children}
-        <fieldset className="insurer-choices">
-          <legend>Choose one insurer · demonstration</legend>
-          {insurers.map((insurer) => (
-            <label key={insurer.id}>
-              <input
-                type="radio"
-                name="insurer"
-                value={insurer.id}
-                checked={insurerId === insurer.id}
-                onChange={() => onInsurerChange(insurer.id)}
-              />
-              <span className="insurer-mark" aria-hidden="true">
-                {insurer.mark}
-              </span>
-              <span>{insurer.name}</span>
-            </label>
-          ))}
-        </fieldset>
+        <InsurerChoices selectedId={insurerId} onChange={onInsurerChange} />
         <p className="fineprint">
           A–E are placeholders with the same proposed price and benefits; no insurer offer or logo
           is approved.
@@ -1262,6 +1318,7 @@ function DraftEditor({
   onInsurerChange,
   productId,
   onProductChange,
+  startAtTravellers = false,
 }: ActionProps & {
   detail: CaseDetail;
   workflow?: 'insurance' | 'tour';
@@ -1269,8 +1326,10 @@ function DraftEditor({
   onInsurerChange: (id: string) => void;
   productId: string;
   onProductChange: (id: string) => void;
+  startAtTravellers?: boolean;
 }) {
   const { catalog, error: referenceError } = useLaoReferences();
+  const [editingTrip, setEditingTrip] = useState(!startAtTravellers);
   const [p, setP] = useState<Application>(() => sharedDraftPayload(detail)),
     [csv, setCsv] = useState(''),
     [sourceKind, setSourceKind] = useState<'csv' | 'xlsx'>('csv'),
@@ -1534,8 +1593,21 @@ function DraftEditor({
       }}
     >
       <div className="panel">
-        <h2>Section 01 · Shared trip</h2>
-        {workflow === 'insurance' ? (
+        <h2>{workflow === 'insurance' ? 'Step 01 · Trip & cover' : 'Shared trip'}</h2>
+        {workflow === 'insurance' && !editingTrip ? (
+          <>
+            <p>
+              {p.destination} · requested cover {date(p.startDate)} – {date(p.endDate)}
+            </p>
+            <p>
+              {products.find((product) => product.id === productId)?.name} ·{' '}
+              {insurers.find((insurer) => insurer.id === insurerId)?.name} · proposed only
+            </p>
+            <button type="button" className="button secondary" onClick={() => setEditingTrip(true)}>
+              Edit trip & cover
+            </button>
+          </>
+        ) : workflow === 'insurance' ? (
           <CoverChoice
             startDate={p.startDate}
             endDate={p.endDate}
@@ -1554,8 +1626,13 @@ function DraftEditor({
       <div className="panel">
         <div className="section-title">
           <div>
-            <h2>Section 02 · Traveller details</h2>
-            <p className="muted">Enter names as they appear on the travel document.</p>
+            <h2>{workflow === 'insurance' ? 'Step 02 · Traveller list' : 'Traveller details'}</h2>
+            <p className="muted">
+              {p.kind === 'group'
+                ? 'Import a group list or add travellers.'
+                : 'Add or import travellers.'}{' '}
+              Use names as they appear on travel documents.
+            </p>
           </div>
           <span className="count-pill">{p.travellers.length}</span>
         </div>
