@@ -1005,6 +1005,40 @@ test('insurer portal shows only its assigned synthetic pre-review summaries', as
   await expect(page.getByRole('heading', { name: 'Insurer pre-review queue' })).toBeVisible();
   await expect(page.getByText(c.reference)).toBeVisible();
   await expect(page.locator('#main-content')).not.toContainText('Synthetic Insurer Traveller');
+  const tasks = (await (await page.request.get('/api/v1/insurer/tasks')).json()) as {
+    id: string;
+    caseReference: string;
+  }[];
+  const task = tasks.find((item) => item.caseReference === c.reference)!;
+  await page.route(`**/api/v1/insurer/tasks/${task.id}`, async (route) =>
+    route.fulfill({
+      status: 503,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: { message: 'Synthetic detail unavailable' } }),
+    }),
+  );
+  await page.getByRole('link', { name: `View task ${c.reference}` }).click();
+  await expect(page).toHaveURL(new RegExp(`#insurer-task/${task.id}$`));
+  await expect(page.getByText('Insurer task could not be loaded.')).toBeVisible();
+  await page.unroute(`**/api/v1/insurer/tasks/${task.id}`);
+  await page.getByRole('button', { name: 'Retry task' }).click();
+  await expect(page.getByRole('heading', { name: 'Insurer task detail' })).toBeVisible();
+  await expect(page.locator('#main-content')).toContainText(c.reference);
+  await expect(page.locator('#main-content')).not.toContainText('Synthetic Insurer Traveller');
+  await expect(page.getByRole('button', { name: /bind|issue/i })).toHaveCount(0);
+  await page
+    .getByLabel('Switch demonstration account')
+    .selectOption({ label: 'Insurer B · demo portal' });
+  await expect
+    .poll(async () => (await (await page.request.get('/api/v1/me')).json()).name)
+    .toBe('Insurer B · demo portal');
+  await page.goto(`/#insurer-task/${task.id}`);
+  await expect(page.getByText('Insurer task could not be loaded.')).toBeVisible();
+  await expect(page.locator('#main-content')).not.toContainText(c.reference);
+  await page
+    .getByLabel('Switch demonstration account')
+    .selectOption({ label: 'Insurer A · demo portal' });
+  await expect(page.getByRole('heading', { name: 'Insurer pre-review queue' })).toBeVisible();
   await page.route('**/api/v1/insurer/tasks', async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 350));
     await route.fulfill({

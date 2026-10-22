@@ -1076,6 +1076,20 @@ test('successful group demo payment creates one private insurer pre-review task'
   assert.equal(own[0].travellerCount, 1);
   assert.ok(!JSON.stringify(own).includes('Synthetic Traveller'));
   assert.ok(!JSON.stringify(own).includes('documentNumber'));
+  const taskDetail = (await insurerA.agent.get(`/api/v1/insurer/tasks/${own[0].id}`).expect(200))
+    .body;
+  assert.deepEqual(Object.keys(taskDetail).sort(), [
+    'amountMinor',
+    'caseReference',
+    'createdAt',
+    'currency',
+    'id',
+    'insurerId',
+    'productName',
+    'status',
+    'travellerCount',
+  ]);
+  assert.equal(taskDetail.caseReference, insurance.reference);
   await insurerB.agent.get(`/api/v1/insurer/tasks/${own[0].id}`).expect(404);
   assert.ok(
     !(await insurerB.agent.get('/api/v1/insurer/tasks').expect(200)).body.some(
@@ -1083,6 +1097,7 @@ test('successful group demo payment creates one private insurer pre-review task'
     ),
   );
   await operator.agent.get('/api/v1/insurer/tasks').expect(403);
+  await operator.agent.get(`/api/v1/insurer/tasks/${own[0].id}`).expect(403);
   await db.tx({ userId: user(9), tenantId: insurerB.tenant }, async (client) =>
     assert.equal(
       (await client.query('SELECT id FROM insurer_tasks WHERE id=$1', [own[0].id])).rowCount,

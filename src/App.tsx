@@ -28,7 +28,7 @@ import { NewApplication, ApplicationDetail, TourDetail } from './Applications';
 import { ReviewWorkspace } from './Reviews';
 import { ProfileEditor } from './Profile';
 import { Verification } from './Verification';
-import { InsurerWorkspace } from './Insurer';
+import { InsurerWorkspace, InsurerTaskDetail } from './Insurer';
 import { AdminConsole } from './Admin';
 function useRoute() {
   const [route, setRoute] = useState(location.hash.slice(1) || 'overview');
@@ -567,7 +567,9 @@ export function App() {
         <main id="main-content" tabIndex={-1}>
           <ErrorBox error={error} clear={() => setError(null)} />
           {insurer ? (
-            insurerQueue?.key === `${me.userId}:${me.tenantId}:${me.role}` ? (
+            route.startsWith('insurer-task/') ? (
+              <InsurerTaskDetail key={`${workspaceKey}:${route}`} id={route.slice(13)} me={me} />
+            ) : insurerQueue?.key === `${me.userId}:${me.tenantId}:${me.role}` ? (
               insurerQueue.failed ? (
                 retryPanel('Insurer queue could not be loaded.', 'Retry insurer queue')
               ) : (

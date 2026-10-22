@@ -761,6 +761,21 @@ main#main-content {
   min-height: 100vh;
   background: var(--surface, #f6f8f6);
 }
+
+.insurer-detail {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 16px;
+}
+.insurer-detail dt {
+  color: #546960;
+  font-size: 0.85rem;
+}
+.insurer-detail dd {
+  margin: 4px 0 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
 .admin-header {
   display: flex;
   align-items: center;
