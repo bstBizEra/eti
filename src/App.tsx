@@ -46,7 +46,7 @@ export function App() {
     [loading, setLoading] = useState(true),
     [error, setError] = useState<ApiError | null>(null),
     [busy, setBusy] = useState(false),
-    [cases, setCases] = useState<CaseSummary[]>([]),
+    [casesState, setCases] = useState<{ key: string; items: CaseSummary[] } | null>(null),
     [casePageState, setCasePage] = useState<(CasePage & { key: string }) | null>(null),
     [tourPageState, setTourPage] = useState<(CasePage & { key: string }) | null>(null),
     [tourSearchInput, setTourSearchInput] = useState(''),
@@ -63,7 +63,7 @@ export function App() {
     [reviewHistory, setReviewHistory] = useState<(string | null)[]>([null]),
     [reviewPage, setReviewPage] = useState<(ReviewPage & { key: string }) | null>(null),
     [loadFailure, setLoadFailure] = useState<{
-      target: 'applications' | 'tour' | 'detail' | 'reviews';
+      target: 'overview' | 'applications' | 'tour' | 'detail' | 'reviews';
       key: string;
     } | null>(null),
     [insurerQueue, setInsurerQueue] = useState<{
@@ -74,6 +74,7 @@ export function App() {
     [revision, setRevision] = useState(0),
     [lao, setLao] = useState(false);
   const workspaceKey = me ? `${me.userId}:${me.tenantId}:${me.role}` : '';
+  const cases = casesState?.key === workspaceKey ? casesState.items : [];
   const casePage = casePageState?.key === workspaceKey ? casePageState : null;
   const tourPage = tourPageState?.key === workspaceKey ? tourPageState : null;
   const failed = (target: NonNullable<typeof loadFailure>['target'], key: string) =>
@@ -114,7 +115,11 @@ export function App() {
     const detailKey = `${queueKey}:${route}`;
     const reviewKey = `${queueKey}:${reviewStatus}:${reviewReference}:${reviewHistory[reviewHistory.length - 1] ?? ''}`;
     setLoadFailure((current) =>
-      current?.target === 'detail' || current?.target === 'reviews' ? null : current,
+      current?.target === 'detail' ||
+      current?.target === 'reviews' ||
+      current?.target === 'overview'
+        ? null
+        : current,
     );
     const run = async () => {
       try {
@@ -141,8 +146,9 @@ export function App() {
           );
           if (active) setReviewPage({ ...result, key: queueKey });
         } else {
+          setCases(null);
           const result = await api<CaseSummary[]>('/cases', me, 'GET', undefined, abort.signal);
-          if (active) setCases(result);
+          if (active) setCases({ key: queueKey, items: result });
           if (
             route.startsWith('case/') ||
             route.startsWith('tour/') ||
@@ -161,14 +167,16 @@ export function App() {
       } catch (e) {
         if (active) {
           if (me.role === 'insurer') setInsurerQueue({ key: queueKey, tasks: [], failed: true });
-          else if (me.role === 'tourism' || me.role === 'security')
+          else if (me.role === 'tourism' || me.role === 'security') {
+            setReviewPage(null);
             setLoadFailure({ target: 'reviews', key: reviewKey });
-          else if (
+          } else if (
             route.startsWith('case/') ||
             route.startsWith('tour/') ||
             route.startsWith('trip/')
           )
             setLoadFailure({ target: 'detail', key: detailKey });
+          else setLoadFailure({ target: 'overview', key: queueKey });
           setError(e as ApiError);
         }
       }
@@ -248,7 +256,7 @@ export function App() {
         if (!(cause instanceof ApiError) || cause.status !== 403) throw cause;
         await api('/admin/session', null);
       }
-      setCases([]);
+      setCases(null);
       setCasePage(null);
       setTourPage(null);
       setReviewPage(null);
@@ -271,7 +279,7 @@ export function App() {
         if (!(error instanceof ApiError) || error.status !== 401) throw error;
       }
       await api('/auth/session', credentials, 'DELETE');
-      setCases([]);
+      setCases(null);
       setCasePage(null);
       setTourPage(null);
       setReviewPage(null);
@@ -519,7 +527,7 @@ export function App() {
                   const tenantId = e.target.value;
                   void act(async () => {
                     const user = await api<Me>('/me', { ...me, tenantId });
-                    setCases([]);
+                    setCases(null);
                     setCasePage(null);
                     setTourPage(null);
                     setReviewPage(null);
@@ -845,8 +853,14 @@ export function App() {
                 </div>
               )}
             </>
-          ) : (
+          ) : failed('overview', workspaceKey) ? (
+            retryPanel('Trips could not be loaded.', 'Retry trips')
+          ) : casesState?.key === workspaceKey ? (
             <Overview me={me} cases={cases} lao={lao} />
+          ) : (
+            <div className="panel loading" role="status">
+              Loading trips…
+            </div>
           )}
         </main>
         <footer className="app-footer">

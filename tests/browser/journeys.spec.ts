@@ -15,21 +15,39 @@ test('restricted admin console edits metadata and membership without case access
     headers: { Origin: 'http://127.0.0.1:5182' },
     data: { userId: administrator!.id },
   });
+  const adminSession = await (await page.request.get('/api/v1/auth/session')).json();
+  const createdOrg = await page.request.post('/api/v1/admin/organisations', {
+    headers: { Origin: 'http://127.0.0.1:5182', 'X-CSRF-Token': adminSession.csrf },
+    data: { name: 'Admin browser fixture', kind: 'agency', parentId: null },
+  });
+  expect(createdOrg.ok(), await createdOrg.text()).toBe(true);
+  const orgId = (await createdOrg.json()).id;
   await page.goto('/#admin');
   await expect(page.getByRole('heading', { name: 'Platform administration' })).toBeVisible();
-  await page
-    .getByRole('combobox', { name: 'Organization', exact: true })
-    .selectOption('00000000-0000-4000-8000-000000000102');
-  await page.getByLabel('Organization name').fill('Synthetic Mekong Journeys');
+  await page.getByRole('combobox', { name: 'Organization', exact: true }).selectOption(orgId);
+  await page.getByLabel('Organization name').fill('Synthetic admin browser fixture');
   await page.getByLabel('Confirm organization change').check();
   await page.getByRole('button', { name: 'Save organization' }).click();
   await expect(page.getByText('Organization saved.')).toBeVisible();
-  await page.getByLabel('Member user ID').fill('00000000-0000-4000-8000-000000000002');
+  await page.getByLabel('Member user ID').fill('00000000-0000-4000-8000-000000000014');
   await page.getByLabel('Member role').selectOption('preparer');
   await page.getByLabel('Confirm membership change').check();
   await page.getByRole('button', { name: 'Save membership' }).click();
   await expect(page.getByText('Membership saved.')).toBeVisible();
-  await expect(page.getByText('Sone · tour operator')).toBeVisible();
+  await page.getByRole('button', { name: 'Edit membership Synthetic admin target' }).click();
+  await expect(page.getByLabel('Member role')).toHaveValue('preparer');
+  await page.getByLabel('Active membership').uncheck();
+  await page.getByLabel('Confirm membership change').check();
+  await page.getByRole('button', { name: 'Save membership' }).click();
+  await page.getByRole('button', { name: 'Edit membership Synthetic admin target' }).click();
+  await expect(page.getByLabel('Active membership')).not.toBeChecked();
+  await page.getByLabel('Confirm membership change').check();
+  await page
+    .getByRole('combobox', { name: 'Organization', exact: true })
+    .selectOption('00000000-0000-4000-8000-000000000102');
+  await expect(page.getByLabel('Member user ID')).toHaveValue('');
+  await expect(page.getByLabel('Confirm membership change')).not.toBeChecked();
+  await expect(page.getByRole('button', { name: 'Save membership' })).toBeDisabled();
   expect((await page.request.get('/api/v1/cases')).status()).toBe(403);
   expect((await page.request.get('/api/v1/reviews')).status()).toBe(403);
   expect((await page.request.get('/api/v1/insurer/tasks')).status()).toBe(403);
@@ -41,10 +59,14 @@ test('restricted admin console edits metadata and membership without case access
   });
   await page.reload();
   await expect(page.getByText('Platform administrator access is required.')).toBeVisible();
-  await expect(page.getByText('Synthetic Mekong Journeys')).toHaveCount(0);
+  await expect(page.getByText('Synthetic admin browser fixture')).toHaveCount(0);
   await page.getByRole('button', { name: 'Sign out' }).click();
   await page.getByLabel('Admin demonstration account').selectOption(administrator!.id);
   await expect(page.getByRole('combobox', { name: 'Organization', exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 720 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.getByRole('combobox', { name: 'Organization', exact: true }).focus();
+  await expect(page.getByRole('combobox', { name: 'Organization', exact: true })).toBeFocused();
 });
 
 test('individual application to demonstration evidence, responsive and accessible', async ({
@@ -471,6 +493,10 @@ test('group trip has one overview with separate insurance and TeleTour states', 
     'href',
     `#tour/${c.id}`,
   );
+  await page.setViewportSize({ width: 320, height: 720 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await insurance.getByRole('link', { name: 'Open insurance' }).focus();
+  await expect(insurance.getByRole('link', { name: 'Open insurance' })).toBeFocused();
   await insurance.getByRole('link', { name: 'Open insurance' }).click();
   await expect(page).toHaveURL(new RegExp(`#case/${c.id}$`));
   await page.goto(`/#tour/${c.id}`);
@@ -1026,6 +1052,10 @@ test('insurer portal shows only its assigned synthetic pre-review summaries', as
   await expect(page.locator('#main-content')).toContainText(c.reference);
   await expect(page.locator('#main-content')).not.toContainText('Synthetic Insurer Traveller');
   await expect(page.getByRole('button', { name: /bind|issue/i })).toHaveCount(0);
+  await page.setViewportSize({ width: 320, height: 720 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.locator('.back-link').focus();
+  await expect(page.locator('.back-link')).toBeFocused();
   await page
     .getByLabel('Switch demonstration account')
     .selectOption({ label: 'Insurer B · demo portal' });
@@ -1107,6 +1137,44 @@ test('failed customer and group loads stop loading and retry in the same workspa
   await page.unroute(`**/api/v1/cases/${group.id}`, fail);
   await page.getByRole('button', { name: 'Retry application' }).click();
   await expect(page.locator('#main-content')).toContainText('Retry journey');
+});
+
+test('overview and refreshed officer queue hide stale content and recover in place', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.route('**/api/v1/cases', (route) =>
+    route.fulfill({
+      status: 503,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: { message: 'Synthetic case load failed' } }),
+    }),
+  );
+  await page.getByLabel('Demonstration account').selectOption({ label: 'Sone · tour operator' });
+  await expect(page.getByText('Trips could not be loaded.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toHaveCount(0);
+  await page.unroute('**/api/v1/cases');
+  await page.getByRole('button', { name: 'Retry trips' }).click();
+  await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
+  await page
+    .getByLabel('Switch demonstration account')
+    .selectOption({ label: 'Noy · tourism reviewer' });
+  await expect(page.getByRole('heading', { name: 'Tourism review desk' })).toBeVisible();
+  await page.route('**/api/v1/reviews/page?**', (route) =>
+    route.fulfill({
+      status: 503,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: { message: 'Synthetic review refresh failed' } }),
+    }),
+  );
+  await page.evaluate(() => {
+    location.hash = 'reviews';
+  });
+  await expect(page.getByText('Assigned reviews could not be loaded.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Tourism review desk' })).toHaveCount(0);
+  await page.unroute('**/api/v1/reviews/page?**');
+  await page.getByRole('button', { name: 'Retry assigned reviews' }).click();
+  await expect(page.getByRole('heading', { name: 'Tourism review desk' })).toBeVisible();
 });
 
 test('failed officer and insurer queues offer scoped retry', async ({ page }) => {

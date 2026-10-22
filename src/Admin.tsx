@@ -87,6 +87,10 @@ export function AdminConsole({
     setKind(org.kind);
     setParentId(org.parentId ?? '');
     setConfirmOrg(false);
+    setMemberId('');
+    setRole('customer');
+    setActive(true);
+    setConfirmMember(false);
     setMembers([]);
     const abort = new AbortController();
     api<Member[]>(
@@ -217,7 +221,18 @@ export function AdminConsole({
                 <h2>Organization</h2>
                 <label className="field">
                   Organization
-                  <select value={selected} onChange={(event) => setSelected(event.target.value)}>
+                  <select
+                    value={selected}
+                    onChange={(event) => {
+                      setSelected(event.target.value);
+                      setMembers([]);
+                      setMemberId('');
+                      setRole('customer');
+                      setActive(true);
+                      setConfirmMember(false);
+                      setMessage('');
+                    }}
+                  >
                     {organisations.map((org) => (
                       <option key={org.id} value={org.id}>
                         {org.name}
@@ -229,7 +244,10 @@ export function AdminConsole({
                   Organization name
                   <input
                     value={name}
-                    onChange={(event) => setName(event.target.value)}
+                    onChange={(event) => {
+                      setName(event.target.value);
+                      setConfirmOrg(false);
+                    }}
                     required
                     maxLength={160}
                   />
@@ -238,7 +256,10 @@ export function AdminConsole({
                   Organization type
                   <select
                     value={kind}
-                    onChange={(event) => setKind(event.target.value as OrganisationKind)}
+                    onChange={(event) => {
+                      setKind(event.target.value as OrganisationKind);
+                      setConfirmOrg(false);
+                    }}
                   >
                     {kinds.map((value) => (
                       <option key={value} value={value}>
@@ -249,7 +270,13 @@ export function AdminConsole({
                 </label>
                 <label className="field">
                   Parent organization
-                  <select value={parentId} onChange={(event) => setParentId(event.target.value)}>
+                  <select
+                    value={parentId}
+                    onChange={(event) => {
+                      setParentId(event.target.value);
+                      setConfirmOrg(false);
+                    }}
+                  >
                     <option value="">None</option>
                     {organisations
                       .filter((org) => org.id !== selected)
@@ -277,10 +304,25 @@ export function AdminConsole({
                 <ul className="admin-members">
                   {members.map((member) => (
                     <li key={member.userId}>
-                      <strong>{member.name}</strong>
-                      <span>
-                        {member.role} · {member.active ? 'Active' : 'Inactive'}
-                      </span>
+                      <div>
+                        <strong>{member.name}</strong>
+                        <span>
+                          {member.role} · {member.active ? 'Active' : 'Inactive'}
+                        </span>
+                      </div>
+                      <button
+                        className="button secondary"
+                        type="button"
+                        aria-label={`Edit membership ${member.name}`}
+                        onClick={() => {
+                          setMemberId(member.userId);
+                          setRole(member.role);
+                          setActive(member.active);
+                          setConfirmMember(false);
+                        }}
+                      >
+                        Edit
+                      </button>
                     </li>
                   ))}
                 </ul>
@@ -289,7 +331,10 @@ export function AdminConsole({
                     Member user ID
                     <input
                       value={memberId}
-                      onChange={(event) => setMemberId(event.target.value)}
+                      onChange={(event) => {
+                        setMemberId(event.target.value);
+                        setConfirmMember(false);
+                      }}
                       required
                       pattern="[0-9a-fA-F-]{36}"
                     />
@@ -298,7 +343,10 @@ export function AdminConsole({
                     Member role
                     <select
                       value={role}
-                      onChange={(event) => setRole(event.target.value as MembershipRole)}
+                      onChange={(event) => {
+                        setRole(event.target.value as MembershipRole);
+                        setConfirmMember(false);
+                      }}
                     >
                       {roles.map((value) => (
                         <option key={value} value={value}>
@@ -311,10 +359,19 @@ export function AdminConsole({
                     <input
                       type="checkbox"
                       checked={active}
-                      onChange={(event) => setActive(event.target.checked)}
+                      onChange={(event) => {
+                        setActive(event.target.checked);
+                        setConfirmMember(false);
+                      }}
                     />
                     Active membership
                   </label>
+                  <p className="muted">
+                    Target:{' '}
+                    {members.find((member) => member.userId === memberId)?.name ??
+                      (memberId || 'Select a member')}{' '}
+                    in {organisations.find((org) => org.id === selected)?.name}.
+                  </p>
                   <label className="admin-confirm">
                     <input
                       type="checkbox"
