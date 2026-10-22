@@ -60,6 +60,10 @@ export function App() {
     [reviewReference, setReviewReference] = useState(''),
     [reviewHistory, setReviewHistory] = useState<(string | null)[]>([null]),
     [reviewPage, setReviewPage] = useState<(ReviewPage & { key: string }) | null>(null),
+    [loadFailure, setLoadFailure] = useState<{
+      target: 'applications' | 'tour' | 'detail' | 'reviews';
+      key: string;
+    } | null>(null),
     [insurerQueue, setInsurerQueue] = useState<{
       key: string;
       tasks: InsurerTask[];
@@ -70,6 +74,22 @@ export function App() {
   const workspaceKey = me ? `${me.userId}:${me.tenantId}:${me.role}` : '';
   const casePage = casePageState?.key === workspaceKey ? casePageState : null;
   const tourPage = tourPageState?.key === workspaceKey ? tourPageState : null;
+  const failed = (target: NonNullable<typeof loadFailure>['target'], key: string) =>
+    loadFailure?.target === target && loadFailure.key === key;
+  const retry = () => {
+    setError(null);
+    setLoadFailure(null);
+    setInsurerQueue(null);
+    setRevision((value) => value + 1);
+  };
+  const retryPanel = (message: string, action: string) => (
+    <div className="panel" role="alert">
+      <p>{message}</p>
+      <button className="button secondary" onClick={retry}>
+        {action}
+      </button>
+    </div>
+  );
   useEffect(() => {
     const abort = new AbortController();
     api<Me>('/me', null, 'GET', undefined, abort.signal)
@@ -89,6 +109,11 @@ export function App() {
     let active = true;
     setDetail(null);
     const queueKey = `${me.userId}:${me.tenantId}:${me.role}`;
+    const detailKey = `${queueKey}:${route}`;
+    const reviewKey = `${queueKey}:${reviewStatus}:${reviewReference}:${reviewHistory[reviewHistory.length - 1] ?? ''}`;
+    setLoadFailure((current) =>
+      current?.target === 'detail' || current?.target === 'reviews' ? null : current,
+    );
     const run = async () => {
       try {
         if (me.role === 'insurer') {
@@ -130,6 +155,10 @@ export function App() {
       } catch (e) {
         if (active) {
           if (me.role === 'insurer') setInsurerQueue({ key: queueKey, tasks: [], failed: true });
+          else if (me.role === 'tourism' || me.role === 'security')
+            setLoadFailure({ target: 'reviews', key: reviewKey });
+          else if (route.startsWith('case/') || route.startsWith('tour/'))
+            setLoadFailure({ target: 'detail', key: detailKey });
           setError(e as ApiError);
         }
       }
@@ -150,10 +179,14 @@ export function App() {
       offset: String(offset),
     });
     setCasePage(null);
+    setLoadFailure((current) => (current?.target === 'applications' ? null : current));
     api<CasePage>('/cases/page?' + query, me, 'GET', undefined, abort.signal)
       .then((result) => setCasePage({ ...result, key: workspaceKey }))
       .catch((error) => {
-        if (!abort.signal.aborted) setError(error as ApiError);
+        if (!abort.signal.aborted) {
+          setLoadFailure({ target: 'applications', key: workspaceKey });
+          setError(error as ApiError);
+        }
       });
     return () => abort.abort();
   }, [me, route, revision, search, kindFilter, stateFilter, offset]);
@@ -167,10 +200,14 @@ export function App() {
       offset: String(tourOffset),
     });
     setTourPage(null);
+    setLoadFailure((current) => (current?.target === 'tour' ? null : current));
     api<CasePage>('/cases/page?' + query, me, 'GET', undefined, abort.signal)
       .then((result) => setTourPage({ ...result, key: workspaceKey }))
       .catch((error) => {
-        if (!abort.signal.aborted) setError(error as ApiError);
+        if (!abort.signal.aborted) {
+          setLoadFailure({ target: 'tour', key: workspaceKey });
+          setError(error as ApiError);
+        }
       });
     return () => abort.abort();
   }, [me, route, revision, tourSearch, tourOffset]);
@@ -513,9 +550,7 @@ export function App() {
           {insurer ? (
             insurerQueue?.key === `${me.userId}:${me.tenantId}:${me.role}` ? (
               insurerQueue.failed ? (
-                <div className="panel" role="status">
-                  Insurer queue could not be loaded.
-                </div>
+                retryPanel('Insurer queue could not be loaded.', 'Retry insurer queue')
               ) : (
                 <InsurerWorkspace tasks={insurerQueue.tasks} />
               )
@@ -555,6 +590,11 @@ export function App() {
                 busy={busy}
                 act={act}
               />
+            ) : failed(
+                'reviews',
+                `${workspaceKey}:${reviewStatus}:${reviewReference}:${reviewHistory[reviewHistory.length - 1] ?? ''}`,
+              ) ? (
+              retryPanel('Assigned reviews could not be loaded.', 'Retry assigned reviews')
             ) : (
               <div className="panel loading" role="status">
                 Loading assigned queue…
@@ -625,6 +665,8 @@ export function App() {
                     </button>
                   </div>
                 </>
+              ) : failed('tour', workspaceKey) ? (
+                retryPanel('Group trips could not be loaded.', 'Retry group trips')
               ) : (
                 <div className="panel loading" role="status">
                   Loading group trips…
@@ -652,6 +694,8 @@ export function App() {
           ) : route.startsWith('case/') ? (
             detail ? (
               <ApplicationDetail key={detail.id} detail={detail} me={me} busy={busy} act={act} />
+            ) : failed('detail', `${workspaceKey}:${route}`) ? (
+              retryPanel('Application could not be loaded.', 'Retry application')
             ) : (
               <div className="panel loading" role="status">
                 Loading application…
@@ -660,6 +704,8 @@ export function App() {
           ) : route.startsWith('tour/') && groupOperator ? (
             detail ? (
               <TourDetail detail={detail} me={me} busy={busy} act={act} />
+            ) : failed('detail', `${workspaceKey}:${route}`) ? (
+              retryPanel('TeleTour case could not be loaded.', 'Retry TeleTour case')
             ) : (
               <div className="panel loading" role="status">
                 Loading TeleTour case…
@@ -754,6 +800,8 @@ export function App() {
                     </button>
                   </div>
                 </>
+              ) : failed('applications', workspaceKey) ? (
+                retryPanel('Applications could not be loaded.', 'Retry applications')
               ) : (
                 <div className="panel loading" role="status">
                   Loading applications…

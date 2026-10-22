@@ -912,6 +912,84 @@ test('insurer portal shows only its assigned synthetic pre-review summaries', as
   await page.unroute('**/api/v1/insurer/tasks');
 });
 
+test('failed customer and group loads stop loading and retry in the same workspace', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByLabel('Demonstration account').selectOption({ label: 'Sone · tour operator' });
+  await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
+  const me = await (await page.request.get('/api/v1/me')).json();
+  const created = await page.request.post('/api/v1/cases', {
+    headers: { Origin: 'http://127.0.0.1:5182', 'X-CSRF-Token': me.csrf },
+    data: {
+      kind: 'group',
+      destination: 'Retry journey',
+      startDate: '2026-12-01',
+      endDate: '2026-12-02',
+      travellers: [],
+      itinerary: [],
+    },
+  });
+  expect(created.ok(), await created.text()).toBe(true);
+  const group = await created.json();
+  const fail = async (route: import('@playwright/test').Route) =>
+    route.fulfill({
+      status: 503,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: { message: 'Temporary synthetic outage' } }),
+    });
+  await page.route('**/api/v1/cases/page?**', fail);
+  await page.getByRole('link', { name: 'Insure Application' }).click();
+  await expect(page.getByText('Applications could not be loaded.')).toBeVisible();
+  await expect(page.getByText('Loading applications…')).toHaveCount(0);
+  await page.unroute('**/api/v1/cases/page?**', fail);
+  await page.getByRole('button', { name: 'Retry applications' }).click();
+  await expect(page.getByText(group.reference)).toBeVisible();
+
+  await page.route('**/api/v1/cases/page?**', fail);
+  await page.getByRole('link', { name: 'Tele Tour Contract' }).click();
+  await expect(page.getByText('Group trips could not be loaded.')).toBeVisible();
+  await expect(page.getByText('Loading group trips…')).toHaveCount(0);
+  await page.unroute('**/api/v1/cases/page?**', fail);
+  await page.getByRole('button', { name: 'Retry group trips' }).click();
+  await expect(page.getByText(group.reference)).toBeVisible();
+
+  await page.route(`**/api/v1/cases/${group.id}`, fail);
+  await page.goto(`/#case/${group.id}`);
+  await expect(page.getByText('Application could not be loaded.')).toBeVisible();
+  await expect(page.getByText('Loading application…')).toHaveCount(0);
+  await page.unroute(`**/api/v1/cases/${group.id}`, fail);
+  await page.getByRole('button', { name: 'Retry application' }).click();
+  await expect(page.locator('#main-content')).toContainText('Retry journey');
+});
+
+test('failed officer and insurer queues offer scoped retry', async ({ page }) => {
+  const fail = async (route: import('@playwright/test').Route) =>
+    route.fulfill({
+      status: 503,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: { message: 'Temporary synthetic outage' } }),
+    });
+  await page.goto('/');
+  await page.route('**/api/v1/reviews/page?**', fail);
+  await page.getByLabel('Demonstration account').selectOption({ label: 'Noy · tourism reviewer' });
+  await expect(page.getByText('Assigned reviews could not be loaded.')).toBeVisible();
+  await expect(page.getByText('Loading assigned queue…')).toHaveCount(0);
+  await page.unroute('**/api/v1/reviews/page?**', fail);
+  await page.getByRole('button', { name: 'Retry assigned reviews' }).click();
+  await expect(page.getByRole('heading', { name: 'Tourism review desk' })).toBeVisible();
+
+  await page.route('**/api/v1/insurer/tasks', fail);
+  await page
+    .getByLabel('Switch demonstration account')
+    .selectOption({ label: 'Insurer A · demo portal' });
+  await expect(page.getByText('Insurer queue could not be loaded.')).toBeVisible();
+  await expect(page.getByText('Loading insurer queue…')).toHaveCount(0);
+  await page.unroute('**/api/v1/insurer/tasks', fail);
+  await page.getByRole('button', { name: 'Retry insurer queue' }).click();
+  await expect(page.getByRole('heading', { name: 'Insurer pre-review queue' })).toBeVisible();
+});
+
 test('workspace choice and partial Lao language stay explicit, with sign-out on both layouts', async ({
   page,
 }) => {
@@ -987,6 +1065,63 @@ test('switching tenant never renders the previous paged application list', async
   }, reference);
   await page.getByRole('link', { name: 'Insure Application' }).click();
   await expect(page.getByText(/matching applications · showing/)).toBeVisible();
+  await expect(page.locator('body')).toHaveAttribute('data-tenant-flash', 'false');
+  await expect(page.locator('#main-content')).not.toContainText(reference);
+});
+
+test('switching tenant aborts an in-flight application page without showing old data', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByLabel('Demonstration account').selectOption({ label: 'Mali · traveller' });
+  await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
+  const me = await (await page.request.get('/api/v1/me')).json();
+  const created = await page.request.post('/api/v1/cases', {
+    headers: { Origin: 'http://127.0.0.1:5182', 'X-CSRF-Token': me.csrf },
+    data: {
+      kind: 'individual',
+      destination: 'In-flight tenant boundary',
+      startDate: '2026-12-01',
+      endDate: '2026-12-02',
+      travellers: [],
+      itinerary: [],
+    },
+  });
+  expect(created.ok(), await created.text()).toBe(true);
+  const reference = (await created.json()).reference;
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/api/v1/cases/page?**', async (route) => {
+    if (route.request().headers()['x-tenant-id'] === me.tenantId) await gate;
+    try {
+      await route.continue();
+    } catch {
+      // The expected tenant switch can abort the old request before release.
+    }
+  });
+  const requested = page.waitForRequest(
+    (request) =>
+      request.url().includes('/api/v1/cases/page?') &&
+      request.headers()['x-tenant-id'] === me.tenantId,
+  );
+  await page.getByRole('link', { name: 'Insure Application' }).click();
+  await requested;
+  await page.evaluate((oldReference) => {
+    document.body.dataset.tenantFlash = 'false';
+    new MutationObserver(() => {
+      if (document.querySelector('#main-content')?.textContent?.includes(oldReference))
+        document.body.dataset.tenantFlash = 'true';
+    }).observe(document.querySelector('#main-content')!, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
+  }, reference);
+  await page
+    .getByLabel('Workspace', { exact: true })
+    .selectOption('00000000-0000-4000-8000-000000000102');
+  release();
+  await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
   await expect(page.locator('body')).toHaveAttribute('data-tenant-flash', 'false');
   await expect(page.locator('#main-content')).not.toContainText(reference);
 });
