@@ -138,7 +138,7 @@ Use the same authenticated responsive web application and case identifiers on de
 | Insurer user | Assigned insurer tasks → task | Review a permitted summary now; a scoped detail and next action require an accepted insurer data contract. | Selected-insurer assignment and minimal fields; no live bind action in the current UI. |
 | Platform administrator | Separate administration entry, pending UI | Manage organization metadata and memberships with explicit confirmations and audit history. | Out-of-band admin grant; no case, review, payment, insurer-task or issuance privilege from that grant. |
 
-Every task view needs loading, empty, error with retry, pending, and completed states; show source and last-checked time for external statuses. A phone viewport does not reduce authorization checks. Target WCAG 2.2 AA reflow, keyboard and touch behavior across both layouts, then validate with human role walkthroughs. The current frontend only partially implements this target map; the gaps above and `ENGINEERING.md` define the build order.
+Every task view needs loading, empty, error with retry, pending, and completed states; show source and last-checked time for external statuses. A phone viewport does not reduce authorization checks. Target [WCAG 2.2 AA](https://www.w3.org/TR/WCAG22/) reflow, keyboard and touch behavior across both layouts, then validate with human role walkthroughs. [PWA installation support varies by browser and platform](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable), so installability is not a channel acceptance criterion yet. The current frontend only partially implements this target map; the gaps above and `ENGINEERING.md` define the build order.
 
 ## Proposed tokens
 
