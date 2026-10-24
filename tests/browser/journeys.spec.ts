@@ -1,6 +1,7 @@
 import { test, expect, request, type Locator } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { readFile } from 'node:fs/promises';
+import pg from 'pg';
 
 test('restricted admin console edits metadata and membership without case access', async ({
   page,
@@ -196,6 +197,12 @@ test('individual application to demonstration evidence, responsive and accessibl
   await page.getByRole('button', { name: 'Create demonstration payment' }).click();
   await expect(page.getByText('Method: LAO QR')).toBeVisible();
   await page.getByRole('button', { name: 'Simulate successful payment' }).click();
+  const documents = page.getByRole('region', { name: 'Step 04 verification and documents' });
+  await expect(documents).toContainText('Payment simulated successful');
+  const reference = (await (await page.request.get(`/api/v1/cases/${caseId}`)).json()).reference;
+  await expect(documents).toContainText(`Case reference ${reference}`);
+  await expect(documents).toContainText('ePolicy download unavailable');
+  await expect(documents.getByRole('link', { name: /ePolicy/i })).toHaveCount(0);
   await page.getByRole('button', { name: 'Run demonstration bind' }).click();
   await expect(page.getByText('Demo complete', { exact: true })).toBeVisible();
   const download = page.waitForEvent('download');
@@ -238,6 +245,82 @@ test('insurance trip intake keeps optional stay and asks for planned entry at su
   expect(detail.payload.destination).toBe('');
   expect(detail.payload.stayName).toBe('Synthetic Guesthouse');
   expect(detail.payload.entryPoint).toBe('Manual checkpoint');
+});
+
+test('quote breakdown and document status stay truthful for pending, failed and older quotes', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByLabel('Demonstration account').selectOption({ label: 'Mali · traveller' });
+  await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
+  const me = await (await page.request.get('/api/v1/me')).json();
+  const headers = { Origin: 'http://127.0.0.1:5182', 'X-CSRF-Token': me.csrf };
+  const created = await page.request.post('/api/v1/cases', {
+    headers,
+    data: {
+      kind: 'individual',
+      destination: '',
+      entryPoint: 'Synthetic checkpoint',
+      startDate: '2026-12-01',
+      endDate: '2026-12-01',
+      itinerary: [],
+      travellers: [
+        {
+          name: 'Synthetic A',
+          nationality: 'LA',
+          birthDate: '1990-01-01',
+          documentNumber: 'TEST-QUOTE-A',
+        },
+        {
+          name: 'Synthetic B',
+          nationality: 'LA',
+          birthDate: '1992-01-01',
+          documentNumber: 'TEST-QUOTE-B',
+        },
+      ],
+    },
+  });
+  expect(created.ok(), await created.text()).toBe(true);
+  const c = await created.json();
+  const submitted = await page.request.post(`/api/v1/cases/${c.id}/submit`, {
+    headers,
+    data: { expectedVersion: c.version, idempotencyKey: crypto.randomUUID(), attested: true },
+  });
+  expect(submitted.ok(), await submitted.text()).toBe(true);
+  const quoted = await page.request.post(`/api/v1/cases/${c.id}/quotes`, {
+    headers,
+    data: { productId: 'gold-demo', insurerId: 'demo-a' },
+  });
+  expect(quoted.ok(), await quoted.text()).toBe(true);
+  const q = (await quoted.json()).quotes[0];
+  await page.goto(`/#case/${c.id}`);
+  const breakdown = page.getByRole('region', { name: 'Proposed premium breakdown' });
+  await expect(breakdown).toContainText('Net premium');
+  await expect(breakdown).toContainText('LAK 90,000');
+  await expect(breakdown).toContainText('LAK 9,000');
+  await expect(breakdown).toContainText('LAK 40,000');
+  await expect(breakdown).toContainText('LAK 139,000');
+  await page.getByLabel('I confirm the listed travellers').check();
+  await page.getByRole('button', { name: 'Accept demonstration terms' }).click();
+  await page.getByRole('button', { name: 'Create demonstration payment' }).click();
+  const documents = page.getByRole('region', { name: 'Step 04 verification and documents' });
+  await expect(documents).toContainText('Payment pending');
+  await expect(documents).toContainText('ePolicy download unavailable');
+  await expect(documents.getByRole('link', { name: /ePolicy/i })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Simulate failure' }).click();
+  await expect(documents).toContainText('Payment failed');
+  const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+  try {
+    await pool.query(
+      'UPDATE quotes SET net_minor=NULL,vat_minor=NULL,registration_minor=NULL,insured_count=NULL WHERE id=$1',
+      [q.id],
+    );
+  } finally {
+    await pool.end();
+  }
+  await page.reload();
+  await expect(page.getByText('Breakdown unavailable for this earlier quote.')).toBeVisible();
+  await expect(page.locator('.quote-total')).toContainText('LAK 139,000');
 });
 
 test('retail dates highlight proposed bands and friends can be imported without TeleTour', async ({

@@ -524,6 +524,34 @@ export function ApplicationDetail({
                     <span>Total illustrative premium</span>
                     <strong>{money(q.amountMinor, q.currency)}</strong>
                   </div>
+                  {q.breakdown ? (
+                    <section role="region" aria-label="Proposed premium breakdown">
+                      <dl className="summary-grid">
+                        <div>
+                          <dt>Insured count</dt>
+                          <dd>{q.breakdown.insuredCount}</dd>
+                        </div>
+                        <div>
+                          <dt>Net premium</dt>
+                          <dd>{money(q.breakdown.netMinor, q.currency)}</dd>
+                        </div>
+                        <div>
+                          <dt>Proposed VAT (10%)</dt>
+                          <dd>{money(q.breakdown.vatMinor, q.currency)}</dd>
+                        </div>
+                        <div>
+                          <dt>Registration fee</dt>
+                          <dd>{money(q.breakdown.registrationMinor, q.currency)}</dd>
+                        </div>
+                        <div>
+                          <dt>Total</dt>
+                          <dd>{money(q.breakdown.totalMinor, q.currency)}</dd>
+                        </div>
+                      </dl>
+                    </section>
+                  ) : (
+                    <p className="muted">Breakdown unavailable for this earlier quote.</p>
+                  )}
                   <p className="muted">
                     {d.travellerCount} traveller(s) ·{' '}
                     {money(q.amountMinor / d.travellerCount, q.currency)} per person · requested
@@ -725,7 +753,7 @@ export function ApplicationDetail({
               )}
             </>
           )}
-          {(payment?.status === 'SIMULATED_SUCCEEDED' || d.status === 'DEMO_COMPLETE') && (
+          {payment && (
             <div className="panel" role="region" aria-label="Step 04 verification and documents">
               <span className="eyebrow">
                 {d.kind === 'group'
@@ -733,6 +761,20 @@ export function ApplicationDetail({
                   : 'STEP 04 · STATUS & DOCUMENTS'}
               </span>
               <h2>Verification and documents</h2>
+              <p>
+                Case reference <strong>{d.reference}</strong> ·{' '}
+                {payment.status === 'PENDING'
+                  ? 'Payment pending'
+                  : payment.status === 'SIMULATED_FAILED'
+                    ? 'Payment failed'
+                    : 'Payment simulated successful'}
+                .
+              </p>
+              <p className="muted">
+                Requested cover dates {date(d.startDate)} – {date(d.endDate)}. Effective coverage,
+                policy number and issue time are unavailable pending the required approvals and
+                insurer bind.
+              </p>
               <p role="status">
                 <strong>ePolicy download unavailable.</strong> This demonstration has no
                 authoritative insurer bind or approved eTravel issuance authority.
