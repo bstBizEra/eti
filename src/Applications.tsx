@@ -37,6 +37,7 @@ export function NewApplication({
   const [startDate, setStartDate] = useState(tomorrow);
   const [endDate, setEndDate] = useState(tomorrow);
   const [destination, setDestination] = useState('');
+  const [stayName, setStayName] = useState('');
   const [destinationPlace, setDestinationPlace] = useState<Application['destinationPlace']>();
   const [entryPoint, setEntryPoint] = useState('');
   const [entryBorder, setEntryBorder] = useState<Application['entryBorder']>();
@@ -46,7 +47,10 @@ export function NewApplication({
   const days = travelDays(startDate, endDate);
   const selectedBand = bandFor(selectedProductId, startDate, endDate);
   const destinationField = (
-    <Field label="Destination">
+    <Field
+      label="Destination"
+      hint={next === 'insurance' ? 'Optional trip information' : undefined}
+    >
       <input
         name="destination"
         placeholder="e.g. Luang Prabang, Laos"
@@ -55,8 +59,7 @@ export function NewApplication({
           setDestination(e.target.value);
           setDestinationPlace(undefined);
         }}
-        required
-        minLength={2}
+        required={next === 'tour'}
         maxLength={160}
       />
     </Field>
@@ -86,6 +89,7 @@ export function NewApplication({
             const c = await api<CaseDetail>('/cases', me, 'POST', {
               kind: me.role === 'customer' ? 'individual' : 'group',
               destination: f.get('destination'),
+              ...(stayName.trim() ? { stayName: stayName.trim() } : {}),
               ...(destinationPlace ? { destinationPlace } : {}),
               ...(entryPoint.trim() ? { entryPoint: entryPoint.trim() } : {}),
               ...(entryBorder ? { entryBorder } : {}),
@@ -122,6 +126,15 @@ export function NewApplication({
         <div className={next === 'insurance' ? 'new-trip-grid' : undefined}>
           <div className="new-trip-fields">
             {me.role === 'customer' && destinationField}
+            {next === 'insurance' && (
+              <Field label="Initial stay name (optional)">
+                <input
+                  maxLength={160}
+                  value={stayName}
+                  onChange={(e) => setStayName(e.target.value)}
+                />
+              </Field>
+            )}
             {me.role === 'customer' && (
               <PlacePicker
                 key={destination}
@@ -361,7 +374,7 @@ export function ApplicationDetail({
       </a>
       <PageHeading
         eyebrow={`${d.reference} · VERSION ${d.version}`}
-        title={d.destination}
+        title={d.destination || 'Destination not provided'}
         subtitle={`${date(d.startDate)} – ${date(d.endDate)} · ${d.kind === 'group' ? 'Group tour' : 'Individual trip'}`}
         action={<Badge value={d.status} />}
       />
@@ -907,13 +920,14 @@ export function TourDetail({ detail: d, me, busy, act }: ActionProps & { detail:
       <PageHeading
         eyebrow={`${d.reference} · GROUP TRIP`}
         title="TeleTour Contract"
-        subtitle={`${d.destination} · ${date(d.startDate)} – ${date(d.endDate)}`}
+        subtitle={`${d.destination || 'Destination not provided'} · ${date(d.startDate)} – ${date(d.endDate)}`}
         action={<Badge value={d.tour?.status ?? 'NOT_SUBMITTED'} />}
       />
       <div className="panel">
         <h2>Shared trip and traveller roster</h2>
         <p>
-          {d.destination} · {date(d.startDate)} – {date(d.endDate)} · {d.travellerCount} traveller
+          {d.destination || 'Destination not provided'} · {date(d.startDate)} – {date(d.endDate)} ·{' '}
+          {d.travellerCount} traveller
           {d.travellerCount === 1 ? '' : 's'}
         </p>
         <p className="muted">
@@ -1476,10 +1490,12 @@ function DraftEditor({
     );
   }
   const destinationInput = (
-    <Field label="Destination">
+    <Field
+      label="Destination"
+      hint={workflow === 'insurance' ? 'Optional trip information' : undefined}
+    >
       <input
-        required
-        minLength={2}
+        required={workflow === 'tour'}
         maxLength={160}
         value={p.destination}
         onChange={(e) => setP({ ...p, destination: e.target.value, destinationPlace: undefined })}
@@ -1506,6 +1522,15 @@ function DraftEditor({
   const tripInputs = (
     <>
       {p.kind === 'individual' && destinationInput}
+      {workflow === 'insurance' && (
+        <Field label="Initial stay name (optional)">
+          <input
+            maxLength={160}
+            value={p.stayName ?? ''}
+            onChange={(e) => setP({ ...p, stayName: e.target.value })}
+          />
+        </Field>
+      )}
       {p.kind === 'individual' && placeInput}
       {workflow === 'insurance' && (
         <BorderPicker
@@ -1652,7 +1677,8 @@ function DraftEditor({
               </button>
             </div>
             <p>
-              {p.destination} · requested cover {date(p.startDate)} – {date(p.endDate)}
+              {p.destination || 'Destination not provided'} · requested cover {date(p.startDate)} –{' '}
+              {date(p.endDate)}
             </p>
             <p>
               {products.find((product) => product.id === productId)?.name} ·{' '}
@@ -2700,7 +2726,8 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
             <div>
               <dt>Trip and dates</dt>
               <dd>
-                {p.destination} · {date(p.startDate)} – {date(p.endDate)}
+                {p.destination || 'Destination not provided'} · {date(p.startDate)} –{' '}
+                {date(p.endDate)}
                 {p.destinationPlace && (
                   <small>
                     {' '}

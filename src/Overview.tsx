@@ -144,7 +144,7 @@ export function ApplicationList({
                   {c.kind === 'group' ? <UsersRound size={21} /> : <PlaneTakeoff size={21} />}
                 </span>
                 <div>
-                  <strong>{c.destination}</strong>
+                  <strong>{c.destination || 'Destination not provided'}</strong>
                   <small>
                     {c.reference} · {c.kind === 'group' ? 'Group tour' : 'Individual trip'}
                   </small>

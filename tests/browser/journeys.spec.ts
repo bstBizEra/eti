@@ -214,6 +214,32 @@ test('individual application to demonstration evidence, responsive and accessibl
   await expect(page.getByRole('heading', { name: 'Welcome to eTravel' })).toBeVisible();
 });
 
+test('insurance trip intake keeps optional stay and asks for planned entry at submission', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByLabel('Demonstration account').selectOption({ label: 'Mali · traveller' });
+  await page.getByRole('link', { name: 'Start an application', exact: true }).click();
+  await page.getByLabel('Initial stay name (optional)').fill('Synthetic Guesthouse');
+  await page.getByRole('button', { name: 'Continue to traveller list' }).click();
+  await expect(page.getByText('Planned entry point is required.')).toBeVisible();
+  await page.getByRole('button', { name: 'Add traveller' }).click();
+  await page.getByLabel('Full name', { exact: true }).fill('Synthetic Traveller');
+  await page.getByLabel('Date of birth', { exact: true }).fill('1990-01-01');
+  await page.getByLabel('Travel document number').fill('TEST-ENTRY');
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  await expect(page.getByText('Planned entry point is required.')).toBeVisible();
+  await page.getByRole('button', { name: 'Edit trip & cover' }).click();
+  await page.getByLabel('Planned entry checkpoint detail').fill('Manual checkpoint');
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  await expect(page.getByText('Your saved draft passes the application checks.')).toBeVisible();
+  const id = page.url().split('#case/')[1].split('?')[0];
+  const detail = await (await page.request.get(`/api/v1/cases/${id}`)).json();
+  expect(detail.payload.destination).toBe('');
+  expect(detail.payload.stayName).toBe('Synthetic Guesthouse');
+  expect(detail.payload.entryPoint).toBe('Manual checkpoint');
+});
+
 test('retail dates highlight proposed bands and friends can be imported without TeleTour', async ({
   page,
 }) => {
@@ -231,6 +257,7 @@ test('retail dates highlight proposed bands and friends can be imported without 
   ).toContainText('4–7 days');
   await expect(page.getByRole('button', { name: /Select Platinum/ })).toBeVisible();
   await page.getByLabel('Destination', { exact: true }).fill('Synthetic friends trip');
+  await page.getByLabel('Planned entry checkpoint detail').fill('Synthetic checkpoint');
   await page.getByRole('button', { name: 'Continue to traveller list' }).click();
   await page.getByText('Import a CSV or XLSX manifest').click();
   await page
@@ -313,6 +340,7 @@ test('group trip compares date-matched premiums and previews selected coverage',
   expect(accessibility.violations.map((violation) => violation.id)).toEqual([]);
   await page.screenshot({ path: info.outputPath('premium-comparison-320.png'), fullPage: true });
   await page.getByLabel('Destination', { exact: true }).fill('Synthetic premium comparison trip');
+  await page.getByLabel('Planned entry checkpoint detail').fill('Synthetic checkpoint');
   await page.getByRole('button', { name: 'Continue to traveller list' }).click();
   await expect(progress.locator('[aria-current="step"]')).toContainText('Traveller list');
   await expect(page.locator('.draft-editor > .panel').first()).toContainText(
@@ -631,6 +659,7 @@ test('group trip has one overview with separate insurance and TeleTour states', 
     data: {
       kind: 'group',
       destination: 'Shared trip overview journey',
+      entryPoint: 'Synthetic checkpoint',
       startDate: '2026-12-01',
       endDate: '2026-12-02',
       travellers: [
@@ -1161,6 +1190,7 @@ test('insurer portal shows only its assigned synthetic pre-review summaries', as
     data: {
       kind: 'group',
       destination: 'Synthetic insurer queue trip',
+      entryPoint: 'Synthetic checkpoint',
       startDate: '2026-12-01',
       endDate: '2026-12-01',
       travellers: [
@@ -1623,6 +1653,7 @@ test('insurance and TeleTour form controls reflow with user text spacing at 320p
   await expect(page.getByRole('heading', { name: 'Create a group trip' })).toBeVisible();
   expect(await spacingApplied()).toBe(true);
   await page.getByLabel('Destination', { exact: true }).fill('Synthetic narrow trip');
+  await page.getByLabel('Planned entry checkpoint detail').fill('Synthetic checkpoint');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await withinViewport(page.getByRole('button', { name: 'Continue to traveller list' }));
   await page.getByRole('button', { name: 'Continue to traveller list' }).click();
@@ -1669,6 +1700,7 @@ test('assigned officer returns a snapshot without exposing raw identity fields',
     data: {
       kind: 'group',
       destination: 'Officer browser journey ' + Date.now(),
+      entryPoint: 'Wattay airport',
       startDate: '2026-12-01',
       endDate: '2026-12-01',
       travellers: [
@@ -1791,7 +1823,9 @@ test('assigned officer returns a snapshot without exposing raw identity fields',
   await expect(page.locator('#verification img')).toHaveCount(0);
   await page.goto('/#tour/' + c.id);
   const tour = page.locator('#teletour');
-  await tour.getByLabel('Entry checkpoint detail').fill('Wattay airport');
+  await expect(tour.getByLabel('Entry checkpoint · frozen with insurance')).toHaveValue(
+    'Wattay airport',
+  );
   await tour.getByLabel('Exit checkpoint detail').fill('Friendship Bridge');
   await tour.getByRole('button', { name: 'Generate days' }).click();
   await tour.getByLabel('Route').fill('Vientiane to Luang Prabang');

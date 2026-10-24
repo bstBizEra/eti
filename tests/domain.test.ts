@@ -113,7 +113,10 @@ test('QA-08/09 group submission rejects missing licences, capacity and itinerary
     ],
     itinerary: [],
   });
-  assert.deepEqual(insurance, []);
+  assert.deepEqual(
+    insurance.map((error) => error.path),
+    ['entryPoint'],
+  );
   const legacy = {
     kind: 'group',
     startDate: '2026-11-01',
@@ -138,6 +141,30 @@ test('QA-08/09 group submission rejects missing licences, capacity and itinerary
   assert.deepEqual(
     validateSubmission(legacy).map((e) => e.path),
     ['entryPoint', 'exitPoint'],
+  );
+});
+test('insurance accepts optional trip notes but requires planned entry on submission', () => {
+  const input = {
+    kind: 'individual',
+    startDate: '2026-12-01',
+    endDate: '2026-12-01',
+    destination: '',
+    stayName: 'Synthetic Guesthouse',
+    travellers: [
+      { name: 'Synthetic A', nationality: 'LA', birthDate: '1990-01-01', documentNumber: 'TEST-A' },
+    ],
+    itinerary: [],
+  };
+  assert.deepEqual(
+    validateInsuranceSubmission(input).map((e) => e.path),
+    ['entryPoint'],
+  );
+  assert.deepEqual(validateInsuranceSubmission({ ...input, entryPoint: 'Manual checkpoint' }), []);
+  assert.deepEqual(
+    validateSubmission({ ...input, kind: 'group', entryPoint: 'Manual checkpoint' }).some(
+      (e) => e.path === 'destination',
+    ),
+    true,
   );
 });
 test('TeleTour vehicle assignments cover stable members once within each capacity', () => {

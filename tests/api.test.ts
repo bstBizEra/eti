@@ -40,6 +40,7 @@ function draft(kind: 'individual' | 'group' = 'individual'): Application {
   return {
     kind,
     destination: 'Luang Prabang',
+    entryPoint: 'Wattay airport',
     startDate: '2026-12-01',
     endDate: '2026-12-01',
     travellers: [
@@ -1279,7 +1280,7 @@ test('paid TeleTour rejects changed rosters, stale writes and returned-version r
     payload: { ...payload, entryPoint: 'Revised entry' },
   })
     .expect(409)
-    .expect(({ body }) => assert.equal(body.error.code, 'PAYMENT_LOCK'));
+    .expect(({ body }) => assert.equal(body.error.code, 'ENTRY_FROZEN'));
   assert.equal(
     (await send(operator, 'post', '/verification/check', { token }).expect(201)).body.insurance
       .status,
@@ -2633,6 +2634,47 @@ test('proposed quote rejects an ineligible duration and persists the exact band 
   ).body;
   assert.equal(quoted.quotes[0].amountMinor, 6950000);
   assert.equal(quoted.quotes[0].synthetic, true);
+});
+
+test('insurance intake requires planned entry at submission and preserves optional stay', async () => {
+  const customer = await actor(1);
+  const created = await create(customer);
+  const saved = (
+    await send(customer, 'put', `/cases/${created.id}`, {
+      expectedVersion: created.version,
+      payload: {
+        ...created.payload,
+        destination: '',
+        stayName: 'Synthetic Guesthouse',
+        entryPoint: undefined,
+      },
+    }).expect(200)
+  ).body;
+  await send(customer, 'post', `/cases/${saved.id}/submit`, {
+    expectedVersion: saved.version,
+    idempotencyKey: randomUUID(),
+    attested: true,
+  }).expect(422);
+  const corrected = (
+    await send(customer, 'put', `/cases/${saved.id}`, {
+      expectedVersion: saved.version,
+      payload: { ...saved.payload, entryPoint: 'Manual checkpoint' },
+    }).expect(200)
+  ).body;
+  const submitted = await submit(customer, corrected);
+  assert.equal(submitted.payload.destination, '');
+  assert.equal(submitted.payload.stayName, 'Synthetic Guesthouse');
+  const snapshot = (
+    await db.pool.query('SELECT payload FROM snapshots WHERE id=$1', [submitted.snapshotId])
+  ).rows[0];
+  assert.equal(
+    decrypt<{ application: Application }>(
+      snapshot.payload,
+      `${customer.tenant}:${submitted.snapshotId}`,
+      db.config.key,
+    ).application.stayName,
+    'Synthetic Guesthouse',
+  );
 });
 
 test('quote freezes proposed components and keeps legacy totals without inventing a breakdown', async () => {

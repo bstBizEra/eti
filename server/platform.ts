@@ -1024,6 +1024,7 @@ export class Platform {
                 endDate: p.endDate,
                 destination: p.destination,
                 destinationPlace: p.destinationPlace,
+                stayName: p.stayName,
                 entryPoint: applicableTourEntry?.entryPoint ?? p.entryPoint,
                 entryBorder: applicableTourEntry?.entryBorder ?? p.entryBorder,
                 travellers: p.travellers,
