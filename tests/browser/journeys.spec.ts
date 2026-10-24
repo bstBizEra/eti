@@ -799,6 +799,7 @@ test('group trip has one overview with separate insurance and TeleTour states', 
   await expect
     .poll(async () => (await (await page.request.get('/api/v1/me')).json()).name)
     .toBe('Vieng · unrelated operator');
+  await expect(page).toHaveURL(/#overview$/);
   await page.goto(`/#trip/${c.id}`);
   await expect(page.locator('#main-content')).not.toContainText(c.reference);
   await expect(page.getByText('Trip could not be loaded.')).toBeVisible();
@@ -1355,6 +1356,7 @@ test('insurer portal shows only its assigned synthetic pre-review summaries', as
   await expect
     .poll(async () => (await (await page.request.get('/api/v1/me')).json()).name)
     .toBe('Insurer B · demo portal');
+  await expect(page).toHaveURL(/#overview$/);
   await page.goto(`/#insurer-task/${task.id}`);
   await expect(page.getByText('Insurer task could not be loaded.')).toBeVisible();
   await expect(page.locator('#main-content')).not.toContainText(c.reference);
