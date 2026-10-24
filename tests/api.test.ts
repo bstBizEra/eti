@@ -7,6 +7,7 @@ import { createApp } from '../server/app.js';
 import { loadConfig } from '../server/config.js';
 import { Database } from '../server/database.js';
 import type { Application } from '../shared/contracts.js';
+import { products } from '../shared/products.js';
 import { decrypt, encrypt, contentHash, insuredHash, hash } from '../server/domain.js';
 
 let app: INestApplication, db: Database;
@@ -2632,4 +2633,72 @@ test('proposed quote rejects an ineligible duration and persists the exact band 
   ).body;
   assert.equal(quoted.quotes[0].amountMinor, 6950000);
   assert.equal(quoted.quotes[0].synthetic, true);
+});
+
+test('quote freezes proposed components and keeps legacy totals without inventing a breakdown', async () => {
+  const customer = await actor(1);
+  const foreign = await actor(6);
+  const created = await create(customer);
+  const saved = (
+    await send(customer, 'put', `/cases/${created.id}`, {
+      expectedVersion: created.version,
+      payload: {
+        ...created.payload,
+        travellers: [
+          ...created.payload.travellers,
+          {
+            name: 'Synthetic Second',
+            nationality: 'LA',
+            birthDate: '1992-01-01',
+            documentNumber: 'TEST-SECOND',
+          },
+        ],
+      },
+    }).expect(200)
+  ).body;
+  const submitted = await submit(customer, saved);
+  const quote = (
+    await send(customer, 'post', `/cases/${submitted.id}/quotes`, {
+      productId: 'gold-demo',
+      insurerId: 'demo-a',
+    }).expect(201)
+  ).body.quotes[0];
+  assert.equal(quote.amountMinor, 13900000);
+  assert.deepEqual(quote.breakdown, {
+    netMinor: 9000000,
+    vatMinor: 900000,
+    registrationMinor: 4000000,
+    totalMinor: 13900000,
+    currency: 'LAK',
+    insuredCount: 2,
+  });
+  await foreign.agent.get(`/api/v1/cases/${submitted.id}`).expect(404);
+  const band = products[0].bands[0];
+  const originalNet = band.netMinor;
+  try {
+    band.netMinor = 1;
+    const unchanged = (await customer.agent.get(`/api/v1/cases/${submitted.id}`).expect(200)).body;
+    assert.deepEqual(unchanged.quotes[0].breakdown, quote.breakdown);
+  } finally {
+    band.netMinor = originalNet;
+  }
+  await db.pool.query(
+    'UPDATE quotes SET net_minor=NULL,vat_minor=NULL,registration_minor=NULL,insured_count=NULL WHERE id=$1',
+    [quote.id],
+  );
+  const historic = (await customer.agent.get(`/api/v1/cases/${submitted.id}`).expect(200)).body
+    .quotes[0];
+  assert.equal(historic.amountMinor, 13900000);
+  assert.equal(historic.breakdown, null);
+  await send(customer, 'post', `/quotes/${quote.id}/accept`, {
+    termsVersion: quote.termsVersion,
+    accepted: true,
+  }).expect(201);
+  const payment = (
+    await send(customer, 'post', `/quotes/${quote.id}/payment`, {
+      idempotencyKey: randomUUID(),
+      method: 'card',
+    }).expect(201)
+  ).body;
+  assert.equal(payment.amountMinor, 13900000);
 });

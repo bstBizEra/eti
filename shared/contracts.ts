@@ -184,6 +184,14 @@ export type Quote = {
   productId: string;
   productName: string;
   amountMinor: number;
+  breakdown: {
+    netMinor: number;
+    vatMinor: number;
+    registrationMinor: number;
+    totalMinor: number;
+    currency: string;
+    insuredCount: number;
+  } | null;
   currency: string;
   expiresAt: string;
   acceptedAt: string | null;

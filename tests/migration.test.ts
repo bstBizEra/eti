@@ -4,6 +4,70 @@ import { randomBytes } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
 import pg from 'pg';
 
+test('015 adds nullable quote components without rewriting an existing quote', async () => {
+  const url = new URL(process.env.DATABASE_URL ?? '');
+  if (
+    !['127.0.0.1', 'localhost'].includes(url.hostname) ||
+    !url.pathname.startsWith('/etravel_check_')
+  )
+    throw new Error('Migration trial requires a disposable local database.');
+  const pool = new pg.Pool({ connectionString: url.href });
+  const client = await pool.connect();
+  const schema = `migration_quote_${randomBytes(6).toString('hex')}`;
+  try {
+    await client.query('BEGIN');
+    await client.query(`CREATE SCHEMA "${schema}"`);
+    await client.query(`SET LOCAL search_path TO "${schema}", public`);
+    await client.query(await readFile('server/migrations/001_initial.sql', 'utf8'));
+    const ids = Array.from(
+      { length: 5 },
+      (_, index) => `10000000-0000-4000-8000-${String(index + 801).padStart(12, '0')}`,
+    );
+    await client.query(
+      "INSERT INTO users(id,issuer,subject,name) VALUES($1,'test','owner','Owner')",
+      [ids[0]],
+    );
+    await client.query(
+      "INSERT INTO organisations(id,name,kind) VALUES($1,'Traveller','individual')",
+      [ids[1]],
+    );
+    await client.query(
+      "INSERT INTO cases(id,tenant_id,owner_id,reference,kind,status,payload) VALUES($1,$2,$3,'QUOTE-MIGRATION-CASE','individual','SUBMITTED','sealed')",
+      [ids[2], ids[1], ids[0]],
+    );
+    await client.query(
+      "INSERT INTO snapshots(id,case_id,tenant_id,version,payload,snapshot_hash,insured_hash) VALUES($1,$2,$3,1,'sealed','hash','insured')",
+      [ids[3], ids[2], ids[1]],
+    );
+    await client.query(
+      "INSERT INTO quotes(id,case_id,tenant_id,snapshot_id,insured_hash,product_id,product_name,terms_version,amount_minor,currency,expires_at) VALUES($1,$2,$3,$4,'insured','gold-demo','Gold','proposed',6950000,'LAK',now()+interval '30 minutes')",
+      [ids[4], ids[2], ids[1], ids[3]],
+    );
+    await client.query(await readFile('server/migrations/015_quote_breakdown.sql', 'utf8'));
+    const row = (
+      await client.query(
+        'SELECT amount_minor,net_minor,vat_minor,registration_minor,insured_count FROM quotes WHERE id=$1',
+        [ids[4]],
+      )
+    ).rows[0];
+    assert.equal(Number(row.amount_minor), 6950000);
+    assert.equal(row.net_minor, null);
+    assert.equal(row.vat_minor, null);
+    assert.equal(row.registration_minor, null);
+    assert.equal(row.insured_count, null);
+    await client.query('SAVEPOINT partial_components');
+    await assert.rejects(
+      client.query('UPDATE quotes SET vat_minor=1 WHERE id=$1', [ids[4]]),
+      /quote_breakdown_complete/,
+    );
+    await client.query('ROLLBACK TO SAVEPOINT partial_components');
+  } finally {
+    await client.query('ROLLBACK');
+    client.release();
+    await pool.end();
+  }
+});
+
 test('012 backfills searchable references without making snapshots mutable', async () => {
   const url = new URL(process.env.DATABASE_URL ?? '');
   if (
