@@ -2677,6 +2677,30 @@ test('insurance intake requires planned entry at submission and preserves option
   );
 });
 
+test('TeleTour snapshot and reviewer view exclude insurance-only stay name', async () => {
+  const operator = await actor(2),
+    tourism = await actor(3);
+  const group = await create(operator, 'group');
+  const tour = (
+    await submitTour(operator, group, {
+      ...tourPayload(group),
+      stayName: 'Synthetic Guesthouse',
+    })
+  ).tour;
+  const snapshot = (
+    await db.pool.query('SELECT payload FROM snapshots WHERE id=$1', [tour.snapshotId])
+  ).rows[0];
+  const stored = decrypt<{ application: Application }>(
+    snapshot.payload,
+    `${operator.tenant}:${tour.snapshotId}`,
+    db.config.key,
+  );
+  assert.equal('stayName' in stored.application, false);
+  const queue = (await tourism.agent.get('/api/v1/reviews').expect(200)).body;
+  const assigned = queue.find((item: { id: string }) => item.id === tour.snapshotId);
+  assert.equal('stayName' in assigned.payload, false);
+});
+
 test('quote freezes proposed components and keeps legacy totals without inventing a breakdown', async () => {
   const customer = await actor(1);
   const foreign = await actor(6);

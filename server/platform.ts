@@ -1160,10 +1160,12 @@ export class Platform {
         }
         const profileIdentity = { kind: 'company' as const, owner: row.tenant_id },
           profile = insurance ? null : await this.profileRow(db, ctx, profileIdentity);
+        const tourApplication = { ...body.payload };
+        delete tourApplication.stayName;
         const snapshotId = randomUUID(),
           version = body.expectedVersion + 1,
           snapshot: Snapshot = {
-            application: body.payload,
+            application: tourApplication,
             reference: row.reference,
             version,
             profile: insurance?.profile ?? {

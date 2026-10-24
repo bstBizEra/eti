@@ -60,6 +60,7 @@ export function NewApplication({
           setDestinationPlace(undefined);
         }}
         required={next === 'tour'}
+        minLength={2}
         maxLength={160}
       />
     </Field>
@@ -532,15 +533,30 @@ export function ApplicationDetail({
                           <dd>{q.breakdown.insuredCount}</dd>
                         </div>
                         <div>
-                          <dt>Net premium</dt>
+                          <dt>
+                            Net premium ·{' '}
+                            {money(q.breakdown.netMinor / q.breakdown.insuredCount, q.currency)} per
+                            person × {q.breakdown.insuredCount}
+                          </dt>
                           <dd>{money(q.breakdown.netMinor, q.currency)}</dd>
                         </div>
                         <div>
-                          <dt>Proposed VAT (10%)</dt>
+                          <dt>
+                            Proposed VAT (10%) ·{' '}
+                            {money(q.breakdown.vatMinor / q.breakdown.insuredCount, q.currency)} per
+                            person × {q.breakdown.insuredCount}
+                          </dt>
                           <dd>{money(q.breakdown.vatMinor, q.currency)}</dd>
                         </div>
                         <div>
-                          <dt>Registration fee</dt>
+                          <dt>
+                            Registration fee ·{' '}
+                            {money(
+                              q.breakdown.registrationMinor / q.breakdown.insuredCount,
+                              q.currency,
+                            )}{' '}
+                            per person × {q.breakdown.insuredCount}
+                          </dt>
                           <dd>{money(q.breakdown.registrationMinor, q.currency)}</dd>
                         </div>
                         <div>
@@ -1538,6 +1554,7 @@ function DraftEditor({
     >
       <input
         required={workflow === 'tour'}
+        minLength={2}
         maxLength={160}
         value={p.destination}
         onChange={(e) => setP({ ...p, destination: e.target.value, destinationPlace: undefined })}
@@ -2210,6 +2227,7 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
     return {
       ...detail.payload,
       ...prior,
+      stayName: undefined,
       vehicleLicence: legacyRoster ? prior.vehicleLicence : undefined,
       vehicles: legacyRoster
         ? undefined

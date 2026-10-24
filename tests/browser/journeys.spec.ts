@@ -296,6 +296,9 @@ test('quote breakdown and document status stay truthful for pending, failed and 
   await page.goto(`/#case/${c.id}`);
   const breakdown = page.getByRole('region', { name: 'Proposed premium breakdown' });
   await expect(breakdown).toContainText('Net premium');
+  await expect(breakdown).toContainText('LAK 45,000 per person');
+  await expect(breakdown).toContainText('LAK 4,500 per person');
+  await expect(breakdown).toContainText('LAK 20,000 per person');
   await expect(breakdown).toContainText('LAK 90,000');
   await expect(breakdown).toContainText('LAK 9,000');
   await expect(breakdown).toContainText('LAK 40,000');

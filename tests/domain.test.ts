@@ -160,6 +160,19 @@ test('insurance accepts optional trip notes but requires planned entry on submis
     ['entryPoint'],
   );
   assert.deepEqual(validateInsuranceSubmission({ ...input, entryPoint: 'Manual checkpoint' }), []);
+  const { destination: _destination, ...withoutDestination } = input;
+  assert.deepEqual(
+    validateInsuranceSubmission({ ...withoutDestination, entryPoint: 'Manual checkpoint' }),
+    [],
+  );
+  assert.deepEqual(
+    validateInsuranceSubmission({
+      ...input,
+      destination: 'x',
+      entryPoint: 'Manual checkpoint',
+    }).map((e) => e.path),
+    ['destination'],
+  );
   assert.deepEqual(
     validateSubmission({ ...input, kind: 'group', entryPoint: 'Manual checkpoint' }).some(
       (e) => e.path === 'destination',

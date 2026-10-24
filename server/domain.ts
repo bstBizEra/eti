@@ -259,8 +259,10 @@ export function parseManifest(csv: string): {
   return { rows, errors, sourceRows };
 }
 export function reviewerProjection(p: Application) {
+  const reviewed = { ...p };
+  delete reviewed.stayName;
   return {
-    ...p,
+    ...reviewed,
     travellers: p.travellers.map(({ name, nationality }) => ({ name, nationality })),
     companyLicence: p.companyLicence
       ? { expiresOn: p.companyLicence.expiresOn, provenance: 'DECLARED_UNVERIFIED' }
