@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { eligibleProducts, priceFor } from '../shared/products.js';
+import { eligibleProducts, priceBreakdownFor, priceFor } from '../shared/products.js';
 import {
   validateSubmission,
   validateInsuranceSubmission,
@@ -318,4 +318,26 @@ test('proposed package bands use inclusive travel days and keep Platinum unavail
   assert.deepEqual(eligibleProducts('2026-12-01', '2027-01-30'), []);
   assert.equal(priceFor('gold-demo', '2026-12-02', '2026-12-01', 1), null);
   assert.deepEqual(eligibleProducts('2026-02-30', '2026-03-02'), []);
+});
+
+test('proposed quote components cover the exact roster and eligible day band', () => {
+  assert.deepEqual(priceBreakdownFor('gold-demo', '2026-12-01', '2026-12-01', 2), {
+    netMinor: 9000000,
+    vatMinor: 900000,
+    registrationMinor: 4000000,
+    totalMinor: 13900000,
+    currency: 'LAK',
+    insuredCount: 2,
+  });
+  assert.equal(priceBreakdownFor('platinum-demo', '2026-12-01', '2026-12-03', 1), null);
+  assert.equal(
+    priceBreakdownFor('platinum-demo', '2026-12-01', '2026-12-04', 1)?.totalMinor,
+    21250000,
+  );
+  assert.equal(
+    priceBreakdownFor('platinum-demo', '2026-12-01', '2027-01-29', 1)?.totalMinor,
+    74600000,
+  );
+  assert.equal(priceBreakdownFor('gold-demo', '2026-12-02', '2026-12-01', 1), null);
+  assert.equal(priceBreakdownFor('gold-demo', '2026-12-01', '2026-12-01', 0), null);
 });
