@@ -23,11 +23,13 @@ import type { CaseDetail, CaseSummary, InsurerTask } from '../shared/contracts';
 import { api, ApiError, type Me, type Actor, type ReviewPage, type CasePage } from './lib';
 import { Brand, ErrorBox, PageHeading } from './components';
 import { Overview, ApplicationList } from './Overview';
+import { TripOverview } from './TripOverview';
 import { NewApplication, ApplicationDetail, TourDetail } from './Applications';
 import { ReviewWorkspace } from './Reviews';
 import { ProfileEditor } from './Profile';
 import { Verification } from './Verification';
-import { InsurerWorkspace } from './Insurer';
+import { InsurerWorkspace, InsurerTaskDetail } from './Insurer';
+import { AdminConsole } from './Admin';
 function useRoute() {
   const [route, setRoute] = useState(location.hash.slice(1) || 'overview');
   useEffect(() => {
@@ -44,7 +46,7 @@ export function App() {
     [loading, setLoading] = useState(true),
     [error, setError] = useState<ApiError | null>(null),
     [busy, setBusy] = useState(false),
-    [cases, setCases] = useState<CaseSummary[]>([]),
+    [casesState, setCases] = useState<{ key: string; items: CaseSummary[] } | null>(null),
     [casePageState, setCasePage] = useState<(CasePage & { key: string }) | null>(null),
     [tourPageState, setTourPage] = useState<(CasePage & { key: string }) | null>(null),
     [tourSearchInput, setTourSearchInput] = useState(''),
@@ -60,6 +62,10 @@ export function App() {
     [reviewReference, setReviewReference] = useState(''),
     [reviewHistory, setReviewHistory] = useState<(string | null)[]>([null]),
     [reviewPage, setReviewPage] = useState<(ReviewPage & { key: string }) | null>(null),
+    [loadFailure, setLoadFailure] = useState<{
+      target: 'overview' | 'applications' | 'tour' | 'detail' | 'reviews';
+      key: string;
+    } | null>(null),
     [insurerQueue, setInsurerQueue] = useState<{
       key: string;
       tasks: InsurerTask[];
@@ -68,8 +74,25 @@ export function App() {
     [revision, setRevision] = useState(0),
     [lao, setLao] = useState(false);
   const workspaceKey = me ? `${me.userId}:${me.tenantId}:${me.role}` : '';
+  const cases = casesState?.key === workspaceKey ? casesState.items : [];
   const casePage = casePageState?.key === workspaceKey ? casePageState : null;
   const tourPage = tourPageState?.key === workspaceKey ? tourPageState : null;
+  const failed = (target: NonNullable<typeof loadFailure>['target'], key: string) =>
+    loadFailure?.target === target && loadFailure.key === key;
+  const retry = () => {
+    setError(null);
+    setLoadFailure(null);
+    setInsurerQueue(null);
+    setRevision((value) => value + 1);
+  };
+  const retryPanel = (message: string, action: string) => (
+    <div className="panel" role="alert">
+      <p>{message}</p>
+      <button className="button secondary" onClick={retry}>
+        {action}
+      </button>
+    </div>
+  );
   useEffect(() => {
     const abort = new AbortController();
     api<Me>('/me', null, 'GET', undefined, abort.signal)
@@ -89,6 +112,15 @@ export function App() {
     let active = true;
     setDetail(null);
     const queueKey = `${me.userId}:${me.tenantId}:${me.role}`;
+    const detailKey = `${queueKey}:${route}`;
+    const reviewKey = `${queueKey}:${reviewStatus}:${reviewReference}:${reviewHistory[reviewHistory.length - 1] ?? ''}`;
+    setLoadFailure((current) =>
+      current?.target === 'detail' ||
+      current?.target === 'reviews' ||
+      current?.target === 'overview'
+        ? null
+        : current,
+    );
     const run = async () => {
       try {
         if (me.role === 'insurer') {
@@ -114,11 +146,16 @@ export function App() {
           );
           if (active) setReviewPage({ ...result, key: queueKey });
         } else {
+          setCases(null);
           const result = await api<CaseSummary[]>('/cases', me, 'GET', undefined, abort.signal);
-          if (active) setCases(result);
-          if (route.startsWith('case/') || route.startsWith('tour/')) {
+          if (active) setCases({ key: queueKey, items: result });
+          if (
+            route.startsWith('case/') ||
+            route.startsWith('tour/') ||
+            (route.startsWith('trip/') && (me.role === 'preparer' || me.role === 'submitter'))
+          ) {
             const c = await api<CaseDetail>(
-              '/cases/' + route.slice(5),
+              '/cases/' + route.slice(5).split('?')[0],
               me,
               'GET',
               undefined,
@@ -130,6 +167,16 @@ export function App() {
       } catch (e) {
         if (active) {
           if (me.role === 'insurer') setInsurerQueue({ key: queueKey, tasks: [], failed: true });
+          else if (me.role === 'tourism' || me.role === 'security') {
+            setReviewPage(null);
+            setLoadFailure({ target: 'reviews', key: reviewKey });
+          } else if (
+            route.startsWith('case/') ||
+            route.startsWith('tour/') ||
+            route.startsWith('trip/')
+          )
+            setLoadFailure({ target: 'detail', key: detailKey });
+          else setLoadFailure({ target: 'overview', key: queueKey });
           setError(e as ApiError);
         }
       }
@@ -150,10 +197,14 @@ export function App() {
       offset: String(offset),
     });
     setCasePage(null);
+    setLoadFailure((current) => (current?.target === 'applications' ? null : current));
     api<CasePage>('/cases/page?' + query, me, 'GET', undefined, abort.signal)
       .then((result) => setCasePage({ ...result, key: workspaceKey }))
       .catch((error) => {
-        if (!abort.signal.aborted) setError(error as ApiError);
+        if (!abort.signal.aborted) {
+          setLoadFailure({ target: 'applications', key: workspaceKey });
+          setError(error as ApiError);
+        }
       });
     return () => abort.abort();
   }, [me, route, revision, search, kindFilter, stateFilter, offset]);
@@ -167,10 +218,14 @@ export function App() {
       offset: String(tourOffset),
     });
     setTourPage(null);
+    setLoadFailure((current) => (current?.target === 'tour' ? null : current));
     api<CasePage>('/cases/page?' + query, me, 'GET', undefined, abort.signal)
       .then((result) => setTourPage({ ...result, key: workspaceKey }))
       .catch((error) => {
-        if (!abort.signal.aborted) setError(error as ApiError);
+        if (!abort.signal.aborted) {
+          setLoadFailure({ target: 'tour', key: workspaceKey });
+          setError(error as ApiError);
+        }
       });
     return () => abort.abort();
   }, [me, route, revision, tourSearch, tourOffset]);
@@ -194,8 +249,7 @@ export function App() {
     await act(async () => {
       const verificationRoute = location.hash.startsWith('#verify/');
       await api('/auth/dev', null, 'POST', { userId: id });
-      const user = await api<Me>('/me', null);
-      setCases([]);
+      setCases(null);
       setCasePage(null);
       setTourPage(null);
       setReviewPage(null);
@@ -204,8 +258,23 @@ export function App() {
       setReviewHistory([null]);
       setDetail(null);
       setInsurerQueue(null);
+      setLoadFailure(null);
+      setSearchInput('');
+      setSearch('');
+      setTourSearchInput('');
+      setTourSearch('');
+      setOffset(0);
+      setTourOffset(0);
+      setMe(null);
+      let user: Me | null = null;
+      try {
+        user = await api<Me>('/me', null);
+      } catch (cause) {
+        if (!(cause instanceof ApiError) || cause.status !== 403) throw cause;
+        await api('/admin/session', null);
+      }
       setMe(user);
-      if (!verificationRoute) location.hash = 'overview';
+      if (!verificationRoute) location.hash = user ? 'overview' : 'admin';
     });
   }
   async function logout() {
@@ -218,7 +287,7 @@ export function App() {
         if (!(error instanceof ApiError) || error.status !== 401) throw error;
       }
       await api('/auth/session', credentials, 'DELETE');
-      setCases([]);
+      setCases(null);
       setCasePage(null);
       setTourPage(null);
       setReviewPage(null);
@@ -238,6 +307,8 @@ export function App() {
         Opening your travel workspace…
       </div>
     );
+  if (route === 'admin')
+    return <AdminConsole key={revision} actors={actors} onLogin={login} onLogout={logout} />;
   if (!me)
     return (
       <div className="welcome">
@@ -351,10 +422,7 @@ export function App() {
   const nav = insurer
     ? [{ id: 'overview', name: 'Insurer queue', icon: BriefcaseBusiness }]
     : reviewer
-      ? [
-          { id: 'overview', name: lao ? 'ພາບລວມ' : 'Overview', icon: LayoutDashboard },
-          { id: 'reviews', name: lao ? 'ການທົບທວນ' : 'Review queue', icon: ListChecks },
-        ]
+      ? [{ id: 'overview', name: lao ? 'ການທົບທວນ' : 'Assigned reviews', icon: ListChecks }]
       : [
           { id: 'overview', name: lao ? 'ພາບລວມ' : 'Overview', icon: LayoutDashboard },
           {
@@ -383,8 +451,10 @@ export function App() {
           {nav.map((n) => {
             const active =
               route === n.id ||
+              (reviewer && n.id === 'overview' && route === 'reviews') ||
               (n.id === 'settings' && route === 'profile') ||
-              (n.id === 'applications' && (route === 'new' || route.startsWith('case/'))) ||
+              (n.id === 'applications' &&
+                (route === 'new' || route.startsWith('case/') || route.startsWith('trip/'))) ||
               (n.id === 'tele-tour' && (route === 'new/tour' || route.startsWith('tour/')));
             return (
               <a
@@ -465,7 +535,7 @@ export function App() {
                   const tenantId = e.target.value;
                   void act(async () => {
                     const user = await api<Me>('/me', { ...me, tenantId });
-                    setCases([]);
+                    setCases(null);
                     setCasePage(null);
                     setTourPage(null);
                     setReviewPage(null);
@@ -513,11 +583,11 @@ export function App() {
         <main id="main-content" tabIndex={-1}>
           <ErrorBox error={error} clear={() => setError(null)} />
           {insurer ? (
-            insurerQueue?.key === `${me.userId}:${me.tenantId}:${me.role}` ? (
+            route.startsWith('insurer-task/') ? (
+              <InsurerTaskDetail key={`${workspaceKey}:${route}`} id={route.slice(13)} me={me} />
+            ) : insurerQueue?.key === `${me.userId}:${me.tenantId}:${me.role}` ? (
               insurerQueue.failed ? (
-                <div className="panel" role="status">
-                  Insurer queue could not be loaded.
-                </div>
+                retryPanel('Insurer queue could not be loaded.', 'Retry insurer queue')
               ) : (
                 <InsurerWorkspace tasks={insurerQueue.tasks} />
               )
@@ -557,6 +627,11 @@ export function App() {
                 busy={busy}
                 act={act}
               />
+            ) : failed(
+                'reviews',
+                `${workspaceKey}:${reviewStatus}:${reviewReference}:${reviewHistory[reviewHistory.length - 1] ?? ''}`,
+              ) ? (
+              retryPanel('Assigned reviews could not be loaded.', 'Retry assigned reviews')
             ) : (
               <div className="panel loading" role="status">
                 Loading assigned queue…
@@ -627,6 +702,8 @@ export function App() {
                     </button>
                   </div>
                 </>
+              ) : failed('tour', workspaceKey) ? (
+                retryPanel('Group trips could not be loaded.', 'Retry group trips')
               ) : (
                 <div className="panel loading" role="status">
                   Loading group trips…
@@ -651,9 +728,44 @@ export function App() {
               act={act}
               next={route === 'new/tour' ? 'tour' : 'insurance'}
             />
+          ) : route.startsWith('trip/') && groupOperator ? (
+            detail ? (
+              detail.kind === 'group' ? (
+                <TripOverview detail={detail} />
+              ) : (
+                <div className="panel" role="status">
+                  This is an individual trip.
+                </div>
+              )
+            ) : failed('detail', `${workspaceKey}:${route}`) ? (
+              retryPanel('Trip could not be loaded.', 'Retry trip')
+            ) : (
+              <div className="panel loading" role="status">
+                Loading trip…
+              </div>
+            )
           ) : route.startsWith('case/') ? (
             detail ? (
-              <ApplicationDetail key={detail.id} detail={detail} me={me} busy={busy} act={act} />
+              <ApplicationDetail
+                key={detail.id}
+                detail={detail}
+                me={me}
+                busy={busy}
+                act={act}
+                initialProductId={
+                  new URLSearchParams(route.split('?')[1]).get('package') === 'platinum-demo'
+                    ? 'platinum-demo'
+                    : 'gold-demo'
+                }
+                initialInsurerId={
+                  new URLSearchParams(route.split('?')[1]).get('insurer') ?? 'demo-a'
+                }
+                startAtTravellers={
+                  new URLSearchParams(route.split('?')[1]).get('step') === 'travellers'
+                }
+              />
+            ) : failed('detail', `${workspaceKey}:${route}`) ? (
+              retryPanel('Application could not be loaded.', 'Retry application')
             ) : (
               <div className="panel loading" role="status">
                 Loading application…
@@ -662,6 +774,8 @@ export function App() {
           ) : route.startsWith('tour/') && groupOperator ? (
             detail ? (
               <TourDetail detail={detail} me={me} busy={busy} act={act} />
+            ) : failed('detail', `${workspaceKey}:${route}`) ? (
+              retryPanel('TeleTour case could not be loaded.', 'Retry TeleTour case')
             ) : (
               <div className="panel loading" role="status">
                 Loading TeleTour case…
@@ -756,14 +870,22 @@ export function App() {
                     </button>
                   </div>
                 </>
+              ) : failed('applications', workspaceKey) ? (
+                retryPanel('Applications could not be loaded.', 'Retry applications')
               ) : (
                 <div className="panel loading" role="status">
                   Loading applications…
                 </div>
               )}
             </>
-          ) : (
+          ) : failed('overview', workspaceKey) ? (
+            retryPanel('Trips could not be loaded.', 'Retry trips')
+          ) : casesState?.key === workspaceKey ? (
             <Overview me={me} cases={cases} lao={lao} />
+          ) : (
+            <div className="panel loading" role="status">
+              Loading trips…
+            </div>
           )}
         </main>
         <footer className="app-footer">

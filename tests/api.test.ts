@@ -214,6 +214,186 @@ test('QA-02/21/25 authentication, CSRF, tenant and property boundaries fail clos
     .payload;
   assert.ok(!stored.includes('Synthetic Traveller'));
 });
+test('platform admin manages synthetic organizations and memberships without case access', async () => {
+  const id = randomUUID();
+  const admin = request.agent(app.getHttpServer());
+  try {
+    await db.pool.query(
+      "INSERT INTO users(id,issuer,subject,name) VALUES($1::uuid,'local-development',$1::text,'Synthetic platform administrator')",
+      [id],
+    );
+    await db.pool.query(
+      "INSERT INTO platform_admin_grants(user_id,granted_by,evidence_ref) VALUES($1,'test fixture','synthetic test grant')",
+      [id],
+    );
+    await admin.post('/api/v1/auth/dev').set('Origin', origin).send({ userId: id }).expect(201);
+    const { body: session } = await admin.get('/api/v1/auth/session').expect(200);
+    const unauthorised = await actor(1);
+    await unauthorised.agent.get('/api/v1/admin/session').expect(403);
+    const { body: adminSession } = await admin.get('/api/v1/admin/session').expect(200);
+    assert.equal(adminSession.userId, id);
+    assert.equal(adminSession.csrf, session.csrf);
+    await admin.get('/api/v1/me').expect(403);
+    await unauthorised.agent.get('/api/v1/admin/organisations').expect(403);
+    await admin.get('/api/v1/admin/organisations').expect(200);
+    await admin
+      .post('/api/v1/admin/organisations')
+      .set('Origin', origin)
+      .set('X-CSRF-Token', session.csrf)
+      .send({ name: 'Synthetic ministry', kind: 'ministry', parentId: null })
+      .expect(201);
+    const organisations = (await admin.get('/api/v1/admin/organisations').expect(200)).body as {
+      id: string;
+      name: string;
+      kind: string;
+      parentId: string | null;
+    }[];
+    const ministry = organisations.find((row) => row.name === 'Synthetic ministry')!;
+    assert.equal(ministry.kind, 'ministry');
+    const department = await admin
+      .post('/api/v1/admin/organisations')
+      .set('Origin', origin)
+      .set('X-CSRF-Token', session.csrf)
+      .send({ name: 'Synthetic department', kind: 'department', parentId: ministry.id })
+      .expect(201);
+    for (const [kind, name] of [
+      ['province', 'Synthetic province'],
+      ['border_office', 'Synthetic border office'],
+      ['insurer', 'Synthetic insurer'],
+    ])
+      await admin
+        .post('/api/v1/admin/organisations')
+        .set('Origin', origin)
+        .set('X-CSRF-Token', session.csrf)
+        .send({ name, kind, parentId: null })
+        .expect(201);
+    await admin
+      .put(`/api/v1/admin/organisations/${ministry.id}`)
+      .set('Origin', origin)
+      .set('X-CSRF-Token', session.csrf)
+      .send({ name: 'Synthetic ministry', kind: 'ministry', parentId: department.body.id })
+      .expect(409);
+    const memberId = randomUUID();
+    await db.pool.query(
+      "INSERT INTO users(id,issuer,subject,name) VALUES($1::uuid,'test',$1::text,'Synthetic member')",
+      [memberId],
+    );
+    await admin
+      .put(`/api/v1/admin/organisations/${department.body.id}/memberships/${memberId}`)
+      .set('Origin', origin)
+      .set('X-CSRF-Token', session.csrf)
+      .send({ role: 'tourism', active: true })
+      .expect(200);
+    const memberships = (
+      await admin.get(`/api/v1/admin/organisations/${department.body.id}/memberships`).expect(200)
+    ).body as { userId: string; name: string; role: string; active: boolean }[];
+    assert.deepEqual(memberships, [
+      { userId: memberId, name: 'Synthetic member', role: 'tourism', active: true },
+    ]);
+    await admin
+      .put(`/api/v1/admin/organisations/${department.body.id}/memberships/${id}`)
+      .set('Origin', origin)
+      .set('X-CSRF-Token', session.csrf)
+      .send({ role: 'insurer', active: true })
+      .expect(403);
+    await admin
+      .put(`/api/v1/admin/organisations/${department.body.id}/memberships/${id.toUpperCase()}`)
+      .set('Origin', origin)
+      .set('X-CSRF-Token', session.csrf)
+      .send({ role: 'insurer', active: true })
+      .expect(403);
+    await admin
+      .put(`/api/v1/admin/organisations/${department.body.id}/memberships/${id}`)
+      .set('Origin', origin)
+      .set('X-CSRF-Token', session.csrf)
+      .send({ role: 'platform_admin', active: true })
+      .expect(400);
+    const left = await admin
+        .post('/api/v1/admin/organisations')
+        .set('Origin', origin)
+        .set('X-CSRF-Token', session.csrf)
+        .send({ name: 'Synthetic hierarchy left', kind: 'agency', parentId: null })
+        .expect(201),
+      right = await admin
+        .post('/api/v1/admin/organisations')
+        .set('Origin', origin)
+        .set('X-CSRF-Token', session.csrf)
+        .send({ name: 'Synthetic hierarchy right', kind: 'agency', parentId: null })
+        .expect(201);
+    const cycleRace = await Promise.all([
+      admin
+        .put(`/api/v1/admin/organisations/${left.body.id}`)
+        .set('Origin', origin)
+        .set('X-CSRF-Token', session.csrf)
+        .send({ name: 'Synthetic hierarchy left', kind: 'agency', parentId: right.body.id }),
+      admin
+        .put(`/api/v1/admin/organisations/${right.body.id}`)
+        .set('Origin', origin)
+        .set('X-CSRF-Token', session.csrf)
+        .send({ name: 'Synthetic hierarchy right', kind: 'agency', parentId: left.body.id }),
+    ]);
+    assert.deepEqual(cycleRace.map((response) => response.status).sort(), [200, 409]);
+    await db.tx({ userId: id, tenantId: '' }, async (client) => {
+      const events = (
+        await client.query(
+          'SELECT action,actor_id FROM platform_admin_events ORDER BY created_at,id',
+        )
+      ).rows;
+      assert.equal(events.length, 9);
+      assert.equal(events.filter((event) => event.action === 'organisation.created').length, 7);
+      assert.equal(events.filter((event) => event.action === 'organisation.updated').length, 1);
+      assert.equal(events.filter((event) => event.action === 'membership.upserted').length, 1);
+      assert.ok(events.every((event) => event.actor_id === id));
+      await client.query('SAVEPOINT immutable_admin_event');
+      await assert.rejects(
+        client.query("UPDATE platform_admin_events SET action='membership.upserted'"),
+        /permission denied/i,
+      );
+      await client.query('ROLLBACK TO SAVEPOINT immutable_admin_event');
+      await assert.rejects(
+        client.query('INSERT INTO memberships(user_id,tenant_id,role) VALUES($1,$2,$3)', [
+          id,
+          ministry.id,
+          'insurer',
+        ]),
+      );
+    });
+    await admin.get('/api/v1/cases').expect(403);
+    await admin.get('/api/v1/reviews').expect(403);
+    await admin.get('/api/v1/insurer/tasks').expect(403);
+    const unrelatedCase = randomUUID();
+    await admin
+      .post(`/api/v1/cases/${unrelatedCase}/quotes`)
+      .set('Origin', origin)
+      .set('X-CSRF-Token', session.csrf)
+      .send({})
+      .expect(403);
+    await admin
+      .post(`/api/v1/cases/${unrelatedCase}/simulate-bind`)
+      .set('Origin', origin)
+      .set('X-CSRF-Token', session.csrf)
+      .send({})
+      .expect(403);
+    await admin
+      .post(`/api/v1/quotes/${randomUUID()}/payment`)
+      .set('Origin', origin)
+      .set('X-CSRF-Token', session.csrf)
+      .send({ idempotencyKey: randomUUID(), method: 'card' })
+      .expect(403);
+    await admin
+      .post(`/api/v1/payments/${randomUUID()}/simulate`)
+      .set('Origin', origin)
+      .set('X-CSRF-Token', session.csrf)
+      .send({ outcome: 'success' })
+      .expect(403);
+    await db.tx({ userId: id, tenantId: '' }, async (client) => {
+      assert.equal((await client.query('SELECT id FROM cases')).rowCount, 0);
+      assert.equal((await client.query('SELECT id FROM insurer_tasks')).rowCount, 0);
+    });
+  } finally {
+    await db.pool.query('DELETE FROM sessions WHERE user_id=$1', [id]);
+  }
+});
 test('QA-10/23 optimistic edits, frozen snapshot and idempotent submission persist once', async () => {
   const a = await actor(1),
     c = await create(a),
@@ -896,6 +1076,20 @@ test('successful group demo payment creates one private insurer pre-review task'
   assert.equal(own[0].travellerCount, 1);
   assert.ok(!JSON.stringify(own).includes('Synthetic Traveller'));
   assert.ok(!JSON.stringify(own).includes('documentNumber'));
+  const taskDetail = (await insurerA.agent.get(`/api/v1/insurer/tasks/${own[0].id}`).expect(200))
+    .body;
+  assert.deepEqual(Object.keys(taskDetail).sort(), [
+    'amountMinor',
+    'caseReference',
+    'createdAt',
+    'currency',
+    'id',
+    'insurerId',
+    'productName',
+    'status',
+    'travellerCount',
+  ]);
+  assert.equal(taskDetail.caseReference, insurance.reference);
   await insurerB.agent.get(`/api/v1/insurer/tasks/${own[0].id}`).expect(404);
   assert.ok(
     !(await insurerB.agent.get('/api/v1/insurer/tasks').expect(200)).body.some(
@@ -903,6 +1097,7 @@ test('successful group demo payment creates one private insurer pre-review task'
     ),
   );
   await operator.agent.get('/api/v1/insurer/tasks').expect(403);
+  await operator.agent.get(`/api/v1/insurer/tasks/${own[0].id}`).expect(403);
   await db.tx({ userId: user(9), tenantId: insurerB.tenant }, async (client) =>
     assert.equal(
       (await client.query('SELECT id FROM insurer_tasks WHERE id=$1', [own[0].id])).rowCount,

@@ -53,15 +53,20 @@ export function Brand() {
     </a>
   );
 }
-export function ErrorBox({ error, clear }: { error: ApiError | null; clear: () => void }) {
+export function ErrorBox({ error, clear }: { error: Error | null; clear: () => void }) {
+  const fields = error instanceof ApiError ? error.fields : [];
   return error ? (
     <div className="error-banner" role="alert">
       <AlertCircle size={20} />
       <div>
-        <strong>{error.message}</strong>
-        {error.fields.length > 0 && (
+        <strong>
+          {error instanceof ApiError
+            ? error.message
+            : 'Connection interrupted. Reload to try again.'}
+        </strong>
+        {fields.length > 0 && (
           <ul>
-            {error.fields.slice(0, 8).map((e, i) => (
+            {fields.slice(0, 8).map((e, i) => (
               <li key={i}>
                 {e.path}: {e.message}
               </li>

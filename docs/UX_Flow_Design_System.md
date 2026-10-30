@@ -2,6 +2,8 @@
 
 Version 1.8 · 19 October 2026 · Proposed design baseline.
 
+Interactive visual companion: [`eTravel_Data_Flow_Journey.html`](eTravel_Data_Flow_Journey.html). This diagram illustrates the data flow and step-by-step journey; this document and `Decision_Register.md` govern the underlying proposed behavior and open decisions.
+
 ## Customer mobile and mini app
 
 1. Welcome and OIDC/social sign-in → choose individual or authorised company context.
@@ -15,11 +17,14 @@ Version 1.8 · 19 October 2026 · Proposed design baseline.
 
 Customer and group-operator navigation follows **Overview → Insure Application → Tele Tour Contract (group operators only) → Refund → Claim → SOS → Hospital Directory → Settings**. Insure Application opens the insurance case list and checkout; Tele Tour Contract opens a paginated group-case list with reference search and a tour-focused plan, evidence and review view. Either menu can create a group trip. Both views use the same saved case, dates, destination and roster, while insurance and TeleTour submit separate immutable snapshots and show separate statuses. Insurance may capture an optional planned entry checkpoint; TeleTour reuses it and collects or amends planned entry and exit, itinerary, guide, stays and vehicle in its own view. The latest TeleTour entry declaration is shown in insurance review when available. The same per-traveller QR handles are visible from either group view. Settings opens the existing profile editor. Refund, Claim, SOS and Hospital Directory have distinct informational screens in the local demonstration; they do not submit a request, contact emergency services or assert a verified provider network. Officer review and insurer workspaces keep their purpose-scoped menus. At tablet and phone widths, the menu scrolls horizontally so every item remains reachable by touch and keyboard.
 
+The initial group-trip form uses a required plain Destination field after the travel dates. Its Province → District → Village picker is omitted there; structured Lao destination selection remains available in later trip and TeleTour editing. Insurance-first creation is Step 01 of the same four-step application journey shown on the case screen: entry point and requested cover dates on the left; proposed Gold/Platinum premiums on the right. The placeholder insurer choice spans the full form width below those columns. A full-width coverage table below it lists each selected package benefit and proposed amount or limit. The inclusive date band is highlighted; only a package available for those dates can be selected. Package and insurer choices carry into the new draft, where Step 01 becomes a compact editable summary and Step 02 collects the traveller list; they are not saved as a quote until the frozen roster is quoted. At phone widths, the four-step tracker fits in two rows and the rate, insurer and coverage sections follow trip fields in reading order. TeleTour-first creation remains a shared-trip form without an insurance package choice.
+
 ### Insurance checkout screen structure
 
-1. **Cover & travellers:** call the screen an application, not policy issuance. On a wide screen, place shared destination, optional planned-entry Border of Access, planned travel dates and requested cover dates, and one placeholder insurer choice in the 70% column. TeleTour pre-fills any saved entry declaration and adds its own exit checkpoint; the user need not enter the same checkpoint again. Place one package choice in the 30% column: Gold by default when eligible, Platinum only for eligible dates. Recalculate the inclusive-day price band when dates change; never turn a requested date into confirmed policy effect. Show the selected package's proposed benefits, limits and exclusions across the section width. Beneath it, show traveller entry, a plainly fictional example outside the saved roster, a CSV template, and staged CSV/XLSX import preview. On a phone, stack these in reading order.
-2. **Review & payment:** show the frozen insured people, insurer, package/terms version, requested dates, per-person price, exact total and currency before consent. Offer Card and Lao QR as exclusive choices. The local choices are simulation controls without card collection, payable QR or provider settlement.
-3. **Status & documents:** show payment, selected insurer bind/eTravel issuance and group TeleTour separately. After synthetic payment, show only an eTI provisional confirmation and case reference; the approved project contract and eTravel ePolicy remain unavailable. A paid group may prepare one opaque QR per traveller while insurance issuance is pending and TeleTour is not submitted. The same QR shows the two independent synthetic statuses. Display an ePolicy number and download only after authoritative insurer bind and authorised eTravel issuance in a future contracted integration.
+1. **Trip & cover:** call the screen an application, not policy issuance. Capture destination, optional planned-entry Border of Access, requested cover start/end, one eligible Gold or Platinum package, and one placeholder insurer. Recalculate the inclusive-day price band when dates change; never turn a requested date into confirmed policy effect. Show the selected package's proposed benefits, limits and exclusions across the form width. Keep Step 01 editable in the draft before quotation. On a phone, stack the fields, rate table, insurer and benefits in reading order.
+2. **Traveller list:** make CSV/XLSX import the primary group action, with manual traveller entry as an alternative. Keep an empty draft concise and the completed trip summary editable. On a phone, place saved-draft checks after the traveller controls and before the separate TeleTour follow-up. Save the draft before submitting its exact immutable insured set. TeleTour pre-fills any saved entry declaration and adds its own exit checkpoint; the user need not enter the same checkpoint again.
+3. **Payment:** show the frozen insured people, insurer, package/terms version, requested dates, per-person price, exact total and currency before consent. Offer Card and Lao QR as exclusive choices. The local choices are simulation controls without card collection, payable QR or provider settlement.
+4. **QR verification & ePolicy status:** show payment, selected insurer bind/eTravel issuance and group TeleTour separately. After synthetic payment, show only an eTI provisional confirmation and case reference; the approved project contract and eTravel ePolicy remain unavailable. A paid group may prepare one opaque QR per traveller while insurance issuance is pending and TeleTour is not submitted. The same QR shows two independent synthetic statuses. The demonstration workflow record is distinct from an ePolicy. Display an ePolicy number and download only after authoritative insurer bind and authorised eTravel issuance in a future contracted integration.
 
 The supplied `bank-icon.png` is a composite of bank/payment marks, not insurer marks. Do not display those brands as enabled payment options or insurer identities until the exact providers, asset rights and payment contracts are confirmed. The local A–E insurer letters remain explicit placeholders.
 
@@ -89,6 +94,52 @@ Local demonstration: the QR carries a random lookup token in the browser fragmen
 ## Officer responsive web
 
 Assigned queue → scoped case snapshot → documents and validation flags → decision with reason/reference → audit trail. Ministry of Culture and Tourism and Ministry of Public Security roles see only their assigned stage and permitted fields. The portal scales from wide desktop table to tablet and phone cards, with filters available without horizontal overflow. No officer can infer another tenant's records by changing an ID.
+
+## Frontend information architecture audit · 22 October 2026
+
+This is a source-based inventory of the local synthetic frontend at `13c7693`. It describes current navigation, then proposes task-based changes for validation. It does not approve a live service or replace the product and decision registers.
+
+| Role | Current entry and depth | Task destination |
+| --- | --- | --- |
+| Traveller | Sign in → Overview → Insure Application → case | Create or find a trip; edit travellers; submit a frozen insurance version; inspect quote, simulated payment and separate statuses. Settings holds the personal profile. |
+| Group operator | Sign in → Overview or either case list → shared group case | Insurance and TeleTour open separate views of the same trip and roster. Each has its own submission and status. A case-scoped traveller QR displays both synthetic statuses. Settings holds the company profile. |
+| Tourism or security officer | Sign in → Overview or Review queue → assigned version | Filter assigned versions, inspect the permitted snapshot and record a stage decision. Both current menu entries render the same review workspace. |
+| Insurer | Sign in → Insurer queue | Read assigned synthetic pre-review summaries. The UI has no task-detail or bind action. |
+| Platform administrator | No frontend route | Organization and membership APIs exist, protected by a separate out-of-band admin grant; no administration console exists. |
+
+The global header contains workspace selection, a partial Lao navigation preview and sign-out. The customer/operator primary menu also contains Refund, Claim, SOS and Hospital Directory, whose current pages are information only. The underlying content model remains `workspace → case → separate insurance and TeleTour versions`, with purpose-scoped officer assignments, insurer tasks and case-owned QR handles; see the ERD, migrations and current API for field-level authority.
+
+### Gaps and proposed task paths
+
+| Priority | Current gap and source | Proposed path or label | Boundary |
+| --- | --- | --- | --- |
+| P1 | Officer `#overview` and `#reviews` both render the review queue (`src/App.tsx`). | Use one **Assigned reviews** entry until a distinct dashboard has a tested purpose. | Keep assigned-case and field restrictions. |
+| P1 | Failed case, group-list or review fetches can leave a loading panel in place while a separate error banner appears (`src/App.tsx`). | Replace the affected panel with an error and a Retry action; preserve search and workspace context. Reuse the retry pattern already present in `src/Profile.tsx`. | Do not reveal another tenant's cached data on retry or workspace switch. |
+| P2 | Refund, Claim, SOS and Hospital Directory look like active primary services although their pages are information only (`src/App.tsx`). | Label them as information, keep emergency guidance easy to reach, and group the non-emergency entries under **Help and services** after a tree test. | Do not imply request intake, emergency dispatch, provider acceptance or coverage. |
+| P2 | Group cases appear in separate insurance and TeleTour lists, requiring users to rediscover the same trip (`src/App.tsx`, `src/Overview.tsx`). | Make a **Trip overview** the common entry, with two independent workflow cards showing status, last update and next action. Keep the current cross-links until the new path is validated. | Never combine a permit decision, payment or insurer bind into one approval state. |
+| P2 | Overview counts use the most recent 100 cases (`src/Overview.tsx`, `server/platform.ts`). | Say **Recent 100** beside each count or use a scoped count endpoint before claiming a total. | Preserve tenant isolation. |
+| P2 | Insurer UI stops at a summary queue while the scoped task-detail API returns only a summary (`src/Insurer.tsx`, `server/platform.ts`). | Define the minimum permitted pre-review detail and next action with the insurer owner, then add a bounded detail view. | No live bind, private roster or external notification before contract and privacy acceptance. |
+| P2 | Organization administration has API and audit controls but no UI (`server/app.ts`, `src/App.tsx`). | Add a separate admin-only organization and membership console with explicit grant checks and confirmation of membership changes. | Admin grant must never confer case or issuance access. |
+
+The current local candidate collapses the two officer menu entries into **Assigned reviews** and keeps `#reviews` as an older URL alias. Browser and human validation of that change are **NOT_RUN**.
+
+### Validate before changing the menu
+
+Run a first-click and tree test with traveller, group operator, officer and insurer representatives for five tasks: start insurance, resume a group TeleTour, find an assigned review, inspect an insurer task, and find emergency guidance. Record the first choice, completion path, wrong turns and wording used. Then walk each role on desktop and 320/390 px widths with keyboard and Lao/English copy, checking back paths, empty/error states and tenant-switch isolation. Target a clear task destination within three navigation choices. This research and the full role walkthrough are **NOT_RUN** for this source audit. Live payment, issuance, public QR, refund, claim and emergency workflows remain subject to the pending authority and partner decisions in `Decision_Register.md`.
+
+### Target web and mobile task map
+
+Use the same authenticated responsive web application and case identifiers on desktop and phone. The mobile layout must preserve the task, status, draft and back path when the viewport changes; it is not a second source of business state. Native packaging, mini-app adapters, offline case storage and installability require separate channel and privacy decisions.
+
+| Audience | Desktop and phone entry | Primary path | Backend boundary |
+| --- | --- | --- | --- |
+| Traveller or purchaser | My trips → trip | Create individual or group draft → roster → insurance terms/quote → synthetic payment status → separate insurance and permit results where applicable. | Customer membership and case ownership; another insured person does not inherit the purchaser's access. |
+| Tour agent or operator | Group trips → trip overview | Prepare shared roster and itinerary → submit insurance or TeleTour independently → respond to correction on a new version → track both next actions. `preparer` and `submitter` are existing operator memberships, not a new global agent role. | Operator tenant membership, object permissions, immutable submissions and case RLS. |
+| Tourism or security officer | Assigned reviews → assigned version | Filter queue → inspect purpose-scoped snapshot → record stage decision and reason → return to queue. Phone uses cards and the same decision controls. | Active agency membership plus assigned case/stage grant; organization hierarchy alone grants nothing. |
+| Insurer user | Assigned insurer tasks → task | Review a permitted summary now; a scoped detail and next action require an accepted insurer data contract. | Selected-insurer assignment and minimal fields; no live bind action in the current UI. |
+| Platform administrator | Separate administration entry, pending UI | Manage organization metadata and memberships with explicit confirmations and audit history. | Out-of-band admin grant; no case, review, payment, insurer-task or issuance privilege from that grant. |
+
+Every task view needs loading, empty, error with retry, pending, and completed states; show source and last-checked time for external statuses. A phone viewport does not reduce authorization checks. Target [WCAG 2.2 AA](https://www.w3.org/TR/WCAG22/) reflow, keyboard and touch behavior across both layouts, then validate with human role walkthroughs. [PWA installation support varies by browser and platform](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable), so installability is not a channel acceptance criterion yet. The current frontend only partially implements this target map; the gaps above and `ENGINEERING.md` define the build order.
 
 ## Proposed tokens
 

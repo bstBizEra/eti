@@ -136,7 +136,7 @@ export function ApplicationList({
           {cases.map((c) => (
             <a
               className="application-row"
-              href={'#' + (workflow === 'tour' ? 'tour/' : 'case/') + c.id}
+              href={'#' + (c.kind === 'group' ? 'trip/' : 'case/') + c.id}
               key={c.id}
             >
               <div className="application-title">
@@ -157,7 +157,7 @@ export function ApplicationList({
               <span className="row-travellers">
                 {c.travellerCount} <span>traveller{c.travellerCount === 1 ? '' : 's'}</span>
               </span>
-              {workflow === 'tour' ? <span>Open TeleTour</span> : <Badge value={c.status} />}
+              {workflow === 'tour' ? <span>Open trip</span> : <Badge value={c.status} />}
               <ChevronRight size={18} />
             </a>
           ))}

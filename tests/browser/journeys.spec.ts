@@ -2,6 +2,115 @@ import { test, expect, request, type Locator } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { readFile } from 'node:fs/promises';
 
+test('restricted admin console edits metadata and membership without case access', async ({
+  page,
+}) => {
+  const actors = (await (await page.request.get('/api/v1/auth/actors')).json()) as {
+    id: string;
+    name: string;
+  }[];
+  const administrator = actors.find((actor) => actor.name === 'Ari · synthetic platform admin');
+  expect(administrator).toBeDefined();
+  await page.request.post('/api/v1/auth/dev', {
+    headers: { Origin: 'http://127.0.0.1:5182' },
+    data: { userId: administrator!.id },
+  });
+  const adminSession = await (await page.request.get('/api/v1/auth/session')).json();
+  const createdOrg = await page.request.post('/api/v1/admin/organisations', {
+    headers: { Origin: 'http://127.0.0.1:5182', 'X-CSRF-Token': adminSession.csrf },
+    data: { name: 'Admin browser fixture', kind: 'agency', parentId: null },
+  });
+  expect(createdOrg.ok(), await createdOrg.text()).toBe(true);
+  const orgId = (await createdOrg.json()).id;
+  await page.goto('/#admin');
+  await expect(page.getByRole('heading', { name: 'Platform administration' })).toBeVisible();
+  await page.getByRole('combobox', { name: 'Organization', exact: true }).selectOption(orgId);
+  await page.getByLabel('Organization name').fill('Synthetic admin browser fixture');
+  await page.getByLabel('Confirm organization change').check();
+  await page.getByRole('button', { name: 'Save organization' }).click();
+  await expect(page.getByText('Organization saved.')).toBeVisible();
+  await page.getByLabel('Member user ID').fill('00000000-0000-4000-8000-000000000014');
+  await page.getByLabel('Member role').selectOption('preparer');
+  await page.getByLabel('Confirm membership change').check();
+  await page.getByRole('button', { name: 'Save membership' }).click();
+  await expect(page.getByText('Membership saved.')).toBeVisible();
+  await page.getByRole('button', { name: 'Edit membership Synthetic admin target' }).click();
+  await expect(page.getByLabel('Member role')).toHaveValue('preparer');
+  await page.getByLabel('Active membership').uncheck();
+  await page.getByLabel('Confirm membership change').check();
+  let releaseMembers!: () => void;
+  const memberGate = new Promise<void>((resolve) => (releaseMembers = resolve));
+  let membersRouted!: () => void;
+  const membersContinued = new Promise<void>((resolve) => (membersRouted = resolve));
+  let membershipWrites = 0;
+  let membershipReads = 0;
+  await page.route(`**/api/v1/admin/organisations/${orgId}/memberships/*`, async (route) => {
+    if (route.request().method() === 'PUT') membershipWrites++;
+    await route.continue();
+  });
+  await page.route(`**/api/v1/admin/organisations/${orgId}/memberships`, async (route) => {
+    if (route.request().method() === 'GET' && membershipReads++ === 0) {
+      await memberGate;
+      await route.fulfill({
+        status: 503,
+        contentType: 'application/json',
+        body: '{"error":"Unavailable"}',
+      });
+      membersRouted();
+    } else {
+      await route.continue();
+    }
+  });
+  const reloadingMembers = page.waitForRequest(
+    (request) =>
+      request.url().endsWith(`/api/v1/admin/organisations/${orgId}/memberships`) &&
+      request.method() === 'GET',
+  );
+  await page.getByRole('button', { name: 'Save membership' }).click();
+  await reloadingMembers;
+  await expect(page.getByRole('combobox', { name: 'Organization', exact: true })).toBeDisabled();
+  releaseMembers();
+  await membersContinued;
+  await expect(page.getByText('Membership saved.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Save membership' })).toBeDisabled();
+  await expect(page.getByText('Membership list could not be refreshed.')).toBeVisible();
+  await page.getByRole('button', { name: 'Retry memberships' }).click();
+  await expect(
+    page.getByRole('button', { name: 'Edit membership Synthetic admin target' }),
+  ).toBeVisible();
+  expect(membershipWrites).toBe(1);
+  await page.unroute(`**/api/v1/admin/organisations/${orgId}/memberships`);
+  await page.unroute(`**/api/v1/admin/organisations/${orgId}/memberships/*`);
+  await page.getByRole('button', { name: 'Edit membership Synthetic admin target' }).click();
+  await expect(page.getByLabel('Active membership')).not.toBeChecked();
+  await page.getByLabel('Confirm membership change').check();
+  await page
+    .getByRole('combobox', { name: 'Organization', exact: true })
+    .selectOption('00000000-0000-4000-8000-000000000102');
+  await expect(page.getByLabel('Member user ID')).toHaveValue('');
+  await expect(page.getByLabel('Confirm membership change')).not.toBeChecked();
+  await expect(page.getByRole('button', { name: 'Save membership' })).toBeDisabled();
+  expect((await page.request.get('/api/v1/cases')).status()).toBe(403);
+  expect((await page.request.get('/api/v1/reviews')).status()).toBe(403);
+  expect((await page.request.get('/api/v1/insurer/tasks')).status()).toBe(403);
+
+  const ordinary = actors.find((actor) => actor.name === 'Mali · traveller')!;
+  await page.request.post('/api/v1/auth/dev', {
+    headers: { Origin: 'http://127.0.0.1:5182' },
+    data: { userId: ordinary.id },
+  });
+  await page.reload();
+  await expect(page.getByText('Platform administrator access is required.')).toBeVisible();
+  await expect(page.getByText('Synthetic admin browser fixture')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await page.getByLabel('Admin demonstration account').selectOption(administrator!.id);
+  await expect(page.getByRole('combobox', { name: 'Organization', exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 720 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.getByRole('combobox', { name: 'Organization', exact: true }).focus();
+  await expect(page.getByRole('combobox', { name: 'Organization', exact: true })).toBeFocused();
+});
+
 test('individual application to demonstration evidence, responsive and accessible', async ({
   page,
 }, info) => {
@@ -32,10 +141,12 @@ test('individual application to demonstration evidence, responsive and accessibl
   await page
     .getByLabel('Planned entry · Border of Access')
     .selectOption(String(borders.checkpoints[0].id));
-  await page.getByRole('button', { name: 'Continue to cover & travellers' }).click();
-  await expect(page.getByText('Example only · not saved')).toBeVisible();
-  await expect(page.getByRole('radio', { name: /Gold/ })).toBeChecked();
-  await expect(page.getByRole('radio', { name: /Platinum/ })).toBeDisabled();
+  await page.getByRole('button', { name: 'Continue to traveller list' }).click();
+  await expect(page.getByText('No travellers in this draft yet.')).toBeVisible();
+  await expect(page.locator('.draft-editor > .panel').first()).toContainText(
+    'Gold · Placeholder insurer A · proposed only',
+  );
+  await expect(page.getByRole('button', { name: 'Edit trip & cover' })).toBeVisible();
   await page.getByRole('button', { name: 'Add traveller' }).click();
   await page.getByLabel('Full name', { exact: true }).fill('Synthetic Browser Traveller');
   await page.getByLabel('Date of birth', { exact: true }).fill('1990-01-01');
@@ -60,7 +171,7 @@ test('individual application to demonstration evidence, responsive and accessibl
   await page.getByRole('button', { name: 'Get demonstration quote' }).first().click();
   await page.getByLabel('I confirm the listed travellers').check();
   await page.getByRole('button', { name: 'Accept demonstration terms' }).click();
-  const caseId = page.url().split('#case/')[1];
+  const caseId = page.url().split('#case/')[1].split('?')[0];
   const expiredQuote = (await (await page.request.get(`/api/v1/cases/${caseId}`)).json()).quotes[0];
   await page.clock.setFixedTime(new Date(Date.parse(expiredQuote.expiresAt) + 1000));
   await page.reload();
@@ -113,9 +224,14 @@ test('retail dates highlight proposed bands and friends can be imported without 
   const end = new Date(Date.parse(start) + 3 * 86400000).toISOString().slice(0, 10);
   await page.getByLabel('Planned exit date / requested cover end').fill(end);
   await expect(page.getByText(/4 travel days/)).toBeVisible();
-  await expect(page.getByText(/Platinum .* per person/)).toBeVisible();
+  await expect(
+    page
+      .getByRole('table', { name: 'Proposed premiums per person' })
+      .locator('tr[aria-current="true"]'),
+  ).toContainText('4–7 days');
+  await expect(page.getByRole('button', { name: /Select Platinum/ })).toBeVisible();
   await page.getByLabel('Destination', { exact: true }).fill('Synthetic friends trip');
-  await page.getByRole('button', { name: 'Continue to cover & travellers' }).click();
+  await page.getByRole('button', { name: 'Continue to traveller list' }).click();
   await page.getByText('Import a CSV or XLSX manifest').click();
   await page
     .getByLabel('Or paste CSV')
@@ -147,6 +263,133 @@ test('retail dates highlight proposed bands and friends can be imported without 
   await expect(page.getByText('TeleTour Contract')).toHaveCount(0);
 });
 
+test('group trip compares date-matched premiums and previews selected coverage', async ({
+  page,
+}, info) => {
+  await page.goto('/');
+  await page.getByLabel('Demonstration account').selectOption({ label: 'Sone · tour operator' });
+  await page.getByRole('link', { name: 'Start an application', exact: true }).click();
+  const progress = page.getByRole('region', { name: 'Application progress' });
+  await expect(progress.locator(':scope > div')).toHaveCount(4);
+  await expect(progress.locator('[aria-current="step"]')).toContainText('Trip & cover');
+  const prices = page.getByRole('table', { name: 'Proposed premiums per person' });
+  await expect(prices.locator('tr[aria-current="true"]')).toContainText('1 day');
+  await expect(page.getByRole('button', { name: /Select Platinum/ })).toHaveCount(0);
+  const start = await page.getByLabel('Planned entry date / requested cover start').inputValue();
+  const endInput = page.getByLabel('Planned exit date / requested cover end');
+  const fourDayEnd = new Date(Date.parse(start) + 3 * 86400000).toISOString().slice(0, 10);
+  await endInput.fill(fourDayEnd);
+  await expect(prices.locator('tr[aria-current="true"]')).toContainText('4–7 days');
+  await page.getByRole('button', { name: /Select Platinum/ }).click();
+  await expect(page.getByRole('heading', { name: 'Coverage list · Platinum' })).toBeVisible();
+  const coverage = page.getByRole('table', { name: 'Proposed coverage limits' });
+  await expect(coverage.getByRole('row', { name: /Accident medical expenses/ })).toContainText(
+    'LAK 75,000,000',
+  );
+  await endInput.fill(start);
+  await expect(prices.locator('tr[aria-current="true"]')).toContainText('1 day');
+  await expect(page.getByRole('heading', { name: 'Coverage list · Gold' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Select Platinum/ })).toHaveCount(0);
+  await endInput.fill(fourDayEnd);
+  await page.getByRole('button', { name: /Select Platinum/ }).click();
+  await page.getByRole('radio', { name: 'Placeholder insurer C' }).check();
+  await page.setViewportSize({ width: 995, height: 900 });
+  const left = await page.locator('.new-trip-fields').boundingBox();
+  const right = await page.locator('.new-trip-pricing').boundingBox();
+  const insurerBounds = await page.locator('.new-trip-insurer').boundingBox();
+  const coverageBounds = await coverage.boundingBox();
+  expect(left && right && left.x + left.width <= right.x).toBe(true);
+  expect(insurerBounds && right && insurerBounds.width > right.width).toBe(true);
+  expect(coverageBounds && right && coverageBounds.width > right.width).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: info.outputPath('premium-comparison-995.png'), fullPage: true });
+  await page.setViewportSize({ width: 320, height: 720 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await progress.scrollIntoViewIfNeeded();
+  await expect(progress.locator(':scope > div').nth(3)).toBeInViewport();
+  const accessibility = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  expect(accessibility.violations.map((violation) => violation.id)).toEqual([]);
+  await page.screenshot({ path: info.outputPath('premium-comparison-320.png'), fullPage: true });
+  await page.getByLabel('Destination', { exact: true }).fill('Synthetic premium comparison trip');
+  await page.getByRole('button', { name: 'Continue to traveller list' }).click();
+  await expect(progress.locator('[aria-current="step"]')).toContainText('Traveller list');
+  await expect(page.locator('.draft-editor > .panel').first()).toContainText(
+    'Platinum · Placeholder insurer C · proposed only',
+  );
+  await expect(page.locator('.trip-summary-compact')).toBeVisible();
+  await expect(page.getByText('No travellers in this draft yet.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Edit trip & cover' })).toBeVisible();
+  const importBounds = await page.locator('.group-import summary').boundingBox();
+  const addBounds = await page.getByRole('button', { name: 'Add traveller' }).boundingBox();
+  const checksBounds = await page
+    .getByRole('heading', { name: 'Application checks' })
+    .boundingBox();
+  const tourBounds = await page.getByRole('heading', { name: 'TeleTour Contract' }).boundingBox();
+  expect(importBounds && addBounds && importBounds.y < addBounds.y).toBe(true);
+  expect(checksBounds && tourBounds && checksBounds.y < tourBounds.y).toBe(true);
+  await page.screenshot({ path: info.outputPath('traveller-step-320.png'), fullPage: true });
+  await page.getByRole('button', { name: 'Edit trip & cover' }).click();
+  await expect(page.getByRole('button', { name: /Select Platinum/ })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(page.getByRole('table', { name: 'Proposed premiums per person' })).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Proposed coverage limits' })).toBeVisible();
+  await expect(page.getByRole('radio', { name: 'Placeholder insurer C' })).toBeChecked();
+  await expect(page.locator('.draft-editor .place-picker')).not.toBeVisible();
+  await page.setViewportSize({ width: 995, height: 900 });
+  const editEntry995 = await page.getByLabel('Planned entry · Border of Access').boundingBox();
+  const editDestination995 = await page.getByLabel('Destination', { exact: true }).boundingBox();
+  expect(editEntry995 && editDestination995 && editEntry995.y < editDestination995.y).toBe(true);
+  const editFields995 = await page.locator('.coverage-inputs').boundingBox();
+  const editPricing995 = await page.locator('.draft-editor .new-trip-pricing').boundingBox();
+  expect(
+    editFields995 && editPricing995 && editFields995.x + editFields995.width <= editPricing995.x,
+  ).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: info.outputPath('edited-trip-995.png'), fullPage: true });
+  await page.setViewportSize({ width: 320, height: 720 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: info.outputPath('edited-trip-320.png'), fullPage: true });
+  const editableInsurerBounds = await page.locator('.coverage-insurer').boundingBox();
+  const editableFieldsBounds = await page.locator('.coverage-inputs').boundingBox();
+  expect(
+    editableInsurerBounds &&
+      editableFieldsBounds &&
+      editableInsurerBounds.width >= editableFieldsBounds.width,
+  ).toBe(true);
+  await page.getByText('Import traveller list (CSV/XLSX)').click();
+  await page
+    .getByLabel('Or paste CSV')
+    .fill(
+      'name,nationality,birthDate,documentNumber\nSynthetic Group Member,LA,1990-01-01,TEST-GROUP-FLOW\n',
+    );
+  await page.getByRole('button', { name: 'Preview manifest' }).click();
+  await page.getByRole('button', { name: 'Replace draft manifest with these rows' }).click();
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  await expect(page.getByText('Your saved draft passes the application checks.')).toBeVisible();
+  await page.getByLabel('I have checked the traveller details').check();
+  await page.getByRole('button', { name: 'Submit frozen version' }).click();
+  await expect(progress.locator('[aria-current="step"]')).toContainText('Payment');
+  await page.getByRole('button', { name: 'Get demonstration quote' }).first().click();
+  await expect(page.locator('.purchase-panel').getByText('Placeholder insurer C')).toBeVisible();
+  const caseId = page.url().split('#case/')[1].split('?')[0];
+  const quoted = await (await page.request.get(`/api/v1/cases/${caseId}`)).json();
+  expect(quoted.quotes[0]).toMatchObject({ productId: 'platinum-demo', insurerId: 'demo-c' });
+  await page.getByLabel('I confirm the listed travellers').check();
+  await page.getByRole('button', { name: 'Accept demonstration terms' }).click();
+  await page.getByRole('button', { name: 'Create demonstration payment' }).click();
+  await page.getByRole('button', { name: 'Simulate successful payment' }).click();
+  await expect(progress.locator('[aria-current="step"]')).toContainText('QR verify & ePolicy');
+  await expect(page.getByText('ePolicy download unavailable.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Download workflow record' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Prepare traveller QR' }).click();
+  await expect(page.locator('#verification img')).toHaveCount(1);
+  await page.screenshot({ path: info.outputPath('verification-step-320.png'), fullPage: true });
+});
+
 test('purchaser explicitly selects valid rows from an errorful manifest before saving', async ({
   page,
 }) => {
@@ -154,9 +397,9 @@ test('purchaser explicitly selects valid rows from an errorful manifest before s
   await page.getByLabel('Demonstration account').selectOption({ label: 'Mali · traveller' });
   await page.getByRole('link', { name: 'Start an application', exact: true }).click();
   await page.getByLabel('Destination', { exact: true }).fill('Synthetic selected-row trip');
-  await page.getByRole('button', { name: 'Continue to cover & travellers' }).click();
-  await expect(page).toHaveURL(/#case\/[0-9a-f-]+$/);
-  const caseId = new URL(page.url()).hash.slice('#case/'.length);
+  await page.getByRole('button', { name: 'Continue to traveller list' }).click();
+  await expect(page).toHaveURL(/#case\/[0-9a-f-]+\?step=travellers/);
+  const caseId = new URL(page.url()).hash.slice('#case/'.length).split('?')[0];
   await page.getByText('Import a CSV or XLSX manifest').click();
   await page
     .getByLabel('Or paste CSV')
@@ -247,7 +490,7 @@ test('manifest preview pages errors while the report retains every location', as
   await expect(page.getByRole('link', { name: 'Start an application', exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'Start an application', exact: true }).click();
   await page.getByLabel('Destination', { exact: true }).fill('Synthetic error report trip');
-  await page.getByRole('button', { name: 'Continue to cover & travellers' }).click();
+  await page.getByRole('button', { name: 'Continue to traveller list' }).click();
   await page.getByText('Import a CSV or XLSX manifest').click();
   const header = 'name,nationality,birthDate,documentNumber';
   const invalidRows = Array.from(
@@ -373,6 +616,77 @@ test('TeleTour chooser pages group cases and finds an older reference', async ({
   await page.getByRole('button', { name: 'Search' }).click();
   await expect(page.getByText('1 matching group trips · showing 1–1')).toBeVisible();
   await expect(page.getByText(olderReference)).toBeVisible();
+});
+
+test('group trip has one overview with separate insurance and TeleTour states', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByLabel('Demonstration account').selectOption({ label: 'Sone · tour operator' });
+  await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
+  const me = await (await page.request.get('/api/v1/me')).json();
+  const headers = { Origin: 'http://127.0.0.1:5182', 'X-CSRF-Token': me.csrf };
+  const created = await page.request.post('/api/v1/cases', {
+    headers,
+    data: {
+      kind: 'group',
+      destination: 'Shared trip overview journey',
+      startDate: '2026-12-01',
+      endDate: '2026-12-02',
+      travellers: [
+        {
+          name: 'Synthetic Group Member',
+          nationality: 'LA',
+          birthDate: '1990-01-01',
+          documentNumber: 'TEST-SHARED-TRIP',
+        },
+      ],
+      itinerary: [],
+    },
+  });
+  expect(created.ok(), await created.text()).toBe(true);
+  const c = await created.json();
+  const submitted = await page.request.post(`/api/v1/cases/${c.id}/submit`, {
+    headers,
+    data: { expectedVersion: c.version, idempotencyKey: crypto.randomUUID(), attested: true },
+  });
+  expect(submitted.ok(), await submitted.text()).toBe(true);
+
+  await page.getByRole('link', { name: 'Insure Application' }).click();
+  await expect(page.locator('.application-row', { hasText: c.reference })).toHaveCount(1);
+  await page.locator('.application-row', { hasText: c.reference }).click();
+  await expect(page).toHaveURL(new RegExp(`#trip/${c.id}$`));
+  await expect(page.getByRole('heading', { name: 'Shared trip overview journey' })).toBeVisible();
+  const insurance = page.getByRole('region', { name: 'Insurance workflow' });
+  const tour = page.getByRole('region', { name: 'TeleTour workflow' });
+  await expect(insurance).toContainText('Ready for a quote');
+  await expect(tour).toContainText('Not submitted');
+  await expect(insurance.getByRole('link', { name: 'Open insurance' })).toHaveAttribute(
+    'href',
+    `#case/${c.id}`,
+  );
+  await expect(tour.getByRole('link', { name: 'Open TeleTour' })).toHaveAttribute(
+    'href',
+    `#tour/${c.id}`,
+  );
+  await page.setViewportSize({ width: 320, height: 720 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await insurance.getByRole('link', { name: 'Open insurance' }).focus();
+  await expect(insurance.getByRole('link', { name: 'Open insurance' })).toBeFocused();
+  await insurance.getByRole('link', { name: 'Open insurance' }).click();
+  await expect(page).toHaveURL(new RegExp(`#case/${c.id}$`));
+  await page.goto(`/#tour/${c.id}`);
+  await expect(page.getByRole('heading', { name: 'TeleTour Contract' })).toBeVisible();
+
+  await page.getByLabel('Switch demonstration account').selectOption({
+    label: 'Vieng · unrelated operator',
+  });
+  await expect
+    .poll(async () => (await (await page.request.get('/api/v1/me')).json()).name)
+    .toBe('Vieng · unrelated operator');
+  await page.goto(`/#trip/${c.id}`);
+  await expect(page.locator('#main-content')).not.toContainText(c.reference);
+  await expect(page.getByText('Trip could not be loaded.')).toBeVisible();
 });
 
 test('TeleTour distributes vehicle assignments and pages preview without losing a later traveller', async ({
@@ -711,6 +1025,7 @@ test('group operator can submit and amend TeleTour on desktop and phone', async 
   await page.getByRole('button', { name: 'Remove traveller 2' }).click();
   await page.getByLabel('Planned entry · Border of Access').selectOption('');
   await page.getByLabel('Planned entry checkpoint detail').fill('Revised manual entry');
+  await page.getByText('Add Lao administrative location (optional)').click();
   const destinationPlace = page.locator('.draft-editor .place-picker').first();
   await destinationPlace.getByLabel('Province / ແຂວງ').selectOption(String(province.pid));
   await destinationPlace.getByLabel('District / ເມືອງ').selectOption(String(district.did));
@@ -893,6 +1208,44 @@ test('insurer portal shows only its assigned synthetic pre-review summaries', as
   await expect(page.getByRole('heading', { name: 'Insurer pre-review queue' })).toBeVisible();
   await expect(page.getByText(c.reference)).toBeVisible();
   await expect(page.locator('#main-content')).not.toContainText('Synthetic Insurer Traveller');
+  const tasks = (await (await page.request.get('/api/v1/insurer/tasks')).json()) as {
+    id: string;
+    caseReference: string;
+  }[];
+  const task = tasks.find((item) => item.caseReference === c.reference)!;
+  await page.route(`**/api/v1/insurer/tasks/${task.id}`, async (route) =>
+    route.fulfill({
+      status: 503,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: { message: 'Synthetic detail unavailable' } }),
+    }),
+  );
+  await page.getByRole('link', { name: `View task ${c.reference}` }).click();
+  await expect(page).toHaveURL(new RegExp(`#insurer-task/${task.id}$`));
+  await expect(page.getByText('Insurer task could not be loaded.')).toBeVisible();
+  await page.unroute(`**/api/v1/insurer/tasks/${task.id}`);
+  await page.getByRole('button', { name: 'Retry task' }).click();
+  await expect(page.getByRole('heading', { name: 'Insurer task detail' })).toBeVisible();
+  await expect(page.locator('#main-content')).toContainText(c.reference);
+  await expect(page.locator('#main-content')).not.toContainText('Synthetic Insurer Traveller');
+  await expect(page.getByRole('button', { name: /bind|issue/i })).toHaveCount(0);
+  await page.setViewportSize({ width: 320, height: 720 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.locator('.back-link').focus();
+  await expect(page.locator('.back-link')).toBeFocused();
+  await page
+    .getByLabel('Switch demonstration account')
+    .selectOption({ label: 'Insurer B · demo portal' });
+  await expect
+    .poll(async () => (await (await page.request.get('/api/v1/me')).json()).name)
+    .toBe('Insurer B · demo portal');
+  await page.goto(`/#insurer-task/${task.id}`);
+  await expect(page.getByText('Insurer task could not be loaded.')).toBeVisible();
+  await expect(page.locator('#main-content')).not.toContainText(c.reference);
+  await page
+    .getByLabel('Switch demonstration account')
+    .selectOption({ label: 'Insurer A · demo portal' });
+  await expect(page.getByRole('heading', { name: 'Insurer pre-review queue' })).toBeVisible();
   await page.route('**/api/v1/insurer/tasks', async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 350));
     await route.fulfill({
@@ -910,6 +1263,122 @@ test('insurer portal shows only its assigned synthetic pre-review summaries', as
   await expect(page.getByText('No pre-review tasks')).toHaveCount(0);
   await expect(page.locator('#main-content')).not.toContainText(c.reference);
   await page.unroute('**/api/v1/insurer/tasks');
+});
+
+test('failed customer and group loads stop loading and retry in the same workspace', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByLabel('Demonstration account').selectOption({ label: 'Sone · tour operator' });
+  await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
+  const me = await (await page.request.get('/api/v1/me')).json();
+  const created = await page.request.post('/api/v1/cases', {
+    headers: { Origin: 'http://127.0.0.1:5182', 'X-CSRF-Token': me.csrf },
+    data: {
+      kind: 'group',
+      destination: 'Retry journey',
+      startDate: '2026-12-01',
+      endDate: '2026-12-02',
+      travellers: [],
+      itinerary: [],
+    },
+  });
+  expect(created.ok(), await created.text()).toBe(true);
+  const group = await created.json();
+  const fail = async (route: import('@playwright/test').Route) =>
+    route.fulfill({
+      status: 503,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: { message: 'Temporary synthetic outage' } }),
+    });
+  await page.route('**/api/v1/cases/page?**', fail);
+  await page.getByRole('link', { name: 'Insure Application' }).click();
+  await expect(page.getByText('Applications could not be loaded.')).toBeVisible();
+  await expect(page.getByText('Loading applications…')).toHaveCount(0);
+  await page.unroute('**/api/v1/cases/page?**', fail);
+  await page.getByRole('button', { name: 'Retry applications' }).click();
+  await expect(page.getByText(group.reference)).toBeVisible();
+
+  await page.route('**/api/v1/cases/page?**', fail);
+  await page.getByRole('link', { name: 'Tele Tour Contract' }).click();
+  await expect(page.getByText('Group trips could not be loaded.')).toBeVisible();
+  await expect(page.getByText('Loading group trips…')).toHaveCount(0);
+  await page.unroute('**/api/v1/cases/page?**', fail);
+  await page.getByRole('button', { name: 'Retry group trips' }).click();
+  await expect(page.getByText(group.reference)).toBeVisible();
+
+  await page.route(`**/api/v1/cases/${group.id}`, fail);
+  await page.goto(`/#case/${group.id}`);
+  await expect(page.getByText('Application could not be loaded.')).toBeVisible();
+  await expect(page.getByText('Loading application…')).toHaveCount(0);
+  await page.unroute(`**/api/v1/cases/${group.id}`, fail);
+  await page.getByRole('button', { name: 'Retry application' }).click();
+  await expect(page.locator('#main-content')).toContainText('Retry journey');
+});
+
+test('overview and refreshed officer queue hide stale content and recover in place', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.route('**/api/v1/cases', (route) =>
+    route.fulfill({
+      status: 503,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: { message: 'Synthetic case load failed' } }),
+    }),
+  );
+  await page.getByLabel('Demonstration account').selectOption({ label: 'Sone · tour operator' });
+  await expect(page.getByText('Trips could not be loaded.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toHaveCount(0);
+  await page.unroute('**/api/v1/cases');
+  await page.getByRole('button', { name: 'Retry trips' }).click();
+  await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
+  await page
+    .getByLabel('Switch demonstration account')
+    .selectOption({ label: 'Noy · tourism reviewer' });
+  await expect(page.getByRole('heading', { name: 'Tourism review desk' })).toBeVisible();
+  await page.route('**/api/v1/reviews/page?**', (route) =>
+    route.fulfill({
+      status: 503,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: { message: 'Synthetic review refresh failed' } }),
+    }),
+  );
+  await page.evaluate(() => {
+    location.hash = 'reviews';
+  });
+  await expect(page.getByText('Assigned reviews could not be loaded.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Tourism review desk' })).toHaveCount(0);
+  await page.unroute('**/api/v1/reviews/page?**');
+  await page.getByRole('button', { name: 'Retry assigned reviews' }).click();
+  await expect(page.getByRole('heading', { name: 'Tourism review desk' })).toBeVisible();
+});
+
+test('failed officer and insurer queues offer scoped retry', async ({ page }) => {
+  const fail = async (route: import('@playwright/test').Route) =>
+    route.fulfill({
+      status: 503,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: { message: 'Temporary synthetic outage' } }),
+    });
+  await page.goto('/');
+  await page.route('**/api/v1/reviews/page?**', fail);
+  await page.getByLabel('Demonstration account').selectOption({ label: 'Noy · tourism reviewer' });
+  await expect(page.getByText('Assigned reviews could not be loaded.')).toBeVisible();
+  await expect(page.getByText('Loading assigned queue…')).toHaveCount(0);
+  await page.unroute('**/api/v1/reviews/page?**', fail);
+  await page.getByRole('button', { name: 'Retry assigned reviews' }).click();
+  await expect(page.getByRole('heading', { name: 'Tourism review desk' })).toBeVisible();
+
+  await page.route('**/api/v1/insurer/tasks', fail);
+  await page
+    .getByLabel('Switch demonstration account')
+    .selectOption({ label: 'Insurer A · demo portal' });
+  await expect(page.getByText('Insurer queue could not be loaded.')).toBeVisible();
+  await expect(page.getByText('Loading insurer queue…')).toHaveCount(0);
+  await page.unroute('**/api/v1/insurer/tasks', fail);
+  await page.getByRole('button', { name: 'Retry insurer queue' }).click();
+  await expect(page.getByRole('heading', { name: 'Insurer pre-review queue' })).toBeVisible();
 });
 
 test('workspace choice and partial Lao language stay explicit, with sign-out on both layouts', async ({
@@ -991,6 +1460,97 @@ test('switching tenant never renders the previous paged application list', async
   await expect(page.locator('#main-content')).not.toContainText(reference);
 });
 
+test('switching to an unprovisioned account clears the prior case view', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel('Demonstration account').selectOption({ label: 'Sone · tour operator' });
+  await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
+  const me = await (await page.request.get('/api/v1/me')).json();
+  const created = await page.request.post('/api/v1/cases', {
+    headers: { Origin: 'http://127.0.0.1:5182', 'X-CSRF-Token': me.csrf },
+    data: {
+      kind: 'group',
+      destination: 'Account switch isolation trip',
+      startDate: '2026-12-01',
+      endDate: '2026-12-02',
+      travellers: [],
+      itinerary: [],
+    },
+  });
+  expect(created.ok(), await created.text()).toBe(true);
+  const trip = await created.json();
+  await page.goto(`/#trip/${trip.id}`);
+  await expect(page.locator('#main-content')).toContainText(trip.reference);
+  const switched = page.waitForResponse(
+    (response) =>
+      response.url().endsWith('/api/v1/auth/dev') && response.request().method() === 'POST',
+  );
+  await page.getByLabel('Switch demonstration account').selectOption({
+    label: 'Synthetic no-access account',
+  });
+  expect((await switched).ok()).toBe(true);
+  await expect(page.getByRole('heading', { name: 'Welcome to eTravel' })).toBeVisible();
+  await expect(page.locator('body')).not.toContainText(trip.reference);
+  expect((await page.request.get(`/api/v1/cases/${trip.id}`)).status()).toBe(403);
+  expect((await page.request.get('/api/v1/admin/session')).status()).toBe(403);
+});
+
+test('switching tenant aborts an in-flight application page without showing old data', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByLabel('Demonstration account').selectOption({ label: 'Mali · traveller' });
+  await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
+  const me = await (await page.request.get('/api/v1/me')).json();
+  const created = await page.request.post('/api/v1/cases', {
+    headers: { Origin: 'http://127.0.0.1:5182', 'X-CSRF-Token': me.csrf },
+    data: {
+      kind: 'individual',
+      destination: 'In-flight tenant boundary',
+      startDate: '2026-12-01',
+      endDate: '2026-12-02',
+      travellers: [],
+      itinerary: [],
+    },
+  });
+  expect(created.ok(), await created.text()).toBe(true);
+  const reference = (await created.json()).reference;
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/api/v1/cases/page?**', async (route) => {
+    if (route.request().headers()['x-tenant-id'] === me.tenantId) await gate;
+    try {
+      await route.continue();
+    } catch {
+      // The expected tenant switch can abort the old request before release.
+    }
+  });
+  const requested = page.waitForRequest(
+    (request) =>
+      request.url().includes('/api/v1/cases/page?') &&
+      request.headers()['x-tenant-id'] === me.tenantId,
+  );
+  await page.getByRole('link', { name: 'Insure Application' }).click();
+  await requested;
+  await page.evaluate((oldReference) => {
+    document.body.dataset.tenantFlash = 'false';
+    new MutationObserver(() => {
+      if (document.querySelector('#main-content')?.textContent?.includes(oldReference))
+        document.body.dataset.tenantFlash = 'true';
+    }).observe(document.querySelector('#main-content')!, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
+  }, reference);
+  await page
+    .getByLabel('Workspace', { exact: true })
+    .selectOption('00000000-0000-4000-8000-000000000102');
+  release();
+  await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
+  await expect(page.locator('body')).toHaveAttribute('data-tenant-flash', 'false');
+  await expect(page.locator('#main-content')).not.toContainText(reference);
+});
+
 test('group navigation remains keyboard reachable at a 320px reflow width', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 720 });
   await page.goto('/');
@@ -1064,8 +1624,8 @@ test('insurance and TeleTour form controls reflow with user text spacing at 320p
   expect(await spacingApplied()).toBe(true);
   await page.getByLabel('Destination', { exact: true }).fill('Synthetic narrow trip');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await withinViewport(page.getByRole('button', { name: 'Continue to cover & travellers' }));
-  await page.getByRole('button', { name: 'Continue to cover & travellers' }).click();
+  await withinViewport(page.getByRole('button', { name: 'Continue to traveller list' }));
+  await page.getByRole('button', { name: 'Continue to traveller list' }).click();
   await expect(page.getByRole('button', { name: 'Add traveller' })).toBeVisible();
   await page.getByRole('button', { name: 'Add traveller' }).click();
   await page.getByLabel('Full name', { exact: true }).fill('Synthetic Narrow Traveller');
@@ -1076,7 +1636,7 @@ test('insurance and TeleTour form controls reflow with user text spacing at 320p
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await withinViewport(page.getByLabel('Travel document number'));
   await withinViewport(page.getByRole('button', { name: 'Save draft' }));
-  const caseId = page.url().split('#case/')[1];
+  const caseId = page.url().split('#case/')[1].split('?')[0];
   await page.goto('/#tour/' + caseId);
   await expect(page.getByRole('heading', { name: 'Plan and evidence' })).toBeVisible();
   expect(await spacingApplied()).toBe(true);
@@ -1136,7 +1696,7 @@ test('assigned officer returns a snapshot without exposing raw identity fields',
   expect(created.ok()).toBe(true);
   const c = await created.json();
   await page.goto('/#case/' + c.id);
-  await page.getByText('Import a CSV or XLSX manifest').click();
+  await page.getByText('Import traveller list (CSV/XLSX)').click();
   await page
     .getByLabel('CSV or XLSX file')
     .setInputFiles('tests/fixtures/synthetic-oversized.xlsx');

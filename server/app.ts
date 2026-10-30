@@ -64,7 +64,7 @@ class Errors implements ExceptionFilter {
         .json({ error: { code: 'INVALID_JSON', message: 'Send a valid JSON request.' } });
       return;
     }
-    if (code === '23505') {
+    if (code === '23505' || code === '23514') {
       res.status(409).json({
         error: {
           code: 'CONFLICT',
@@ -180,6 +180,44 @@ class Api {
         ).rows,
     );
     return { ...ctx, memberships, mode: this.db.config.production ? 'live' : 'demonstration' };
+  }
+  @Get('admin/session') async adminSession(@Req() req: Request) {
+    return this.auth.platformAdminContext(req);
+  }
+  @Get('admin/organisations') async adminOrganisations(@Req() req: Request) {
+    const admin = await this.auth.platformAdminContext(req);
+    return this.platform.adminOrganisations(admin.userId);
+  }
+  @Post('admin/organisations') async createAdminOrganisation(
+    @Req() req: Request,
+    @Body() body: unknown,
+  ) {
+    const admin = await this.auth.platformAdminContext(req, true);
+    return this.platform.createAdminOrganisation(admin.userId, body);
+  }
+  @Put('admin/organisations/:id') async updateAdminOrganisation(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    const admin = await this.auth.platformAdminContext(req, true);
+    return this.platform.updateAdminOrganisation(admin.userId, id, body);
+  }
+  @Get('admin/organisations/:id/memberships') async adminMemberships(
+    @Req() req: Request,
+    @Param('id') id: string,
+  ) {
+    const admin = await this.auth.platformAdminContext(req);
+    return this.platform.adminMemberships(admin.userId, id);
+  }
+  @Put('admin/organisations/:id/memberships/:userId') async setAdminMembership(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Param('userId') userId: string,
+    @Body() body: unknown,
+  ) {
+    const admin = await this.auth.platformAdminContext(req, true);
+    return this.platform.setAdminMembership(admin.userId, id, userId, body);
   }
   @Get('cases') async list(@Req() req: Request) {
     return this.platform.list(await this.auth.context(req));

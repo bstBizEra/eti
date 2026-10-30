@@ -11,7 +11,7 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     services:
       postgres:
         image: postgres:17-alpine
@@ -52,6 +52,8 @@ jobs:
         run: |
           docker build --tag etravel:ci .
           docker run --rm --entrypoint node etravel:ci --input-type=module -e "import { access } from 'node:fs/promises'; await import('./dist/server/references.js'); for (const path of ['dist/server/main.js', 'dist/web/index.html', 'server/migrations/001_initial.sql']) await access(path)"
+      - name: Verify synthetic two-replica ingress rate boundary
+        run: node scripts/ci-ingress-smoke.mjs
       - name: Start synthetic container and check readiness
         run: |
           container=$(docker run --detach --network host \

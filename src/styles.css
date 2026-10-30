@@ -66,8 +66,7 @@ a:focus-visible,
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible,
-summary:focus-visible,
-.table-scroll:focus-visible {
+summary:focus-visible {
   outline: 3px solid #087365;
   outline-offset: 3px;
 }
@@ -751,6 +750,88 @@ main#main-content {
   list-style: none;
 }
 .list-header,
+.trip-workflows {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 16px;
+}
+
+.admin-shell {
+  min-height: 100vh;
+  background: var(--surface, #f6f8f6);
+}
+
+.insurer-detail {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 16px;
+}
+.insurer-detail dt {
+  color: #546960;
+  font-size: 0.85rem;
+}
+.insurer-detail dd {
+  margin: 4px 0 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.admin-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  justify-content: space-between;
+  padding: 16px max(20px, calc((100vw - 1200px) / 2));
+  background: white;
+}
+.admin-main {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 32px 20px;
+}
+.admin-layout {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 20px;
+}
+.admin-layout .field {
+  display: flex;
+  flex-direction: column;
+  margin: 16px 0;
+}
+.admin-layout input,
+.admin-layout select {
+  max-width: 100%;
+}
+.admin-confirm {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 14px 0;
+}
+.admin-members {
+  padding: 0;
+  list-style: none;
+}
+.admin-members li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid #dce5df;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  .admin-header {
+    flex-wrap: wrap;
+  }
+  .admin-main {
+    padding: 20px 14px;
+  }
+  .admin-members li {
+    flex-direction: column;
+  }
+}
+
 .application-row {
   display: grid;
   grid-template-columns: minmax(180px, 2fr) 1.2fr 0.8fr 1.3fr 15px;
@@ -944,6 +1025,116 @@ main#main-content {
   max-width: 700px;
   padding: 30px;
 }
+.new-form-pricing {
+  max-width: 1120px;
+}
+.new-trip-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 0.9fr);
+  gap: 24px;
+  align-items: start;
+}
+.draft-editor {
+  container-type: inline-size;
+}
+.new-trip-fields,
+.new-trip-pricing {
+  min-width: 0;
+}
+.new-trip-pricing {
+  border-left: 1px solid var(--line);
+  padding-left: 22px;
+}
+.new-trip-pricing > h3,
+.new-trip-coverage h3 {
+  margin: 0 0 8px;
+  font-size: 17px;
+}
+.new-trip-pricing > p {
+  margin: 0 0 12px;
+}
+.new-trip-insurer {
+  margin-top: 24px;
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+}
+.premium-days {
+  color: var(--brand);
+  font-weight: 700;
+}
+.premium-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 12px;
+}
+.premium-table th,
+.premium-table td {
+  border-bottom: 1px solid var(--line);
+  padding: 9px 5px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.premium-table td {
+  text-align: right;
+}
+.premium-table th[scope='row'] {
+  width: 32%;
+  font-weight: 600;
+}
+.premium-table th small {
+  display: block;
+  color: var(--brand);
+  font-size: 10px;
+}
+.premium-table tr[aria-current='true'] {
+  background: #edf7f1;
+}
+.premium-choice {
+  width: 100%;
+  padding: 5px 3px;
+  border: 1px solid var(--brand);
+  border-radius: 6px;
+  background: white;
+  color: var(--brand);
+  font: inherit;
+  font-weight: 700;
+  text-align: center;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.premium-choice[aria-pressed='true'] {
+  background: var(--brand);
+  color: white;
+}
+.new-trip-coverage {
+  margin-top: 24px;
+  border-top: 1px solid var(--line);
+  padding-top: 20px;
+}
+.new-trip-coverage > p {
+  margin: 8px 0 12px;
+}
+.coverage-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 13px;
+}
+.coverage-table th,
+.coverage-table td {
+  padding: 12px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.coverage-table thead th {
+  background: var(--canvas);
+}
+.coverage-table th:first-child {
+  width: 42%;
+}
 .form-section-title {
   display: flex;
   gap: 14px;
@@ -974,7 +1165,41 @@ main#main-content {
   grid-template-columns: minmax(0, 1fr) 280px;
   gap: 24px;
 }
+.detail-layout:has(.draft-editor) {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 1120px;
+}
+.detail-layout:has(.draft-editor) > .case-aside {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 20px;
+  align-items: start;
+}
+.detail-layout:has(.draft-editor) > .case-aside .panel {
+  margin-bottom: 0;
+}
 .detail-layout > section {
+  min-width: 0;
+}
+.panel.trip-summary-compact {
+  padding: 16px 20px;
+}
+.trip-summary-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.trip-summary-title h2 {
+  font-size: 16px;
+  margin: 0;
+}
+.trip-summary-compact p {
+  font-size: 13px;
+  margin: 5px 0 0;
+}
+.group-tour-followup {
+  grid-column: 1;
   min-width: 0;
 }
 .case-aside .panel {
@@ -1029,14 +1254,14 @@ main#main-content {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 10px;
+  font-size: 12px;
   color: var(--muted);
   white-space: nowrap;
   flex: 1;
 }
 .progress-track > div > span {
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   border: 1px solid #dce4d9;
   display: grid;
   place-items: center;
@@ -1116,6 +1341,29 @@ main#main-content {
   margin-top: 20px;
   font-size: 12px;
 }
+.group-import {
+  border: 0;
+  padding-top: 0;
+  margin-top: 16px;
+}
+.import-panel.group-import summary {
+  width: fit-content;
+  min-height: 44px;
+  padding: 10px 15px;
+  border-radius: 8px;
+  background: var(--brand);
+  color: white;
+}
+.import-panel.group-import summary:hover {
+  background: var(--dark);
+}
+.manual-traveller-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-top: 12px;
+}
 .import-panel summary {
   cursor: pointer;
   list-style: none;
@@ -1160,6 +1408,18 @@ main#main-content {
   color: #2c6a53;
   font-weight: 600;
   min-height: 44px;
+}
+.optional-place {
+  margin-top: 8px;
+}
+.optional-place > summary {
+  color: var(--brand);
+  cursor: pointer;
+  font-weight: 600;
+  padding: 10px 0;
+}
+.optional-place[open] > .place-picker {
+  margin-top: 10px;
 }
 .frozen-summary > p {
   font-size: 12px;
@@ -1282,35 +1542,22 @@ main#main-content {
   margin-top: 4px;
 }
 .insurer-choices {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 10px;
   border: 0;
   padding: 0;
 }
-.coverage-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 7fr) minmax(210px, 3fr);
-  gap: 20px;
-  align-items: start;
-}
-.coverage-inputs,
-.package-selection {
-  min-width: 0;
-}
-.package-selection,
 .payment-methods {
   border: 1px solid var(--line);
   border-radius: 9px;
   padding: 16px;
   margin: 0;
 }
-.package-selection legend,
 .payment-methods legend {
   font-weight: 700;
   padding: 0 5px;
 }
-.package-option,
 .payment-methods label {
   display: flex;
   align-items: flex-start;
@@ -1321,58 +1568,22 @@ main#main-content {
   margin: 10px 0;
   cursor: pointer;
 }
-.package-option:has(input:checked),
 .payment-methods label:has(input:checked) {
   border-color: var(--brand);
   background: #edf7f1;
 }
-.package-option:has(input:disabled) {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-.package-option input,
 .payment-methods input {
   margin-top: 3px;
   accent-color: var(--brand);
 }
-.package-option small,
 .payment-methods small {
   display: block;
   color: var(--muted);
   margin-top: 4px;
 }
-.coverage-detail {
-  grid-column: 1 / -1;
-  border-top: 1px solid var(--line);
-  padding-top: 16px;
-}
-.coverage-detail ul {
-  columns: 2;
-  padding-left: 20px;
-}
-.coverage-detail li {
-  break-inside: avoid;
-  margin-bottom: 10px;
-}
-.roster-example {
-  padding: 14px;
-  margin-bottom: 16px;
-  background: #f5f8f7;
-  border-radius: 8px;
-}
-.table-scroll {
-  overflow-x: auto;
-}
-.roster-example table {
-  width: 100%;
-  min-width: 520px;
-  border-collapse: collapse;
-  text-align: left;
-}
-.roster-example th,
-.roster-example td {
-  padding: 8px;
-  border-bottom: 1px solid var(--line);
+.roster-empty {
+  margin: 14px 0 0;
+  color: var(--muted);
 }
 .payment-methods {
   display: grid;
@@ -1394,6 +1605,10 @@ main#main-content {
   border: 1px solid #aebdb6;
   border-radius: 8px;
   cursor: pointer;
+}
+.insurer-choices label:has(input:checked) {
+  border-color: var(--brand);
+  background: #edf7f1;
 }
 .insurer-mark {
   display: inline-grid;
@@ -1810,6 +2025,26 @@ main#main-content {
   }
 }
 @media (max-width: 900px) {
+  .new-trip-grid {
+    grid-template-columns: 1fr;
+  }
+  .new-trip-pricing {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+    padding: 20px 0 0;
+  }
+}
+@container (max-width: 620px) {
+  .new-trip-grid {
+    grid-template-columns: 1fr;
+  }
+  .new-trip-pricing {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+    padding: 20px 0 0;
+  }
+}
+@media (max-width: 900px) {
   .sidebar {
     position: static;
     width: 100%;
@@ -2038,7 +2273,7 @@ main#main-content {
     font-size: 10px;
   }
   .text-link {
-    font-size: 11px;
+    font-size: 13px;
   }
   .list-header {
     display: none;
@@ -2127,7 +2362,7 @@ main#main-content {
   }
   .field > span,
   .field > label {
-    font-size: 11px;
+    font-size: 13px;
   }
   .field input,
   .field textarea,
@@ -2146,15 +2381,19 @@ main#main-content {
     font-size: 18px;
   }
   .progress-track {
-    gap: 13px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 13px 8px;
     padding: 12px;
+    overflow-x: visible;
   }
   .progress-track > div {
-    font-size: 10px;
+    font-size: 12px;
+    white-space: normal;
   }
   .progress-track > div > span {
-    width: 18px;
-    height: 18px;
+    width: 24px;
+    height: 24px;
   }
   .traveller-form {
     padding: 13px;
@@ -2170,7 +2409,7 @@ main#main-content {
     max-width: 150px;
   }
   .save-bar .button {
-    font-size: 12px;
+    font-size: 13px;
   }
   .section-title:has(.button) {
     flex-wrap: wrap;
@@ -2248,18 +2487,7 @@ main#main-content {
     text-align: right;
   }
 }
-@media (max-width: 1150px) {
-  .coverage-grid {
-    grid-template-columns: 1fr;
-  }
-  .coverage-detail {
-    grid-column: auto;
-  }
-}
 @media (max-width: 680px) {
-  .coverage-detail ul {
-    columns: 1;
-  }
   .payment-methods {
     grid-template-columns: 1fr;
   }
