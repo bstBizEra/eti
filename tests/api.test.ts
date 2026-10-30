@@ -7,6 +7,7 @@ import { createApp } from '../server/app.js';
 import { loadConfig } from '../server/config.js';
 import { Database } from '../server/database.js';
 import type { Application } from '../shared/contracts.js';
+import { products } from '../shared/products.js';
 import { decrypt, encrypt, contentHash, insuredHash, hash } from '../server/domain.js';
 
 let app: INestApplication, db: Database;
@@ -39,6 +40,7 @@ function draft(kind: 'individual' | 'group' = 'individual'): Application {
   return {
     kind,
     destination: 'Luang Prabang',
+    entryPoint: 'Wattay airport',
     startDate: '2026-12-01',
     endDate: '2026-12-01',
     travellers: [
@@ -1278,7 +1280,7 @@ test('paid TeleTour rejects changed rosters, stale writes and returned-version r
     payload: { ...payload, entryPoint: 'Revised entry' },
   })
     .expect(409)
-    .expect(({ body }) => assert.equal(body.error.code, 'PAYMENT_LOCK'));
+    .expect(({ body }) => assert.equal(body.error.code, 'ENTRY_FROZEN'));
   assert.equal(
     (await send(operator, 'post', '/verification/check', { token }).expect(201)).body.insurance
       .status,
@@ -2632,4 +2634,137 @@ test('proposed quote rejects an ineligible duration and persists the exact band 
   ).body;
   assert.equal(quoted.quotes[0].amountMinor, 6950000);
   assert.equal(quoted.quotes[0].synthetic, true);
+});
+
+test('insurance intake requires planned entry at submission and preserves optional stay', async () => {
+  const customer = await actor(1);
+  const created = await create(customer);
+  const saved = (
+    await send(customer, 'put', `/cases/${created.id}`, {
+      expectedVersion: created.version,
+      payload: {
+        ...created.payload,
+        destination: '',
+        stayName: 'Synthetic Guesthouse',
+        entryPoint: undefined,
+      },
+    }).expect(200)
+  ).body;
+  await send(customer, 'post', `/cases/${saved.id}/submit`, {
+    expectedVersion: saved.version,
+    idempotencyKey: randomUUID(),
+    attested: true,
+  }).expect(422);
+  const corrected = (
+    await send(customer, 'put', `/cases/${saved.id}`, {
+      expectedVersion: saved.version,
+      payload: { ...saved.payload, entryPoint: 'Manual checkpoint' },
+    }).expect(200)
+  ).body;
+  const submitted = await submit(customer, corrected);
+  assert.equal(submitted.payload.destination, '');
+  assert.equal(submitted.payload.stayName, 'Synthetic Guesthouse');
+  const snapshot = (
+    await db.pool.query('SELECT payload FROM snapshots WHERE id=$1', [submitted.snapshotId])
+  ).rows[0];
+  assert.equal(
+    decrypt<{ application: Application }>(
+      snapshot.payload,
+      `${customer.tenant}:${submitted.snapshotId}`,
+      db.config.key,
+    ).application.stayName,
+    'Synthetic Guesthouse',
+  );
+});
+
+test('TeleTour snapshot and reviewer view exclude insurance-only stay name', async () => {
+  const operator = await actor(2),
+    tourism = await actor(3);
+  const group = await create(operator, 'group');
+  const tour = (
+    await submitTour(operator, group, {
+      ...tourPayload(group),
+      stayName: 'Synthetic Guesthouse',
+    })
+  ).tour;
+  const snapshot = (
+    await db.pool.query('SELECT payload FROM snapshots WHERE id=$1', [tour.snapshotId])
+  ).rows[0];
+  const stored = decrypt<{ application: Application }>(
+    snapshot.payload,
+    `${operator.tenant}:${tour.snapshotId}`,
+    db.config.key,
+  );
+  assert.equal('stayName' in stored.application, false);
+  const queue = (await tourism.agent.get('/api/v1/reviews').expect(200)).body;
+  const assigned = queue.find((item: { id: string }) => item.id === tour.snapshotId);
+  assert.equal('stayName' in assigned.payload, false);
+});
+
+test('quote freezes proposed components and keeps legacy totals without inventing a breakdown', async () => {
+  const customer = await actor(1);
+  const foreign = await actor(6);
+  const created = await create(customer);
+  const saved = (
+    await send(customer, 'put', `/cases/${created.id}`, {
+      expectedVersion: created.version,
+      payload: {
+        ...created.payload,
+        travellers: [
+          ...created.payload.travellers,
+          {
+            name: 'Synthetic Second',
+            nationality: 'LA',
+            birthDate: '1992-01-01',
+            documentNumber: 'TEST-SECOND',
+          },
+        ],
+      },
+    }).expect(200)
+  ).body;
+  const submitted = await submit(customer, saved);
+  const quote = (
+    await send(customer, 'post', `/cases/${submitted.id}/quotes`, {
+      productId: 'gold-demo',
+      insurerId: 'demo-a',
+    }).expect(201)
+  ).body.quotes[0];
+  assert.equal(quote.amountMinor, 13900000);
+  assert.deepEqual(quote.breakdown, {
+    netMinor: 9000000,
+    vatMinor: 900000,
+    registrationMinor: 4000000,
+    totalMinor: 13900000,
+    currency: 'LAK',
+    insuredCount: 2,
+  });
+  await foreign.agent.get(`/api/v1/cases/${submitted.id}`).expect(404);
+  const band = products[0].bands[0];
+  const originalNet = band.netMinor;
+  try {
+    band.netMinor = 1;
+    const unchanged = (await customer.agent.get(`/api/v1/cases/${submitted.id}`).expect(200)).body;
+    assert.deepEqual(unchanged.quotes[0].breakdown, quote.breakdown);
+  } finally {
+    band.netMinor = originalNet;
+  }
+  await db.pool.query(
+    'UPDATE quotes SET net_minor=NULL,vat_minor=NULL,registration_minor=NULL,insured_count=NULL WHERE id=$1',
+    [quote.id],
+  );
+  const historic = (await customer.agent.get(`/api/v1/cases/${submitted.id}`).expect(200)).body
+    .quotes[0];
+  assert.equal(historic.amountMinor, 13900000);
+  assert.equal(historic.breakdown, null);
+  await send(customer, 'post', `/quotes/${quote.id}/accept`, {
+    termsVersion: quote.termsVersion,
+    accepted: true,
+  }).expect(201);
+  const payment = (
+    await send(customer, 'post', `/quotes/${quote.id}/payment`, {
+      idempotencyKey: randomUUID(),
+      method: 'card',
+    }).expect(201)
+  ).body;
+  assert.equal(payment.amountMinor, 13900000);
 });

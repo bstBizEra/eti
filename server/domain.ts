@@ -39,7 +39,7 @@ export function decrypt<T>(value: string, aad: string, key: string): T {
   ) as T;
 }
 export const validateInsuranceSubmission = (input: unknown): FieldError[] =>
-  validate(input, false, false);
+  validate(input, false, true);
 export const validateSubmission = (input: unknown): FieldError[] => validate(input, true, true);
 export const validateLegacyGroupSubmission = (input: unknown): FieldError[] =>
   validate(input, true, false);
@@ -50,6 +50,10 @@ function validate(input: unknown, requireTour: boolean, requireEntry: boolean): 
   const p = parsed.data,
     errors: FieldError[] = [];
   errors.push(...referenceErrors(p, requireTour));
+  if (requireEntry && !p.entryPoint?.trim())
+    errors.push({ path: 'entryPoint', message: 'Planned entry point is required.' });
+  if (requireTour && p.destination.length < 2)
+    errors.push({ path: 'destination', message: 'Destination is required for TeleTour.' });
   if (p.endDate < p.startDate)
     errors.push({ path: 'endDate', message: 'End date must follow the start date.' });
   if (!p.travellers.length)
@@ -70,8 +74,6 @@ function validate(input: unknown, requireTour: boolean, requireEntry: boolean): 
       });
   });
   if (p.kind === 'group' && requireTour) {
-    if (requireEntry && !p.entryPoint)
-      errors.push({ path: 'entryPoint', message: 'Entry point is required.' });
     if (requireEntry && !p.exitPoint)
       errors.push({ path: 'exitPoint', message: 'Exit point is required.' });
     for (const field of ['companyLicence', 'guideLicence'] as const) {
@@ -257,8 +259,10 @@ export function parseManifest(csv: string): {
   return { rows, errors, sourceRows };
 }
 export function reviewerProjection(p: Application) {
+  const reviewed = { ...p };
+  delete reviewed.stayName;
   return {
-    ...p,
+    ...reviewed,
     travellers: p.travellers.map(({ name, nationality }) => ({ name, nationality })),
     companyLicence: p.companyLicence
       ? { expiresOn: p.companyLicence.expiresOn, provenance: 'DECLARED_UNVERIFIED' }

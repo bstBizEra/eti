@@ -72,7 +72,15 @@ export const applicationSchema = z
     kind: z.enum(['individual', 'group']),
     startDate: date,
     endDate: date,
-    destination: z.string().trim().min(2).max(160),
+    destination: z
+      .string()
+      .trim()
+      .max(160)
+      .refine((value) => !value || value.length >= 2, {
+        message: 'Enter at least two characters when a destination is provided.',
+      })
+      .default(''),
+    stayName: z.string().trim().max(160).optional(),
     destinationPlace: placeReference.optional(),
     entryPoint: z.string().trim().min(2).max(160).optional(),
     exitPoint: z.string().trim().min(2).max(160).optional(),
@@ -184,6 +192,14 @@ export type Quote = {
   productId: string;
   productName: string;
   amountMinor: number;
+  breakdown: {
+    netMinor: number;
+    vatMinor: number;
+    registrationMinor: number;
+    totalMinor: number;
+    currency: string;
+    insuredCount: number;
+  } | null;
   currency: string;
   expiresAt: string;
   acceptedAt: string | null;

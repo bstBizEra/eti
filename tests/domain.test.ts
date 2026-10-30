@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { eligibleProducts, priceFor } from '../shared/products.js';
+import { eligibleProducts, priceBreakdownFor, priceFor } from '../shared/products.js';
 import {
   validateSubmission,
   validateInsuranceSubmission,
@@ -113,7 +113,10 @@ test('QA-08/09 group submission rejects missing licences, capacity and itinerary
     ],
     itinerary: [],
   });
-  assert.deepEqual(insurance, []);
+  assert.deepEqual(
+    insurance.map((error) => error.path),
+    ['entryPoint'],
+  );
   const legacy = {
     kind: 'group',
     startDate: '2026-11-01',
@@ -138,6 +141,43 @@ test('QA-08/09 group submission rejects missing licences, capacity and itinerary
   assert.deepEqual(
     validateSubmission(legacy).map((e) => e.path),
     ['entryPoint', 'exitPoint'],
+  );
+});
+test('insurance accepts optional trip notes but requires planned entry on submission', () => {
+  const input = {
+    kind: 'individual',
+    startDate: '2026-12-01',
+    endDate: '2026-12-01',
+    destination: '',
+    stayName: 'Synthetic Guesthouse',
+    travellers: [
+      { name: 'Synthetic A', nationality: 'LA', birthDate: '1990-01-01', documentNumber: 'TEST-A' },
+    ],
+    itinerary: [],
+  };
+  assert.deepEqual(
+    validateInsuranceSubmission(input).map((e) => e.path),
+    ['entryPoint'],
+  );
+  assert.deepEqual(validateInsuranceSubmission({ ...input, entryPoint: 'Manual checkpoint' }), []);
+  const { destination: _destination, ...withoutDestination } = input;
+  assert.deepEqual(
+    validateInsuranceSubmission({ ...withoutDestination, entryPoint: 'Manual checkpoint' }),
+    [],
+  );
+  assert.deepEqual(
+    validateInsuranceSubmission({
+      ...input,
+      destination: 'x',
+      entryPoint: 'Manual checkpoint',
+    }).map((e) => e.path),
+    ['destination'],
+  );
+  assert.deepEqual(
+    validateSubmission({ ...input, kind: 'group', entryPoint: 'Manual checkpoint' }).some(
+      (e) => e.path === 'destination',
+    ),
+    true,
   );
 });
 test('TeleTour vehicle assignments cover stable members once within each capacity', () => {
@@ -318,4 +358,26 @@ test('proposed package bands use inclusive travel days and keep Platinum unavail
   assert.deepEqual(eligibleProducts('2026-12-01', '2027-01-30'), []);
   assert.equal(priceFor('gold-demo', '2026-12-02', '2026-12-01', 1), null);
   assert.deepEqual(eligibleProducts('2026-02-30', '2026-03-02'), []);
+});
+
+test('proposed quote components cover the exact roster and eligible day band', () => {
+  assert.deepEqual(priceBreakdownFor('gold-demo', '2026-12-01', '2026-12-01', 2), {
+    netMinor: 9000000,
+    vatMinor: 900000,
+    registrationMinor: 4000000,
+    totalMinor: 13900000,
+    currency: 'LAK',
+    insuredCount: 2,
+  });
+  assert.equal(priceBreakdownFor('platinum-demo', '2026-12-01', '2026-12-03', 1), null);
+  assert.equal(
+    priceBreakdownFor('platinum-demo', '2026-12-01', '2026-12-04', 1)?.totalMinor,
+    21250000,
+  );
+  assert.equal(
+    priceBreakdownFor('platinum-demo', '2026-12-01', '2027-01-29', 1)?.totalMinor,
+    74600000,
+  );
+  assert.equal(priceBreakdownFor('gold-demo', '2026-12-02', '2026-12-01', 1), null);
+  assert.equal(priceBreakdownFor('gold-demo', '2026-12-01', '2026-12-01', 0), null);
 });

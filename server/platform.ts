@@ -1,4 +1,4 @@
-import { products, insurers, priceFor } from '../shared/products.js';
+import { products, insurers, priceBreakdownFor } from '../shared/products.js';
 import { randomUUID, randomBytes, createHmac, timingSafeEqual } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
@@ -90,6 +90,20 @@ const quoteView = (q: Record<string, unknown>): Quote => ({
   productId: String(q.product_id),
   productName: String(q.product_name),
   amountMinor: Number(q.amount_minor),
+  breakdown:
+    q.net_minor == null ||
+    q.vat_minor == null ||
+    q.registration_minor == null ||
+    q.insured_count == null
+      ? null
+      : {
+          netMinor: Number(q.net_minor),
+          vatMinor: Number(q.vat_minor),
+          registrationMinor: Number(q.registration_minor),
+          totalMinor: Number(q.amount_minor),
+          currency: String(q.currency),
+          insuredCount: Number(q.insured_count),
+        },
   currency: String(q.currency),
   expiresAt: new Date(q.expires_at as string).toISOString(),
   acceptedAt: q.accepted_at ? new Date(q.accepted_at as string).toISOString() : null,
@@ -1010,6 +1024,7 @@ export class Platform {
                 endDate: p.endDate,
                 destination: p.destination,
                 destinationPlace: p.destinationPlace,
+                stayName: p.stayName,
                 entryPoint: applicableTourEntry?.entryPoint ?? p.entryPoint,
                 entryBorder: applicableTourEntry?.entryBorder ?? p.entryBorder,
                 travellers: p.travellers,
@@ -1145,10 +1160,12 @@ export class Platform {
         }
         const profileIdentity = { kind: 'company' as const, owner: row.tenant_id },
           profile = insurance ? null : await this.profileRow(db, ctx, profileIdentity);
+        const tourApplication = { ...body.payload };
+        delete tourApplication.stayName;
         const snapshotId = randomUUID(),
           version = body.expectedVersion + 1,
           snapshot: Snapshot = {
-            application: body.payload,
+            application: tourApplication,
             reference: row.reference,
             version,
             profile: insurance?.profile ?? {
@@ -1432,15 +1449,20 @@ export class Platform {
           'PAYMENT_EXISTS',
           'This version already has a payment intent. Complete or reconcile that intent first.',
         );
-      const amount = priceFor(product!.id, p.startDate, p.endDate, p.travellers.length);
-      if (amount === null)
+      const breakdown = priceBreakdownFor(product!.id, p.startDate, p.endDate, p.travellers.length);
+      if (breakdown === null)
         fail(
           422,
           'PRODUCT_INELIGIBLE',
           'This proposed plan is unavailable for these travel dates.',
         );
+      if (
+        breakdown!.netMinor + breakdown!.vatMinor + breakdown!.registrationMinor !==
+        breakdown!.totalMinor
+      )
+        fail(500, 'QUOTE_COMPONENT_MISMATCH', 'Proposed quote components do not match the total.');
       await db.query(
-        "INSERT INTO quotes(id,case_id,tenant_id,snapshot_id,insured_hash,product_id,product_name,terms_version,amount_minor,currency,expires_at,insurer_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,now()+interval '30 minutes',$11)",
+        "INSERT INTO quotes(id,case_id,tenant_id,snapshot_id,insured_hash,product_id,product_name,terms_version,amount_minor,currency,expires_at,insurer_id,net_minor,vat_minor,registration_minor,insured_count) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,now()+interval '30 minutes',$11,$12,$13,$14,$15)",
         [
           quoteId,
           id,
@@ -1450,9 +1472,13 @@ export class Platform {
           product!.id,
           product!.name,
           product!.termsVersion,
-          amount,
+          breakdown!.totalMinor,
           product!.currency,
           body.insurerId,
+          breakdown!.netMinor,
+          breakdown!.vatMinor,
+          breakdown!.registrationMinor,
+          breakdown!.insuredCount,
         ],
       );
       await this.audit(db, ctx, row, 'quote.offered.demo', row.current_snapshot);

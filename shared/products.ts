@@ -6,12 +6,54 @@ export const products = [
     description: 'Proposed travel cover with accident, medical and assistance benefits.',
     currency: 'LAK',
     bands: [
-      { minDays: 1, maxDays: 1, amountMinor: 6950000 },
-      { minDays: 2, maxDays: 3, amountMinor: 13000000 },
-      { minDays: 4, maxDays: 7, amountMinor: 18500000 },
-      { minDays: 8, maxDays: 14, amountMinor: 26200000 },
-      { minDays: 15, maxDays: 30, amountMinor: 45890000 },
-      { minDays: 31, maxDays: 60, amountMinor: 67890000 },
+      {
+        minDays: 1,
+        maxDays: 1,
+        amountMinor: 6950000,
+        netMinor: 4500000,
+        vatMinor: 450000,
+        registrationMinor: 2000000,
+      },
+      {
+        minDays: 2,
+        maxDays: 3,
+        amountMinor: 13000000,
+        netMinor: 10000000,
+        vatMinor: 1000000,
+        registrationMinor: 2000000,
+      },
+      {
+        minDays: 4,
+        maxDays: 7,
+        amountMinor: 18500000,
+        netMinor: 15000000,
+        vatMinor: 1500000,
+        registrationMinor: 2000000,
+      },
+      {
+        minDays: 8,
+        maxDays: 14,
+        amountMinor: 26200000,
+        netMinor: 22000000,
+        vatMinor: 2200000,
+        registrationMinor: 2000000,
+      },
+      {
+        minDays: 15,
+        maxDays: 30,
+        amountMinor: 45890000,
+        netMinor: 39900000,
+        vatMinor: 3990000,
+        registrationMinor: 2000000,
+      },
+      {
+        minDays: 31,
+        maxDays: 60,
+        amountMinor: 67890000,
+        netMinor: 59900000,
+        vatMinor: 5990000,
+        registrationMinor: 2000000,
+      },
     ],
     features: [
       'Proposed sum insured: LAK 485,110,000 for 1 day; LAK 503,310,000 for 2–60 days',
@@ -34,10 +76,38 @@ export const products = [
     description: 'Proposed higher accident and medical limits for trips of 4–60 days.',
     currency: 'LAK',
     bands: [
-      { minDays: 4, maxDays: 7, amountMinor: 21250000 },
-      { minDays: 8, maxDays: 14, amountMinor: 35000000 },
-      { minDays: 15, maxDays: 30, amountMinor: 51500000 },
-      { minDays: 31, maxDays: 60, amountMinor: 74600000 },
+      {
+        minDays: 4,
+        maxDays: 7,
+        amountMinor: 21250000,
+        netMinor: 17500000,
+        vatMinor: 1750000,
+        registrationMinor: 2000000,
+      },
+      {
+        minDays: 8,
+        maxDays: 14,
+        amountMinor: 35000000,
+        netMinor: 30000000,
+        vatMinor: 3000000,
+        registrationMinor: 2000000,
+      },
+      {
+        minDays: 15,
+        maxDays: 30,
+        amountMinor: 51500000,
+        netMinor: 45000000,
+        vatMinor: 4500000,
+        registrationMinor: 2000000,
+      },
+      {
+        minDays: 31,
+        maxDays: 60,
+        amountMinor: 74600000,
+        netMinor: 66000000,
+        vatMinor: 6600000,
+        registrationMinor: 2000000,
+      },
     ],
     features: [
       'Proposed sum insured: LAK 598,310,000',
@@ -102,4 +172,23 @@ export function priceFor(
   return band && Number.isInteger(travellers) && travellers > 0
     ? band.amountMinor * travellers
     : null;
+}
+
+export function priceBreakdownFor(
+  productId: string,
+  startDate: string,
+  endDate: string,
+  travellers: number,
+) {
+  const band = bandFor(productId, startDate, endDate);
+  const product = products.find((p) => p.id === productId);
+  if (!band || !product || !Number.isInteger(travellers) || travellers <= 0) return null;
+  return {
+    netMinor: band.netMinor * travellers,
+    vatMinor: band.vatMinor * travellers,
+    registrationMinor: band.registrationMinor * travellers,
+    totalMinor: band.amountMinor * travellers,
+    currency: product.currency,
+    insuredCount: travellers,
+  };
 }
