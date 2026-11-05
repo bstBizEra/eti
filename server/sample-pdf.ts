@@ -3,6 +3,8 @@ import QRCode from 'qrcode';
 const pdfText = (value: string) => value.replace(/[^\x20-\x7e]/g, '?').replace(/[\\()]/g, '\\$&');
 
 export function sampleInsurancePdf(data: {
+  sourceSnapshot: string;
+  sourceVersion: number;
   number: string;
   reference: string;
   insurer: string;
@@ -12,11 +14,13 @@ export function sampleInsurancePdf(data: {
   endDate: string;
   travellerCount: number;
   premium: string;
+  teletourStatus: string;
   verifyUrl: string;
 }): Buffer {
   const lines = [
-    'LOCAL DEMONSTRATION DOCUMENT',
+    'DEMONSTRATION ONLY - NO COVERAGE OR OFFICIAL PERMIT',
     'SAMPLE - NO COVERAGE',
+    `Source snapshot: ${data.sourceSnapshot} / v${data.sourceVersion}`,
     `Sample number: ${data.number}`,
     `Case reference: ${data.reference}`,
     `Risk-bearer placeholder: ${data.insurer}`,
@@ -25,6 +29,7 @@ export function sampleInsurancePdf(data: {
     `Insured list: ${data.travellerCount} synthetic traveller(s)`,
     `Illustrative premium: ${data.premium}`,
     `Proposal terms: ${data.termsVersion}`,
+    `Insurance: SAMPLE_ONLY; TeleTour: ${data.teletourStatus}`,
     'No insurer bind, government approval, payment or coverage is proven by this PDF.',
     'This sample cannot be used as a policy, certificate, receipt or travel permit.',
     'Check the local sample status with the QR code. It has no external authority.',
@@ -33,6 +38,8 @@ export function sampleInsurancePdf(data: {
 }
 
 export function sampleTeletourPdf(data: {
+  sourceSnapshot: string;
+  sourceVersion: number;
   number: string;
   reference: string;
   destination: string;
@@ -41,28 +48,35 @@ export function sampleTeletourPdf(data: {
   travellerCount: number;
   tourismAt: string;
   securityAt: string;
+  insuranceStatus: string;
+  verifyUrl: string;
 }): Buffer {
-  return renderSamplePdf([
-    'LOCAL DEMONSTRATION DOCUMENT',
-    'SAMPLE - NO PERMIT',
-    `Sample Telex number: ${data.number}`,
-    `Case reference: ${data.reference}`,
-    `Group destination: ${data.destination}`,
-    `Travel dates: ${data.startDate} to ${data.endDate}`,
-    `Group size: ${data.travellerCount} synthetic traveller(s)`,
-    `MoCT local endorsement: ${data.tourismAt}`,
-    `MoPS local endorsement: ${data.securityAt}`,
-    'Local fee exercise: DEMO_FREE (0 LAK); no approved public fee is implied.',
-    'This is not a ministry authorization, entry permit, insurance policy or receipt.',
-    'Both signatures are simulated workflow actions without legal effect.',
-  ]);
+  return renderSamplePdf(
+    [
+      'DEMONSTRATION ONLY - NO COVERAGE OR OFFICIAL PERMIT',
+      'SAMPLE - NO PERMIT',
+      `Source snapshot: ${data.sourceSnapshot} / v${data.sourceVersion}`,
+      `Sample Telex number: ${data.number}`,
+      `Case reference: ${data.reference}`,
+      `Group destination: ${data.destination}`,
+      `Travel dates: ${data.startDate} to ${data.endDate}`,
+      `Group size: ${data.travellerCount} synthetic traveller(s)`,
+      `MoCT: DEMO_APPROVED / ENDORSED ${data.tourismAt}`,
+      `MoPS: DEMO_APPROVED / ENDORSED ${data.securityAt}`,
+      `TeleTour: SAMPLE_ONLY; Insurance: ${data.insuranceStatus}`,
+      'Local fee exercise: DEMO_FREE (0 LAK); no approved public fee is implied.',
+      'This is not a ministry authorization, entry permit, insurance policy or receipt.',
+      'Both signatures are simulated workflow actions without legal effect.',
+    ],
+    data.verifyUrl,
+  );
 }
 
 function renderSamplePdf(lines: string[], verifyUrl?: string): Buffer {
   const content: string[] = ['0.10 0.28 0.23 rg', '36 746 523 60 re f', '1 1 1 rg'];
   lines.forEach((line, index) => {
-    const y = index === 0 ? 784 : index === 1 ? 756 : 718 - (index - 2) * 35;
-    const size = index === 0 ? 20 : index === 1 ? 17 : 11;
+    const y = index === 0 ? 784 : index === 1 ? 756 : 718 - (index - 2) * 28;
+    const size = index === 0 ? 14 : index === 1 ? 17 : 11;
     if (index === 2) content.push('0.12 0.20 0.18 rg');
     content.push(`BT /F1 ${size} Tf 46 ${y} Td (${pdfText(line)}) Tj ET`);
   });

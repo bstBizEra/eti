@@ -1102,6 +1102,10 @@ export class Platform {
             row.roster_version,
           ],
         );
+        await db.query(
+          "INSERT INTO teletour_demo_fees(snapshot_id,tenant_id,code,amount_minor) VALUES($1,$2,'DEMO_FREE',0)",
+          [snapshotId, ctx.tenantId],
+        );
         await this.ensureVerificationHandles(
           db,
           ctx,
@@ -1411,6 +1415,40 @@ export class Platform {
         `teletour.${ctx.role}.endorsed.demo`,
         id,
       );
+      const endorsedStages = (
+        await db.query('SELECT stage FROM teletour_endorsements WHERE snapshot_id=$1', [id])
+      ).rows;
+      if (['tourism', 'security'].every((stage) => endorsedStages.some((e) => e.stage === stage))) {
+        const fee = (
+          await db.query('SELECT code,amount_minor FROM teletour_demo_fees WHERE snapshot_id=$1', [
+            id,
+          ])
+        ).rows[0];
+        if (fee?.code !== 'DEMO_FREE' || Number(fee.amount_minor) !== 0)
+          fail(409, 'DEMO_FEE_REQUIRED', 'The local fee disposition is missing.');
+        const sequence = Number(
+          (await db.query("SELECT nextval('sample_teletour_number_seq') AS number")).rows[0].number,
+        );
+        if (sequence > 99999999)
+          fail(409, 'SAMPLE_NUMBER_LIMIT', 'Sample numbering is unavailable.');
+        await db.query(
+          "INSERT INTO sample_teletour_documents(id,case_id,tenant_id,snapshot_id,number,fee_code,fee_minor) VALUES($1,$2,$3,$4,$5,'DEMO_FREE',0)",
+          [
+            randomUUID(),
+            row.case_id,
+            row.tenant_id,
+            id,
+            `SAMPLE-TELEX-${String(sequence).padStart(8, '0')}`,
+          ],
+        );
+        await this.audit(
+          db,
+          ctx,
+          { id: row.case_id, tenant_id: row.tenant_id },
+          'teletour.sample.issued.demo',
+          id,
+        );
+      }
       return {
         id: endorsementId,
         stage: ctx.role,
@@ -2002,6 +2040,10 @@ export class Platform {
         )
       ).rows[0];
       if (!sample) fail(409, 'SAMPLE_NOT_READY', 'No current sample document is available.');
+      const source = (
+        await db.query('SELECT version FROM snapshots WHERE id=$1', [row.current_snapshot])
+      ).rows[0];
+      if (!source) fail(409, 'SAMPLE_STALE', 'The source snapshot is unavailable.');
       const p = this.payload(row);
       const token = decrypt<string>(
         sample.token_cipher,
@@ -2009,6 +2051,8 @@ export class Platform {
         this.db.config.key,
       );
       const pdf = sampleInsurancePdf({
+        sourceSnapshot: sample.snapshot_id,
+        sourceVersion: Number(source.version),
         number: sample.number,
         reference: row.reference,
         insurer: insurers.find((insurer) => insurer.id === sample.insurer_id)?.name ?? 'Unassigned',
@@ -2018,6 +2062,7 @@ export class Platform {
         endDate: p.endDate,
         travellerCount: p.travellers.length,
         premium: `${(Number(sample.amount_minor) / 100).toLocaleString('en-US')} ${sample.currency}`,
+        teletourStatus: row.kind === 'group' ? 'SAMPLE_ONLY' : 'NOT_APPLICABLE',
         verifyUrl: `${this.db.config.origin}/#verify/${token}`,
       });
       await this.audit(db, ctx, row, 'sample.policy.downloaded', row.current_snapshot);
@@ -2048,24 +2093,11 @@ export class Platform {
       ).rows;
       if (!['tourism', 'security'].every((stage) => endorsements.some((e) => e.stage === stage)))
         fail(409, 'JOINT_ENDORSEMENT_REQUIRED', 'Both current officer endorsements are required.');
-      let sample = (
+      const sample = (
         await db.query('SELECT * FROM sample_teletour_documents WHERE snapshot_id=$1', [tour.id])
       ).rows[0];
-      if (!sample) {
-        const sequence = Number(
-          (await db.query("SELECT nextval('sample_teletour_number_seq') AS number")).rows[0].number,
-        );
-        if (sequence > 99999999)
-          fail(409, 'SAMPLE_NUMBER_LIMIT', 'Sample numbering is unavailable.');
-        const number = `SAMPLE-TELEX-${String(sequence).padStart(8, '0')}`;
-        sample = (
-          await db.query(
-            'INSERT INTO sample_teletour_documents(id,case_id,tenant_id,snapshot_id,number) VALUES($1,$2,$3,$4,$5) RETURNING *',
-            [randomUUID(), id, ctx.tenantId, tour.id, number],
-          )
-        ).rows[0];
-        await this.audit(db, ctx, row, 'teletour.sample.issued.demo', tour.id);
-      }
+      if (!sample || sample.fee_code !== 'DEMO_FREE' || Number(sample.fee_minor) !== 0)
+        fail(409, 'SAMPLE_NOT_READY', 'No current joint sample is available.');
       return {
         number: sample.number as string,
         feeCode: 'DEMO_FREE' as const,
@@ -2098,7 +2130,17 @@ export class Platform {
         `${ctx.tenantId}:${tour.id}`,
         this.db.config.key,
       ).application;
+      const insuranceSample = row.current_snapshot
+        ? (
+            await db.query(
+              'SELECT 1 FROM sample_insurance_documents WHERE case_id=$1 AND snapshot_id=$2',
+              [id, row.current_snapshot],
+            )
+          ).rowCount
+        : 0;
       const pdf = sampleTeletourPdf({
+        sourceSnapshot: tour.id,
+        sourceVersion: Number(tour.version),
         number: sample.number,
         reference: row.reference,
         destination: p.destination,
@@ -2111,6 +2153,12 @@ export class Platform {
         securityAt: new Date(
           endorsements.find((e) => e.stage === 'security').created_at,
         ).toISOString(),
+        insuranceStatus: insuranceSample
+          ? 'SAMPLE_ONLY'
+          : row.current_snapshot
+            ? 'SEPARATE_WORKFLOW'
+            : 'NOT_PURCHASED',
+        verifyUrl: `${this.db.config.origin}/#tour/${id}`,
       });
       await this.audit(db, ctx, row, 'teletour.sample.downloaded', tour.id);
       return pdf;

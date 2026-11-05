@@ -596,6 +596,17 @@ test('joint local Telex sample needs both same-version officer endorsements, wit
       snapshotHash: '0'.repeat(64),
     }).expect(409);
     await send(second, 'post', `/reviews/${id}/endorsements`, { snapshotHash }).expect(201);
+    const autoIssued = (await operator.agent.get(`/api/v1/cases/${c.id}`).expect(200)).body;
+    assert.match(autoIssued.tour.sample.number, /^SAMPLE-TELEX-\d{8}$/);
+    assert.equal(
+      (
+        await db.pool.query(
+          'SELECT code,amount_minor FROM teletour_demo_fees WHERE snapshot_id=$1',
+          [id],
+        )
+      ).rows[0].code,
+      'DEMO_FREE',
+    );
     const [issued, retried] = await Promise.all([
       send(operator, 'post', `/cases/${c.id}/sample-teletour`, {}).expect(201),
       send(operator, 'post', `/cases/${c.id}/sample-teletour`, {}).expect(201),
@@ -625,6 +636,10 @@ test('joint local Telex sample needs both same-version officer endorsements, wit
     assert.match(pdf.headers['content-type'], /application\/pdf/);
     assert.match(pdf.body.toString('latin1'), /SAMPLE - NO PERMIT/);
     assert.match(pdf.body.toString('latin1'), /DEMO_FREE/);
+    assert.match(pdf.body.toString('latin1'), new RegExp(`Source snapshot: ${id} / v1`));
+    assert.match(pdf.body.toString('latin1'), /MoCT: DEMO_APPROVED \/ ENDORSED/);
+    assert.match(pdf.body.toString('latin1'), /MoPS: DEMO_APPROVED \/ ENDORSED/);
+    assert.match(pdf.body.toString('latin1'), new RegExp(`/#tour/${c.id}`));
   }
 });
 
@@ -688,8 +703,7 @@ test('group insurance sample waits for matching joint Telex sample after payment
   await send(operator, 'post', `/cases/${c.id}/sample-policy`, {}).expect(409);
   await send(tourism, 'post', `/reviews/${id}/endorsements`, { snapshotHash }).expect(201);
   await send(security, 'post', `/reviews/${id}/endorsements`, { snapshotHash }).expect(201);
-  await send(operator, 'post', `/cases/${c.id}/sample-policy`, {}).expect(409);
-  await send(operator, 'post', `/cases/${c.id}/sample-teletour`, {}).expect(201);
+  assert.ok((await operator.agent.get(`/api/v1/cases/${c.id}`).expect(200)).body.tour.sample);
   const policy = (await send(operator, 'post', `/cases/${c.id}/sample-policy`, {}).expect(201))
     .body;
   const verified = (
@@ -2221,6 +2235,11 @@ test('one owner-scoped individual sample PDF follows the current simulated payme
   assert.ok(pdf.body.subarray(0, 8).toString().startsWith('%PDF-1.4'));
   assert.match(pdf.body.toString('latin1'), /SAMPLE - NO COVERAGE/);
   assert.match(pdf.body.toString('latin1'), new RegExp(first.body.number));
+  assert.match(
+    pdf.body.toString('latin1'),
+    new RegExp(`Source snapshot: ${c.snapshotId} / v${c.version}`),
+  );
+  assert.match(pdf.body.toString('latin1'), /Insurance: SAMPLE_ONLY; TeleTour: NOT_APPLICABLE/);
   const verified = (
     await send(customer, 'post', '/verification/check', { token: first.body.token }).expect(201)
   ).body;
@@ -2413,6 +2432,21 @@ test('PR-02 versioned profiles enforce membership, encryption, stale writes and 
     ).profile.version,
     1,
   );
+});
+
+test('runtime role cannot add itself to an established tenant', async () => {
+  const operator = await actor(2),
+    other = await actor(6);
+  await db.tx({ userId: user(6), tenantId: other.tenant }, async (client) => {
+    await assert.rejects(
+      client.query('INSERT INTO memberships(user_id,tenant_id,role) VALUES($1,$2,$3)', [
+        user(6),
+        operator.tenant,
+        'submitter',
+      ]),
+      /row-level security/i,
+    );
+  });
 });
 
 test('local registration isolates individual and agency accounts and versions synthetic KYC', async () => {

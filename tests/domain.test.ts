@@ -10,6 +10,7 @@ import {
   encrypt,
   decrypt,
   parseManifest,
+  reviewerProjection,
 } from '../server/domain.js';
 import { referenceErrors } from '../server/references.js';
 
@@ -267,6 +268,35 @@ test('TeleTour vehicle assignments cover stable members once within each capacit
       travellers: trip.travellers.map(({ membershipId, ...row }) => row),
     }).some((error) => error.path === 'travellers'),
   );
+});
+
+test('officer projection indexes a 10,000-person manifest without repeated roster scans', () => {
+  const travellers = Array.from({ length: 10_000 }, (_, index) => ({
+    membershipId: `synthetic-member-${index}`,
+    name: `Synthetic ${index}`,
+    nationality: 'LA',
+    birthDate: '1990-01-01',
+    documentNumber: `TEST-${index}`,
+  }));
+  const started = performance.now();
+  const projected = reviewerProjection({
+    kind: 'group',
+    startDate: '2026-11-01',
+    endDate: '2026-11-01',
+    destination: 'Synthetic',
+    travellers,
+    itinerary: [],
+    vehicles: [
+      {
+        number: 'TEST-BUS',
+        expiresOn: '2027-01-01',
+        capacity: 10_000,
+        travellerIds: travellers.map((row) => row.membershipId),
+      },
+    ],
+  });
+  assert.deepEqual(projected.vehicles?.[0].travellerIndexes.slice(-2), [9998, 9999]);
+  assert.ok(performance.now() - started < 300, 'projection must stay linear at the local cap');
 });
 
 test('QA-25 encryption is bound to tenant and resource', () => {

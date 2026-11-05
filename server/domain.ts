@@ -268,6 +268,11 @@ export function parseManifest(csv: string): {
   return { rows, errors, sourceRows };
 }
 export function reviewerProjection(p: Application) {
+  const memberIndexes = new Map<string, number>();
+  p.travellers.forEach((row, index) => {
+    if (row.membershipId && !memberIndexes.has(row.membershipId))
+      memberIndexes.set(row.membershipId, index);
+  });
   return {
     ...p,
     travellers: p.travellers.map(({ name, nationality }) => ({ name, nationality })),
@@ -288,9 +293,7 @@ export function reviewerProjection(p: Application) {
       p.vehicles?.map((vehicle) => ({
         expiresOn: vehicle.expiresOn,
         capacity: vehicle.capacity,
-        travellerIndexes: vehicle.travellerIds.map((id) =>
-          p.travellers.findIndex((row) => row.membershipId === id),
-        ),
+        travellerIndexes: vehicle.travellerIds.map((id) => memberIndexes.get(id) ?? -1),
         provenance: 'DECLARED_UNVERIFIED',
       })) ?? null,
   };

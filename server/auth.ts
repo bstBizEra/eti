@@ -66,11 +66,15 @@ export class Auth {
         `registered:${body.handle}`,
         body.name,
       ]);
-      await db.query('INSERT INTO organisations(id,name,kind) VALUES($1,$2,$3)', [
-        tenantId,
-        body.agencyName ?? body.name,
-        body.kind === 'agency' ? 'agency' : 'individual',
-      ]);
+      await db.query(
+        'INSERT INTO organisations(id,name,kind,registration_owner_id) VALUES($1,$2,$3,$4)',
+        [
+          tenantId,
+          body.agencyName ?? body.name,
+          body.kind === 'agency' ? 'agency' : 'individual',
+          userId,
+        ],
+      );
       await db.query('INSERT INTO memberships(user_id,tenant_id,role) VALUES($1,$2,$3)', [
         userId,
         tenantId,

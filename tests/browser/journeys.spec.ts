@@ -111,7 +111,6 @@ test('parallel officer endorsements create a Telex-only sample PDF', async ({ pa
     .selectOption({ label: 'Sone · tour operator' });
   await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
   await page.goto('/#tour/' + c.id);
-  await page.getByRole('button', { name: 'Create joint Telex sample' }).click();
   await expect(page.getByText(/SAMPLE-TELEX-\d{8}/)).toBeVisible();
   await page.screenshot({ path: info.outputPath('joint-telex.png'), fullPage: true });
   const download = page.waitForEvent('download');

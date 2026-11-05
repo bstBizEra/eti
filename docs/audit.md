@@ -16,11 +16,12 @@ Two independent screenshot critiques informed the P1 findings. The clarification
 
 ## Verification
 
-- `npm run verify`: 72/72 API and domain tests, both TypeScript checks, production build passed.
+- `npm run verify`: 74/74 API and domain tests, both TypeScript checks, production build passed.
 - `npm run test:browser`: 40/40 desktop and phone journeys passed, including axe accessibility checks and 320 px reflow.
 - Lighthouse accessibility on the running officer portal: **100** in navigation and populated snapshot modes with light emulation; **100** in both modes with dark emulation. The app currently serves its light palette under dark preference.
 - `impeccable detect --json src`: one `overused-font` style warning, waived. Inter and Noto Sans Lao are the established project pairing for Latin and Lao text; this is a style preference, not a functional or contrast defect.
 - Contrast spot checks for the changed controls: sample stamp 7.62:1, secondary button 8.00:1 and hover 7.42:1, clear-search link 6.07:1, success badge 5.79:1, primary button 6.45:1 and hover 8.81:1. Active and selected states use the same foreground/background tokens; dark preference currently leaves these tokens unchanged.
 - Manual running-app inspection: officer status, date in ICT, licence warning and responsive layout visible. Final sample screenshots: `test-results/journeys-parallel-officer--f167e-ate-a-Telex-only-sample-PDF-desktop/joint-telex.png` and `test-results/journeys-individual-applic-94372-e-responsive-and-accessible-desktop/sample-policy.png` (local test artifacts).
+- The joint Telex sample now appears after the second same-version endorsement; the applicant has no extra issuance action. PDF checks assert source snapshot/version, independent statuses and the login-scoped local reference.
 
 Lighthouse non-accessibility diagnostics for this local SPA included missing crawler metadata; they did not affect the accessibility score. No live insurer, payment, or ministry authority was exercised.
