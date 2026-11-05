@@ -6,6 +6,7 @@ import type { INestApplication } from '@nestjs/common';
 import { createApp } from '../server/app.js';
 import { loadConfig } from '../server/config.js';
 import { Database } from '../server/database.js';
+import { Platform } from '../server/platform.js';
 import type { Application } from '../shared/contracts.js';
 import { decrypt, encrypt, contentHash, insuredHash, hash } from '../server/domain.js';
 
@@ -1998,7 +1999,88 @@ test('QA-16 unknown and declined simulation never produce downloadable coverage'
       outcome,
     }).expect(201);
     await a.agent.get(`/api/v1/cases/${c.id}/evidence`).expect(409);
+    await send(a, 'post', `/cases/${c.id}/sample-policy`, {}).expect(409);
   }
+});
+
+test('one owner-scoped individual sample PDF follows the current simulated payment and bind', async () => {
+  const customer = await actor(1),
+    other = await actor(6);
+  const c = await submit(customer, await create(customer));
+  await send(customer, 'post', `/cases/${c.id}/sample-policy`, {}).expect(409);
+  await customer.agent.get(`/api/v1/cases/${c.id}/sample-policy.pdf`).expect(409);
+  const quoted = (
+    await send(customer, 'post', `/cases/${c.id}/quotes`, {
+      productId: 'gold-demo',
+      insurerId: 'demo-a',
+    }).expect(201)
+  ).body;
+  const q = quoted.quotes[0];
+  await send(customer, 'post', `/quotes/${q.id}/accept`, {
+    termsVersion: q.termsVersion,
+    accepted: true,
+  }).expect(201);
+  const payment = (
+    await send(customer, 'post', `/quotes/${q.id}/payment`, {
+      idempotencyKey: randomUUID(),
+      method: 'lao_qr',
+    }).expect(201)
+  ).body;
+  await send(customer, 'post', `/cases/${c.id}/sample-policy`, {}).expect(409);
+  await send(customer, 'post', `/payments/${payment.id}/simulate`, { outcome: 'success' }).expect(
+    201,
+  );
+  await send(customer, 'post', `/cases/${c.id}/sample-policy`, {}).expect(409);
+  await send(customer, 'post', `/cases/${c.id}/simulate-bind`, {
+    quoteId: q.id,
+    idempotencyKey: randomUUID(),
+    outcome: 'confirm',
+  }).expect(201);
+  const [first, retry] = await Promise.all([
+    send(customer, 'post', `/cases/${c.id}/sample-policy`, {}).expect(201),
+    send(customer, 'post', `/cases/${c.id}/sample-policy`, {}).expect(201),
+  ]);
+  assert.equal(first.body.number, retry.body.number);
+  assert.match(first.body.number, /^SAMPLE-\d{8}_001$/);
+  assert.equal(first.body.noCoverage, true);
+  assert.equal(
+    (await customer.agent.get(`/api/v1/cases/${c.id}`).expect(200)).body.samplePolicy.number,
+    first.body.number,
+  );
+  await send(other, 'post', `/cases/${c.id}/sample-policy`, {}).expect(404);
+  await other.agent.get(`/api/v1/cases/${c.id}/sample-policy.pdf`).expect(404);
+  const pdf = await customer.agent.get(`/api/v1/cases/${c.id}/sample-policy.pdf`).expect(200);
+  assert.match(pdf.headers['content-type'], /application\/pdf/);
+  assert.ok(pdf.body.subarray(0, 8).toString().startsWith('%PDF-1.4'));
+  assert.match(pdf.body.toString('latin1'), /SAMPLE - NO COVERAGE/);
+  assert.match(pdf.body.toString('latin1'), new RegExp(first.body.number));
+  const verified = (
+    await send(customer, 'post', '/verification/check', { token: first.body.token }).expect(201)
+  ).body;
+  assert.equal(verified.insurance.status, 'SAMPLE_ONLY');
+  assert.equal(verified.noCoverage, true);
+  assert.equal(
+    (
+      await db.pool.query(
+        "SELECT count(*)::int AS n FROM audit_events WHERE case_id=$1 AND action='sample.policy.downloaded'",
+        [c.id],
+      )
+    ).rows[0].n,
+    1,
+  );
+});
+
+test('sample policy commands are disabled without the local demonstration flag', async () => {
+  const platform = new Platform(new Database({ ...db.config, devLogin: false }));
+  const context = { userId: user(1), tenantId: (await actor(1)).tenant, role: 'customer' as const };
+  await assert.rejects(
+    platform.issueSamplePolicy(context, randomUUID()),
+    /isolated demonstration environment/,
+  );
+  await assert.rejects(
+    platform.samplePolicyPdf(context, randomUUID()),
+    /isolated demonstration environment/,
+  );
 });
 
 test('requested local payment methods persist only one synthetic intent per quote', async () => {

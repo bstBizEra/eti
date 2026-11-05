@@ -154,6 +154,17 @@ test('individual application to demonstration evidence, responsive and accessibl
   await page.getByRole('button', { name: 'Simulate successful payment' }).click();
   await page.getByRole('button', { name: 'Run demonstration bind' }).click();
   await expect(page.getByText('Demo complete', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Create sample policy' }).click();
+  await expect(page.getByText(/SAMPLE-\d{8}_001/)).toBeVisible();
+  const sampleDownload = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download sample PDF' }).click();
+  const sampleFile = await sampleDownload;
+  const samplePdf = await readFile((await sampleFile.path())!, 'utf8');
+  expect(samplePdf).toContain('SAMPLE - NO COVERAGE');
+  await page.getByRole('link', { name: 'Open dual-status verification' }).click();
+  await expect(page.getByText('Sample only')).toBeVisible();
+  await expect(page.getByText('No real coverage or permit')).toBeVisible();
+  await page.goBack();
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download workflow record' }).click();
   const file = await download;

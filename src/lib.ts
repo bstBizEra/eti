@@ -115,6 +115,8 @@ export const label = (value: string) =>
     ISSUANCE_PENDING: 'Insurance issuance pending',
     ISSUANCE_BLOCKED_PERMIT: 'Insurance issuance blocked by TeleTour decision',
     PRE_REVIEW_DEMO: 'Pre-review (demo)',
+    SAMPLE_ONLY: 'Sample only',
+    NOT_APPLICABLE: 'Not applicable',
   })[value] ?? value.replaceAll('_', ' ').toLowerCase();
 export const money = (amount: number, currency: string) =>
   new Intl.NumberFormat('en', { style: 'currency', currency, maximumFractionDigits: 0 }).format(

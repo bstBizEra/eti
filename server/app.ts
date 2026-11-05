@@ -324,6 +324,22 @@ class Api {
     res.setHeader('Content-Disposition', 'attachment; filename="etravel-demonstration.json"');
     return data;
   }
+  @Post('cases/:id/sample-policy') async issueSamplePolicy(
+    @Req() req: Request,
+    @Param('id') id: string,
+  ) {
+    return this.platform.issueSamplePolicy(await this.auth.context(req, true), id);
+  }
+  @Get('cases/:id/sample-policy.pdf') async samplePolicyPdf(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Res() res: Response,
+  ) {
+    const pdf = await this.platform.samplePolicyPdf(await this.auth.context(req), id);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', 'attachment; filename="etravel-sample-no-coverage.pdf"');
+    res.send(pdf);
+  }
 }
 @Module({})
 class Root {}

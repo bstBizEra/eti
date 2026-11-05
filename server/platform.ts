@@ -18,6 +18,7 @@ import {
   type InsurerTask,
 } from '../shared/contracts.js';
 import { Database } from './database.js';
+import { sampleInsurancePdf } from './sample-pdf.js';
 import { fail } from './auth.js';
 import {
   contentHash,
@@ -573,6 +574,24 @@ export class Platform {
             row.current_snapshot,
           ])
         ).rows[0] ?? null;
+      const sampleRecord = (
+        await db.query(
+          'SELECT * FROM sample_insurance_documents WHERE case_id=$1 AND snapshot_id=$2',
+          [id, row.current_snapshot],
+        )
+      ).rows[0];
+      const samplePolicy = sampleRecord
+        ? {
+            number: sampleRecord.number as string,
+            token: decrypt<string>(
+              sampleRecord.token_cipher,
+              `${ctx.tenantId}:${sampleRecord.id}`,
+              this.db.config.key,
+            ),
+            createdAt: new Date(sampleRecord.created_at).toISOString(),
+            noCoverage: true as const,
+          }
+        : null;
       const snapshot = (
         await db.query(
           'SELECT payload,snapshot_hash,insured_hash,legacy_review_required FROM snapshots WHERE id=$1',
@@ -666,6 +685,7 @@ export class Platform {
         bind,
         provisional,
         insurerTask,
+        samplePolicy,
         audit,
         errors: validateInsuranceSubmission(p),
         imports: importPage.items,
@@ -1755,6 +1775,115 @@ export class Platform {
       bind: detail.bind?.status,
     };
   }
+  async issueSamplePolicy(ctx: Context, id: string) {
+    this.demo();
+    roles(ctx, ['customer', 'submitter']);
+    uuid.parse(id);
+    return this.db.tx(ctx, async (db) => {
+      const row = await this.row(db, id, true);
+      this.purchaseRole(ctx, row);
+      if (row.kind !== 'individual')
+        fail(
+          409,
+          'TOUR_AUTHORIZATION_REQUIRED',
+          'The group sample requires joint TeleTour decisions.',
+        );
+      const current = (
+        await db.query('SELECT insured_hash FROM snapshots WHERE id=$1', [row.current_snapshot])
+      ).rows[0];
+      if (!current || current.insured_hash !== insuredHash(this.payload(row).travellers))
+        fail(409, 'INSURED_SET_CHANGED', 'The current insured set must match the frozen version.');
+      const eligible = (
+        await db.query(
+          "SELECT q.id AS quote_id,q.snapshot_id,q.insurer_id,b.id AS bind_id FROM quotes q JOIN payments p ON p.quote_id=q.id AND p.status='SIMULATED_SUCCEEDED' JOIN bind_attempts b ON b.quote_id=q.id AND b.status='SIMULATED_CONFIRMED' WHERE q.case_id=$1 AND q.snapshot_id=$2 AND q.insured_hash=$3 AND q.accepted_at IS NOT NULL ORDER BY q.accepted_at DESC LIMIT 1",
+          [id, row.current_snapshot, current.insured_hash],
+        )
+      ).rows[0];
+      if (!eligible)
+        fail(409, 'SAMPLE_NOT_READY', 'A current simulated payment and bind are required.');
+      let sample = (
+        await db.query('SELECT * FROM sample_insurance_documents WHERE case_id=$1', [id])
+      ).rows[0];
+      if (!sample) {
+        const sampleId = randomUUID(),
+          token = randomBytes(32).toString('base64url');
+        const sequence = Number(
+          (await db.query("SELECT nextval('sample_insurance_number_seq') AS number")).rows[0]
+            .number,
+        );
+        const insurerNumber =
+          insurers.findIndex((insurer) => insurer.id === eligible.insurer_id) + 1;
+        if (!insurerNumber || sequence > 99999999)
+          fail(409, 'SAMPLE_NUMBER_LIMIT', 'Sample numbering is unavailable.');
+        const number = `SAMPLE-${String(sequence).padStart(8, '0')}_${String(insurerNumber).padStart(3, '0')}`;
+        sample = (
+          await db.query(
+            'INSERT INTO sample_insurance_documents(id,case_id,tenant_id,snapshot_id,quote_id,bind_id,number,token_hash,token_cipher) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *',
+            [
+              sampleId,
+              id,
+              ctx.tenantId,
+              row.current_snapshot,
+              eligible.quote_id,
+              eligible.bind_id,
+              number,
+              hash(token),
+              encrypt(token, `${ctx.tenantId}:${sampleId}`, this.db.config.key),
+            ],
+          )
+        ).rows[0];
+        await this.audit(db, ctx, row, 'sample.policy.issued.demo', row.current_snapshot);
+      }
+      if (sample.snapshot_id !== row.current_snapshot || sample.quote_id !== eligible.quote_id)
+        fail(409, 'SAMPLE_STALE', 'The sample belongs to an earlier version.');
+      return {
+        number: sample.number as string,
+        token: decrypt<string>(
+          sample.token_cipher,
+          `${ctx.tenantId}:${sample.id}`,
+          this.db.config.key,
+        ),
+        createdAt: new Date(sample.created_at).toISOString(),
+        noCoverage: true as const,
+      };
+    });
+  }
+  async samplePolicyPdf(ctx: Context, id: string) {
+    this.demo();
+    roles(ctx, ['customer', 'submitter']);
+    uuid.parse(id);
+    return this.db.tx(ctx, async (db) => {
+      const row = await this.row(db, id);
+      this.purchaseRole(ctx, row);
+      const sample = (
+        await db.query(
+          'SELECT d.*,q.product_name,q.terms_version,q.amount_minor,q.currency,q.insurer_id FROM sample_insurance_documents d JOIN quotes q ON q.id=d.quote_id WHERE d.case_id=$1 AND d.snapshot_id=$2',
+          [id, row.current_snapshot],
+        )
+      ).rows[0];
+      if (!sample) fail(409, 'SAMPLE_NOT_READY', 'No current sample document is available.');
+      const p = this.payload(row);
+      const token = decrypt<string>(
+        sample.token_cipher,
+        `${ctx.tenantId}:${sample.id}`,
+        this.db.config.key,
+      );
+      const pdf = sampleInsurancePdf({
+        number: sample.number,
+        reference: row.reference,
+        insurer: insurers.find((insurer) => insurer.id === sample.insurer_id)?.name ?? 'Unassigned',
+        product: sample.product_name,
+        termsVersion: sample.terms_version,
+        startDate: p.startDate,
+        endDate: p.endDate,
+        travellerCount: p.travellers.length,
+        premium: `${(Number(sample.amount_minor) / 100).toLocaleString('en-US')} ${sample.currency}`,
+        verifyUrl: `${this.db.config.origin}/#verify/${token}`,
+      });
+      await this.audit(db, ctx, row, 'sample.policy.downloaded', row.current_snapshot);
+      return pdf;
+    });
+  }
   async verify(ctx: Context, token: unknown) {
     roles(ctx, ['customer', 'preparer', 'submitter']);
     const parsed = z
@@ -1770,7 +1899,29 @@ export class Platform {
           [tokenHash],
         )
       ).rows[0];
-      if (!handle) fail(404, 'NOT_FOUND', 'Verification reference not found.');
+      if (!handle) {
+        const sample = (
+          await db.query('SELECT case_id FROM sample_insurance_documents WHERE token_hash=$1', [
+            tokenHash,
+          ])
+        ).rows[0];
+        if (!sample) fail(404, 'NOT_FOUND', 'Verification reference not found.');
+        const row = await this.row(db, sample.case_id);
+        return {
+          insurance: {
+            status: 'SAMPLE_ONLY',
+            source: 'local synthetic insurance',
+            lastCheckedAt: new Date().toISOString(),
+          },
+          teletour: {
+            status: row.kind === 'individual' ? 'NOT_APPLICABLE' : 'CANNOT_CONFIRM',
+            source: 'local synthetic TeleTour',
+            lastCheckedAt: new Date().toISOString(),
+          },
+          noCoverage: true,
+          noPermit: true,
+        };
+      }
       const row = await this.row(db, handle.case_id);
       if (row.kind !== 'group') fail(404, 'NOT_FOUND', 'Verification reference not found.');
       const snapshot = row.current_snapshot

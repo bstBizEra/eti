@@ -717,6 +717,72 @@ export function ApplicationDetail({
                       Download workflow record
                     </button>
                   )}
+                  {d.kind === 'individual' && d.bind?.status === 'SIMULATED_CONFIRMED' && (
+                    <section className="notice" aria-label="Sample insurance document">
+                      <strong>Step 04 · Local sample only</strong>
+                      {d.samplePolicy ? (
+                        <>
+                          <p>
+                            Sample number {d.samplePolicy.number} · created{' '}
+                            {new Date(d.samplePolicy.createdAt).toLocaleString()}
+                          </p>
+                          <p>
+                            This PDF and QR show a synthetic status. They provide no coverage,
+                            payment receipt or government authorization.
+                          </p>
+                          <button
+                            className="button secondary"
+                            disabled={busy}
+                            onClick={() =>
+                              void act(async () => {
+                                const response = await fetch(
+                                  `/api/v1/cases/${d.id}/sample-policy.pdf`,
+                                  {
+                                    credentials: 'same-origin',
+                                    headers: { 'X-Tenant-ID': me.tenantId },
+                                  },
+                                );
+                                if (!response.ok)
+                                  throw new Error('The sample PDF could not be downloaded.');
+                                const url = URL.createObjectURL(
+                                  new Blob([await response.arrayBuffer()], {
+                                    type: 'application/pdf',
+                                  }),
+                                );
+                                const link = document.createElement('a');
+                                link.href = url;
+                                link.download = 'etravel-sample-no-coverage.pdf';
+                                link.click();
+                                setTimeout(() => URL.revokeObjectURL(url), 1000);
+                              })
+                            }
+                          >
+                            <Download size={17} /> Download sample PDF
+                          </button>
+                          <TravellerQR
+                            token={d.samplePolicy.token}
+                            name="Sample insurance verification"
+                          />
+                        </>
+                      ) : (
+                        <>
+                          <p>
+                            The simulated payment and insurer bind have completed. You can create
+                            one nonofficial sample document for this version.
+                          </p>
+                          <button
+                            className="button secondary"
+                            disabled={busy}
+                            onClick={() =>
+                              void act(() => api(`/cases/${d.id}/sample-policy`, me, 'POST'))
+                            }
+                          >
+                            Create sample policy
+                          </button>
+                        </>
+                      )}
+                    </section>
+                  )}
                 </div>
               )}
             </>

@@ -153,6 +153,7 @@ export type CaseDetail = CaseSummary & {
   bind: { status: string } | null;
   provisional: { status: string; createdAt: string } | null;
   insurerTask: { status: string } | null;
+  samplePolicy: { number: string; token: string; createdAt: string; noCoverage: true } | null;
   audit: { action: string; createdAt: string; actor: string }[];
   errors: FieldError[];
   imports: ImportBatch[];
