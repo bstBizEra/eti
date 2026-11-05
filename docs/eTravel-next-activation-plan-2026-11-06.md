@@ -2,6 +2,8 @@
 
 Prepared 6 November 2026. This is a decision and evidence plan, not approval to activate production. It coordinates three independent workstreams; each can progress while the others wait for external decisions. The [activation pack](eTravel-activation-approvals.md) is the controlled status record.
 
+Execution plans: [authority, commercial and data evidence](superpowers/plans/2026-11-06-etravel-authority-commercial-evidence.md), [Laos hosting and witnessed recovery](superpowers/plans/2026-11-06-etravel-laos-hosting-recovery.md), and [hosted CI for commit 8f78bb3](superpowers/plans/2026-11-06-etravel-hosted-ci-8f78bb3.md). Each plan preserves the pending evidence gates below.
+
 ## 1. Authority and contract decisions
 
 **Owner:** platform contract owner, with each insurer's authorized signatory and the delegated MoCT/MoPS authorities. Names remain placeholders.
