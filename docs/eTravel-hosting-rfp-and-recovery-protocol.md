@@ -2,6 +2,26 @@
 
 Prepared 6 November 2026. **Ready for procurement review; not sent to providers. No offer, SLA or recovery result has been received.** Use the same request and acceptance protocol for LANIC or its authorized government-cloud operator, GDMS, Lao Telecom Cloud, Unitel Cloud, and any LaoDC VM/second-site offer. Record actual answers in the [hosting review evidence register](eTravel-laos-hosting-review-2026-11-06.md). DigitalOcean has no published Laos compute region and is outside this production comparison.
 
+## Issue control and common cover note
+
+Request version: **ETI-HOST-RFP-2026-11-06-v1 (draft)**. The sponsor/procurement owner must approve the issuing organization, authorized sender, submission address/channel, common deadline and any confidentiality terms before release. Send the same version, attachments and deadline to every respondent through the approved channel; record actual recipient, date and delivery evidence. A public sales or support address is only a contact lead until procurement verifies it for formal receipt.
+
+> **Subject:** eTravel Insurance Platform — Laos hosting and witnessed recovery request (ETI-HOST-RFP-2026-11-06-v1)
+>
+> We invite your organization to provide a written proposal for the eTravel Insurance Platform workload and Laos-only production service boundary described below. Please complete every row of the provider response form, identify your legal contracting entity and exclusions, and attach your proposed SLA, priced capacity schedule, site and failure-domain evidence, operational responsibility matrix, data-flow/subcontractor map, backup and recovery design, and exit terms. State which proposed availability, RPO and RTO targets you can contract; these targets are not assumed commitments. A qualifying respondent will be asked to demonstrate recovery at a separate named Laos facility using synthetic data under the common witnessed protocol below. Submit the proposal through **[APPROVED SUBMISSION CHANNEL]** by **[COMMON DEADLINE, ASIA/VIENTIANE]** and cite request version **ETI-HOST-RFP-2026-11-06-v1**. Please identify your authorized proposal contact and validity period. No production data or real insurer/payment operations will be provided for the exercise.
+>
+> **Issued by:** [AUTHORIZED SPONSOR/PROCUREMENT ENTITY AND SIGNATORY]
+
+The cover note is a template until those three bracketed issue fields and the authorized release decision are recorded. The project team must not mark a provider as contacted or a proposal received from this draft alone.
+
+| Intended recipient | Approved recipient/channel | Sent date and request version | Common response deadline | Delivery evidence |
+|---|---|---|---|---|
+| LANIC / authorized government operator | PENDING | NOT SENT | PENDING | PENDING |
+| GDMS | PENDING | NOT SENT | PENDING | PENDING |
+| Lao Telecom Cloud | PENDING | NOT SENT | PENDING | PENDING |
+| Unitel Cloud | PENDING | NOT SENT | PENDING | PENDING |
+| LaoDC, if included | PENDING | NOT SENT | PENDING | PENDING |
+
 ## Identical workload and service boundary for every respondent
 
 - Government-related eTravel insurance and telex platform, operated by an in-house TypeScript/Node.js team in Laos; two or more API instances and independent workers, PostgreSQL, private object storage, OIDC identity, public verification, payment/bank and insurer links.

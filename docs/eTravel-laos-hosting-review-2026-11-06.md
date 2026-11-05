@@ -35,6 +35,16 @@ No written proposal, priced SLA, contractual data-flow appendix or witnessed rec
 
 **Execution check, 6 November 2026:** The project source inventory did not identify a provider response to the common eTravel RFP or an operator-controlled, independently witnessed Laos recovery report. No recipient/date/deadline for an issued RFP, qualifying primary/secondary site pair, measured RPO/RTO, or sponsor acceptance can therefore be recorded. Sponsor/procurement must issue the identical request through approved channels, obtain written offers, and arrange a witnessed synthetic recovery with a qualifying operator. The local PostgreSQL restore drill in the activation pack is engineering evidence and does not satisfy this provider selection gate.
 
+Public contact leads checked 6 November 2026 for procurement verification; none is a confirmed formal RFP channel or evidence that the request was issued:
+
+| Candidate | Public lead | Procurement check |
+|---|---|---|
+| LANIC / authorized government operator | [APNIC organization record](https://wq.apnic.net/apnic-bin/whois.pl?form_type=advanced&searchtext=ORG-LNIC1-AP) lists `cooperation@lanic.gov.la` | Confirm the government procurement route and legal service operator; APNIC contact is not a bid-submission designation. |
+| GDMS | [GDMS contact page](https://www.gdms.la/#contact) lists `sales@gdms.la` | Confirm legal contracting entity and formal proposal recipient. |
+| Lao Telecom Cloud | [Lao Telecom contact site](https://ltc.laotel.com/Home/Index) lists `contactcenter101@laotel.com` | Ask for its enterprise cloud/procurement channel; the listed address is a general contact. |
+| Unitel Cloud | [Unitel Cloud site](https://ucloudserver.unitel.com.la/) lists `tsc@unitel.com.la` | Ask for its authorized commercial proposal channel; the listed address is support. |
+| LaoDC | [LaoDC site](https://laodc.com/) lists `support+inquiries@laodc.com` | Confirm whether it can bid for the complete workload or only a distinct Laos recovery facility. |
+
 Use the same [hosting request and recovery protocol](eTravel-hosting-rfp-and-recovery-protocol.md) for each qualifying candidate. Its procurement outcome table is also unfilled; drafting a request does not create a provider proposal.
 
 | Operator | Written proposal / date | Laos primary + secondary facility evidence | Support contract and incident hours | PostgreSQL/object backup and measured RPO/RTO | Procurement disposition |
