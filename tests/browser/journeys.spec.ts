@@ -5,6 +5,9 @@ import { readFile } from 'node:fs/promises';
 test('local registration, synthetic KYC and complete profile journey', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Create local account' }).click();
+  await expect(
+    page.getByText(/after sign-out or expiry, use a seeded demonstration account/),
+  ).toBeVisible();
   await page.getByLabel('Local account handle').fill(`traveller_${Date.now()}`);
   await page.getByLabel('Your name').fill('Synthetic Local Traveller');
   await page.getByRole('button', { name: 'Create demonstration workspace' }).click();

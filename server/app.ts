@@ -122,7 +122,7 @@ class Api {
       async (db) =>
         (
           await db.query(
-            "SELECT id,name FROM users WHERE issuer='local-development' ORDER BY subject",
+            "SELECT id,name FROM users WHERE issuer='local-development' AND subject=id::text ORDER BY subject",
           )
         ).rows,
     );
@@ -143,9 +143,10 @@ class Api {
       undefined,
       async (db) =>
         (
-          await db.query("SELECT id FROM users WHERE id=$1 AND issuer='local-development'", [
-            userId,
-          ])
+          await db.query(
+            "SELECT id FROM users WHERE id=$1 AND issuer='local-development' AND subject=id::text",
+            [userId],
+          )
         ).rows[0],
     );
     if (!user) fail(401, 'DEV_IDENTITY', 'Development identity not found.');

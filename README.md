@@ -18,7 +18,7 @@ npm run db:setup
 npm run dev
 ```
 
-Open [http://127.0.0.1:5180](http://127.0.0.1:5180). Choose a labelled demonstration account or use the local registration exercise. Mali is an individual purchaser, Sone a tour operator, Noy a tourism reviewer and Kham a security reviewer; the insurer accounts show only their scoped synthetic work. Use the workspace selector when an account has several contexts. The isolated database listens only on `127.0.0.1:55438`; setup generates local credentials and an encryption key in ignored `.env`. Re-running setup preserves records. Stop the web/API process and run `npm run db:stop` after the demonstration.
+Open [http://127.0.0.1:5180](http://127.0.0.1:5180). Choose a labelled demonstration account or use the local registration exercise. Mali is an individual purchaser, Sone a tour operator, Noy a tourism reviewer and Kham a security reviewer; the insurer accounts show only their scoped synthetic work. Use the workspace selector when an account has several contexts. New local registrations are session-only and cannot be reopened after sign-out or the eight-hour session expiry; seeded demonstration accounts remain available for repeat visits. The isolated database listens only on `127.0.0.1:55438`; setup generates local credentials and an encryption key in ignored `.env`. Re-running setup preserves records. Stop the web/API process and run `npm run db:stop` after the demonstration.
 
 ## Verify
 

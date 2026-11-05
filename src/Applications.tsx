@@ -1068,6 +1068,14 @@ export function TourDetail({ detail: d, me, busy, act }: ActionProps & { detail:
                 <Download size={17} /> Download NO PERMIT Telex sample PDF
               </button>
             </div>
+          ) : d.tour.status === 'DEMO_APPROVED' && d.tour.endorsements.length === 2 ? (
+            <button
+              className="button secondary"
+              disabled={busy}
+              onClick={() => void act(() => api(`/cases/${d.id}/sample-teletour`, me, 'POST'))}
+            >
+              Recover joint Telex sample
+            </button>
           ) : (
             <p role="status">
               Next: wait for both local officer decisions and endorsements for this version.

@@ -401,7 +401,9 @@ export function App() {
                       </label>
                     )}
                     <p className="muted">
-                      Local exercise only. No identity or licence is verified.
+                      Local exercise only. No identity or licence is verified. A new account lasts
+                      for this session; after sign-out or expiry, use a seeded demonstration account
+                      for another visit.
                     </p>
                     <button className="button primary full" disabled={busy}>
                       Create demonstration workspace

@@ -643,6 +643,39 @@ test('joint local Telex sample needs both same-version officer endorsements, wit
   }
 });
 
+test('an older two-endorsement TeleTour version recovers one local sample', async () => {
+  const operator = await actor(2),
+    tourism = await actor(3),
+    security = await actor(4),
+    c = await submitTour(operator, await create(operator, 'group'));
+  const id = c.tour.snapshotId,
+    snapshotHash = c.tour.snapshotHash;
+  for (const reviewer of [tourism, security])
+    await send(reviewer, 'post', `/reviews/${id}/decisions`, {
+      snapshotHash,
+      outcome: 'DEMO_APPROVED',
+      reason: 'Synthetic legacy approval',
+    }).expect(201);
+  for (const [stage, reviewerId] of [
+    ['tourism', user(3)],
+    ['security', user(4)],
+  ])
+    await db.pool.query(
+      'INSERT INTO teletour_endorsements(id,snapshot_id,tenant_id,reviewer_id,stage,snapshot_hash) VALUES($1,$2,$3,$4,$5,$6)',
+      [randomUUID(), id, operator.tenant, reviewerId, stage, snapshotHash],
+    );
+  assert.equal(
+    (await operator.agent.get(`/api/v1/cases/${c.id}`).expect(200)).body.tour.sample,
+    null,
+  );
+  const recovered = await Promise.all([
+    send(operator, 'post', `/cases/${c.id}/sample-teletour`, {}).expect(201),
+    send(operator, 'post', `/cases/${c.id}/sample-teletour`, {}).expect(201),
+  ]);
+  assert.equal(recovered[0].body.number, recovered[1].body.number);
+  assert.match(recovered[0].body.number, /^SAMPLE-TELEX-\d{8}$/);
+});
+
 test('returned TeleTour cannot be endorsed or issued as a joint sample', async () => {
   const operator = await actor(2),
     tourism = await actor(3),
@@ -2474,6 +2507,14 @@ test('local registration isolates individual and agency accounts and versions sy
   assert.equal(registered.body.role, 'customer');
   const person = (await individual.get('/api/v1/me').expect(200)).body;
   assert.equal(person.tenantId, registered.body.tenantId);
+  const demoActors = (await request(app.getHttpServer()).get('/api/v1/auth/actors').expect(200))
+    .body;
+  assert.ok(!demoActors.some((actor: { id: string }) => actor.id === person.userId));
+  await request(app.getHttpServer())
+    .post('/api/v1/auth/dev')
+    .set('Origin', origin)
+    .send({ userId: person.userId })
+    .expect(401);
   const duplicate = request.agent(app.getHttpServer());
   const duplicateChallenge = (await duplicate.get('/api/v1/auth/register').expect(200)).body;
   const repeated = await Promise.all([
