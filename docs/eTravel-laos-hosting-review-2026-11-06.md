@@ -33,6 +33,8 @@ DigitalOcean's [regional availability](https://docs.digitalocean.com/platform/re
 
 No written proposal, priced SLA, contractual data-flow appendix or witnessed recovery result has been supplied for any candidate. The fields below remain **PENDING**, rather than treating public pages as signed evidence.
 
+**Execution check, 6 November 2026:** The project source inventory did not identify a provider response to the common eTravel RFP or an operator-controlled, independently witnessed Laos recovery report. No recipient/date/deadline for an issued RFP, qualifying primary/secondary site pair, measured RPO/RTO, or sponsor acceptance can therefore be recorded. Sponsor/procurement must issue the identical request through approved channels, obtain written offers, and arrange a witnessed synthetic recovery with a qualifying operator. The local PostgreSQL restore drill in the activation pack is engineering evidence and does not satisfy this provider selection gate.
+
 Use the same [hosting request and recovery protocol](eTravel-hosting-rfp-and-recovery-protocol.md) for each qualifying candidate. Its procurement outcome table is also unfilled; drafting a request does not create a provider proposal.
 
 | Operator | Written proposal / date | Laos primary + secondary facility evidence | Support contract and incident hours | PostgreSQL/object backup and measured RPO/RTO | Procurement disposition |
