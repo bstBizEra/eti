@@ -447,7 +447,7 @@ export function App() {
             </button>
             <button
               className="language-button"
-              aria-label="Toggle Lao navigation preview"
+              aria-label={`${lao ? 'English' : 'ພາສາລາວ'} Toggle Lao navigation preview`}
               aria-pressed={lao}
               title="Lao navigation preview; forms remain in English"
               onClick={() => setLao(!lao)}

@@ -580,7 +580,9 @@ test('a full-size group renders only the selected QR page in both workflows', as
   }
 });
 
-test('group operator can submit and amend TeleTour on desktop and phone', async ({ page }) => {
+test('group operator can submit, review MoPS first and amend TeleTour on desktop and phone', async ({
+  page,
+}) => {
   await page.goto('/');
   await page.getByLabel('Demonstration account').selectOption({ label: 'Sone · tour operator' });
   await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
@@ -682,25 +684,45 @@ test('group operator can submit and amend TeleTour on desktop and phone', async 
   const first = await (await page.request.get(`/api/v1/cases/${c.id}`)).json();
   expect(first.tour.payload.entryBorder.id).toBe(String(borderCatalog.checkpoints[0].id));
   expect(first.tour.payload.itinerary[0].stayPlace.village.id).toBe(String(village.vid));
-  const reviewer = await request.newContext({ baseURL: 'http://127.0.0.1:5182' });
-  try {
-    await reviewer.post('/api/v1/auth/dev', {
-      headers: { Origin: 'http://127.0.0.1:5182' },
-      data: { userId: '00000000-0000-4000-8000-000000000003' },
-    });
-    const reviewerMe = await (await reviewer.get('/api/v1/me')).json();
-    const returned = await reviewer.post(`/api/v1/reviews/${first.tour.snapshotId}/decisions`, {
-      headers: { Origin: 'http://127.0.0.1:5182', 'X-CSRF-Token': reviewerMe.csrf },
-      data: {
-        snapshotHash: first.tour.snapshotHash,
-        outcome: 'RETURNED',
-        reason: 'Correct the roster',
-      },
-    });
-    expect(returned.ok(), await returned.text()).toBe(true);
-  } finally {
-    await reviewer.dispose();
-  }
+  await page
+    .getByLabel('Switch demonstration account')
+    .selectOption({ label: 'Kham · security reviewer' });
+  await page.goto('/#reviews');
+  await expect(page.getByRole('heading', { name: 'Security review desk' })).toBeVisible();
+  await page.getByLabel('Case reference').fill(c.reference);
+  await page.getByRole('button', { name: 'Find assigned case' }).click();
+  await page.getByRole('button').filter({ hasText: c.reference }).click();
+  await expect(page.getByLabel('Outcome', { exact: true })).toBeVisible();
+  await expect(page.getByText('MoCT has not decided this version.')).toBeVisible();
+  await expect(page.getByLabel('Outcome', { exact: true })).toHaveValue('');
+  const reviewAudit = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  expect(reviewAudit.violations.map((v) => v.id)).toEqual([]);
+  await page.getByLabel('Outcome', { exact: true }).selectOption('DEMO_APPROVED');
+  await page.getByLabel('Reason', { exact: true }).fill('Synthetic MoPS review first');
+  await page.getByRole('button', { name: 'Record immutable decision' }).click();
+  await expect(
+    page.getByText('An immutable decision has been recorded for this stage.'),
+  ).toBeVisible();
+  await page
+    .getByLabel('Switch demonstration account')
+    .selectOption({ label: 'Noy · tourism reviewer' });
+  await page.goto('/#reviews');
+  await expect(page.getByRole('heading', { name: 'Tourism review desk' })).toBeVisible();
+  await page.getByLabel('Case reference').fill(c.reference);
+  await page.getByRole('button', { name: 'Find assigned case' }).click();
+  await page.getByRole('button').filter({ hasText: c.reference }).click();
+  await expect(page.getByText('MoPS: Demo approved')).toBeVisible();
+  await expect(page.getByText('Synthetic MoPS review first')).toBeVisible();
+  await page.getByLabel('Outcome', { exact: true }).selectOption('RETURNED');
+  await page.getByLabel('Reason', { exact: true }).fill('Correct the roster');
+  await page.getByRole('button', { name: 'Record immutable decision' }).click();
+  await page
+    .getByLabel('Switch demonstration account')
+    .selectOption({ label: 'Sone · tour operator' });
+  await page.goto('/#overview');
+  await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
   await page.goto('/#tour/' + c.id);
   await expect(tour.getByLabel('Entry · Border of Access')).toHaveValue(
     String(borderCatalog.checkpoints[0].id),

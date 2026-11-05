@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ListChecks, ChevronRight, Check, ArrowLeft, FileCheck2 } from 'lucide-react';
-import { api, date, type ReviewPage, type ActionProps } from './lib';
+import { api, date, label, type ReviewPage, type ActionProps } from './lib';
 import { Field, Badge, PageHeading } from './components';
 export function ReviewWorkspace({
   page,
@@ -23,15 +23,17 @@ export function ReviewWorkspace({
     [draftReference, setDraftReference] = useState(page.reference),
     [decisionRecorded, setDecisionRecorded] = useState(false),
     [reason, setReason] = useState(''),
-    [outcome, setOutcome] = useState('DEMO_APPROVED');
+    [outcome, setOutcome] = useState('');
   const review = reviews.find((r) => r.id === selected);
+  const otherDecision = review?.decisions.find((d) => d.stage !== me.role);
   useEffect(() => {
     setReason('');
-    setOutcome('DEMO_APPROVED');
+    setOutcome('');
   }, [selected]);
   const decided = review?.decisions.some((d) => d.stage === me.role),
     stageReady =
       me.role === 'tourism' ||
+      review?.purpose === 'teletour' ||
       review?.decisions.some((d) => d.stage === 'tourism' && d.outcome === 'DEMO_APPROVED');
   return (
     <>
@@ -184,6 +186,29 @@ export function ReviewWorkspace({
                 <strong>Demonstration review</strong>
                 <span>This action does not record an official ministry approval.</span>
               </div>
+              <section className="stage-trail" aria-label="Other ministry decision">
+                <h3>Other ministry stage</h3>
+                {otherDecision ? (
+                  <>
+                    <p>
+                      <strong>
+                        {otherDecision.stage === 'tourism' ? 'MoCT' : 'MoPS'}:{' '}
+                        {label(otherDecision.outcome)}
+                      </strong>{' '}
+                      ·{' '}
+                      <time dateTime={otherDecision.createdAt}>
+                        {new Date(otherDecision.createdAt).toLocaleString('en-GB', {
+                          timeZone: 'Asia/Vientiane',
+                        })}{' '}
+                        ICT
+                      </time>
+                    </p>
+                    <p>{otherDecision.reason}</p>
+                  </>
+                ) : (
+                  <p>{me.role === 'tourism' ? 'MoPS' : 'MoCT'} has not decided this version.</p>
+                )}
+              </section>
               {decided ? (
                 <p className="success-copy">
                   <Check size={17} />
@@ -206,7 +231,10 @@ export function ReviewWorkspace({
                   }}
                 >
                   <Field label="Outcome">
-                    <select value={outcome} onChange={(e) => setOutcome(e.target.value)}>
+                    <select required value={outcome} onChange={(e) => setOutcome(e.target.value)}>
+                      <option value="" disabled>
+                        Choose an outcome
+                      </option>
                       <option value="DEMO_APPROVED">Approve demonstration</option>
                       <option value="RETURNED">Request correction</option>
                       <option value="REJECTED">Reject submission</option>
@@ -272,13 +300,13 @@ export function ReviewWorkspace({
               <span className="empty-icon">
                 <ListChecks size={29} />
               </span>
-              <h3>
+              <h2>
                 {page.total
                   ? 'No versions on this page'
                   : page.reference
                     ? 'No assigned case matches this reference'
                     : 'You’re all caught up'}
-              </h3>
+              </h2>
               <p>
                 {page.total
                   ? 'Use Previous to return to assigned versions.'

@@ -839,7 +839,7 @@ main#main-content {
   border-radius: 50%;
   margin: 0 auto 18px;
 }
-.empty-state h3 {
+.empty-state :is(h2, h3) {
   font-size: 16px;
   letter-spacing: -0.3px;
 }
@@ -1572,6 +1572,21 @@ main#main-content {
 .decision-panel > p {
   font-size: 13px;
 }
+.stage-trail {
+  border-block: 1px solid var(--line);
+  margin: 16px 0;
+  padding: 12px 0;
+}
+.stage-trail h3 {
+  font-size: 13px;
+  margin: 0 0 6px;
+}
+.stage-trail p {
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 4px 0;
+  overflow-wrap: anywhere;
+}
 .review-timeline {
   margin-top: 22px;
 }
@@ -2094,7 +2109,7 @@ main#main-content {
   .empty-state {
     padding: 32px 18px;
   }
-  .empty-state h3 {
+  .empty-state :is(h2, h3) {
     font-size: 15px;
   }
   .empty-state p {

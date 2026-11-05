@@ -1151,6 +1151,7 @@ export class Platform {
       case_id: string;
       version: number;
       stage: string;
+      purpose: 'insurance' | 'teletour';
       payload: string;
       snapshot_hash: string;
     }[],
@@ -1165,6 +1166,7 @@ export class Platform {
         reference: p.reference,
         version: row.version,
         stage: row.stage,
+        purpose: row.purpose,
         payload: reviewerProjection(p.application),
         snapshotHash: row.snapshot_hash,
         decisions,

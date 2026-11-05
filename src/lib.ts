@@ -21,6 +21,7 @@ export type Review = {
   caseId: string;
   version: number;
   stage: string;
+  purpose: 'insurance' | 'teletour';
   snapshotHash: string;
   decisions: CaseDetail['decisions'];
   payload: Omit<
