@@ -6,6 +6,8 @@ Target operating model: a Lao government travel service led by the Ministry of C
 
 Group demonstration: start with insurance or a separate versioned TeleTour plan using one shared roster. Choose a placeholder insurer and proposed package, simulate payment, and submit the TeleTour plan for local officer review; synthetic bind is available only after the current review stages approve the matching roster. Each group traveller receives a case-scoped QR with independent synthetic insurance and TeleTour statuses. The QR does not prove coverage or a permit.
 
+Synthetic TeleTour review accepts the tourism and security decisions in either order on the same submitted snapshot. Its demonstration status becomes approved only after both stages approve. This models the proposed parallel review and joint decision; it creates no official authorization and does not establish a ministry delegation.
+
 ## Run locally
 
 Requires Node.js 24 and PostgreSQL 17 binaries. Windows setup detects the Laragon PostgreSQL installation; set `PG_BIN` for another installation.

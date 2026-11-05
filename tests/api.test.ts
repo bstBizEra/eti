@@ -381,7 +381,13 @@ test('QA-11/13/16/17/18/22 scoped group review and demonstration fulfilment pres
     outcome: 'DEMO_APPROVED',
     reason: 'Synthetic review completed',
   };
-  await send(security, 'post', `/reviews/${tour.snapshotId}/decisions`, decision).expect(409);
+  await send(security, 'post', `/reviews/${tour.snapshotId}/decisions`, decision).expect(201);
+  assert.equal(
+    (await send(operator, 'post', '/verification/check', { token }).expect(201)).body.teletour
+      .status,
+    'TOURISM_REVIEW',
+  );
+  await send(operator, 'post', `/cases/${c.id}/simulate-bind`, bind).expect(409);
   const queue = (await tourism.agent.get('/api/v1/reviews').expect(200)).body,
     assigned = queue.find((r: { id: string }) => r.id === tour.snapshotId);
   assert.equal(assigned.payload.travellers[0].documentNumber, undefined);
@@ -398,8 +404,7 @@ test('QA-11/13/16/17/18/22 scoped group review and demonstration fulfilment pres
   await send(other, 'post', `/reviews/${tour.snapshotId}/decisions`, decision).expect(403);
   await send(tourism, 'post', `/reviews/${tour.snapshotId}/decisions`, decision).expect(201);
   await send(tourism, 'post', `/reviews/${tour.snapshotId}/decisions`, decision).expect(409);
-  await send(operator, 'post', `/cases/${c.id}/simulate-bind`, bind).expect(409);
-  await send(security, 'post', `/reviews/${tour.snapshotId}/decisions`, decision).expect(201);
+  await send(security, 'post', `/reviews/${tour.snapshotId}/decisions`, decision).expect(409);
   assert.equal(
     (await operator.agent.get(`/api/v1/cases/${c.id}`).expect(200)).body.demoBindReady,
     true,
@@ -526,6 +531,35 @@ test('TeleTour-first freezes the shared roster and insurance can follow during r
   assert.equal(paid.insurance.status, 'ISSUANCE_PENDING');
   assert.equal(paid.teletour.status, 'TOURISM_REVIEW');
   assert.equal(paid.noCoverage, true);
+});
+
+test('TeleTour-only parallel reviews allow security first but require both decisions', async () => {
+  const operator = await actor(2),
+    tourism = await actor(3),
+    security = await actor(4);
+  const tour = await submitTour(operator, await create(operator, 'group'));
+  const decision = {
+    snapshotHash: tour.tour.snapshotHash,
+    outcome: 'DEMO_APPROVED',
+    reason: 'Synthetic parallel review',
+  };
+  await send(security, 'post', `/reviews/${tour.tour.snapshotId}/decisions`, decision).expect(201);
+  const pending = (await operator.agent.get(`/api/v1/cases/${tour.id}`).expect(200)).body;
+  assert.equal(pending.tour.status, 'TOURISM_REVIEW');
+  assert.equal(pending.demoBindReady, false);
+  assert.equal(pending.quotes.length, 0);
+  await send(tourism, 'post', `/reviews/${tour.tour.snapshotId}/decisions`, decision).expect(201);
+  const approved = (await operator.agent.get(`/api/v1/cases/${tour.id}`).expect(200)).body;
+  assert.equal(approved.tour.status, 'DEMO_APPROVED');
+  assert.equal(approved.snapshotId, null);
+  const verified = (
+    await send(operator, 'post', '/verification/check', {
+      token: tour.verification[0].token,
+    }).expect(201)
+  ).body;
+  assert.equal(verified.teletour.status, 'DEMO_APPROVED');
+  assert.equal(verified.noPermit, true);
+  assert.equal(verified.insurance.status, 'NOT_STARTED');
 });
 
 test('officer queue reaches assignments beyond the first hundred without exposing identity fields', async () => {

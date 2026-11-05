@@ -353,9 +353,11 @@ export class Platform {
   private tourStatus(decisions: Decision[]): string {
     if (decisions.some((d) => d.outcome === 'REJECTED')) return 'REJECTED';
     if (decisions.some((d) => d.outcome === 'RETURNED')) return 'RETURNED';
-    if (decisions.some((d) => d.stage === 'security' && d.outcome === 'DEMO_APPROVED'))
-      return 'DEMO_APPROVED';
-    return decisions.some((d) => d.stage === 'tourism') ? 'SECURITY_REVIEW' : 'TOURISM_REVIEW';
+    if (!decisions.some((d) => d.stage === 'tourism' && d.outcome === 'DEMO_APPROVED'))
+      return 'TOURISM_REVIEW';
+    return decisions.some((d) => d.stage === 'security' && d.outcome === 'DEMO_APPROVED')
+      ? 'DEMO_APPROVED'
+      : 'SECURITY_REVIEW';
   }
   private async latestTour(db: PoolClient, caseId: string) {
     return (
@@ -1197,6 +1199,7 @@ export class Platform {
       if (decisions.some((d) => d.stage === ctx.role))
         fail(409, 'ALREADY_DECIDED', 'This stage already has an immutable decision.');
       if (
+        row.purpose !== 'teletour' &&
         ctx.role === 'security' &&
         !decisions.some((d) => d.stage === 'tourism' && d.outcome === 'DEMO_APPROVED')
       )
