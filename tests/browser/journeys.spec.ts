@@ -73,7 +73,11 @@ test('individual application to demonstration evidence, responsive and accessibl
   await page.getByLabel('I confirm the listed travellers').check();
   await page.getByRole('button', { name: 'Accept demonstration terms' }).click();
   await expect(page.getByRole('button', { name: 'Create demonstration payment' })).toBeVisible();
-  await page.getByRole('radio', { name: /Card/ }).check();
+  for (const name of ['Visa', 'Mastercard', 'Alipay', 'WeChat Pay', 'Lao LAPNet']) {
+    const option = page.getByRole('radio', { name: new RegExp(`^${name} `) });
+    await option.check();
+    await expect(option).toBeChecked();
+  }
   await page.getByRole('radio', { name: /Lao QR/ }).check();
   // A second tab can quote again before the accepted first quote creates its payment.
   const me = await (await page.request.get('/api/v1/me')).json();
@@ -83,7 +87,7 @@ test('individual application to demonstration evidence, responsive and accessibl
   });
   expect(secondQuote.ok()).toBe(true);
   await page.getByRole('button', { name: 'Create demonstration payment' }).click();
-  await expect(page.getByText('Method: LAO QR')).toBeVisible();
+  await expect(page.getByText('Method: Lao QR')).toBeVisible();
   await page.getByRole('button', { name: 'Simulate successful payment' }).click();
   await page.getByRole('button', { name: 'Run demonstration bind' }).click();
   await expect(page.getByText('Demo complete', { exact: true })).toBeVisible();

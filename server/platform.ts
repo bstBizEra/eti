@@ -1338,7 +1338,10 @@ export class Platform {
     roles(ctx, ['customer', 'submitter']);
     this.demo();
     const body = z
-      .object({ idempotencyKey: uuid, method: z.enum(['card', 'lao_qr']) })
+      .object({
+        idempotencyKey: uuid,
+        method: z.enum(['card', 'lao_qr', 'visa', 'mastercard', 'alipay', 'wechat', 'lapnet']),
+      })
       .strict()
       .parse(input);
     return this.db.tx(ctx, async (db) => {

@@ -2001,6 +2001,53 @@ test('QA-16 unknown and declined simulation never produce downloadable coverage'
   }
 });
 
+test('requested local payment methods persist only one synthetic intent per quote', async () => {
+  const customer = await actor(1);
+  for (const method of ['lao_qr', 'visa', 'mastercard', 'alipay', 'wechat', 'lapnet']) {
+    const c = await submit(customer, await create(customer));
+    const q = (
+      await send(customer, 'post', `/cases/${c.id}/quotes`, {
+        productId: 'gold-demo',
+        insurerId: 'demo-a',
+      }).expect(201)
+    ).body.quotes[0];
+    await send(customer, 'post', `/quotes/${q.id}/accept`, {
+      termsVersion: q.termsVersion,
+      accepted: true,
+    }).expect(201);
+    const key = randomUUID();
+    const first = (
+      await send(customer, 'post', `/quotes/${q.id}/payment`, {
+        idempotencyKey: key,
+        method,
+      }).expect(201)
+    ).body;
+    const retry = (
+      await send(customer, 'post', `/quotes/${q.id}/payment`, {
+        idempotencyKey: key,
+        method,
+      }).expect(201)
+    ).body;
+    assert.equal(first.id, retry.id);
+    assert.equal(first.method, method);
+    assert.equal(first.synthetic, true);
+    assert.equal(first.status, 'PENDING');
+    assert.equal(
+      (await db.pool.query('SELECT count(*)::int AS count FROM payments WHERE quote_id=$1', [q.id]))
+        .rows[0].count,
+      1,
+    );
+    await send(customer, 'post', `/quotes/${q.id}/payment`, {
+      idempotencyKey: randomUUID(),
+      method: method === 'visa' ? 'mastercard' : 'visa',
+    }).expect(409);
+  }
+  await send(customer, 'post', '/quotes/00000000-0000-4000-8000-000000000000/payment', {
+    idempotencyKey: randomUUID(),
+    method: 'unknown',
+  }).expect(400);
+});
+
 test('QA-23 payment transition racing revision preserves a single current version', async () => {
   const a = await actor(1),
     c = await submit(a, await create(a));

@@ -173,7 +173,8 @@ export type Payment = {
   id: string;
   quoteId: string;
   status: string;
-  method: 'card' | 'lao_qr' | 'legacy_demo';
+  method:
+    'card' | 'lao_qr' | 'visa' | 'mastercard' | 'alipay' | 'wechat' | 'lapnet' | 'legacy_demo';
   amountMinor: number;
   currency: string;
   synthetic: boolean;

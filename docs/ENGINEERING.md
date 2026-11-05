@@ -12,6 +12,76 @@ Standalone responsive web is the confirmed first channel. React + TypeScript, Ne
 
 Each stage records implemented tests and remaining gaps here or in the test output, rather than another process document. No production launch is claimed while stage 5 is open.
 
+## Complete local demonstration implementation plan · 6 November 2026
+
+> **For agentic workers:** Execute the checked tasks below one at a time with `superpowers:executing-plans` or `superpowers:subagent-driven-development`. Each task needs a failing regression first, a passing implementation, verification and review.
+
+**Goal:** Complete the customer and officer web journeys on an isolated local database with simulated partners and clearly nonofficial sample outputs.
+
+**Architecture:** Extend the existing modular React/NestJS/PostgreSQL app and its purpose-scoped data model. Keep local registration, simulation and sample artifacts behind the development-only guard; production remains unable to issue or pay. Preserve separate insurance, payment, insurer and telex decisions.
+
+**Tech Stack:** Node.js 24, React 19, NestJS 12, PostgreSQL 17, Playwright. **Spec:** [complete local demo design](superpowers/specs/2026-11-06-etravel-complete-local-demo-design.md), reconciled with the [UX flow](UX_Flow_Design_System.md) and [decision register](Decision_Register.md).
+
+### Global constraints
+
+- Use fictional local fixtures only. No real insurer, merchant, ministry, KYC, mail or hospital endpoint; no card entry or payable QR.
+- Require identity, selected tenant, object/field purpose grant, RLS and audit for every new sensitive read/write. Test another tenant and a wrong-purpose officer against each new artifact.
+- Gate local-only operations on `DEV_LOGIN` and nonproduction mode, plus existing loopback, Origin and CSRF checks. Production configuration must continue to expose no synthetic products or actions.
+- Treat input, CSV/XLSX, PDF requests, filenames and network parameters as hostile: enforce byte, row, field and decompression bounds; validate schema and ownership before allocating or writing; never build a filesystem path from a user-supplied name; make duplicate requests idempotent under concurrency.
+- Preserve immutable submitted versions and hashes; a pending, failed, unknown or stale external simulation cannot advance issuance. Never print raw identity numbers, KYC values, credentials or document contents in logs or audit text.
+- Use project components before introducing new UI. Check Lao text, 320px reflow, keyboard, light/dark contrast, detector, critique, polish and four Lighthouse accessibility runs for each new page or interaction, as required by the project UI instructions.
+
+### Review focus
+
+1. A second tenant or wrong-purpose officer requesting a sample document gets no content and no existence leak; test the API before adding download links.
+2. A stale telex version or changed insured set cannot reuse decisions, bind or a sample number; test the changed-version and duplicate-action paths.
+3. A 2 MB XLSX with compressed expansion or 10,001 rows is rejected without partial case changes; test both boundaries and an errorful selected-valid-row commit.
+4. Changing a quote or amount after terms acceptance returns to review rather than reusing payment consent; test expiry and amount mismatch.
+5. A synthetic sample PDF or status is never presented as real coverage or a government permit; test the marker and production-mode absence.
+
+### Task 1: Reconcile the proposed catalogue and payment choices
+
+**Files:** `shared/products.ts`, `shared/contracts.ts`, `server/platform.ts`, a new compatible file in `server/migrations/`, `src/Applications.tsx`, `tests/domain.test.ts`, `tests/api.test.ts`, `tests/browser/journeys.spec.ts`.
+
+- [ ] Add a domain regression that expects `priceFor('platinum-demo', '2026-12-01', '2026-12-15', 1) === 133670000` and the 32-day counterpart `=== 199670000`, while 4–7 and 8–14 day values stay unchanged. Run the focused domain test and see RED; the current reference returns `51500000` and `74600000`.
+- [ ] Change only the two synthetic catalogue amounts and clarify their proposal version; leave signed/live price activation untouched. Run the focused domain test and see PASS.
+- [ ] Add API/browser regressions for distinct simulated Lao QR, Visa, Mastercard, Alipay, WeChat and LAPNet choices, each persisted as a method with no credentials/payable code, plus unknown-method and duplicate-intent negatives. Run focused checks RED, then extend the existing payment method type, database constraint, API validation and single-choice UI. Run focused checks PASS and commit.
+
+### Task 2: Local registration, KYC exercise and complete profiles
+
+**Files:** `server/app.ts`, `server/auth.ts`, `server/platform.ts`, `server/migrations/`, `shared/contracts.ts`, `src/App.tsx`, `src/Profile.tsx`, project components, `tests/api.test.ts`, `tests/browser/journeys.spec.ts`.
+
+- [ ] Add failing API tests for a new local individual and agency account, concurrent duplicate registration, wrong-origin/CSRF access, cross-tenant profile denial and a production-mode refusal. Add a browser test from registration through synthetic KYC and profile update.
+- [ ] Implement local-only account creation with a new isolated tenant and explicit role; store a separate versioned `DEMO_PENDING`/`DEMO_COMPLETE` KYC exercise without real identity-document upload or licence verification. Add Lao/English names, address/location and agency licence/expiry to versioned profile fields. Submitted case snapshots retain their earlier values. Run focused API/browser checks and commit.
+
+### Task 3: Traveller fields, places and bounded 10,000-row import
+
+**Files:** `shared/contracts.ts`, `server/domain.ts`, `server/platform.ts`, `src/Applications.tsx`, `src/manifest-worker.ts`, `src/references.tsx`, `tests/domain.test.ts`, `tests/api.test.ts`, `tests/browser/journeys.spec.ts`.
+
+- [ ] Add RED tests for optional gender, per-snapshot insured ordinal, optional multiple travel places, 10,000 valid travellers under 2,000,000 bytes, 10,001-row/oversize rejection, XLSX expansion limits and atomic selected-valid-row application. Preserve the old four-column CSV/XLSX template and old snapshots.
+- [ ] Extend schema, parser, bounded paging and form using existing patterns; keep optional places informational and never use them as eligibility. Run focused checks, full `npm run verify` and browser checks; commit.
+
+### Task 4: Sample insurance output and status/help
+
+**Files:** `server/platform.ts`, `server/app.ts`, `server/migrations/`, `src/Applications.tsx`, `src/Verification.tsx`, `src/App.tsx`, `tests/api.test.ts`, `tests/browser/journeys.spec.ts`.
+
+- [ ] Add RED tests for exactly one watermarked individual sample number/PDF after the current simulated payment and bind. Deny pending/declined/stale cases and other tenants. Check PDF content marker, audit and no live-mode route. Task 5 extends the same interface to groups after joint telex issuance exists.
+- [ ] Reuse the current evidence and QR model for owner-scoped, nonofficial sample output. Show separate insurance/telex status, timestamp, next action, in-app notification/exception state and informational support/Hospital views without fabricated network entries. Run focused tests and commit.
+
+### Task 5: Joint telex sample and officer activity
+
+**Files:** `server/platform.ts`, `server/app.ts`, `server/migrations/`, `src/Reviews.tsx`, `src/Applications.tsx`, `tests/api.test.ts`, `tests/browser/journeys.spec.ts`.
+
+- [ ] Add RED tests for MoPS-first and MoCT-first approvals, separate same-version endorsements, explicit local `DEMO_FREE` record, one sample authorization, concurrent duplicate endorsement, return/rejection, and a telex-only case with no quote. Add wrong-role, stale-version and cross-tenant negatives. Add a group sample insurance test that remains pending until the current joint telex sample and matching payment/bind exist.
+- [ ] Implement the minimal version-bound endorsement and sample artifact record, then extend Task 4's owner-scoped sample insurance interface to eligible groups. Show assigned officer activity, scoped manifest search/paging and applicant tracker without raw passport or KYC data. Keep stage, status, age and assignment filters local to the reviewer grant; never imply an unapproved statutory jurisdiction. Preserve paid/issued amendment locks. Run focused tests and commit.
+
+### Task 6: End-to-end release check and review
+
+- [ ] Run `npm run db:setup`, `npm run verify`, `npm run test:browser`, `npm run format:check`, `git diff --check` and the synthetic restore drill against the isolated local database. Check all customer/officer paths in the running browser, including phone, keyboard and accessibility states. Stop local processes afterward.
+- [ ] Review the full branch against this spec, fix actionable findings, record exact commit and hosted CI for the changed PR head, and leave all live activation rows pending. Human PR approval remains a separate gate.
+
+**Plan preflight:** The current reference build returns `51500000` and `74600000` minor units for the two long Platinum bands; matching-band arithmetic gives the expected `133670000` and `199670000`. The test harness accepts focused browser `--grep` and creates disposable PostgreSQL databases; full `npm run verify` and the prior hosted browser suite passed at head `439d06f`. Test inputs with non-ASCII characters will be written as preserved escapes and byte-checked before commits. No extra live configuration or integration is part of this plan.
+
 **Current local checkpoint · TeleTour vehicle consolidation · 20 October 2026:** Independent whole-PR review found a P3 draft-UX trap: after splitting 1,000 travellers across two vehicles, increasing the first vehicle to 1,000 seats disabled bulk reassignment and blocked removal of the assigned second vehicle. The roster-order action now accepts any valid total seat capacity, replaces draft assignments and removes vehicles left empty. It remains mounted with one vehicle to retain keyboard focus, and a live status announces the removal count. Operators review the result before immutable submission; server-side membership and capacity checks remain authoritative. The 21-person desktop/phone journey consolidates an assigned 20+1 split with Enter, checks focus and announcement, then restores and submits the split. Focused browser **PASS** (2/2), `npm run verify` **PASS** (58 checks, type checks and build), full `npm run test:browser` **PASS** (34/34), and `graphify update .` **PASS** with existing SQL-parser and zero-node warnings. Independent read-only re-review found no remaining actionable P1–P3; reviewer runtime checks **NOT_RUN**. `npm run format:check` and `git diff --check` **PASS**. [Hosted Verify eTravel run 39301371997](https://github.com/bstBizEra/eti/actions/runs/39301371997) **PASS** on exact code/test commit `36edcae1d714391873b44d4392bfb63bed9c21ad`, including migration, formatting, 58 checks and build, synthetic container/startup, restore, dependency audit and 34 desktop/phone browser journeys. No schema, partner contract, import cap or live authority changed; rollback is this editor, browser-check and checkpoint increment. PR #4 stays draft, and ADR-008/009/011 and accountable acceptance remain **PENDING**.
 
 **Text-spacing reflow check · 20 October 2026:** The existing 320 CSS-pixel insurance and TeleTour browser journey now applies user text spacing (1.5 line height, 2em paragraph spacing, 0.12em letter spacing and 0.16em word spacing), verifies the override persists on both routes, and checks representative form controls and page width. Focused desktop/phone browser **PASS** (2/2); `npm run verify` **PASS** (58 checks, type checks and build); full `npm run test:browser` **PASS** (34/34); `npm run format:check`, `git diff --check` and `graphify update .` **PASS** (existing SQL-parser and zero-node graph warnings). An independent read-only reviewer found no actionable P1–P3 in the test delta; reviewer browser/database execution **NOT_RUN**. [Hosted Verify eTravel run 39322093589](https://github.com/bstBizEra/eti/actions/runs/39322093589) **PASS** on exact code/test commit `6d14c4ec2550aa24e4e0d55c3bbc52eca126ea16`, including migration, formatting, verification, container/startup, restore, dependency audit and 34 desktop/phone browser checks. This sampled check does not establish that every label or paragraph is unclipped, actual browser zoom, screen-reader use, physical-device acceptance or full WCAG 1.4.12 conformance. It changes no application behavior or live authority. Accountable acceptance remains **PENDING**; PR #4 stays draft. Rollback is this browser assertion and checkpoint entry.

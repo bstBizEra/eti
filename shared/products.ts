@@ -36,8 +36,8 @@ export const products = [
     bands: [
       { minDays: 4, maxDays: 7, amountMinor: 21250000 },
       { minDays: 8, maxDays: 14, amountMinor: 35000000 },
-      { minDays: 15, maxDays: 30, amountMinor: 51500000 },
-      { minDays: 31, maxDays: 60, amountMinor: 74600000 },
+      { minDays: 15, maxDays: 30, amountMinor: 133670000 },
+      { minDays: 31, maxDays: 60, amountMinor: 199670000 },
     ],
     features: [
       'Proposed sum insured: LAK 598,310,000',
@@ -51,7 +51,7 @@ export const products = [
     ],
     exclusions:
       'Proposed limits only. Actual coverage, exclusions, age eligibility and policy wording require insurer approval.',
-    termsVersion: 'proposed-2026-06-11',
+    termsVersion: 'proposed-2026-11-06-matching-bands',
     synthetic: true,
   },
 ];

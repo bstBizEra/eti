@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { eligibleProducts, priceFor } from '../shared/products.js';
+import { eligibleProducts, priceFor, products } from '../shared/products.js';
 import {
   validateSubmission,
   validateInsuranceSubmission,
@@ -318,4 +318,15 @@ test('proposed package bands use inclusive travel days and keep Platinum unavail
   assert.deepEqual(eligibleProducts('2026-12-01', '2027-01-30'), []);
   assert.equal(priceFor('gold-demo', '2026-12-02', '2026-12-01', 1), null);
   assert.deepEqual(eligibleProducts('2026-02-30', '2026-03-02'), []);
+});
+test('long Platinum demonstration bands use the matching Gold duration proposal', () => {
+  assert.equal(
+    products.find((product) => product.id === 'platinum-demo')?.termsVersion,
+    'proposed-2026-11-06-matching-bands',
+  );
+  assert.equal(priceFor('platinum-demo', '2026-12-01', '2026-12-04', 1), 21250000);
+  assert.equal(priceFor('platinum-demo', '2026-12-01', '2026-12-08', 1), 35000000);
+  assert.equal(priceFor('platinum-demo', '2026-12-01', '2026-12-15', 1), 133670000);
+  assert.equal(priceFor('platinum-demo', '2026-12-01', '2027-01-01', 1), 199670000);
+  assert.equal(priceFor('platinum-demo', '2026-12-01', '2026-12-15', 2), 267340000);
 });

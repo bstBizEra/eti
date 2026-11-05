@@ -206,7 +206,9 @@ export function ApplicationDetail({
   // shortcut: draft plan choice is local until quoted; persist it when approved product terms exist.
   const [attested, setAttested] = useState(false),
     [accepted, setAccepted] = useState(false),
-    [paymentMethod, setPaymentMethod] = useState<'card' | 'lao_qr'>('lao_qr'),
+    [paymentMethod, setPaymentMethod] = useState<
+      'lao_qr' | 'visa' | 'mastercard' | 'alipay' | 'wechat' | 'lapnet'
+    >('lao_qr'),
     [insurerId, setInsurerId] = useState('demo-a'),
     [productId, setProductId] = useState('gold-demo'),
     [bindOutcome, setBindOutcome] = useState('confirm'),
@@ -498,35 +500,33 @@ export function ApplicationDetail({
                     <>
                       <fieldset className="payment-methods">
                         <legend>Choose one payment method · demonstration</legend>
-                        <label>
-                          <input
-                            type="radio"
-                            name="paymentMethod"
-                            value="card"
-                            checked={paymentMethod === 'card'}
-                            onChange={() => setPaymentMethod('card')}
-                          />
-                          <span>
-                            <strong>Card</strong>
-                            <small>No card details are collected here.</small>
-                          </span>
-                        </label>
-                        <label>
-                          <input
-                            type="radio"
-                            name="paymentMethod"
-                            value="lao_qr"
-                            checked={paymentMethod === 'lao_qr'}
-                            onChange={() => setPaymentMethod('lao_qr')}
-                          />
-                          <span>
-                            <strong>Lao QR</strong>
-                            <small>No payable QR is generated.</small>
-                          </span>
-                        </label>
+                        {(
+                          [
+                            ['lao_qr', 'Lao QR', 'No payable QR is generated.'],
+                            ['visa', 'Visa', 'No card details are collected.'],
+                            ['mastercard', 'Mastercard', 'No card details are collected.'],
+                            ['alipay', 'Alipay', 'No wallet is contacted.'],
+                            ['wechat', 'WeChat Pay', 'No wallet is contacted.'],
+                            ['lapnet', 'Lao LAPNet', 'No network payment is requested.'],
+                          ] as const
+                        ).map(([value, label, note]) => (
+                          <label key={value}>
+                            <input
+                              type="radio"
+                              name="paymentMethod"
+                              value={value}
+                              checked={paymentMethod === value}
+                              onChange={() => setPaymentMethod(value)}
+                            />
+                            <span>
+                              <strong>{label}</strong>
+                              <small>{note}</small>
+                            </span>
+                          </label>
+                        ))}
                       </fieldset>
                       <p className="muted">
-                        No payable QR is created and no card details are collected.
+                        This simulation never moves money or contacts a bank or wallet.
                       </p>
                       <button
                         className="button primary"
@@ -548,11 +548,18 @@ export function ApplicationDetail({
                       <Badge value={payment.status} />
                       <p className="muted">
                         Method:{' '}
-                        {payment.method === 'lao_qr'
-                          ? 'LAO QR'
-                          : payment.method === 'card'
-                            ? 'Card'
-                            : 'Legacy demonstration'}
+                        {
+                          {
+                            lao_qr: 'Lao QR',
+                            visa: 'Visa',
+                            mastercard: 'Mastercard',
+                            alipay: 'Alipay',
+                            wechat: 'WeChat Pay',
+                            lapnet: 'Lao LAPNet',
+                            card: 'Legacy card demonstration',
+                            legacy_demo: 'Legacy demonstration',
+                          }[payment.method]
+                        }
                       </p>
                       {payment.status === 'PENDING' ? (
                         <div className="simulation-controls">
