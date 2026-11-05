@@ -66,7 +66,14 @@ export function App() {
       failed?: boolean;
     } | null>(null),
     [revision, setRevision] = useState(0),
-    [lao, setLao] = useState(false);
+    [lao, setLao] = useState(false),
+    [registrationCsrf, setRegistrationCsrf] = useState<string | null>(null),
+    [registration, setRegistration] = useState({
+      handle: '',
+      name: '',
+      kind: 'individual' as 'individual' | 'agency',
+      agencyName: '',
+    });
   const workspaceKey = me ? `${me.userId}:${me.tenantId}:${me.role}` : '';
   const casePage = casePageState?.key === workspaceKey ? casePageState : null;
   const tourPage = tourPageState?.key === workspaceKey ? tourPageState : null;
@@ -208,6 +215,21 @@ export function App() {
       if (!verificationRoute) location.hash = 'overview';
     });
   }
+  async function register() {
+    if (!registrationCsrf) return;
+    await act(async () => {
+      await api('/auth/register', { csrf: registrationCsrf, tenantId: '' }, 'POST', {
+        handle: registration.handle,
+        name: registration.name,
+        kind: registration.kind,
+        ...(registration.kind === 'agency' ? { agencyName: registration.agencyName } : {}),
+      });
+      const user = await api<Me>('/me', null);
+      setMe(user);
+      setRegistrationCsrf(null);
+      location.hash = 'overview';
+    });
+  }
   async function logout() {
     await act(async () => {
       let credentials: Pick<Me, 'csrf' | 'tenantId'> | null = null;
@@ -308,6 +330,90 @@ export function App() {
                     ))}
                   </select>
                 </label>
+                {registrationCsrf ? (
+                  <form
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      void register();
+                    }}
+                  >
+                    <label className="field">
+                      <span>Local account handle</span>
+                      <input
+                        required
+                        pattern="[a-z][a-z0-9_-]{2,39}"
+                        maxLength={40}
+                        value={registration.handle}
+                        onChange={(event) =>
+                          setRegistration({ ...registration, handle: event.target.value })
+                        }
+                      />
+                    </label>
+                    <label className="field">
+                      <span>Your name</span>
+                      <input
+                        required
+                        minLength={2}
+                        maxLength={160}
+                        value={registration.name}
+                        onChange={(event) =>
+                          setRegistration({ ...registration, name: event.target.value })
+                        }
+                      />
+                    </label>
+                    <label className="field">
+                      <span>Workspace type</span>
+                      <select
+                        value={registration.kind}
+                        onChange={(event) =>
+                          setRegistration({
+                            ...registration,
+                            kind: event.target.value as 'individual' | 'agency',
+                          })
+                        }
+                      >
+                        <option value="individual">Individual traveller</option>
+                        <option value="agency">Travel agency</option>
+                      </select>
+                    </label>
+                    {registration.kind === 'agency' && (
+                      <label className="field">
+                        <span>Agency name</span>
+                        <input
+                          required
+                          minLength={2}
+                          maxLength={160}
+                          value={registration.agencyName}
+                          onChange={(event) =>
+                            setRegistration({ ...registration, agencyName: event.target.value })
+                          }
+                        />
+                      </label>
+                    )}
+                    <p className="muted">
+                      Local exercise only. No identity or licence is verified.
+                    </p>
+                    <button className="button primary full" disabled={busy}>
+                      Create demonstration workspace
+                    </button>
+                  </form>
+                ) : (
+                  <button
+                    className="button secondary full"
+                    disabled={busy}
+                    onClick={() =>
+                      void act(
+                        async () =>
+                          setRegistrationCsrf(
+                            (await api<{ csrf: string }>('/auth/register', null)).csrf,
+                          ),
+                        false,
+                      )
+                    }
+                  >
+                    Create local account
+                  </button>
+                )}
               </>
             ) : (
               <a className="button primary full" href="/api/v1/auth/login">

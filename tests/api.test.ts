@@ -2166,6 +2166,171 @@ test('PR-02 versioned profiles enforce membership, encryption, stale writes and 
   );
 });
 
+test('local registration isolates individual and agency accounts and versions synthetic KYC', async () => {
+  const handle = `demo_${randomUUID().slice(0, 8)}`;
+  const individual = request.agent(app.getHttpServer());
+  const challenge = (await individual.get('/api/v1/auth/register').expect(200)).body;
+  const registration = { handle, name: 'Synthetic New Traveller', kind: 'individual' };
+  await individual
+    .post('/api/v1/auth/register')
+    .set('Origin', 'http://wrong.invalid')
+    .set('X-CSRF-Token', challenge.csrf)
+    .send(registration)
+    .expect(403);
+  await individual
+    .post('/api/v1/auth/register')
+    .set('Origin', origin)
+    .send(registration)
+    .expect(403);
+  const registered = await individual
+    .post('/api/v1/auth/register')
+    .set('Origin', origin)
+    .set('X-CSRF-Token', challenge.csrf)
+    .send(registration)
+    .expect(201);
+  assert.equal(registered.body.role, 'customer');
+  const person = (await individual.get('/api/v1/me').expect(200)).body;
+  assert.equal(person.tenantId, registered.body.tenantId);
+  const duplicate = request.agent(app.getHttpServer());
+  const duplicateChallenge = (await duplicate.get('/api/v1/auth/register').expect(200)).body;
+  const repeated = await Promise.all([
+    duplicate
+      .post('/api/v1/auth/register')
+      .set('Origin', origin)
+      .set('X-CSRF-Token', duplicateChallenge.csrf)
+      .send(registration),
+    duplicate
+      .post('/api/v1/auth/register')
+      .set('Origin', origin)
+      .set('X-CSRF-Token', duplicateChallenge.csrf)
+      .send(registration),
+  ]);
+  assert.deepEqual(repeated.map((result) => result.status).sort(), [409, 409]);
+  const details = {
+    displayName: 'Synthetic New Traveller',
+    fullNameLao: 'ທົດລອງ',
+    fullNameEnglish: 'Synthetic New Traveller',
+    address: 'Sample address',
+    location: 'Vientiane',
+    contactEmail: '',
+    contactPhone: '',
+    nationality: 'LA',
+  };
+  await individual
+    .put('/api/v1/profile')
+    .set('Origin', origin)
+    .set('X-CSRF-Token', person.csrf)
+    .send({ expectedVersion: 0, details })
+    .expect(200);
+  assert.deepEqual((await individual.get('/api/v1/profile').expect(200)).body.details, details);
+  const pendingKyc = (await individual.get('/api/v1/kyc').expect(200)).body;
+  assert.equal(pendingKyc.status, 'DEMO_PENDING');
+  assert.equal(pendingKyc.version, 1);
+  const completed = await individual
+    .post('/api/v1/kyc')
+    .set('Origin', origin)
+    .set('X-CSRF-Token', person.csrf)
+    .send({ expectedVersion: 1 })
+    .expect(201);
+  assert.equal(completed.body.status, 'DEMO_COMPLETE');
+  assert.equal(completed.body.version, 2);
+  await individual
+    .post('/api/v1/kyc')
+    .set('Origin', origin)
+    .set('X-CSRF-Token', person.csrf)
+    .send({ expectedVersion: 1 })
+    .expect(409);
+
+  const agency = request.agent(app.getHttpServer());
+  const agencyChallenge = (await agency.get('/api/v1/auth/register').expect(200)).body;
+  const agencyResult = await agency
+    .post('/api/v1/auth/register')
+    .set('Origin', origin)
+    .set('X-CSRF-Token', agencyChallenge.csrf)
+    .send({
+      handle: `agency_${randomUUID().slice(0, 8)}`,
+      name: 'Synthetic Agent',
+      kind: 'agency',
+      agencyName: 'Synthetic Travel Agency',
+    })
+    .expect(201);
+  assert.equal(agencyResult.body.role, 'submitter');
+  const agencyMe = (await agency.get('/api/v1/me').expect(200)).body;
+  assert.notEqual(agencyMe.tenantId, person.tenantId);
+  assert.equal((await agency.get('/api/v1/profile').expect(200)).body.kind, 'company');
+  assert.equal(
+    (await individual.get('/api/v1/profile').set('X-Tenant-ID', agencyMe.tenantId).expect(403)).body
+      .error.code,
+    'NO_MEMBERSHIP',
+  );
+  await db.tx({ userId: agencyMe.userId, tenantId: agencyMe.tenantId }, async (client) => {
+    assert.equal(
+      (await client.query('SELECT 1 FROM kyc_versions WHERE tenant_id=$1', [person.tenantId]))
+        .rowCount,
+      0,
+    );
+  });
+  await agency
+    .put('/api/v1/profile')
+    .set('Origin', origin)
+    .set('X-CSRF-Token', agencyMe.csrf)
+    .send({
+      expectedVersion: 0,
+      details: {
+        legalName: 'Synthetic Travel Agency',
+        travelAgentName: 'Synthetic Agent',
+        address: 'Sample address',
+        location: 'Vientiane',
+        licenceNumber: 'TEST-LICENCE',
+        licenceEndDate: '2027-12-31',
+        contactEmail: '',
+        contactPhone: '',
+        registrationReference: '',
+      },
+    })
+    .expect(200);
+
+  const racingHandle = `race_${randomUUID().slice(0, 8)}`;
+  const contenders = [request.agent(app.getHttpServer()), request.agent(app.getHttpServer())];
+  const tokens = await Promise.all(
+    contenders.map(
+      async (client) => (await client.get('/api/v1/auth/register').expect(200)).body.csrf,
+    ),
+  );
+  const race = await Promise.all(
+    contenders.map((client, index) =>
+      client
+        .post('/api/v1/auth/register')
+        .set('Origin', origin)
+        .set('X-CSRF-Token', tokens[index])
+        .send({ handle: racingHandle, name: 'Synthetic Race', kind: 'individual' }),
+    ),
+  );
+  assert.deepEqual(race.map((result) => result.status).sort(), [201, 409]);
+  assert.equal(
+    (
+      await db.pool.query("SELECT 1 FROM users WHERE issuer='local-development' AND subject=$1", [
+        `registered:${racingHandle}`,
+      ])
+    ).rowCount,
+    1,
+  );
+});
+
+test('local registration is absent when development login is disabled', async () => {
+  const withoutLocal = await createApp({ ...db.config, devLogin: false });
+  try {
+    await request(withoutLocal.getHttpServer()).get('/api/v1/auth/register').expect(404);
+    await request(withoutLocal.getHttpServer())
+      .post('/api/v1/auth/register')
+      .set('Origin', origin)
+      .send({})
+      .expect(404);
+  } finally {
+    await withoutLocal.close();
+  }
+});
+
 test('role change cannot bind an individual case to a company profile', async () => {
   const customer = await actor(1),
     c = await create(customer);

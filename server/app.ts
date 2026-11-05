@@ -151,6 +151,19 @@ class Api {
     if (!user) fail(401, 'DEV_IDENTITY', 'Development identity not found.');
     return this.auth.session(userId, res);
   }
+  @Get('auth/register') registrationChallenge(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    return this.auth.registrationChallenge(req, res);
+  }
+  @Post('auth/register') register(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+    @Body() body: unknown,
+  ) {
+    return this.auth.register(req, res, body);
+  }
   @Get('auth/login') login(@Req() req: Request, @Res() res: Response) {
     return this.auth.login(req, res);
   }
@@ -198,6 +211,12 @@ class Api {
   }
   @Put('profile') async saveProfile(@Req() req: Request, @Body() body: unknown) {
     return this.platform.saveProfile(await this.auth.context(req, true), body);
+  }
+  @Get('kyc') async kyc(@Req() req: Request) {
+    return this.platform.kyc(await this.auth.context(req));
+  }
+  @Post('kyc') async completeKyc(@Req() req: Request, @Body() body: unknown) {
+    return this.platform.completeKyc(await this.auth.context(req, true), body);
   }
   @Post('cases') async create(@Req() req: Request, @Body() body: unknown) {
     return this.platform.create(await this.auth.context(req, true), body);

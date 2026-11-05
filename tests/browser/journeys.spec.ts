@@ -2,6 +2,26 @@ import { test, expect, request, type Locator } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { readFile } from 'node:fs/promises';
 
+test('local registration, synthetic KYC and complete profile journey', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Create local account' }).click();
+  await page.getByLabel('Local account handle').fill(`traveller_${Date.now()}`);
+  await page.getByLabel('Your name').fill('Synthetic Local Traveller');
+  await page.getByRole('button', { name: 'Create demonstration workspace' }).click();
+  await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
+  await page.getByRole('link', { name: 'Settings' }).click();
+  await expect(page.getByText('KYC exercise · pending')).toBeVisible();
+  await page.getByRole('button', { name: 'Complete synthetic KYC' }).click();
+  await expect(page.getByText('KYC exercise · complete')).toBeVisible();
+  await page.getByLabel('Preferred name').fill('Synthetic Local Traveller');
+  await page.getByLabel('Full name in Lao').fill('ທົດລອງ');
+  await page.getByLabel('Full name in English').fill('Synthetic Local Traveller');
+  await page.getByLabel('Address').fill('Sample address');
+  await page.getByLabel('Location').fill('Vientiane');
+  await page.getByRole('button', { name: 'Save profile' }).click();
+  await expect(page.getByText('Version 1')).toBeVisible();
+});
+
 test('individual application to demonstration evidence, responsive and accessible', async ({
   page,
 }, info) => {

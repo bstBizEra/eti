@@ -91,6 +91,10 @@ export const personalProfileSchema = z
     contactEmail: z.email().max(254).or(z.literal('')),
     contactPhone: z.string().trim().max(40),
     nationality: z.string().trim().length(2).or(z.literal('')),
+    fullNameLao: z.string().trim().max(160).optional(),
+    fullNameEnglish: z.string().trim().max(160).optional(),
+    address: z.string().trim().max(500).optional(),
+    location: z.string().trim().max(160).optional(),
   })
   .strict();
 export const companyProfileSchema = z
@@ -99,6 +103,11 @@ export const companyProfileSchema = z
     contactEmail: z.email().max(254).or(z.literal('')),
     contactPhone: z.string().trim().max(40),
     registrationReference: z.string().trim().max(80),
+    travelAgentName: z.string().trim().max(160).optional(),
+    address: z.string().trim().max(500).optional(),
+    location: z.string().trim().max(160).optional(),
+    licenceNumber: z.string().trim().max(80).optional(),
+    licenceEndDate: z.iso.date().or(z.literal('')).optional(),
   })
   .strict();
 export type Profile = {

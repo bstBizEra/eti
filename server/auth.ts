@@ -2,6 +2,7 @@ import { HttpException } from '@nestjs/common';
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { Request, Response } from 'express';
 import * as oidc from 'openid-client';
+import { z } from 'zod';
 import { Database } from './database.js';
 import { hash } from './domain.js';
 import type { Context } from '../shared/contracts.js';
@@ -17,6 +18,73 @@ const same = (a: string, b: string) => {
 export class Auth {
   private oidcConfig?: Promise<oidc.Configuration>;
   constructor(readonly db: Database) {}
+  private localRegistration(req: Request) {
+    if (
+      !this.db.config.devLogin ||
+      this.db.config.production ||
+      !['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.ip ?? '')
+    )
+      fail(404, 'NOT_FOUND', 'Not found.');
+  }
+  registrationChallenge(req: Request, res: Response) {
+    this.localRegistration(req);
+    const csrf = randomBytes(32).toString('base64url');
+    res.cookie('etravel_registration', csrf, {
+      httpOnly: true,
+      sameSite: 'strict',
+      path: '/api/v1/auth/register',
+      maxAge: 600000,
+    });
+    return { csrf };
+  }
+  async register(req: Request, res: Response, input: unknown) {
+    this.localRegistration(req);
+    this.checkOrigin(req);
+    const cookie = req.cookies?.etravel_registration;
+    const csrf = req.headers['x-csrf-token'];
+    if (typeof cookie !== 'string' || typeof csrf !== 'string' || !same(cookie, csrf))
+      fail(403, 'CSRF_DENIED', 'Refresh registration and retry.');
+    const body = z
+      .object({
+        handle: z.string().regex(/^[a-z][a-z0-9_-]{2,39}$/),
+        name: z.string().trim().min(2).max(160),
+        kind: z.enum(['individual', 'agency']),
+        agencyName: z.string().trim().min(2).max(160).optional(),
+      })
+      .strict()
+      .parse(input);
+    if (body.kind === 'agency' && !body.agencyName)
+      fail(400, 'AGENCY_NAME_REQUIRED', 'Enter the demonstration agency name.');
+    if (body.kind === 'individual' && body.agencyName)
+      fail(400, 'AGENCY_NAME_UNEXPECTED', 'An individual account has no agency name.');
+    const userId = randomUUID(),
+      tenantId = randomUUID();
+    await this.db.tx({ userId, tenantId }, async (db) => {
+      await db.query('INSERT INTO users(id,issuer,subject,name) VALUES($1,$2,$3,$4)', [
+        userId,
+        'local-development',
+        `registered:${body.handle}`,
+        body.name,
+      ]);
+      await db.query('INSERT INTO organisations(id,name,kind) VALUES($1,$2,$3)', [
+        tenantId,
+        body.agencyName ?? body.name,
+        body.kind === 'agency' ? 'agency' : 'individual',
+      ]);
+      await db.query('INSERT INTO memberships(user_id,tenant_id,role) VALUES($1,$2,$3)', [
+        userId,
+        tenantId,
+        body.kind === 'agency' ? 'submitter' : 'customer',
+      ]);
+      await db.query(
+        "INSERT INTO kyc_versions(tenant_id,owner_id,version,status) VALUES($1,$2,1,'DEMO_PENDING')",
+        [tenantId, userId],
+      );
+    });
+    res.clearCookie('etravel_registration', { path: '/api/v1/auth/register' });
+    await this.session(userId, res);
+    return { tenantId, role: body.kind === 'agency' ? 'submitter' : 'customer', synthetic: true };
+  }
   private oidc() {
     if (!process.env.OIDC_ISSUER || !process.env.OIDC_CLIENT_ID || !process.env.OIDC_CLIENT_SECRET)
       fail(503, 'IDENTITY_UNCONFIGURED', 'Sign-in provider is not configured.');

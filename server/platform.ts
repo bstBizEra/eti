@@ -323,6 +323,52 @@ export class Platform {
     });
     return this.profile(ctx);
   }
+  async kyc(ctx: Context) {
+    this.demo();
+    roles(ctx, ['customer', 'preparer', 'submitter']);
+    return this.db.tx(ctx, async (db) => {
+      const row = (
+        await db.query(
+          'SELECT version,status,created_at FROM kyc_versions WHERE tenant_id=$1 AND owner_id=$2 ORDER BY version DESC LIMIT 1',
+          [ctx.tenantId, ctx.userId],
+        )
+      ).rows[0];
+      return row
+        ? {
+            version: row.version,
+            status: row.status,
+            updatedAt: new Date(row.created_at).toISOString(),
+            synthetic: true,
+          }
+        : { version: 0, status: 'DEMO_PENDING', updatedAt: null, synthetic: true };
+    });
+  }
+  async completeKyc(ctx: Context, input: unknown) {
+    this.demo();
+    roles(ctx, ['customer', 'preparer', 'submitter']);
+    const { expectedVersion } = z
+      .object({ expectedVersion: z.number().int().min(0) })
+      .strict()
+      .parse(input);
+    await this.db.tx(ctx, async (db) => {
+      await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [
+        `${ctx.tenantId}:${ctx.userId}:kyc`,
+      ]);
+      const current = (
+        await db.query(
+          'SELECT version,status FROM kyc_versions WHERE tenant_id=$1 AND owner_id=$2 ORDER BY version DESC LIMIT 1',
+          [ctx.tenantId, ctx.userId],
+        )
+      ).rows[0];
+      if ((current?.version ?? 0) !== expectedVersion || current?.status === 'DEMO_COMPLETE')
+        fail(409, 'KYC_CHANGED', 'This exercise changed. Refresh before retrying.');
+      await db.query(
+        "INSERT INTO kyc_versions(tenant_id,owner_id,version,status) VALUES($1,$2,$3,'DEMO_COMPLETE')",
+        [ctx.tenantId, ctx.userId, expectedVersion + 1],
+      );
+    });
+    return this.kyc(ctx);
+  }
   private async status(
     db: PoolClient,
     row: CaseRow,
