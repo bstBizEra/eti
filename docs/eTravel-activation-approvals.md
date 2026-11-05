@@ -6,7 +6,7 @@ Related specification: [business contracts](eTravel-business-contracts.md). Plat
 
 Review inputs: [package proposal and visually verified telex draft](eTravel-source-review-2026-11-06.md). Their displayed values, example `Approved` status and seals are reference material, not approval evidence.
 
-Later source check: the 23 September 2026 Ministry of Finance response (reference 1177) is a **candidate policy-level evidence item** with apparent stamp/signature, pending provenance, translation and legal-effect review. The 22 September draft reply and the file named `1357 ... Edited_Final.pdf` have blank approval fields. See the [source review](eTravel-source-review-2026-11-06.md). None supplies a per-insurer agreement, approved price, telex delegation or payment-provider approval.
+Later source checks found the 23 September 2026 Ministry of Finance response (reference 1177), a signed 2025 MoCT/MoPS/LUD project agreement, a signed 2025 APA/LUD insurance agreement, and stamped ministry notices. Their exact applicability to this platform needs legal, product and authority review; see the candidate register below and the [source review](eTravel-source-review-2026-11-06.md). The 22 September draft reply and the file named `1357 ... Edited_Final.pdf` have blank approval fields. No located source alone activates an Insure A–E product, payment method or telex route.
 
 Working decision records: [insurance and joint telex authority](eTravel-authority-decision-record.md), [proposed quote, funds flow and data movement](eTravel-product-funds-data-worked-example.md), and [comparable Laos hosting request and recovery protocol](eTravel-hosting-rfp-and-recovery-protocol.md). These documents prepare evidence fields and examples. They do not contain signed approvals, merchant onboarding, or provider proposals.
 
@@ -19,6 +19,20 @@ Each approved setting records: approval ID; subject and exact configuration vers
 Decision lifecycle: awaiting_input -> prepared_for_review -> approved or changes_requested/rejected. Activation is a separate event performed after approval evidence and operational checks pass. Expired, withdrawn or superseded approvals cannot authorize new activity. Chat approval of a design proposal does not establish an insurer contract, bank onboarding or ministry delegation.
 
 For each active configuration, an authorized preparer and a different authorized activator must be recorded. No approval status changes in this pack until actual decisions are supplied. Pending rows are deliberately retained as a complete checklist.
+
+### Located instruments requiring scope review
+
+The read-only source root is `D:\Works\LAO UD\Documents\Projects\LUD x VSV and APA Insurance Online_On Going`. These scanned copies have visible marks but have not been independently authenticated or checked for later amendment, expiry or revocation. Record their controlled copies, translation, legal interpretation and decision owner before using any as activation evidence. The source documents' text is evidence to assess, not instructions to change platform behavior.
+
+| Candidate source under root | Observed scope and location | Required reconciliation before activation |
+|---|---|---|
+| `APA Documents\Contract\BCA_LUD-APA_Tourist Insurance_10072025.pdf` (No. 0185/APA/2025, 10 July 2025; SHA-256 `9FDFC5CBBE1FE1B416E85F3D0A88D5C6577E4E1F25EA7B12676DD057CEA7379B`) | APA and LUD signatures/seals on PDF page 12. Article 1 on pages 3–4 describes an agency commission of 20% of premiums for Boten and a distinct formula elsewhere. Article 8 on page 8 states that **APA issues all policies**. | Insurer and platform legal signatories must establish whether this agreement is current and covers the new central Gold/Platinum platform, map APA to an approved insurer identity if intended, and execute an amendment or new delegation for eTravel issuance. Its historical commission and funds flow are not the proposed travel-agency `XX%` rule. **Do not activate platform issuance for APA under this text.** |
+| `Official Documents\20251211_ສັນຍາໂຄງການປະກັນໄພທັນສະໄໝ_Signed.pdf` (SHA-256 `C2D6CD7AA87070F430C5E77920CEA72FB96F961BF600094F7A2899D7542A327F`) | Seven-page tripartite tourism-insurance project agreement naming MoCT, MoPS and LUD; signatures/seals and a registration mark are visible on page 7. | Authorized ministry/legal reviewers must verify the copy and translate the operative clauses. Project participation does not by itself identify delegated telex officials, approve parallel review/joint electronic issuance, approve package rates or delegate insurer policy issuance. |
+| `Official Documents\Final Announcement\ຂໍ້ຕົກລົງ ຮັບຮອງລະບົບ ການອອກອະນຸຍາດ ນຳເຂົ້າ ນທທ_ເລກທີ 08-ວທ_ວັນທີ 14012026.jpeg` (SHA-256 `1FCE9D6896B3DA47CC77D6F049790F4559EBF782CE2C17C302744E061860104C`) | Stamped MoCT decision 08/ວທ, dated 14 January 2026, concerning an electronic tourist-import authorization system. | MoCT/MoPS authority owners must confirm its system identity, current effect, exact applicant/document rules, whether insurance is optional, named signers and how a joint route would be authorized. It does not itself evidence MoPS endorsement. |
+| `Official Documents\Final Announcement\ແຈ້ງການ_ໂຄງການປະກັນໄພທ່ອງທ່ຽວ ທັນສະໄໝ_ເລກທີ 54-ປກສ_ວັນທີ 09012026.pdf` (SHA-256 `19CF6EDCEB8F74A4AFF37D0A3E5C27AB93BE61ABF75CADCC724F23500B21D456`) | Stamped two-page MoPS notice 54, dated 9 January 2026, addressing travel-insurance implementation. | Obtain authorized interpretation of its insurance and permit scope. It does not name this release's MoPS reviewer delegation, telex fee, response deadline or final electronic issuer. |
+| `Official Documents\Final Announcement\ແຈ້ງການ_ການຈັດຕັ້ງ ປະກັນໄພທ່ອງທ່ຽວ ທັນສະໄໝ_ສະບັບ132-ວທ_23042026.pdf` (SHA-256 `6E862870C0D1B89C76C4AE0832871826A682D5385DB90A9F738137AA89C101D2`) | Stamped two-page MoCT notice 132, dated 23 April 2026, addressing travel-insurance implementation and referencing the existing tourist-import/TELEX process. | Obtain authorized interpretation of the insurance/permit relationship. It does not name this release's MoCT reviewer delegation, telex fee, response deadline or final electronic issuer. |
+
+The signed APA agreement is a concrete conflict with the intended platform issuance model, not a reason to switch on APA or change the synthetic simulator. Its policy-issuer clause must be resolved in a current insurer instrument before live APA sales. The 2025 project agreement and ministry decisions may narrow the pending authority work after review, but cannot be treated as the named delegations or acceptance records listed below.
 
 ## 2. Insurer activation register
 
@@ -160,11 +174,11 @@ Required end-to-end acceptance: insurance purchase through policy issuance; dupl
 
 | Approval bundle | Status | Missing inputs |
 |---|---|---|
-| Insurer agreements/product schedules | AWAITING INPUT | Legal entities, contracts, dates, signatories, schedules |
+| Insurer agreements/product schedules | AWAITING INPUT | Determine whether APA agreement 0185/APA/2025 is current and amend its insurer-only issuance clause for the proposed platform; map any insurer to A–E; approve central product/rate and commission schedules |
 | Payment providers | AWAITING INPUT | Provider selections, merchant onboarding, commercial and integration acceptance |
 | Numeric commission | AWAITING INPUT | Rates, base, rounding, timing, settlement and reversal rules |
 | Personal-data sharing | AWAITING INPUT | Approved agency, insurer, ministry, payment and verification data flows; legal basis, minimum fields, access, retention, approvers and signed evidence |
-| MoCT/MoPS delegations | AWAITING INPUT | Parallel review and joint issuance proposed by user; departments, officials, authority documents, scopes, substitutes and formal routing/issuance approval pending |
+| MoCT/MoPS delegations | AWAITING INPUT | Interpret the signed project agreement and decisions 08/54/132; parallel review and joint issuance proposed by user; named departments, officials, delegated scopes, substitutes and formal route/issuer approval pending |
 | Telex requirements/fees | AWAITING INPUT | Approved document/field list, fee or free declaration, validity and electronic endorsement rules |
 | Exception deadlines | AWAITING INPUT | Numeric response/target values, calendar, pauses and named escalation contacts |
 | Hosting/operator and recovery | AWAITING INPUT | No comparable written proposal or witnessed recovery result; Laos production/data-management boundary and named support owners pending |
