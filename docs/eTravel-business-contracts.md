@@ -34,7 +34,7 @@ Codes are proposals for approval before first issuance. Once used, they are immu
 
 Each insurer agreement must identify the legal insurer, authorized signatories, platform contracting party, effective/expiry dates, delegated issuance scope, category/product versions, eligibility, rate bands, currency, fees/taxes, coverage clock, refund/amendment rules, commission schedule, settlement bank/account/cycle, reporting deadlines, claims/hospital contacts, endorsement requirements, and suspension/termination treatment.
 
-Gold and Platinum are common platform categories. The June package proposal provides Gold 1–60 day bands and Platinum 4–60 day bands; Platinum 1–3 days has no proposed price. An insurer/category/duration combination is saleable only after its approved schedule is attached; do not assume all five insurers offer both categories until configured. Material differences must be visible in comparison. Platform issuance does not wait for an insurer API approval unless the agreement explicitly introduces that condition.
+Gold and Platinum are common platform categories. The June package proposal provides Gold 1–60 day bands and Platinum 4–60 day bands; Platinum 1–3 days has no proposed price. An insurer/category/duration combination is saleable only after its approved schedule is attached; do not assume all five insurers offer both categories until configured. Material differences must be visible in comparison. Authoritative insurer bind is required before platform issuance; the agreement must specify the evidence channel, which need not be a synchronous API approval.
 
 Activation requires an authorized insurer signatory and platform contract owner to approve the agreement; the insurer product approver approves terms/rates; the platform product approver approves publication; finance approves settlement/commission configuration. Configuration entry and activation must be performed by different authorized users.
 
@@ -81,7 +81,7 @@ Owners below are required roles. Actual named persons, agencies, ministry author
 | Product/rate publication | Product administrator | Insurer product approver + platform product approver | Approved version and effective dates |
 | Payment-method activation | Integration operator and finance preparer | Platform finance owner + provider onboarding owner | Merchant approval and acceptance results |
 | Commission schedule | Finance preparer | Platform finance owner + insurer commercial approver | Numeric rate, base, timing and reversal schedule |
-| Policy issuance | Issuance worker | Delegated authority established by insurer agreement | Active authority, eligible product, verified payment, immutable snapshot |
+| Policy issuance | Issuance worker | Delegated authority established by insurer agreement | Current eTravel issuance authority, eligible product, verified payment, current insured-set hash, applicable approved group snapshot and authoritative bind by the selected insurer |
 | Refund/cancellation | Support or finance preparer | Designated refund approver; insurer authorization where required | Reason, agreement rule and original transaction |
 | Telex approval | Assigned MoCT/MoPS reviewer within delegated scope | Designated MoCT/MoPS approving officials under the configured route | Named officials, valid delegations, configured routing and decision records |
 | Telex fee schedule | Service administrator | Designated telex authority + finance owner | Approved amount/currency or explicitly free route |

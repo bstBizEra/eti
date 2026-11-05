@@ -9,7 +9,7 @@ Source review: [package workbook and telex form implications](eTravel-source-rev
 ## Confirmed scope and decisions
 
 - Government eTravel platform involving the ministries identified in the project brief; formal authority names and permissions remain to be confirmed.
-- The platform issues insurance under insurer agreements. An insurer API acknowledgment is not assumed to be an issuance prerequisite.
+- The platform issues insurance under insurer agreements only after authoritative bind by the selected insurer; the approved agreement defines how bind evidence is received and verified. An API acknowledgment is not the only possible mechanism.
 - Common Gold and Platinum categories, configurable duration bands covering 1–60 days, multiple participating insurers, agency commissions.
 - Agency registration, identity and business verification, trip details, manual/template traveller entry, payment, policy PDF, QR verification and hospital directory.
 - Separate telex tour authorization workflow linked to the trip and its traveller manifest.
@@ -33,7 +33,7 @@ These are sizing assumptions and proposed targets, not observed demand or contra
 | Initial reference-data cache budget | 256 MB logical hot data; measure hit rate and memory overhead before provisioning |
 | Availability | 99.9% monthly for core APIs, measured separately from third-party failures |
 | Latency | p95 under 600 ms for ordinary API reads/writes, excluding provider calls and bulk jobs |
-| Issuance | p95 under 30 seconds from verified payment to downloadable PDF under healthy dependencies |
+| Issuance | Proposed p95 under 30 seconds from confirmation of all issuance gates to downloadable PDF under healthy dependencies |
 | Recovery | Proposed RPO <=5 minutes and RTO <=60 minutes; validate through restore drills |
 | Consistency | Strong for accepted quotes, payments, policy identity, ledger and approval transitions; eventual for PDFs, notifications and analytics |
 
@@ -144,7 +144,8 @@ sequenceDiagram
   API->>DB: Persist deduplicated inbox event
   API-->>PSP: Acknowledge durable receipt
   Worker->>DB: Verify event/payment and commit paid state, ledger and outbox
-  Worker->>DB: Recheck issuance authority; atomically create one policy and issuance event
+  Worker->>DB: Verify current insured-set hash, applicable group approval snapshot, insurer bind and eTravel issuance authority
+  Worker->>DB: Atomically create one policy and issuance event only when every gate matches
   Worker->>Store: Render and save versioned PDF
   Worker->>DB: Record document ready; enqueue delivery/reporting
   Agent->>API: Read application status and request document
@@ -166,9 +167,9 @@ Freeze rates, benefits, exclusions, agreement, commission rule and traveller dat
 - Payment creation, refunds and issuance each have a stable idempotency key. At-most-one business effect is achieved with transactional constraints, not a promise of exactly-once external delivery.
 - A timeout is an unknown outcome. Query the provider before creating another charge. If the provider lacks idempotency or reference lookup, require reconciliation/manual handling of ambiguous attempts.
 - Commit payment acceptance, balanced journal postings and its outbox event together. Do not keep a database transaction open during network calls.
-- Serialize issuance per application. Recheck active agency, active insurer agreement and approved product authority. If authority was withdrawn after payment, hold issuance, open an exception and use the approved refund/escalation policy.
+- Serialize issuance per application. Recheck active agency, active insurer agreement, approved product and eTravel issuance authority, verified payment, the current insured-set hash, the applicable approved group snapshot and authoritative bind by the selected risk-bearing insurer. A missing, stale or withdrawn gate holds issuance for exception handling under the approved refund/escalation policy.
 - Allocate XXXXXXXX_XXX with a database sequence plus unique constraint; never MAX+1. Sequence gaps are acceptable unless a formal requirement says otherwise. Preserve retired numbers.
-- Keep insurer-native references separately. Report issued policies asynchronously under contractual deadlines. If an agreement later requires synchronous acknowledgment, configure that gate explicitly.
+- Keep insurer-native references separately. Obtain and verify authoritative insurer bind before issuance by the mechanism in the approved agreement; its exact protocol and timing remain pending. Post-issuance reporting may be asynchronous only if the agreement permits it, under its contractual deadline.
 - PDF failures retry document generation for the existing policy; they never issue another policy. A committed contract may be issued while its document is still processing.
 - Reconcile provider transactions and bank settlement files. Duplicate successful payments become overpayment/refund cases; they must not create duplicate policies or disappear from the ledger.
 
