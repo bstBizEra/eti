@@ -385,7 +385,7 @@ export async function createApp(config: Config = loadConfig()) {
     next();
   });
   app.use(cookieParser());
-  app.use(express.json({ limit: '1mb' }));
+  app.use(express.json({ limit: '4mb' }));
   if (config.production) {
     app.use(express.static(resolve('dist/web'), { index: false }));
     app.use((req: Request, res: Response, next: () => void) => {

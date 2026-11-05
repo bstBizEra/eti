@@ -611,6 +611,7 @@ export class Platform {
               decisions: tourDecisions,
             }
           : null;
+      const currentMembers = new Set(p.travellers.map((traveller) => traveller.membershipId));
       const verification =
         row.kind === 'group'
           ? (
@@ -621,9 +622,7 @@ export class Platform {
             ).rows
               .filter((handle) =>
                 handle.source === 'case'
-                  ? p.travellers.some(
-                      (traveller) => traveller.membershipId === handle.membership_id,
-                    )
+                  ? currentMembers.has(handle.membership_id)
                   : handle.legacy_anchor_id === row.current_snapshot ||
                     handle.legacy_anchor_id === tourRow?.id,
               )
@@ -713,14 +712,14 @@ export class Platform {
           .array(
             z
               .object({
-                index: z.number().int().min(0).max(999),
+                index: z.number().int().min(0).max(9999),
                 sourceRow: z.number().int().min(2),
                 proof: z.string().regex(/^[0-9a-f]{64}$/),
               })
               .strict(),
           )
           .min(1)
-          .max(1000)
+          .max(10000)
           .optional(),
       })
       .strict()
@@ -1861,7 +1860,7 @@ export class Platform {
   async preview(ctx: Context, input: unknown) {
     roles(ctx, ['customer', 'preparer', 'submitter']);
     const { csv, caseId, sourceKind } = z
-      .object({ csv: z.string().max(512000), caseId: uuid, sourceKind: z.enum(['csv', 'xlsx']) })
+      .object({ csv: z.string().max(2_000_000), caseId: uuid, sourceKind: z.enum(['csv', 'xlsx']) })
       .strict()
       .parse(input);
     const result = parseManifest(csv),

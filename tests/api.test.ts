@@ -2477,6 +2477,63 @@ test('PR-06 import preview lineage is scoped, keyed and applied only with matchi
   await send(preparer, 'put', `/cases/${c.id}`, importRequest).expect(409);
 });
 
+test('10,000-row local import saves atomically and 10,001 rows or oversized text do not change the draft', async () => {
+  const operator = await actor(2);
+  const c = await create(operator, 'group');
+  const header = 'name,nationality,birthDate,documentNumber\n';
+  const rows = Array.from(
+    { length: 10000 },
+    (_, index) => `Synthetic Person ${index},LA,1990-01-01,TEST-LARGE-${index}\n`,
+  );
+  const csv = header + rows.join('');
+  const preview = (
+    await send(operator, 'post', '/imports/preview', {
+      caseId: c.id,
+      sourceKind: 'csv',
+      csv,
+    }).expect(201)
+  ).body;
+  assert.equal(preview.rows.length, 10000);
+  assert.equal(preview.errors.length, 0);
+  const saved = (
+    await send(operator, 'put', `/cases/${c.id}`, {
+      expectedVersion: c.version,
+      payload: { ...c.payload, travellers: preview.rows },
+      importBatchId: preview.batchId,
+    }).expect(200)
+  ).body;
+  assert.equal(saved.payload.travellers.length, 10000);
+  assert.equal(saved.imports[0].appliedVersion, c.version + 1);
+  const excess = await send(operator, 'post', '/imports/preview', {
+    caseId: c.id,
+    sourceKind: 'csv',
+    csv: csv + rows[0],
+  }).expect(201);
+  assert.equal(excess.body.rows.length, 0);
+  assert.match(excess.body.errors[0].message, /10,000/);
+  await send(operator, 'post', '/imports/preview', {
+    caseId: c.id,
+    sourceKind: 'csv',
+    csv: ' '.repeat(2_000_001),
+  }).expect(400);
+  assert.equal(
+    (await operator.agent.get(`/api/v1/cases/${c.id}`).expect(200)).body.version,
+    c.version + 1,
+  );
+  const tour = tourPayload(saved);
+  tour.vehicles = Array.from({ length: 10 }, (_, index) => ({
+    number: `TEST-BUS-${index}`,
+    expiresOn: '2027-01-01',
+    capacity: 1000,
+    travellerIds: saved.payload.travellers
+      .slice(index * 1000, (index + 1) * 1000)
+      .map((row: { membershipId: string }) => row.membershipId),
+  }));
+  const submitted = await submitTour(operator, saved, tour);
+  assert.equal(submitted.verification.length, 10000);
+  assert.equal(submitted.tour.payload.travellers.length, 10000);
+});
+
 test('case import history pages older batches without exposing another tenant or source values', async () => {
   const operator = await actor(2),
     unrelated = await actor(5),

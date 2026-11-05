@@ -150,6 +150,70 @@ export function PlacePicker({
   );
 }
 
+export function TravelPlacesPicker({
+  catalog,
+  error,
+  value,
+  onChange,
+}: {
+  catalog: Catalog | null;
+  error?: boolean;
+  value: PlaceReference[];
+  onChange: (places: PlaceReference[]) => void;
+}) {
+  const [choice, setChoice] = useState<PlaceReference>();
+  return (
+    <div className="travel-places">
+      <PlacePicker
+        key={value.length}
+        title="Planned travel place"
+        catalog={catalog}
+        error={error}
+        value={choice}
+        onChange={setChoice}
+      />
+      <button
+        type="button"
+        className="button secondary"
+        disabled={
+          !choice ||
+          value.length >= 30 ||
+          value.some((place) => place.village.id === choice?.village.id)
+        }
+        onClick={() => {
+          if (!choice) return;
+          onChange([...value, choice]);
+          setChoice(undefined);
+        }}
+      >
+        Add planned place
+      </button>
+      {value.length > 0 && (
+        <ul aria-label="Planned travel places">
+          {value.map((place) => (
+            <li key={place.village.id}>
+              {place.village.en}, {place.province.en}
+              <button
+                type="button"
+                className="text-link"
+                aria-label={`Remove ${place.village.en}`}
+                onClick={() =>
+                  onChange(value.filter((item) => item.village.id !== place.village.id))
+                }
+              >
+                Remove
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="fineprint">
+        Optional travel planning information. These places do not affect cover eligibility.
+      </p>
+    </div>
+  );
+}
+
 export function BorderPicker({
   title,
   catalog,

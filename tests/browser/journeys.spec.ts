@@ -22,6 +22,49 @@ test('local registration, synthetic KYC and complete profile journey', async ({ 
   await expect(page.getByText('Version 1')).toBeVisible();
 });
 
+test('optional gender and two planned places persist with snapshot insured number', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByLabel('Demonstration account').selectOption({ label: 'Mali · traveller' });
+  await page.getByRole('link', { name: 'Start an application', exact: true }).click();
+  await page.getByLabel('Destination', { exact: true }).fill('Synthetic trip');
+  const catalog = await (await page.request.get('/reference/lao-places.json')).json();
+  const picker = page.getByRole('group', {
+    name: 'Planned travel place · Lao administrative location',
+  });
+  for (const village of catalog.villages.slice(0, 2)) {
+    const district = catalog.districts.find((row: { did: number }) => row.did === village.did);
+    const province = catalog.provinces.find((row: { pid: number }) => row.pid === district.pid);
+    await picker.getByLabel('Province / ແຂວງ').selectOption(String(province.pid));
+    await picker.getByLabel('District / ເມືອງ').selectOption(String(district.did));
+    await picker.getByLabel('Village / ບ້ານ').selectOption(String(village.vid));
+    await page.getByRole('button', { name: 'Add planned place' }).click();
+  }
+  await expect(
+    page.getByRole('list', { name: 'Planned travel places' }).getByRole('listitem'),
+  ).toHaveCount(2);
+  await page.getByRole('button', { name: 'Continue to cover & travellers' }).click();
+  await page.getByRole('button', { name: 'Add traveller' }).click();
+  await page.getByLabel('Full name', { exact: true }).fill('Synthetic Gender Traveller');
+  await page.getByLabel('Date of birth', { exact: true }).fill('1990-01-01');
+  await page.getByLabel('Travel document number').fill('TEST-GENDER');
+  await page.getByLabel('Gender (optional)').selectOption('F');
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  const caseId = page.url().split('#case/')[1];
+  const saved = await (await page.request.get(`/api/v1/cases/${caseId}`)).json();
+  expect(saved.payload.travelPlaces).toHaveLength(2);
+  expect(saved.payload.travellers[0].gender).toBe('F');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  const audit = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  expect(audit.violations.map((violation) => violation.id)).toEqual([]);
+  await page.getByLabel('I have checked the traveller details').check();
+  await page.getByRole('button', { name: 'Submit frozen version' }).click();
+  await expect(page.getByText('Insured No. 1')).toBeVisible();
+});
+
 test('individual application to demonstration evidence, responsive and accessible', async ({
   page,
 }, info) => {
@@ -1189,6 +1232,9 @@ test('assigned officer returns a snapshot without exposing raw identity fields',
   await expect(page.getByRole('alert')).toHaveText(
     'Manifest preview: XLSX archive exceeds local expansion limits.',
   );
+  await page.getByLabel('CSV or XLSX file').setInputFiles('tests/fixtures/synthetic-10000.xlsx');
+  await page.getByRole('button', { name: 'Preview manifest' }).click();
+  await expect(page.getByText('10000 valid rows · 0 errors')).toBeVisible();
   await page.getByLabel('CSV or XLSX file').setInputFiles('tests/fixtures/synthetic-sparse.xlsx');
   await expect(page.getByRole('alert')).toHaveText(
     'Manifest preview: XLSX row or column exceeds local limits.',

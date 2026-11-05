@@ -932,6 +932,20 @@ main#main-content {
   font-size: 12px;
   font-weight: 650;
 }
+.travel-places ul {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0;
+}
+.travel-places li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid var(--line);
+  padding: 8px 0;
+}
 .form-actions {
   display: flex;
   justify-content: flex-end;
@@ -1186,12 +1200,16 @@ main#main-content {
 }
 .traveller-summary > div {
   display: flex;
+  flex-wrap: wrap;
   gap: 9px;
   align-items: center;
   padding: 10px 0;
 }
 .traveller-summary strong {
   font-size: 12px;
+}
+.traveller-summary small {
+  color: var(--muted);
 }
 .traveller-summary > div > span:last-child {
   font-size: 11px;

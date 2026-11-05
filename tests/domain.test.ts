@@ -38,6 +38,68 @@ test('manifest preview rejects duplicate and unknown column headers', () => {
   assert.equal(reordered.errors.length, 0);
   assert.equal(reordered.rows[0].documentNumber, 'TEST-A');
 });
+test('optional gender and several travel places remain informational', () => {
+  const catalog = JSON.parse(readFileSync('public/reference/lao-places.json', 'utf8'));
+  const place = (village: (typeof catalog.villages)[number]) => {
+    const district = catalog.districts.find((row: { did: number }) => row.did === village.did);
+    const province = catalog.provinces.find((row: { pid: number }) => row.pid === district.pid);
+    const selected = (row: { name_lo: string; name_en: string }, id: number) => ({
+      id: String(id),
+      lo: row.name_lo,
+      en: row.name_en,
+    });
+    return {
+      catalogVersion: catalog.version,
+      province: selected(province, province.pid),
+      district: selected(district, district.did),
+      village: selected(village, village.vid),
+    };
+  };
+  const base = {
+    kind: 'individual',
+    destination: 'Laos',
+    startDate: '2026-12-01',
+    endDate: '2026-12-01',
+    travellers: [
+      {
+        name: 'Synthetic Person',
+        nationality: 'LA',
+        birthDate: '1990-01-01',
+        documentNumber: 'TEST-1',
+        gender: 'F',
+      },
+    ],
+    travelPlaces: [place(catalog.villages[0]), place(catalog.villages[1])],
+    itinerary: [],
+  };
+  assert.deepEqual(validateInsuranceSubmission(base), []);
+  assert.notEqual(
+    insuredHash(base.travellers),
+    insuredHash([{ ...base.travellers[0], gender: 'M' }]),
+  );
+  assert.deepEqual(
+    validateInsuranceSubmission({
+      ...base,
+      travelPlaces: [base.travelPlaces[0], base.travelPlaces[0]],
+    }).map((error) => error.path),
+    ['travelPlaces'],
+  );
+});
+test('four-column manifest accepts 10,000 rows under 2 MB and rejects excess', () => {
+  const header = 'name,nationality,birthDate,documentNumber\n';
+  const rows = Array.from(
+    { length: 10000 },
+    (_, index) => `Synthetic Person ${index},LA,1990-01-01,TEST-${index}\n`,
+  );
+  const csv = header + rows.join('');
+  assert.ok(Buffer.byteLength(csv) < 2_000_000);
+  const valid = parseManifest(csv);
+  assert.equal(valid.errors.length, 0);
+  assert.equal(valid.rows.length, 10000);
+  assert.equal(parseManifest(csv + rows[0]).rows.length, 0);
+  assert.match(parseManifest(csv + rows[0]).errors[0].message, /10,000/);
+  assert.equal(parseManifest(csv + ' '.repeat(2_000_001)).rows.length, 0);
+});
 test('manifest errors identify each field without echoing invalid identity values', () => {
   const result = parseManifest(
     'name,nationality,birthDate,documentNumber\nSynthetic Valid,LA,1990-01-01,TEST-VALID\nX,11,not-a-date,TEST-PRIVATE-99\n',

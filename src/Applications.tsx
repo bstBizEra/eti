@@ -26,7 +26,7 @@ import type {
 } from '../shared/contracts';
 import { api, ApiError, label, money, date, emptyTraveller, type ActionProps } from './lib';
 import { Field, Badge, PageHeading } from './components';
-import { BorderPicker, PlacePicker, useLaoReferences } from './references';
+import { BorderPicker, PlacePicker, TravelPlacesPicker, useLaoReferences } from './references';
 export function NewApplication({
   me,
   busy,
@@ -38,6 +38,7 @@ export function NewApplication({
   const [endDate, setEndDate] = useState(tomorrow);
   const [destination, setDestination] = useState('');
   const [destinationPlace, setDestinationPlace] = useState<Application['destinationPlace']>();
+  const [travelPlaces, setTravelPlaces] = useState<NonNullable<Application['travelPlaces']>>([]);
   const [entryPoint, setEntryPoint] = useState('');
   const [entryBorder, setEntryBorder] = useState<Application['entryBorder']>();
   const { catalog, error: referenceError } = useLaoReferences();
@@ -67,6 +68,7 @@ export function NewApplication({
               kind: me.role === 'customer' ? 'individual' : 'group',
               destination: f.get('destination'),
               ...(destinationPlace ? { destinationPlace } : {}),
+              ...(travelPlaces.length ? { travelPlaces } : {}),
               ...(entryPoint.trim() ? { entryPoint: entryPoint.trim() } : {}),
               ...(entryBorder ? { entryBorder } : {}),
               startDate: f.get('startDate'),
@@ -115,6 +117,12 @@ export function NewApplication({
             setDestinationPlace(place);
             if (place) setDestination(`${place.village.en}, ${place.province.en}`);
           }}
+        />
+        <TravelPlacesPicker
+          catalog={catalog}
+          error={referenceError}
+          value={travelPlaces}
+          onChange={setTravelPlaces}
         />
         {next === 'insurance' && (
           <BorderPicker
@@ -206,6 +214,7 @@ export function ApplicationDetail({
   // shortcut: draft plan choice is local until quoted; persist it when approved product terms exist.
   const [attested, setAttested] = useState(false),
     [accepted, setAccepted] = useState(false),
+    [insuredPage, setInsuredPage] = useState(0),
     [paymentMethod, setPaymentMethod] = useState<
       'lao_qr' | 'visa' | 'mastercard' | 'alipay' | 'wechat' | 'lapnet'
     >('lao_qr'),
@@ -362,16 +371,45 @@ export function ApplicationDetail({
                   </div>
                 </dl>
                 <div className="traveller-summary">
-                  {d.payload.travellers.map((t, i) => (
-                    <div key={i}>
-                      <span className="mini-avatar">{t.name[0]}</span>
-                      <strong>{t.name}</strong>
-                      <span>
-                        {t.nationality} · ••••{t.documentNumber.slice(-3)}
-                      </span>
-                    </div>
-                  ))}
+                  {d.payload.travellers
+                    .slice(insuredPage * 20, insuredPage * 20 + 20)
+                    .map((t, offset) => {
+                      const i = insuredPage * 20 + offset;
+                      return (
+                        <div key={i}>
+                          <span className="mini-avatar">{t.name[0]}</span>
+                          <strong>{t.name}</strong>
+                          <small>Insured No. {i + 1}</small>
+                          <span>
+                            {t.nationality} · ••••{t.documentNumber.slice(-3)}
+                          </span>
+                        </div>
+                      );
+                    })}
                 </div>
+                {d.payload.travellers.length > 20 && (
+                  <nav className="page-controls" aria-label="Insured list pages">
+                    <span>
+                      Travellers {insuredPage * 20 + 1}–
+                      {Math.min((insuredPage + 1) * 20, d.payload.travellers.length)} of{' '}
+                      {d.payload.travellers.length}
+                    </span>
+                    <select
+                      aria-label="Insured list page"
+                      value={insuredPage}
+                      onChange={(event) => setInsuredPage(Number(event.target.value))}
+                    >
+                      {Array.from(
+                        { length: Math.ceil(d.payload.travellers.length / 20) },
+                        (_, index) => (
+                          <option key={index} value={index}>
+                            Page {index + 1}
+                          </option>
+                        ),
+                      )}
+                    </select>
+                  </nav>
+                )}
                 {canSubmit && !d.payments.some((p) => p.status === 'SIMULATED_SUCCEEDED') && (
                   <button
                     className="button secondary"
@@ -1193,10 +1231,10 @@ function DraftEditor({
     setImportSelection(null);
     setCsv('');
     setSourceKind(/\.xlsx$/i.test(file.name) ? 'xlsx' : 'csv');
-    if (file.size > 512000 || !/\.(csv|xlsx)$/i.test(file.name)) {
+    if (file.size > 2_000_000 || !/\.(csv|xlsx)$/i.test(file.name)) {
       setPreview({
         rows: [],
-        errors: [{ path: 'file', message: 'Choose CSV or XLSX smaller than 500 KB.' }],
+        errors: [{ path: 'file', message: 'Choose CSV or XLSX smaller than 2 MB.' }],
       });
       return;
     }
@@ -1212,7 +1250,7 @@ function DraftEditor({
       try {
         const buffer = await file.arrayBuffer();
         const csv = await new Promise<string>((resolve, reject) => {
-          const timeout = setTimeout(() => reject(new Error('XLSX processing timed out.')), 10000);
+          const timeout = setTimeout(() => reject(new Error('XLSX processing timed out.')), 30000);
           worker.onmessage = (event: MessageEvent<{ csv?: string; error?: string }>) => {
             clearTimeout(timeout);
             if (event.data.error) reject(new Error(event.data.error));
@@ -1225,7 +1263,7 @@ function DraftEditor({
           };
           worker.postMessage(buffer, [buffer]);
         });
-        if (new Blob([csv]).size > 512000) throw new Error('Converted manifest exceeds 500 KB.');
+        if (new Blob([csv]).size > 2_000_000) throw new Error('Converted manifest exceeds 2 MB.');
         if (generation === importGeneration.current) setCsv(csv);
       } finally {
         worker.terminate();
@@ -1327,6 +1365,12 @@ function DraftEditor({
             destination: place ? `${place.village.en}, ${place.province.en}` : p.destination,
           })
         }
+      />
+      <TravelPlacesPicker
+        catalog={catalog}
+        error={referenceError}
+        value={p.travelPlaces ?? []}
+        onChange={(travelPlaces) => setP({ ...p, travelPlaces })}
       />
       {workflow === 'insurance' && (
         <BorderPicker
@@ -1565,6 +1609,31 @@ function DraftEditor({
                     onChange={(e) => updateTraveller(i, 'birthDate', e.target.value)}
                   />
                 </Field>
+                <Field label="Gender (optional)">
+                  <select
+                    value={t.gender ?? ''}
+                    onChange={(e) => {
+                      setImportBatchId(null);
+                      setImportSelection(null);
+                      setP({
+                        ...p,
+                        travellers: p.travellers.map((row, index) =>
+                          index === i
+                            ? {
+                                ...row,
+                                gender: (e.target.value || undefined) as Traveller['gender'],
+                              }
+                            : row,
+                        ),
+                      });
+                    }}
+                  >
+                    <option value="">Prefer not to state</option>
+                    <option value="F">Female</option>
+                    <option value="M">Male</option>
+                    <option value="X">Other</option>
+                  </select>
+                </Field>
                 <Field
                   label="Travel document number"
                   hint={
@@ -1631,7 +1700,7 @@ function DraftEditor({
         <button
           type="button"
           className="button secondary"
-          disabled={p.travellers.length >= 1000}
+          disabled={p.travellers.length >= 10000}
           onClick={() => {
             setInvalidTraveller(null);
             setImportBatchId(null);
@@ -1659,7 +1728,7 @@ function DraftEditor({
                 Import a CSV or XLSX manifest
               </summary>
               <p>
-                Preview up to 1,000 rows before replacing your draft manifest. Nothing is saved
+                Preview up to 10,000 rows before replacing your draft manifest. Nothing is saved
                 until you choose Save draft.
               </p>
               <Field label="CSV or XLSX file">

@@ -8,7 +8,7 @@ self.onmessage = async (event: MessageEvent<ArrayBuffer>) => {
     let entries = 0;
     let expanded = 0;
     const names = new Set<string>();
-    // shortcut: inspect ZIP metadata before parsing; replace this with streamed expansion if imports exceed 1,000 rows.
+    // shortcut: capped ZIP expansion is local only; use streaming if files exceed 2 MB.
     const xmlFiles = unzipSync(new Uint8Array(event.data), {
       filter(file) {
         const directory = file.name.endsWith('/');
@@ -23,7 +23,7 @@ self.onmessage = async (event: MessageEvent<ArrayBuffer>) => {
         names.add(file.name);
         entries++;
         expanded += file.originalSize;
-        if (entries > 64 || file.originalSize > 2_000_000 || expanded > 4_000_000) {
+        if (entries > 64 || file.originalSize > 16_000_000 || expanded > 24_000_000) {
           limitMessage = 'XLSX archive exceeds local expansion limits.';
           throw new Error('XLSX archive exceeds local limits.');
         }
@@ -41,21 +41,21 @@ self.onmessage = async (event: MessageEvent<ArrayBuffer>) => {
           const row = values.r;
           rows++;
           if (
-            rows > 1001 ||
+            rows > 10001 ||
             Object.keys(values).some((key) => key !== 'r' && key.split(':').at(-1) === 'r') ||
-            (row && (!/^\d+$/.test(row) || +row < 1 || +row > 1001))
+            (row && (!/^\d+$/.test(row) || +row < 1 || +row > 10001))
           )
             limitMessage = 'XLSX row or column exceeds local limits.';
         } else if (name === 'c') {
           const values = attributes();
           const cell = values.r;
           cells++;
-          const match = /^([A-D])([1-9]\d{0,3})$/.exec(cell ?? '');
+          const match = /^([A-D])([1-9]\d{0,4})$/.exec(cell ?? '');
           if (
-            cells > 4004 ||
+            cells > 40004 ||
             Object.keys(values).some((key) => key !== 'r' && key.split(':').at(-1) === 'r') ||
             !match ||
-            +match[2] > 1001
+            +match[2] > 10001
           )
             limitMessage = 'XLSX row or column exceeds local limits.';
         }
@@ -68,8 +68,8 @@ self.onmessage = async (event: MessageEvent<ArrayBuffer>) => {
     }
     if (!Object.keys(xmlFiles).length) throw new Error('No workbook XML found.');
     const data = await readSheet(event.data);
-    if (data.length < 2 || data.length > 1001)
-      throw new Error('XLSX must contain 1–1,000 traveller rows.');
+    if (data.length < 2 || data.length > 10001)
+      throw new Error('XLSX must contain 1–10,000 traveller rows.');
     const headers = ['name', 'nationality', 'birthDate', 'documentNumber'];
     if (headers.some((header, index) => data[0][index] !== header) || data[0].length !== 4)
       throw new Error('Use the four-column template headers.');

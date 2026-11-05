@@ -70,6 +70,19 @@ export function referenceErrors(p: Application, tour: boolean): FieldError[] {
       path: 'destinationPlace',
       message: 'Select a current province, district and village, or use manual destination text.',
     });
+  if (p.travelPlaces) {
+    const seen = new Set<string>();
+    for (const [index, place] of p.travelPlaces.entries()) {
+      if (!validPlace(place))
+        errors.push({
+          path: `travelPlaces.${index}`,
+          message: 'Select a current travel place reference.',
+        });
+      if (seen.has(place.village.id))
+        errors.push({ path: 'travelPlaces', message: 'Choose each travel place once.' });
+      seen.add(place.village.id);
+    }
+  }
   for (const [key, text] of [
     ['entryBorder', p.entryPoint],
     ['exitBorder', p.exitPoint],

@@ -17,6 +17,7 @@ export const travellerSchema = z
       .transform((v) => v.toUpperCase()),
     birthDate: date,
     documentNumber: z.string().trim().min(3).max(40),
+    gender: z.enum(['F', 'M', 'X']).optional(),
     membershipId: z.uuid().optional(),
   })
   .strict();
@@ -53,11 +54,12 @@ export const applicationSchema = z
     endDate: date,
     destination: z.string().trim().min(2).max(160),
     destinationPlace: placeReference.optional(),
+    travelPlaces: z.array(placeReference).max(30).optional(),
     entryPoint: z.string().trim().min(2).max(160).optional(),
     exitPoint: z.string().trim().min(2).max(160).optional(),
     entryBorder: borderReference.optional(),
     exitBorder: borderReference.optional(),
-    travellers: z.array(travellerSchema).max(1000),
+    travellers: z.array(travellerSchema).max(10000),
     companyLicence: licence.optional(),
     guideLicence: licence.optional(),
     vehicleLicence: licence.extend({ capacity: z.number().int().min(1).max(1000) }).optional(),
