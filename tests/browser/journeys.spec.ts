@@ -22,7 +22,7 @@ test('local registration, synthetic KYC and complete profile journey', async ({ 
   await expect(page.getByText('Version 1')).toBeVisible();
 });
 
-test('parallel officer endorsements create a Telex-only sample PDF', async ({ page }) => {
+test('parallel officer endorsements create a Telex-only sample PDF', async ({ page }, info) => {
   await page.goto('/');
   await page.getByLabel('Demonstration account').selectOption({ label: 'Sone · tour operator' });
   await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
@@ -103,6 +103,8 @@ test('parallel officer endorsements create a Telex-only sample PDF', async ({ pa
     await page.getByRole('button', { name: 'Record immutable decision' }).click();
     await page.getByRole('button', { name: 'Endorse local Telex version' }).click();
     await expect(page.getByText('Local endorsement recorded')).toBeVisible();
+    if (desk === 'Tourism review desk')
+      await page.screenshot({ path: info.outputPath('joint-officer.png'), fullPage: true });
   }
   await page
     .getByLabel('Switch demonstration account')
@@ -111,8 +113,9 @@ test('parallel officer endorsements create a Telex-only sample PDF', async ({ pa
   await page.goto('/#tour/' + c.id);
   await page.getByRole('button', { name: 'Create joint Telex sample' }).click();
   await expect(page.getByText(/SAMPLE-TELEX-\d{8}/)).toBeVisible();
+  await page.screenshot({ path: info.outputPath('joint-telex.png'), fullPage: true });
   const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Download Telex sample PDF' }).click();
+  await page.getByRole('button', { name: 'Download NO PERMIT Telex sample PDF' }).click();
   const pdf = await readFile((await (await download).path())!, 'utf8');
   expect(pdf).toContain('SAMPLE - NO PERMIT');
   expect((await (await page.request.get(`/api/v1/cases/${c.id}`)).json()).quotes).toHaveLength(0);
@@ -252,8 +255,9 @@ test('individual application to demonstration evidence, responsive and accessibl
   await expect(page.getByText('Demo complete', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Create sample policy' }).click();
   await expect(page.getByText(/SAMPLE-\d{8}_001/)).toBeVisible();
+  await page.screenshot({ path: info.outputPath('sample-policy.png'), fullPage: true });
   const sampleDownload = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Download sample PDF' }).click();
+  await page.getByRole('button', { name: 'Download NO COVERAGE sample PDF' }).click();
   const sampleFile = await sampleDownload;
   const samplePdf = await readFile((await sampleFile.path())!, 'utf8');
   expect(samplePdf).toContain('SAMPLE - NO COVERAGE');

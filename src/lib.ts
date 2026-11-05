@@ -112,6 +112,7 @@ export const label = (value: string) =>
     SIMULATED_SUCCEEDED: 'Payment simulated',
     SIMULATED_FAILED: 'Payment failed (demo)',
     PENDING: 'Payment pending',
+    PENDING_REVIEW: 'Review pending',
     NOT_STARTED: 'Not started',
     NOT_SUBMITTED: 'Not submitted',
     PAYMENT_PENDING: 'Payment pending',

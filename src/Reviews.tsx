@@ -163,7 +163,9 @@ export function ReviewWorkspace({
                 {date(review.payload.startDate)} – {date(review.payload.endDate)}
               </p>
               <p className="muted">
-                Assigned version received {new Date(review.createdAt).toLocaleString()} ·{' '}
+                Assigned version received{' '}
+                {new Date(review.createdAt).toLocaleString('en-GB', { timeZone: 'Asia/Vientiane' })}{' '}
+                ICT ·{' '}
                 {Math.max(
                   0,
                   Math.floor((Date.now() - new Date(review.createdAt).getTime()) / 86400000),
@@ -213,6 +215,14 @@ export function ReviewWorkspace({
                     </div>
                   ))}
               </div>
+              {manifestQuery && permittedTravellers.length === 0 && (
+                <p role="status">
+                  No permitted travellers match this search.{' '}
+                  <button className="text-link" onClick={() => setManifestQuery('')}>
+                    Clear search
+                  </button>
+                </p>
+              )}
               {travellerPages > 1 && (
                 <nav className="page-controls" aria-label="Permitted traveller pages">
                   <button
@@ -286,6 +296,7 @@ export function ReviewWorkspace({
               <div className="notice">
                 <strong>Demonstration review</strong>
                 <span>This action does not record an official ministry approval.</span>
+                <span>Licence declarations are unverified in this local exercise.</span>
               </div>
               <section className="stage-trail" aria-label="Other ministry decision">
                 <h3>Other ministry stage</h3>
@@ -420,7 +431,9 @@ export function ReviewWorkspace({
                     </small>
                   </div>
                   <Badge
-                    value={r.decisions.find((d) => d.stage === me.role)?.outcome ?? 'PENDING'}
+                    value={
+                      r.decisions.find((d) => d.stage === me.role)?.outcome ?? 'PENDING_REVIEW'
+                    }
                   />
                   <ChevronRight size={18} />
                 </button>

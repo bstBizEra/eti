@@ -223,6 +223,23 @@ code {
   border-radius: 50%;
   background: currentColor;
 }
+.sample-status {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.sample-stamp {
+  display: inline-block;
+  color: #8d2925;
+  background: #fdf0ed;
+  border: 1px solid #e9c5bf;
+  border-radius: 5px;
+  padding: 4px 7px;
+  font-size: 12px;
+  font-weight: 750;
+  line-height: 1.2;
+}
 .badge.pending {
   color: #8a5b14;
   background: #fff4d9;

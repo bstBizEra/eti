@@ -320,7 +320,12 @@ export function ApplicationDetail({
         eyebrow={`${d.reference} · VERSION ${d.version}`}
         title={d.destination}
         subtitle={`${date(d.startDate)} – ${date(d.endDate)} · ${d.kind === 'group' ? 'Group tour' : 'Individual trip'}`}
-        action={<Badge value={d.status} />}
+        action={
+          <span className="sample-status">
+            <Badge value={d.status} />
+            {d.samplePolicy && <span className="sample-stamp">SAMPLE · NO COVERAGE</span>}
+          </span>
+        }
       />
       <div className="progress-track" role="region" aria-label="Application progress" tabIndex={0}>
         {steps.map((s, i) => (
@@ -740,7 +745,8 @@ export function ApplicationDetail({
                         {d.samplePolicy ? (
                           <>
                             <p>
-                              Sample number {d.samplePolicy.number} · created{' '}
+                              <strong className="sample-stamp">SAMPLE · NO COVERAGE</strong> Sample
+                              number {d.samplePolicy.number} · created{' '}
                               {new Date(d.samplePolicy.createdAt).toLocaleString()}
                             </p>
                             <p>
@@ -760,11 +766,11 @@ export function ApplicationDetail({
                                 )
                               }
                             >
-                              <Download size={17} /> Download sample PDF
+                              <Download size={17} /> Download NO COVERAGE sample PDF
                             </button>
                             <TravellerQR
                               token={d.samplePolicy.token}
-                              name="Sample insurance verification"
+                              name="SAMPLE · NO COVERAGE verification"
                             />
                           </>
                         ) : (
@@ -907,7 +913,11 @@ export function ApplicationDetail({
                 <span className="activity-dot" />
                 <p>
                   <strong>
-                    {a.action.replaceAll('.', ' ').replaceAll('demo', 'demonstration')}
+                    {a.action === 'sample.policy.issued.demo'
+                      ? 'Sample PDF created · NO COVERAGE'
+                      : a.action === 'teletour.sample.issued.demo'
+                        ? 'Joint Telex sample created · NO PERMIT'
+                        : a.action.replaceAll('.', ' ').replaceAll('demo', 'demonstration')}
                   </strong>
                   <small>
                     {a.actor} · {new Date(a.createdAt).toLocaleDateString('en-GB')}
@@ -948,7 +958,12 @@ export function TourDetail({ detail: d, me, busy, act }: ActionProps & { detail:
         eyebrow={`${d.reference} · GROUP TRIP`}
         title="TeleTour Contract"
         subtitle={`${d.destination} · ${date(d.startDate)} – ${date(d.endDate)}`}
-        action={<Badge value={d.tour?.status ?? 'NOT_SUBMITTED'} />}
+        action={
+          <span className="sample-status">
+            <Badge value={d.tour?.status ?? 'NOT_SUBMITTED'} />
+            {d.tour?.sample && <span className="sample-stamp">SAMPLE · NO PERMIT</span>}
+          </span>
+        }
       />
       <div className="panel">
         <h2>Shared trip and traveller roster</h2>
@@ -1029,7 +1044,10 @@ export function TourDetail({ detail: d, me, busy, act }: ActionProps & { detail:
           })}
           {d.tour.sample ? (
             <div className="notice" role="status">
-              <strong>Sample Telex number {d.tour.sample.number}</strong>
+              <strong>
+                <span className="sample-stamp">SAMPLE · NO PERMIT</span> Sample Telex number{' '}
+                {d.tour.sample.number}
+              </strong>
               <span>
                 DEMO_FREE · 0 LAK · created {new Date(d.tour.sample.createdAt).toLocaleString()} ·
                 no permit or official fee approval.
@@ -1047,7 +1065,7 @@ export function TourDetail({ detail: d, me, busy, act }: ActionProps & { detail:
                   )
                 }
               >
-                <Download size={17} /> Download Telex sample PDF
+                <Download size={17} /> Download NO PERMIT Telex sample PDF
               </button>
             </div>
           ) : d.tour.status === 'DEMO_APPROVED' && d.tour.endorsements.length === 2 ? (

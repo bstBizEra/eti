@@ -43,41 +43,41 @@ Each stage records implemented tests and remaining gaps here or in the test outp
 
 **Files:** `shared/products.ts`, `shared/contracts.ts`, `server/platform.ts`, a new compatible file in `server/migrations/`, `src/Applications.tsx`, `tests/domain.test.ts`, `tests/api.test.ts`, `tests/browser/journeys.spec.ts`.
 
-- [ ] Add a domain regression that expects `priceFor('platinum-demo', '2026-12-01', '2026-12-15', 1) === 133670000` and the 32-day counterpart `=== 199670000`, while 4–7 and 8–14 day values stay unchanged. Run the focused domain test and see RED; the current reference returns `51500000` and `74600000`.
-- [ ] Change only the two synthetic catalogue amounts and clarify their proposal version; leave signed/live price activation untouched. Run the focused domain test and see PASS.
-- [ ] Add API/browser regressions for distinct simulated Lao QR, Visa, Mastercard, Alipay, WeChat and LAPNet choices, each persisted as a method with no credentials/payable code, plus unknown-method and duplicate-intent negatives. Run focused checks RED, then extend the existing payment method type, database constraint, API validation and single-choice UI. Run focused checks PASS and commit.
+- [x] Add a domain regression that expects `priceFor('platinum-demo', '2026-12-01', '2026-12-15', 1) === 133670000` and the 32-day counterpart `=== 199670000`, while 4–7 and 8–14 day values stay unchanged. Run the focused domain test and see RED; the current reference returns `51500000` and `74600000`.
+- [x] Change only the two synthetic catalogue amounts and clarify their proposal version; leave signed/live price activation untouched. Run the focused domain test and see PASS.
+- [x] Add API/browser regressions for distinct simulated Lao QR, Visa, Mastercard, Alipay, WeChat and LAPNet choices, each persisted as a method with no credentials/payable code, plus unknown-method and duplicate-intent negatives. Run focused checks RED, then extend the existing payment method type, database constraint, API validation and single-choice UI. Run focused checks PASS and commit.
 
 ### Task 2: Local registration, KYC exercise and complete profiles
 
 **Files:** `server/app.ts`, `server/auth.ts`, `server/platform.ts`, `server/migrations/`, `shared/contracts.ts`, `src/App.tsx`, `src/Profile.tsx`, project components, `tests/api.test.ts`, `tests/browser/journeys.spec.ts`.
 
-- [ ] Add failing API tests for a new local individual and agency account, concurrent duplicate registration, wrong-origin/CSRF access, cross-tenant profile denial and a production-mode refusal. Add a browser test from registration through synthetic KYC and profile update.
-- [ ] Implement local-only account creation with a new isolated tenant and explicit role; store a separate versioned `DEMO_PENDING`/`DEMO_COMPLETE` KYC exercise without real identity-document upload or licence verification. Add Lao/English names, address/location and agency licence/expiry to versioned profile fields. Submitted case snapshots retain their earlier values. Run focused API/browser checks and commit.
+- [x] Add failing API tests for a new local individual and agency account, concurrent duplicate registration, wrong-origin/CSRF access, cross-tenant profile denial and a production-mode refusal. Add a browser test from registration through synthetic KYC and profile update.
+- [x] Implement local-only account creation with a new isolated tenant and explicit role; store a separate versioned `DEMO_PENDING`/`DEMO_COMPLETE` KYC exercise without real identity-document upload or licence verification. Add Lao/English names, address/location and agency licence/expiry to versioned profile fields. Submitted case snapshots retain their earlier values. Run focused API/browser checks and commit.
 
 ### Task 3: Traveller fields, places and bounded 10,000-row import
 
 **Files:** `shared/contracts.ts`, `server/domain.ts`, `server/platform.ts`, `src/Applications.tsx`, `src/manifest-worker.ts`, `src/references.tsx`, `tests/domain.test.ts`, `tests/api.test.ts`, `tests/browser/journeys.spec.ts`.
 
-- [ ] Add RED tests for optional gender, per-snapshot insured ordinal, optional multiple travel places, 10,000 valid travellers under 2,000,000 bytes, 10,001-row/oversize rejection, XLSX expansion limits and atomic selected-valid-row application. Preserve the old four-column CSV/XLSX template and old snapshots.
-- [ ] Extend schema, parser, bounded paging and form using existing patterns; keep optional places informational and never use them as eligibility. Run focused checks, full `npm run verify` and browser checks; commit.
+- [x] Add RED tests for optional gender, per-snapshot insured ordinal, optional multiple travel places, 10,000 valid travellers under 2,000,000 bytes, 10,001-row/oversize rejection, XLSX expansion limits and atomic selected-valid-row application. Preserve the old four-column CSV/XLSX template and old snapshots.
+- [x] Extend schema, parser, bounded paging and form using existing patterns; keep optional places informational and never use them as eligibility. Run focused checks, full `npm run verify` and browser checks; commit.
 
 ### Task 4: Sample insurance output and status/help
 
 **Files:** `server/platform.ts`, `server/app.ts`, `server/migrations/`, `src/Applications.tsx`, `src/Verification.tsx`, `src/App.tsx`, `tests/api.test.ts`, `tests/browser/journeys.spec.ts`.
 
-- [ ] Add RED tests for exactly one watermarked individual sample number/PDF after the current simulated payment and bind. Deny pending/declined/stale cases and other tenants. Check PDF content marker, audit and no live-mode route. Task 5 extends the same interface to groups after joint telex issuance exists.
-- [ ] Reuse the current evidence and QR model for owner-scoped, nonofficial sample output. Show separate insurance/telex status, timestamp, next action, in-app notification/exception state and informational support/Hospital views without fabricated network entries. Run focused tests and commit.
+- [x] Add RED tests for exactly one watermarked individual sample number/PDF after the current simulated payment and bind. Deny pending/declined/stale cases and other tenants. Check PDF content marker, audit and no live-mode route. Task 5 extends the same interface to groups after joint telex issuance exists.
+- [x] Reuse the current evidence and QR model for owner-scoped, nonofficial sample output. Show separate insurance/telex status, timestamp, next action, in-app notification/exception state and informational support/Hospital views without fabricated network entries. Run focused tests and commit.
 
 ### Task 5: Joint telex sample and officer activity
 
 **Files:** `server/platform.ts`, `server/app.ts`, `server/migrations/`, `src/Reviews.tsx`, `src/Applications.tsx`, `tests/api.test.ts`, `tests/browser/journeys.spec.ts`.
 
-- [ ] Add RED tests for MoPS-first and MoCT-first approvals, separate same-version endorsements, explicit local `DEMO_FREE` record, one sample authorization, concurrent duplicate endorsement, return/rejection, and a telex-only case with no quote. Add wrong-role, stale-version and cross-tenant negatives. Add a group sample insurance test that remains pending until the current joint telex sample and matching payment/bind exist.
-- [ ] Implement the minimal version-bound endorsement and sample artifact record, then extend Task 4's owner-scoped sample insurance interface to eligible groups. Show assigned officer activity, scoped manifest search/paging and applicant tracker without raw passport or KYC data. Keep stage, status, age and assignment filters local to the reviewer grant; never imply an unapproved statutory jurisdiction. Preserve paid/issued amendment locks. Run focused tests and commit.
+- [x] Add RED tests for MoPS-first and MoCT-first approvals, separate same-version endorsements, explicit local `DEMO_FREE` record, one sample authorization, concurrent duplicate endorsement, return/rejection, and a telex-only case with no quote. Add wrong-role, stale-version and cross-tenant negatives. Add a group sample insurance test that remains pending until the current joint telex sample and matching payment/bind exist.
+- [x] Implement the minimal version-bound endorsement and sample artifact record, then extend Task 4's owner-scoped sample insurance interface to eligible groups. Show assigned officer activity, scoped manifest search/paging and applicant tracker without raw passport or KYC data. Keep stage, status, age and assignment filters local to the reviewer grant; never imply an unapproved statutory jurisdiction. Preserve paid/issued amendment locks. Run focused tests and commit.
 
 ### Task 6: End-to-end release check and review
 
-- [ ] Run `npm run db:setup`, `npm run verify`, `npm run test:browser`, `npm run format:check`, `git diff --check` and the synthetic restore drill against the isolated local database. Check all customer/officer paths in the running browser, including phone, keyboard and accessibility states. Stop local processes afterward.
+- [x] Run `npm run db:setup`, `npm run verify`, `npm run test:browser`, `npm run format:check`, `git diff --check` and the synthetic restore drill against the isolated local database. Check all customer/officer paths in the running browser, including phone, keyboard and accessibility states. Stop local processes afterward.
 - [ ] Review the full branch against this spec, fix actionable findings, record exact commit and hosted CI for the changed PR head, and leave all live activation rows pending. Human PR approval remains a separate gate.
 
 **Plan preflight:** The current reference build returns `51500000` and `74600000` minor units for the two long Platinum bands; matching-band arithmetic gives the expected `133670000` and `199670000`. The test harness accepts focused browser `--grep` and creates disposable PostgreSQL databases; full `npm run verify` and the prior hosted browser suite passed at head `439d06f`. Test inputs with non-ASCII characters will be written as preserved escapes and byte-checked before commits. No extra live configuration or integration is part of this plan.
