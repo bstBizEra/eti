@@ -563,6 +563,143 @@ test('TeleTour-only parallel reviews allow security first but require both decis
   assert.equal(verified.insurance.status, 'NOT_STARTED');
 });
 
+test('joint local Telex sample needs both same-version officer endorsements, with no insurance purchase', async () => {
+  for (const order of [
+    [4, 3],
+    [3, 4],
+  ]) {
+    const operator = await actor(2),
+      first = await actor(order[0]),
+      second = await actor(order[1]),
+      other = await actor(5),
+      wrongRole = await actor(6);
+    const c = await submitTour(operator, await create(operator, 'group'));
+    const id = c.tour.snapshotId,
+      snapshotHash = c.tour.snapshotHash;
+    const decision = {
+      snapshotHash,
+      outcome: 'DEMO_APPROVED',
+      reason: 'Synthetic parallel approval',
+    };
+    await send(first, 'post', `/reviews/${id}/endorsements`, { snapshotHash }).expect(409);
+    await send(operator, 'post', `/cases/${c.id}/sample-teletour`, {}).expect(409);
+    await send(first, 'post', `/reviews/${id}/decisions`, decision).expect(201);
+    const endorsed = await Promise.all([
+      send(first, 'post', `/reviews/${id}/endorsements`, { snapshotHash }).expect(201),
+      send(first, 'post', `/reviews/${id}/endorsements`, { snapshotHash }).expect(201),
+    ]);
+    assert.equal(endorsed[0].body.id, endorsed[1].body.id);
+    await send(operator, 'post', `/cases/${c.id}/sample-teletour`, {}).expect(409);
+    await send(wrongRole, 'post', `/reviews/${id}/endorsements`, { snapshotHash }).expect(403);
+    await send(second, 'post', `/reviews/${id}/decisions`, decision).expect(201);
+    await send(second, 'post', `/reviews/${id}/endorsements`, {
+      snapshotHash: '0'.repeat(64),
+    }).expect(409);
+    await send(second, 'post', `/reviews/${id}/endorsements`, { snapshotHash }).expect(201);
+    const [issued, retried] = await Promise.all([
+      send(operator, 'post', `/cases/${c.id}/sample-teletour`, {}).expect(201),
+      send(operator, 'post', `/cases/${c.id}/sample-teletour`, {}).expect(201),
+    ]);
+    assert.equal(issued.body.number, retried.body.number);
+    assert.match(issued.body.number, /^SAMPLE-TELEX-\d{8}$/);
+    assert.equal(issued.body.feeCode, 'DEMO_FREE');
+    assert.equal(issued.body.noPermit, true);
+    await send(other, 'post', `/cases/${c.id}/sample-teletour`, {}).expect(404);
+    await other.agent.get(`/api/v1/cases/${c.id}/sample-teletour.pdf`).expect(404);
+    const detail = (await operator.agent.get(`/api/v1/cases/${c.id}`).expect(200)).body;
+    assert.equal(detail.tour.sample.number, issued.body.number);
+    assert.equal(detail.quotes.length, 0);
+    await db.tx({ userId: user(5), tenantId: other.tenant }, async (client) => {
+      assert.equal(
+        (await client.query('SELECT 1 FROM teletour_endorsements WHERE snapshot_id=$1', [id]))
+          .rowCount,
+        0,
+      );
+      assert.equal(
+        (await client.query('SELECT 1 FROM sample_teletour_documents WHERE case_id=$1', [c.id]))
+          .rowCount,
+        0,
+      );
+    });
+    const pdf = await operator.agent.get(`/api/v1/cases/${c.id}/sample-teletour.pdf`).expect(200);
+    assert.match(pdf.headers['content-type'], /application\/pdf/);
+    assert.match(pdf.body.toString('latin1'), /SAMPLE - NO PERMIT/);
+    assert.match(pdf.body.toString('latin1'), /DEMO_FREE/);
+  }
+});
+
+test('returned TeleTour cannot be endorsed or issued as a joint sample', async () => {
+  const operator = await actor(2),
+    tourism = await actor(3),
+    security = await actor(4);
+  const c = await submitTour(operator, await create(operator, 'group'));
+  const id = c.tour.snapshotId,
+    snapshotHash = c.tour.snapshotHash;
+  await send(tourism, 'post', `/reviews/${id}/decisions`, {
+    snapshotHash,
+    outcome: 'RETURNED',
+    reason: 'Synthetic correction required',
+  }).expect(201);
+  await send(security, 'post', `/reviews/${id}/decisions`, {
+    snapshotHash,
+    outcome: 'DEMO_APPROVED',
+    reason: 'Synthetic review',
+  }).expect(201);
+  await send(security, 'post', `/reviews/${id}/endorsements`, { snapshotHash }).expect(409);
+  await send(operator, 'post', `/cases/${c.id}/sample-teletour`, {}).expect(409);
+});
+
+test('group insurance sample waits for matching joint Telex sample after payment and bind', async () => {
+  const operator = await actor(2),
+    tourism = await actor(3),
+    security = await actor(4);
+  const c = await submit(operator, await create(operator, 'group'));
+  const quoted = (
+    await send(operator, 'post', `/cases/${c.id}/quotes`, {
+      productId: 'gold-demo',
+      insurerId: 'demo-a',
+    }).expect(201)
+  ).body;
+  const q = quoted.quotes[0];
+  await send(operator, 'post', `/quotes/${q.id}/accept`, {
+    termsVersion: q.termsVersion,
+    accepted: true,
+  }).expect(201);
+  const payment = (
+    await send(operator, 'post', `/quotes/${q.id}/payment`, {
+      idempotencyKey: randomUUID(),
+      method: 'lao_qr',
+    }).expect(201)
+  ).body;
+  await send(operator, 'post', `/payments/${payment.id}/simulate`, { outcome: 'success' }).expect(
+    201,
+  );
+  const submitted = await submitTour(operator, c);
+  const id = submitted.tour.snapshotId,
+    snapshotHash = submitted.tour.snapshotHash;
+  const decision = { snapshotHash, outcome: 'DEMO_APPROVED', reason: 'Synthetic group review' };
+  await send(tourism, 'post', `/reviews/${id}/decisions`, decision).expect(201);
+  await send(security, 'post', `/reviews/${id}/decisions`, decision).expect(201);
+  await send(operator, 'post', `/cases/${c.id}/simulate-bind`, {
+    quoteId: q.id,
+    idempotencyKey: randomUUID(),
+    outcome: 'confirm',
+  }).expect(201);
+  await send(operator, 'post', `/cases/${c.id}/sample-policy`, {}).expect(409);
+  await send(tourism, 'post', `/reviews/${id}/endorsements`, { snapshotHash }).expect(201);
+  await send(security, 'post', `/reviews/${id}/endorsements`, { snapshotHash }).expect(201);
+  await send(operator, 'post', `/cases/${c.id}/sample-policy`, {}).expect(409);
+  await send(operator, 'post', `/cases/${c.id}/sample-teletour`, {}).expect(201);
+  const policy = (await send(operator, 'post', `/cases/${c.id}/sample-policy`, {}).expect(201))
+    .body;
+  const verified = (
+    await send(operator, 'post', '/verification/check', { token: policy.token }).expect(201)
+  ).body;
+  assert.equal(verified.insurance.status, 'SAMPLE_ONLY');
+  assert.equal(verified.teletour.status, 'SAMPLE_ONLY');
+  assert.equal(verified.noPermit, true);
+});
+
 test('officer queue reaches assignments beyond the first hundred without exposing identity fields', async () => {
   const operator = await actor(2),
     tourism = await actor(3),
@@ -683,6 +820,36 @@ test('officer queue reaches assignments beyond the first hundred without exposin
     )
     .expect(400);
   await operator.agent.get('/api/v1/reviews/page').expect(403);
+});
+
+test('officer purpose and age filters stay inside the assigned queue', async () => {
+  const operator = await actor(2),
+    tourism = await actor(3),
+    other = await actor(5);
+  const c = await submitTour(operator, await create(operator, 'group'));
+  const recent = (
+    await tourism.agent
+      .get('/api/v1/reviews/page?purpose=teletour&age=recent&reference=' + c.reference)
+      .expect(200)
+  ).body;
+  assert.equal(recent.purpose, 'teletour');
+  assert.equal(recent.age, 'recent');
+  assert.equal(recent.total, 1);
+  assert.equal(recent.items[0].id, c.tour.snapshotId);
+  assert.ok(recent.items[0].createdAt);
+  const older = (
+    await tourism.agent
+      .get('/api/v1/reviews/page?purpose=teletour&age=older&reference=' + c.reference)
+      .expect(200)
+  ).body;
+  assert.equal(older.total, 0);
+  await tourism.agent.get('/api/v1/reviews/page?purpose=other').expect(400);
+  await tourism.agent.get('/api/v1/reviews/page?age=other').expect(400);
+  assert.equal(
+    (await other.agent.get('/api/v1/reviews/page?reference=' + c.reference).expect(403)).body.error
+      .code,
+    'ROLE_DENIED',
+  );
 });
 
 test('group membership IDs survive draft reorder and bind each QR to the same traveller', async () => {

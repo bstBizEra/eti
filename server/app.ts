@@ -280,6 +280,13 @@ class Api {
   ) {
     return this.platform.decide(await this.auth.context(req, true), id, body);
   }
+  @Post('reviews/:id/endorsements') async endorseTour(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.platform.endorseTour(await this.auth.context(req, true), id, body);
+  }
   @Post('cases/:id/quotes') async quote(
     @Req() req: Request,
     @Param('id') id: string,
@@ -338,6 +345,25 @@ class Api {
     const pdf = await this.platform.samplePolicyPdf(await this.auth.context(req), id);
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', 'attachment; filename="etravel-sample-no-coverage.pdf"');
+    res.send(pdf);
+  }
+  @Post('cases/:id/sample-teletour') async issueSampleTour(
+    @Req() req: Request,
+    @Param('id') id: string,
+  ) {
+    return this.platform.issueSampleTour(await this.auth.context(req, true), id);
+  }
+  @Get('cases/:id/sample-teletour.pdf') async sampleTourPdf(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Res() res: Response,
+  ) {
+    const pdf = await this.platform.sampleTourPdf(await this.auth.context(req), id);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader(
+      'Content-Disposition',
+      'attachment; filename="etravel-sample-telex-no-permit.pdf"',
+    );
     res.send(pdf);
   }
 }

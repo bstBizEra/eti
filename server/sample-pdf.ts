@@ -29,6 +29,36 @@ export function sampleInsurancePdf(data: {
     'This sample cannot be used as a policy, certificate, receipt or travel permit.',
     'Check the local sample status with the QR code. It has no external authority.',
   ];
+  return renderSamplePdf(lines, data.verifyUrl);
+}
+
+export function sampleTeletourPdf(data: {
+  number: string;
+  reference: string;
+  destination: string;
+  startDate: string;
+  endDate: string;
+  travellerCount: number;
+  tourismAt: string;
+  securityAt: string;
+}): Buffer {
+  return renderSamplePdf([
+    'LOCAL DEMONSTRATION DOCUMENT',
+    'SAMPLE - NO PERMIT',
+    `Sample Telex number: ${data.number}`,
+    `Case reference: ${data.reference}`,
+    `Group destination: ${data.destination}`,
+    `Travel dates: ${data.startDate} to ${data.endDate}`,
+    `Group size: ${data.travellerCount} synthetic traveller(s)`,
+    `MoCT local endorsement: ${data.tourismAt}`,
+    `MoPS local endorsement: ${data.securityAt}`,
+    'Local fee exercise: DEMO_FREE (0 LAK); no approved public fee is implied.',
+    'This is not a ministry authorization, entry permit, insurance policy or receipt.',
+    'Both signatures are simulated workflow actions without legal effect.',
+  ]);
+}
+
+function renderSamplePdf(lines: string[], verifyUrl?: string): Buffer {
   const content: string[] = ['0.10 0.28 0.23 rg', '36 746 523 60 re f', '1 1 1 rg'];
   lines.forEach((line, index) => {
     const y = index === 0 ? 784 : index === 1 ? 756 : 718 - (index - 2) * 35;
@@ -36,19 +66,19 @@ export function sampleInsurancePdf(data: {
     if (index === 2) content.push('0.12 0.20 0.18 rg');
     content.push(`BT /F1 ${size} Tf 46 ${y} Td (${pdfText(line)}) Tj ET`);
   });
-  const qr = QRCode.create(data.verifyUrl, { errorCorrectionLevel: 'M' }).modules;
-  const cell = 2.2;
-  content.push('0 0 0 rg');
-  for (let row = 0; row < qr.size; row++)
-    for (let col = 0; col < qr.size; col++)
-      if (qr.get(row, col))
-        content.push(
-          `${(420 + col * cell).toFixed(1)} ${(196 + (qr.size - 1 - row) * cell).toFixed(1)} ${cell} ${cell} re f`,
-        );
-  content.push(`BT /F1 8 Tf 46 155 Td (${pdfText(data.verifyUrl)}) Tj ET`);
-  content.push(
-    'BT /F1 9 Tf 46 100 Td (SAMPLE - NO COVERAGE. Printed from a local simulator.) Tj ET',
-  );
+  if (verifyUrl) {
+    const qr = QRCode.create(verifyUrl, { errorCorrectionLevel: 'M' }).modules;
+    const cell = 2.2;
+    content.push('0 0 0 rg');
+    for (let row = 0; row < qr.size; row++)
+      for (let col = 0; col < qr.size; col++)
+        if (qr.get(row, col))
+          content.push(
+            `${(420 + col * cell).toFixed(1)} ${(196 + (qr.size - 1 - row) * cell).toFixed(1)} ${cell} ${cell} re f`,
+          );
+    content.push(`BT /F1 8 Tf 46 155 Td (${pdfText(verifyUrl)}) Tj ET`);
+  }
+  content.push('BT /F1 9 Tf 46 100 Td (SAMPLE DOCUMENT. Printed from a local simulator.) Tj ET');
   const stream = content.join('\n') + '\n';
   const objects = [
     '<< /Type /Catalog /Pages 2 0 R >>',

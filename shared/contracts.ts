@@ -145,6 +145,8 @@ export type CaseDetail = CaseSummary & {
     status: string;
     payload: Application;
     decisions: { stage: string; outcome: string; reason: string; createdAt: string }[];
+    endorsements: { stage: 'tourism' | 'security'; createdAt: string }[];
+    sample: { number: string; feeCode: 'DEMO_FREE'; createdAt: string; noPermit: true } | null;
   } | null;
   insuranceEntry: Pick<Application, 'entryPoint' | 'entryBorder'> | null;
   verification: { token: string; travellerIndex: number; membershipId: string }[];

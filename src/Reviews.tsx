@@ -14,7 +14,12 @@ export function ReviewWorkspace({
 }: ActionProps & {
   page: ReviewPage;
   pageNumber: number;
-  onStatus: (status: ReviewPage['status'], reference: string) => void;
+  onStatus: (
+    status: ReviewPage['status'],
+    reference: string,
+    purpose: ReviewPage['purpose'],
+    age: ReviewPage['age'],
+  ) => void;
   onReference: (reference: string) => void;
   onPage: (cursor: string | null) => void;
 }) {
@@ -23,14 +28,27 @@ export function ReviewWorkspace({
     [draftReference, setDraftReference] = useState(page.reference),
     [decisionRecorded, setDecisionRecorded] = useState(false),
     [reason, setReason] = useState(''),
-    [outcome, setOutcome] = useState('');
+    [outcome, setOutcome] = useState(''),
+    [manifestQuery, setManifestQuery] = useState(''),
+    [manifestPage, setManifestPage] = useState(0);
   const review = reviews.find((r) => r.id === selected);
+  const permittedTravellers =
+    review?.payload.travellers.filter((traveller) =>
+      `${traveller.name} ${traveller.nationality}`
+        .toLocaleLowerCase()
+        .includes(manifestQuery.trim().toLocaleLowerCase()),
+    ) ?? [];
+  const travellerPages = Math.ceil(permittedTravellers.length / 20);
   const otherDecision = review?.decisions.find((d) => d.stage !== me.role);
   useEffect(() => {
     setReason('');
     setOutcome('');
+    setManifestQuery('');
+    setManifestPage(0);
   }, [selected]);
   const decided = review?.decisions.some((d) => d.stage === me.role),
+    approved = review?.decisions.some((d) => d.stage === me.role && d.outcome === 'DEMO_APPROVED'),
+    endorsed = review?.endorsements.some((e) => e.stage === me.role),
     stageReady =
       me.role === 'tourism' ||
       review?.purpose === 'teletour' ||
@@ -57,12 +75,50 @@ export function ReviewWorkspace({
               onStatus(
                 event.target.value as ReviewPage['status'],
                 draftReference.trim().toUpperCase(),
+                page.purpose,
+                page.age,
               )
             }
           >
             <option value="all">All assigned</option>
             <option value="pending">Pending this stage</option>
             <option value="decided">Decided this stage</option>
+          </select>
+        </label>
+        <label>
+          Workflow{' '}
+          <select
+            value={page.purpose}
+            onChange={(event) =>
+              onStatus(
+                page.status,
+                draftReference.trim().toUpperCase(),
+                event.target.value as ReviewPage['purpose'],
+                page.age,
+              )
+            }
+          >
+            <option value="all">All assigned workflows</option>
+            <option value="teletour">TeleTour</option>
+            <option value="insurance">Insurance review</option>
+          </select>
+        </label>
+        <label>
+          Assignment age{' '}
+          <select
+            value={page.age}
+            onChange={(event) =>
+              onStatus(
+                page.status,
+                draftReference.trim().toUpperCase(),
+                page.purpose,
+                event.target.value as ReviewPage['age'],
+              )
+            }
+          >
+            <option value="all">Any age</option>
+            <option value="recent">Last 7 days</option>
+            <option value="older">Older than 7 days</option>
           </select>
         </label>
         <label>
@@ -106,6 +162,14 @@ export function ReviewWorkspace({
               <p>
                 {date(review.payload.startDate)} – {date(review.payload.endDate)}
               </p>
+              <p className="muted">
+                Assigned version received {new Date(review.createdAt).toLocaleString()} ·{' '}
+                {Math.max(
+                  0,
+                  Math.floor((Date.now() - new Date(review.createdAt).getTime()) / 86400000),
+                )}{' '}
+                day(s) old.
+              </p>
               {review.payload.entryPoint && (
                 <p>
                   Planned entry Border of Access: {review.payload.entryPoint}
@@ -121,15 +185,52 @@ export function ReviewWorkspace({
                 </p>
               )}
               <h3>Travellers · permitted fields</h3>
+              <label>
+                Search permitted traveller list{' '}
+                <input
+                  value={manifestQuery}
+                  onChange={(event) => {
+                    setManifestQuery(event.target.value);
+                    setManifestPage(0);
+                  }}
+                  maxLength={100}
+                  placeholder="Name or nationality"
+                />
+              </label>
+              <p role="status">
+                {permittedTravellers.length} matching traveller(s) · page{' '}
+                {Math.min(manifestPage + 1, Math.max(travellerPages, 1))} of{' '}
+                {Math.max(travellerPages, 1)}
+              </p>
               <div className="review-travellers">
-                {review.payload.travellers.map((t, i) => (
-                  <div key={i}>
-                    <span>{i + 1}</span>
-                    <strong>{t.name}</strong>
-                    <small>{t.nationality}</small>
-                  </div>
-                ))}
+                {permittedTravellers
+                  .slice(manifestPage * 20, manifestPage * 20 + 20)
+                  .map((t, i) => (
+                    <div key={manifestPage * 20 + i}>
+                      <span>{manifestPage * 20 + i + 1}</span>
+                      <strong>{t.name}</strong>
+                      <small>{t.nationality}</small>
+                    </div>
+                  ))}
               </div>
+              {travellerPages > 1 && (
+                <nav className="page-controls" aria-label="Permitted traveller pages">
+                  <button
+                    className="button secondary"
+                    disabled={manifestPage === 0}
+                    onClick={() => setManifestPage(manifestPage - 1)}
+                  >
+                    Previous travellers
+                  </button>
+                  <button
+                    className="button secondary"
+                    disabled={manifestPage >= travellerPages - 1}
+                    onClick={() => setManifestPage(manifestPage + 1)}
+                  >
+                    Next travellers
+                  </button>
+                </nav>
+              )}
               <h3>Licence declarations</h3>
               {(['companyLicence', 'guideLicence'] as const).map((k) => (
                 <p key={k} className="licence-status">
@@ -208,12 +309,41 @@ export function ReviewWorkspace({
                 ) : (
                   <p>{me.role === 'tourism' ? 'MoPS' : 'MoCT'} has not decided this version.</p>
                 )}
+                {review.endorsements.map((endorsement) => (
+                  <p key={endorsement.stage}>
+                    {endorsement.stage === 'tourism' ? 'MoCT' : 'MoPS'} local endorsement ·{' '}
+                    {new Date(endorsement.createdAt).toLocaleString()}
+                  </p>
+                ))}
               </section>
               {decided ? (
-                <p className="success-copy">
-                  <Check size={17} />
-                  An immutable decision has been recorded for this stage.
-                </p>
+                <>
+                  <p className="success-copy">
+                    <Check size={17} /> An immutable decision has been recorded for this stage.
+                  </p>
+                  {review.purpose === 'teletour' &&
+                    approved &&
+                    !review.decisions.some((item) => item.outcome !== 'DEMO_APPROVED') &&
+                    (endorsed ? (
+                      <p role="status">
+                        Local endorsement recorded. This is not an official ministry signature.
+                      </p>
+                    ) : (
+                      <button
+                        className="button secondary full"
+                        disabled={busy}
+                        onClick={() =>
+                          void act(() =>
+                            api(`/reviews/${review.id}/endorsements`, me, 'POST', {
+                              snapshotHash: review.snapshotHash,
+                            }),
+                          )
+                        }
+                      >
+                        Endorse local Telex version
+                      </button>
+                    ))}
+                </>
               ) : !stageReady ? (
                 <p>Waiting for the tourism stage to complete. You cannot decide this stage yet.</p>
               ) : (
@@ -285,7 +415,8 @@ export function ReviewWorkspace({
                   <div>
                     <strong>{r.payload.destination}</strong>
                     <small>
-                      {r.reference} · v{r.version} · {r.payload.travellers.length} travellers
+                      {r.reference} · v{r.version} · {r.payload.travellers.length} travellers ·{' '}
+                      {r.purpose === 'teletour' ? 'TeleTour' : 'insurance'}
                     </small>
                   </div>
                   <Badge

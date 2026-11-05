@@ -18,7 +18,7 @@ import {
   type InsurerTask,
 } from '../shared/contracts.js';
 import { Database } from './database.js';
-import { sampleInsurancePdf } from './sample-pdf.js';
+import { sampleInsurancePdf, sampleTeletourPdf } from './sample-pdf.js';
 import { fail } from './auth.js';
 import {
   contentHash,
@@ -614,6 +614,22 @@ export class Platform {
         : null;
       const tourRow = row.kind === 'group' ? await this.latestTour(db, id) : null;
       const tourDecisions = tourRow ? await this.decisions(db, tourRow.id) : [];
+      const tourEndorsements = tourRow
+        ? (
+            await db.query(
+              'SELECT stage,created_at AS "createdAt" FROM teletour_endorsements WHERE snapshot_id=$1 ORDER BY stage',
+              [tourRow.id],
+            )
+          ).rows
+        : [];
+      const tourSample = tourRow
+        ? (
+            await db.query(
+              'SELECT number,fee_code,created_at FROM sample_teletour_documents WHERE snapshot_id=$1',
+              [tourRow.id],
+            )
+          ).rows[0]
+        : null;
       const tourSnapshot = tourRow
         ? decrypt<Snapshot>(tourRow.payload, `${ctx.tenantId}:${tourRow.id}`, this.db.config.key)
         : null;
@@ -628,6 +644,18 @@ export class Platform {
               status: this.tourStatus(tourDecisions),
               payload: tourSnapshot.application,
               decisions: tourDecisions,
+              endorsements: tourEndorsements.map((e) => ({
+                stage: e.stage as 'tourism' | 'security',
+                createdAt: new Date(e.createdAt).toISOString(),
+              })),
+              sample: tourSample
+                ? {
+                    number: tourSample.number as string,
+                    feeCode: 'DEMO_FREE' as const,
+                    createdAt: new Date(tourSample.created_at).toISOString(),
+                    noPermit: true as const,
+                  }
+                : null,
             }
           : null;
       const currentMembers = new Set(p.travellers.map((traveller) => traveller.membershipId));
@@ -1153,11 +1181,13 @@ export class Platform {
   }
   async reviewPage(ctx: Context, input: unknown) {
     roles(ctx, ['tourism', 'security']);
-    const { cursor, status, reference } = z
+    const { cursor, status, reference, purpose, age } = z
       .object({
         cursor: z.string().max(100).optional(),
         status: z.enum(['all', 'pending', 'decided']).default('all'),
         reference: z.string().trim().toUpperCase().max(40).default(''),
+        purpose: z.enum(['all', 'insurance', 'teletour']).default('all'),
+        age: z.enum(['all', 'recent', 'older']).default('all'),
       })
       .strict()
       .parse(input);
@@ -1183,6 +1213,16 @@ export class Platform {
         const scope =
           'FROM snapshots s JOIN review_grants g ON g.snapshot_id=s.id WHERE g.reviewer_id=$1 AND g.active AND g.stage=$2 AND g.reviewer_tenant_id=$3' +
           decisionFilter +
+          (purpose === 'all'
+            ? ''
+            : purpose === 'insurance'
+              ? " AND s.purpose='insurance'"
+              : " AND s.purpose='teletour'") +
+          (age === 'all'
+            ? ''
+            : age === 'recent'
+              ? " AND s.created_at>=now()-interval '7 days'"
+              : " AND s.created_at<now()-interval '7 days'") +
           (reference ? ' AND s.case_reference=$4' : '');
         const values = reference
           ? [ctx.userId, ctx.role, ctx.tenantId, reference]
@@ -1201,6 +1241,8 @@ export class Platform {
           total,
           status,
           reference,
+          purpose,
+          age,
           cursor: cursor ?? null,
           nextCursor: rows.length > 20 ? `${last.cursor_at}|${last.id}` : null,
         };
@@ -1219,6 +1261,7 @@ export class Platform {
       purpose: 'insurance' | 'teletour';
       payload: string;
       snapshot_hash: string;
+      created_at: Date;
     }[],
   ) {
     const result = [];
@@ -1235,6 +1278,19 @@ export class Platform {
         payload: reviewerProjection(p.application),
         snapshotHash: row.snapshot_hash,
         decisions,
+        createdAt: new Date(row.created_at).toISOString(),
+        endorsements:
+          row.purpose === 'teletour'
+            ? (
+                await db.query(
+                  'SELECT stage,created_at AS "createdAt" FROM teletour_endorsements WHERE snapshot_id=$1 ORDER BY stage',
+                  [row.id],
+                )
+              ).rows.map((e) => ({
+                stage: e.stage as 'tourism' | 'security',
+                createdAt: new Date(e.createdAt).toISOString(),
+              }))
+            : [],
       });
     }
     return result;
@@ -1293,6 +1349,75 @@ export class Platform {
       );
     });
     return { status: 'RECORDED', synthetic: true };
+  }
+  async endorseTour(ctx: Context, id: string, input: unknown) {
+    this.demo();
+    roles(ctx, ['tourism', 'security']);
+    uuid.parse(id);
+    const body = z
+      .object({ snapshotHash: z.string().length(64) })
+      .strict()
+      .parse(input);
+    return this.db.tx(ctx, async (db) => {
+      await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [id]);
+      const row = (
+        await db.query(
+          "SELECT s.*,g.stage FROM snapshots s JOIN review_grants g ON g.snapshot_id=s.id WHERE s.id=$1 AND s.purpose='teletour' AND g.reviewer_id=$2 AND g.stage=$3 AND g.reviewer_tenant_id=$4 AND g.active",
+          [id, ctx.userId, ctx.role, ctx.tenantId],
+        )
+      ).rows[0];
+      if (!row) fail(404, 'NOT_FOUND', 'Assigned TeleTour version was not found.');
+      if (row.snapshot_hash !== body.snapshotHash)
+        fail(409, 'SNAPSHOT_CHANGED', 'The reviewed version has changed.');
+      const latest = await this.latestTour(db, row.case_id);
+      if (latest?.id !== id)
+        fail(409, 'STALE_TOUR', 'Only the current TeleTour version can be endorsed.');
+      const decisions = await this.decisions(db, id);
+      if (
+        decisions.some((decision) => decision.outcome !== 'DEMO_APPROVED') ||
+        !decisions.some(
+          (decision) => decision.stage === ctx.role && decision.outcome === 'DEMO_APPROVED',
+        )
+      )
+        fail(
+          409,
+          'STAGE_APPROVAL_REQUIRED',
+          'This current stage must approve and no stage may return or reject the version.',
+        );
+      const previous = (
+        await db.query(
+          'SELECT id,created_at FROM teletour_endorsements WHERE snapshot_id=$1 AND stage=$2',
+          [id, ctx.role],
+        )
+      ).rows[0];
+      if (previous)
+        return {
+          id: previous.id as string,
+          stage: ctx.role,
+          createdAt: new Date(previous.created_at).toISOString(),
+          synthetic: true,
+        };
+      const endorsementId = randomUUID();
+      const inserted = (
+        await db.query(
+          'INSERT INTO teletour_endorsements(id,snapshot_id,tenant_id,reviewer_id,stage,snapshot_hash) VALUES($1,$2,$3,$4,$5,$6) RETURNING created_at',
+          [endorsementId, id, row.tenant_id, ctx.userId, ctx.role, row.snapshot_hash],
+        )
+      ).rows[0];
+      await this.audit(
+        db,
+        ctx,
+        { id: row.case_id, tenant_id: row.tenant_id },
+        `teletour.${ctx.role}.endorsed.demo`,
+        id,
+      );
+      return {
+        id: endorsementId,
+        stage: ctx.role,
+        createdAt: new Date(inserted.created_at).toISOString(),
+        synthetic: true,
+      };
+    });
   }
   private async ready(db: PoolClient, ctx: Context, id: string) {
     const row = await this.row(db, id, true);
@@ -1782,12 +1907,27 @@ export class Platform {
     return this.db.tx(ctx, async (db) => {
       const row = await this.row(db, id, true);
       this.purchaseRole(ctx, row);
-      if (row.kind !== 'individual')
-        fail(
-          409,
-          'TOUR_AUTHORIZATION_REQUIRED',
-          'The group sample requires joint TeleTour decisions.',
-        );
+      if (row.kind === 'group') {
+        const tour = await this.latestTour(db, id);
+        const joint =
+          tour &&
+          (
+            await db.query('SELECT 1 FROM sample_teletour_documents WHERE snapshot_id=$1', [
+              tour.id,
+            ])
+          ).rowCount;
+        if (
+          !tour ||
+          !joint ||
+          Number(tour.roster_version) !== Number(row.roster_version) ||
+          tour.insured_hash !== insuredHash(this.payload(row).travellers)
+        )
+          fail(
+            409,
+            'TOUR_AUTHORIZATION_REQUIRED',
+            'The current group sample requires a matching joint TeleTour sample.',
+          );
+      }
       const current = (
         await db.query('SELECT insured_hash FROM snapshots WHERE id=$1', [row.current_snapshot])
       ).rows[0];
@@ -1884,6 +2024,98 @@ export class Platform {
       return pdf;
     });
   }
+  async issueSampleTour(ctx: Context, id: string) {
+    this.demo();
+    roles(ctx, ['submitter']);
+    uuid.parse(id);
+    return this.db.tx(ctx, async (db) => {
+      const row = await this.row(db, id, true);
+      this.purchaseRole(ctx, row);
+      const tour = await this.latestTour(db, id);
+      if (
+        !tour ||
+        this.tourStatus(await this.decisions(db, tour.id)) !== 'DEMO_APPROVED' ||
+        Number(tour.roster_version) !== Number(row.roster_version) ||
+        tour.insured_hash !== insuredHash(this.payload(row).travellers)
+      )
+        fail(
+          409,
+          'JOINT_REVIEW_REQUIRED',
+          'A current matching TeleTour version needs both simulation approvals.',
+        );
+      const endorsements = (
+        await db.query('SELECT stage FROM teletour_endorsements WHERE snapshot_id=$1', [tour.id])
+      ).rows;
+      if (!['tourism', 'security'].every((stage) => endorsements.some((e) => e.stage === stage)))
+        fail(409, 'JOINT_ENDORSEMENT_REQUIRED', 'Both current officer endorsements are required.');
+      let sample = (
+        await db.query('SELECT * FROM sample_teletour_documents WHERE snapshot_id=$1', [tour.id])
+      ).rows[0];
+      if (!sample) {
+        const sequence = Number(
+          (await db.query("SELECT nextval('sample_teletour_number_seq') AS number")).rows[0].number,
+        );
+        if (sequence > 99999999)
+          fail(409, 'SAMPLE_NUMBER_LIMIT', 'Sample numbering is unavailable.');
+        const number = `SAMPLE-TELEX-${String(sequence).padStart(8, '0')}`;
+        sample = (
+          await db.query(
+            'INSERT INTO sample_teletour_documents(id,case_id,tenant_id,snapshot_id,number) VALUES($1,$2,$3,$4,$5) RETURNING *',
+            [randomUUID(), id, ctx.tenantId, tour.id, number],
+          )
+        ).rows[0];
+        await this.audit(db, ctx, row, 'teletour.sample.issued.demo', tour.id);
+      }
+      return {
+        number: sample.number as string,
+        feeCode: 'DEMO_FREE' as const,
+        createdAt: new Date(sample.created_at).toISOString(),
+        noPermit: true as const,
+      };
+    });
+  }
+  async sampleTourPdf(ctx: Context, id: string) {
+    this.demo();
+    roles(ctx, ['submitter']);
+    uuid.parse(id);
+    return this.db.tx(ctx, async (db) => {
+      const row = await this.row(db, id);
+      this.purchaseRole(ctx, row);
+      const tour = await this.latestTour(db, id);
+      const sample =
+        tour &&
+        (await db.query('SELECT * FROM sample_teletour_documents WHERE snapshot_id=$1', [tour.id]))
+          .rows[0];
+      if (!sample || Number(tour.roster_version) !== Number(row.roster_version))
+        fail(409, 'SAMPLE_NOT_READY', 'No current joint sample is available.');
+      const endorsements = (
+        await db.query('SELECT stage,created_at FROM teletour_endorsements WHERE snapshot_id=$1', [
+          tour.id,
+        ])
+      ).rows;
+      const p = decrypt<Snapshot>(
+        tour.payload,
+        `${ctx.tenantId}:${tour.id}`,
+        this.db.config.key,
+      ).application;
+      const pdf = sampleTeletourPdf({
+        number: sample.number,
+        reference: row.reference,
+        destination: p.destination,
+        startDate: p.startDate,
+        endDate: p.endDate,
+        travellerCount: p.travellers.length,
+        tourismAt: new Date(
+          endorsements.find((e) => e.stage === 'tourism').created_at,
+        ).toISOString(),
+        securityAt: new Date(
+          endorsements.find((e) => e.stage === 'security').created_at,
+        ).toISOString(),
+      });
+      await this.audit(db, ctx, row, 'teletour.sample.downloaded', tour.id);
+      return pdf;
+    });
+  }
   async verify(ctx: Context, token: unknown) {
     roles(ctx, ['customer', 'preparer', 'submitter']);
     const parsed = z
@@ -1907,6 +2139,14 @@ export class Platform {
         ).rows[0];
         if (!sample) fail(404, 'NOT_FOUND', 'Verification reference not found.');
         const row = await this.row(db, sample.case_id);
+        const tour = row.kind === 'group' ? await this.latestTour(db, row.id) : null;
+        const jointSample = tour
+          ? (
+              await db.query('SELECT 1 FROM sample_teletour_documents WHERE snapshot_id=$1', [
+                tour.id,
+              ])
+            ).rowCount
+          : 0;
         return {
           insurance: {
             status: 'SAMPLE_ONLY',
@@ -1914,7 +2154,12 @@ export class Platform {
             lastCheckedAt: new Date().toISOString(),
           },
           teletour: {
-            status: row.kind === 'individual' ? 'NOT_APPLICABLE' : 'CANNOT_CONFIRM',
+            status:
+              row.kind === 'individual'
+                ? 'NOT_APPLICABLE'
+                : jointSample
+                  ? 'SAMPLE_ONLY'
+                  : 'CANNOT_CONFIRM',
             source: 'local synthetic TeleTour',
             lastCheckedAt: new Date().toISOString(),
           },

@@ -23,7 +23,9 @@ export type Review = {
   stage: string;
   purpose: 'insurance' | 'teletour';
   snapshotHash: string;
+  createdAt: string;
   decisions: CaseDetail['decisions'];
+  endorsements: { stage: 'tourism' | 'security'; createdAt: string }[];
   payload: Omit<
     Application,
     'travellers' | 'companyLicence' | 'guideLicence' | 'vehicleLicence' | 'vehicles'
@@ -53,6 +55,8 @@ export type ReviewPage = {
   items: Review[];
   total: number;
   status: 'all' | 'pending' | 'decided';
+  purpose: 'all' | 'insurance' | 'teletour';
+  age: 'all' | 'recent' | 'older';
   reference: string;
   cursor: string | null;
   nextCursor: string | null;

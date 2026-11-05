@@ -22,6 +22,102 @@ test('local registration, synthetic KYC and complete profile journey', async ({ 
   await expect(page.getByText('Version 1')).toBeVisible();
 });
 
+test('parallel officer endorsements create a Telex-only sample PDF', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel('Demonstration account').selectOption({ label: 'Sone · tour operator' });
+  await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
+  const me = await (await page.request.get('/api/v1/me')).json();
+  const headers = { Origin: 'http://127.0.0.1:5182', 'X-CSRF-Token': me.csrf };
+  const created = await page.request.post('/api/v1/cases', {
+    headers,
+    data: {
+      kind: 'group',
+      destination: 'Synthetic joint Telex',
+      startDate: '2026-12-01',
+      endDate: '2026-12-01',
+      travellers: [
+        {
+          name: 'Synthetic Group Traveller',
+          nationality: 'LA',
+          birthDate: '1990-01-01',
+          documentNumber: 'TEST-JOINT-TELEX',
+        },
+      ],
+      itinerary: [
+        {
+          date: '2026-12-01',
+          route: 'Vientiane to Luang Prabang',
+          meals: 'Lunch',
+          stay: 'Guesthouse',
+          shopping: 'None',
+        },
+      ],
+      companyLicence: { number: 'TEST-COMPANY', expiresOn: '2027-01-01' },
+      guideLicence: { number: 'TEST-GUIDE', expiresOn: '2027-01-01' },
+      vehicleLicence: { number: 'TEST-CAR', expiresOn: '2027-01-01', capacity: 10 },
+    },
+  });
+  expect(created.ok(), await created.text()).toBe(true);
+  const c = await created.json();
+  const tour = await page.request.post(`/api/v1/cases/${c.id}/teletour`, {
+    headers,
+    data: {
+      expectedVersion: 0,
+      idempotencyKey: crypto.randomUUID(),
+      attested: true,
+      payload: {
+        ...c.payload,
+        entryPoint: 'Wattay airport',
+        exitPoint: 'Friendship Bridge',
+        vehicleLicence: undefined,
+        vehicles: [
+          {
+            number: 'TEST-CAR',
+            expiresOn: '2027-01-01',
+            capacity: 10,
+            travellerIds: [c.payload.travellers[0].membershipId],
+          },
+        ],
+      },
+    },
+  });
+  expect(tour.ok(), await tour.text()).toBe(true);
+  for (const [account, desk] of [
+    ['Kham · security reviewer', 'Security review desk'],
+    ['Noy · tourism reviewer', 'Tourism review desk'],
+  ]) {
+    await page.getByLabel('Switch demonstration account').selectOption({ label: account });
+    await page.goto('/#reviews');
+    await expect(page.getByRole('heading', { name: desk })).toBeVisible();
+    await page.getByLabel('Workflow').selectOption('teletour');
+    await page.getByLabel('Assignment age').selectOption('recent');
+    await page.getByLabel('Case reference').fill(c.reference);
+    await page.getByRole('button', { name: 'Find assigned case' }).click();
+    await page.getByRole('button').filter({ hasText: c.reference }).click();
+    await page.getByLabel('Search permitted traveller list').fill('Synthetic Group Traveller');
+    await expect(page.getByText('1 matching traveller(s)')).toBeVisible();
+    await page.getByLabel('Search permitted traveller list').fill('missing traveller');
+    await expect(page.getByText('0 matching traveller(s)')).toBeVisible();
+    await page.getByLabel('Outcome', { exact: true }).selectOption('DEMO_APPROVED');
+    await page.getByLabel('Reason', { exact: true }).fill('Synthetic same-version approval');
+    await page.getByRole('button', { name: 'Record immutable decision' }).click();
+    await page.getByRole('button', { name: 'Endorse local Telex version' }).click();
+    await expect(page.getByText('Local endorsement recorded')).toBeVisible();
+  }
+  await page
+    .getByLabel('Switch demonstration account')
+    .selectOption({ label: 'Sone · tour operator' });
+  await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
+  await page.goto('/#tour/' + c.id);
+  await page.getByRole('button', { name: 'Create joint Telex sample' }).click();
+  await expect(page.getByText(/SAMPLE-TELEX-\d{8}/)).toBeVisible();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download Telex sample PDF' }).click();
+  const pdf = await readFile((await (await download).path())!, 'utf8');
+  expect(pdf).toContain('SAMPLE - NO PERMIT');
+  expect((await (await page.request.get(`/api/v1/cases/${c.id}`)).json()).quotes).toHaveLength(0);
+});
+
 test('optional gender and two planned places persist with snapshot insured number', async ({
   page,
 }) => {

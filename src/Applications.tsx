@@ -27,6 +27,22 @@ import type {
 import { api, ApiError, label, money, date, emptyTraveller, type ActionProps } from './lib';
 import { Field, Badge, PageHeading } from './components';
 import { BorderPicker, PlacePicker, TravelPlacesPicker, useLaoReferences } from './references';
+
+async function downloadSamplePdf(path: string, filename: string, tenantId: string) {
+  const response = await fetch(`/api/v1${path}`, {
+    credentials: 'same-origin',
+    headers: { 'X-Tenant-ID': tenantId },
+  });
+  if (!response.ok) throw new Error('The sample PDF could not be downloaded.');
+  const url = URL.createObjectURL(
+    new Blob([await response.arrayBuffer()], { type: 'application/pdf' }),
+  );
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 export function NewApplication({
   me,
   busy,
@@ -717,72 +733,59 @@ export function ApplicationDetail({
                       Download workflow record
                     </button>
                   )}
-                  {d.kind === 'individual' && d.bind?.status === 'SIMULATED_CONFIRMED' && (
-                    <section className="notice" aria-label="Sample insurance document">
-                      <strong>Step 04 · Local sample only</strong>
-                      {d.samplePolicy ? (
-                        <>
-                          <p>
-                            Sample number {d.samplePolicy.number} · created{' '}
-                            {new Date(d.samplePolicy.createdAt).toLocaleString()}
-                          </p>
-                          <p>
-                            This PDF and QR show a synthetic status. They provide no coverage,
-                            payment receipt or government authorization.
-                          </p>
-                          <button
-                            className="button secondary"
-                            disabled={busy}
-                            onClick={() =>
-                              void act(async () => {
-                                const response = await fetch(
-                                  `/api/v1/cases/${d.id}/sample-policy.pdf`,
-                                  {
-                                    credentials: 'same-origin',
-                                    headers: { 'X-Tenant-ID': me.tenantId },
-                                  },
-                                );
-                                if (!response.ok)
-                                  throw new Error('The sample PDF could not be downloaded.');
-                                const url = URL.createObjectURL(
-                                  new Blob([await response.arrayBuffer()], {
-                                    type: 'application/pdf',
-                                  }),
-                                );
-                                const link = document.createElement('a');
-                                link.href = url;
-                                link.download = 'etravel-sample-no-coverage.pdf';
-                                link.click();
-                                setTimeout(() => URL.revokeObjectURL(url), 1000);
-                              })
-                            }
-                          >
-                            <Download size={17} /> Download sample PDF
-                          </button>
-                          <TravellerQR
-                            token={d.samplePolicy.token}
-                            name="Sample insurance verification"
-                          />
-                        </>
-                      ) : (
-                        <>
-                          <p>
-                            The simulated payment and insurer bind have completed. You can create
-                            one nonofficial sample document for this version.
-                          </p>
-                          <button
-                            className="button secondary"
-                            disabled={busy}
-                            onClick={() =>
-                              void act(() => api(`/cases/${d.id}/sample-policy`, me, 'POST'))
-                            }
-                          >
-                            Create sample policy
-                          </button>
-                        </>
-                      )}
-                    </section>
-                  )}
+                  {d.bind?.status === 'SIMULATED_CONFIRMED' &&
+                    (d.kind === 'individual' || d.tour?.sample) && (
+                      <section className="notice" aria-label="Sample insurance document">
+                        <strong>Step 04 · Local sample only</strong>
+                        {d.samplePolicy ? (
+                          <>
+                            <p>
+                              Sample number {d.samplePolicy.number} · created{' '}
+                              {new Date(d.samplePolicy.createdAt).toLocaleString()}
+                            </p>
+                            <p>
+                              This PDF and QR show a synthetic status. They provide no coverage,
+                              payment receipt or government authorization.
+                            </p>
+                            <button
+                              className="button secondary"
+                              disabled={busy}
+                              onClick={() =>
+                                void act(() =>
+                                  downloadSamplePdf(
+                                    `/cases/${d.id}/sample-policy.pdf`,
+                                    'etravel-sample-no-coverage.pdf',
+                                    me.tenantId,
+                                  ),
+                                )
+                              }
+                            >
+                              <Download size={17} /> Download sample PDF
+                            </button>
+                            <TravellerQR
+                              token={d.samplePolicy.token}
+                              name="Sample insurance verification"
+                            />
+                          </>
+                        ) : (
+                          <>
+                            <p>
+                              The simulated payment and insurer bind have completed. You can create
+                              one nonofficial sample document for this version.
+                            </p>
+                            <button
+                              className="button secondary"
+                              disabled={busy}
+                              onClick={() =>
+                                void act(() => api(`/cases/${d.id}/sample-policy`, me, 'POST'))
+                              }
+                            >
+                              Create sample policy
+                            </button>
+                          </>
+                        )}
+                      </section>
+                    )}
                 </div>
               )}
             </>
@@ -1003,6 +1006,65 @@ export function TourDetail({ detail: d, me, busy, act }: ActionProps & { detail:
         <div className="panel" role="status">
           This legacy review version must finish or be revised before a new TeleTour submission.
         </div>
+      )}
+      {d.tour && (
+        <section className="panel" aria-label="Joint TeleTour sample status">
+          <h2>Joint Telex sample</h2>
+          <p className="muted">
+            This local exercise records two independent officer endorsements. It cannot authorize
+            entry or replace a ministry document.
+          </p>
+          {(['tourism', 'security'] as const).map((stage) => {
+            const decision = d.tour!.decisions.find((item) => item.stage === stage);
+            const endorsement = d.tour!.endorsements.find((item) => item.stage === stage);
+            return (
+              <p key={stage}>
+                {stage === 'tourism' ? 'MoCT' : 'MoPS'}:{' '}
+                {decision ? label(decision.outcome) : 'Waiting for review'} ·{' '}
+                {endorsement
+                  ? `Locally endorsed ${new Date(endorsement.createdAt).toLocaleString()}`
+                  : 'No local endorsement'}
+              </p>
+            );
+          })}
+          {d.tour.sample ? (
+            <div className="notice" role="status">
+              <strong>Sample Telex number {d.tour.sample.number}</strong>
+              <span>
+                DEMO_FREE · 0 LAK · created {new Date(d.tour.sample.createdAt).toLocaleString()} ·
+                no permit or official fee approval.
+              </span>
+              <button
+                className="button secondary"
+                disabled={busy}
+                onClick={() =>
+                  void act(() =>
+                    downloadSamplePdf(
+                      `/cases/${d.id}/sample-teletour.pdf`,
+                      'etravel-sample-telex-no-permit.pdf',
+                      me.tenantId,
+                    ),
+                  )
+                }
+              >
+                <Download size={17} /> Download Telex sample PDF
+              </button>
+            </div>
+          ) : d.tour.status === 'DEMO_APPROVED' && d.tour.endorsements.length === 2 ? (
+            <button
+              className="button secondary"
+              disabled={busy}
+              onClick={() => void act(() => api(`/cases/${d.id}/sample-teletour`, me, 'POST'))}
+            >
+              Create joint Telex sample
+            </button>
+          ) : (
+            <p role="status">
+              Next: wait for both local officer decisions and endorsements for this version.
+              Insurance purchase is optional.
+            </p>
+          )}
+        </section>
       )}
       <GroupVerification detail={d} me={me} busy={busy} act={act} />
     </>
