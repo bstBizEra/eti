@@ -1,6 +1,221 @@
 import { test, expect, request, type Locator } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { readFile } from 'node:fs/promises';
+import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
+
+async function pdfText(buffer: Buffer) {
+  const loading = getDocument({ data: new Uint8Array(buffer) });
+  try {
+    const page = await (await loading.promise).getPage(1);
+    return (await page.getTextContent()).items
+      .map((item) => ('str' in item ? item.str : ''))
+      .join('');
+  } finally {
+    await loading.destroy();
+  }
+}
+
+test('local registration, synthetic KYC and complete profile journey', async ({ page }) => {
+  await page.goto('/');
+  if ((page.viewportSize()?.width ?? 1000) < 500)
+    expect((await page.locator('.sign-in-card').boundingBox())?.y).toBeLessThan(220);
+  await page.getByRole('button', { name: 'Create local account' }).click();
+  await expect(page.getByRole('heading', { name: 'Create local account' })).toBeVisible();
+  await page.getByRole('button', { name: 'Back to demonstration accounts' }).click();
+  await page.getByRole('button', { name: 'Create local account' }).click();
+  await expect(page.getByText(/3–40 characters/)).toBeVisible();
+  await expect(page.getByText(/At least 12 characters/)).toBeVisible();
+  const handle = `traveller_${Date.now()}`;
+  const password = 'Synthetic browser passphrase 2026';
+  await page.getByLabel('Local account handle').fill(handle);
+  await page.getByLabel('Your name').fill('Synthetic Local Traveller');
+  await page.getByLabel('Create local password').fill(password);
+  await page.getByRole('button', { name: 'Create demonstration workspace' }).click();
+  await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
+  await page.getByRole('link', { name: 'Settings' }).click();
+  await expect(page.getByText('KYC exercise · pending')).toBeVisible();
+  await page.getByRole('button', { name: 'Complete synthetic KYC' }).click();
+  await expect(page.getByText('KYC exercise · complete')).toBeVisible();
+  await page.getByLabel('Preferred name').fill('Synthetic Local Traveller');
+  await page.getByLabel('Full name in Lao').fill('ທົດລອງ');
+  await page.getByLabel('Full name in English').fill('Synthetic Local Traveller');
+  await page.getByLabel('Address').fill('Sample address');
+  await page.getByLabel('Location').fill('Vientiane');
+  await page.getByRole('button', { name: 'Save profile' }).click();
+  await expect(page.getByText('Version 1')).toBeVisible();
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await page.getByRole('button', { name: 'Return to local account' }).click();
+  await page.getByLabel('Local account handle').fill(handle);
+  await page.getByLabel('Local password').fill(password);
+  await page.getByRole('button', { name: 'Open local workspace' }).click();
+  await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
+  await page.getByRole('link', { name: 'Settings' }).click();
+  await expect(page.getByText('Version 1')).toBeVisible();
+});
+
+test('parallel officer endorsements create a Telex-only sample PDF', async ({ page }, info) => {
+  await page.goto('/');
+  await page.getByLabel('Demonstration account').selectOption({ label: 'Sone · tour operator' });
+  await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
+  const me = await (await page.request.get('/api/v1/me')).json();
+  const headers = { Origin: 'http://127.0.0.1:5182', 'X-CSRF-Token': me.csrf };
+  const created = await page.request.post('/api/v1/cases', {
+    headers,
+    data: {
+      kind: 'group',
+      destination: 'Synthetic joint Telex',
+      startDate: '2026-12-01',
+      endDate: '2026-12-01',
+      travellers: [
+        {
+          name: 'Synthetic Group Traveller',
+          nationality: 'LA',
+          birthDate: '1990-01-01',
+          documentNumber: 'TEST-JOINT-TELEX',
+        },
+      ],
+      itinerary: [
+        {
+          date: '2026-12-01',
+          route: 'Vientiane to Luang Prabang',
+          meals: 'Lunch',
+          stay: 'Guesthouse',
+          shopping: 'None',
+        },
+      ],
+      companyLicence: { number: 'TEST-COMPANY', expiresOn: '2027-01-01' },
+      guideLicence: { number: 'TEST-GUIDE', expiresOn: '2027-01-01' },
+      vehicleLicence: { number: 'TEST-CAR', expiresOn: '2027-01-01', capacity: 10 },
+    },
+  });
+  expect(created.ok(), await created.text()).toBe(true);
+  const c = await created.json();
+  const tour = await page.request.post(`/api/v1/cases/${c.id}/teletour`, {
+    headers,
+    data: {
+      expectedVersion: 0,
+      idempotencyKey: crypto.randomUUID(),
+      attested: true,
+      payload: {
+        ...c.payload,
+        entryPoint: 'Wattay airport',
+        exitPoint: 'Friendship Bridge',
+        vehicleLicence: undefined,
+        vehicles: [
+          {
+            number: 'TEST-CAR',
+            expiresOn: '2027-01-01',
+            capacity: 10,
+            travellerIds: [c.payload.travellers[0].membershipId],
+          },
+        ],
+      },
+    },
+  });
+  expect(tour.ok(), await tour.text()).toBe(true);
+  for (const [account, desk] of [
+    ['Kham · security reviewer', 'Security review desk'],
+    ['Noy · tourism reviewer', 'Tourism review desk'],
+  ]) {
+    await page.getByLabel('Switch demonstration account').selectOption({ label: account });
+    await page.goto('/#reviews');
+    await expect(page.getByRole('heading', { name: desk })).toBeVisible();
+    await page.getByLabel('Workflow').selectOption('teletour');
+    await page.getByLabel('Assignment age').selectOption('recent');
+    await page.getByLabel('Case reference').fill(c.reference);
+    await page.getByRole('button', { name: 'Find assigned case' }).click();
+    await page.getByRole('button').filter({ hasText: c.reference }).click();
+    await expect(page.getByRole('heading', { name: 'Synthetic joint Telex' })).toBeVisible();
+    await expect(page.getByLabel('Review status')).toHaveCount(0);
+    await page.getByLabel('Search permitted traveller list').fill('Synthetic Group Traveller');
+    await expect(page.getByText('1 matching traveller(s)')).toBeVisible();
+    await page.getByLabel('Search permitted traveller list').fill('missing traveller');
+    await expect(page.getByText('0 matching traveller(s)')).toBeVisible();
+    await expect(page.getByText('No matching traveller pages')).toBeVisible();
+    if (info.project.name === 'mobile')
+      expect(
+        (await page.getByRole('button', { name: 'Clear search' }).boundingBox())!.height,
+      ).toBeGreaterThanOrEqual(44);
+    await page.getByRole('button', { name: 'Refresh case' }).click();
+    await expect(page.getByText('0 matching traveller(s)')).toBeVisible();
+    if (desk === 'Tourism review desk')
+      await expect(page.getByText('MoPS: Demo approved')).toBeVisible();
+    await page.getByLabel('Outcome', { exact: true }).selectOption('DEMO_APPROVED');
+    await page.getByLabel('Reason', { exact: true }).fill('Synthetic same-version approval');
+    await page.getByRole('button', { name: 'Record immutable decision' }).click();
+    await expect(page.getByText('Review this final local decision')).toBeVisible();
+    await expect(
+      page
+        .getByRole('region', { name: 'Final local decision review' })
+        .getByText('Synthetic same-version approval'),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Confirm immutable decision' }).click();
+    await page.getByRole('button', { name: 'Endorse local Telex version' }).click();
+    await expect(page.getByText('Local endorsement recorded')).toBeVisible();
+    if (desk === 'Tourism review desk')
+      await page.screenshot({ path: info.outputPath('joint-officer.png'), fullPage: true });
+  }
+  await page
+    .getByLabel('Switch demonstration account')
+    .selectOption({ label: 'Sone · tour operator' });
+  await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
+  await page.goto('/#tour/' + c.id);
+  await expect(page.getByText(/SAMPLE-TELEX-\d{8}/)).toBeVisible();
+  await page.screenshot({ path: info.outputPath('joint-telex.png'), fullPage: true });
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download NO PERMIT Telex sample PDF' }).click();
+  const pdf = await readFile((await (await download).path())!);
+  expect(await pdfText(pdf)).toContain('SAMPLE - NO PERMIT');
+  expect((await (await page.request.get(`/api/v1/cases/${c.id}`)).json()).quotes).toHaveLength(0);
+});
+
+test('optional gender and two planned places persist with snapshot insured number', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByLabel('Demonstration account').selectOption({ label: 'Mali · traveller' });
+  await page.getByRole('link', { name: 'Start an application', exact: true }).click();
+  await page.getByLabel('Destination', { exact: true }).fill('Synthetic trip');
+  const catalog = await (await page.request.get('/reference/lao-places.json')).json();
+  const picker = page.getByRole('group', {
+    name: 'Planned travel place · Lao administrative location',
+  });
+  for (const village of catalog.villages.slice(0, 2)) {
+    const district = catalog.districts.find((row: { did: number }) => row.did === village.did);
+    const province = catalog.provinces.find((row: { pid: number }) => row.pid === district.pid);
+    await picker.getByLabel('Province / ແຂວງ').selectOption(String(province.pid));
+    await picker.getByLabel('District / ເມືອງ').selectOption(String(district.did));
+    await picker.getByLabel('Village / ບ້ານ').selectOption(String(village.vid));
+    await page.getByRole('button', { name: 'Add planned place' }).click();
+  }
+  await expect(
+    page.getByRole('list', { name: 'Planned travel places' }).getByRole('listitem'),
+  ).toHaveCount(2);
+  await page.getByRole('button', { name: 'Continue to cover & travellers' }).click();
+  await page.getByRole('button', { name: 'Add traveller' }).click();
+  await page.getByLabel('Full name', { exact: true }).fill('Synthetic Gender Traveller');
+  await page.getByLabel('Date of birth', { exact: true }).fill('1990-01-01');
+  await page.getByLabel('Travel document number').fill('TEST-GENDER');
+  await page.getByLabel('Gender (optional)').selectOption('F');
+  const caseId = page.url().split('#case/')[1];
+  const savedResponse = page.waitForResponse(
+    (response) =>
+      response.url().endsWith(`/api/v1/cases/${caseId}`) && response.request().method() === 'PUT',
+  );
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  expect((await savedResponse).status()).toBe(200);
+  const saved = await (await page.request.get(`/api/v1/cases/${caseId}`)).json();
+  expect(saved.payload.travelPlaces).toHaveLength(2);
+  expect(saved.payload.travellers[0].gender).toBe('F');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  const audit = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  expect(audit.violations.map((violation) => violation.id)).toEqual([]);
+  await page.getByLabel('I have checked the traveller details').check();
+  await page.getByRole('button', { name: 'Submit frozen version' }).click();
+  await expect(page.getByText('Insured No. 1')).toBeVisible();
+});
 
 test('individual application to demonstration evidence, responsive and accessible', async ({
   page,
@@ -73,7 +288,11 @@ test('individual application to demonstration evidence, responsive and accessibl
   await page.getByLabel('I confirm the listed travellers').check();
   await page.getByRole('button', { name: 'Accept demonstration terms' }).click();
   await expect(page.getByRole('button', { name: 'Create demonstration payment' })).toBeVisible();
-  await page.getByRole('radio', { name: /Card/ }).check();
+  for (const name of ['Visa', 'Mastercard', 'Alipay', 'WeChat Pay', 'Lao LAPNet']) {
+    const option = page.getByRole('radio', { name: new RegExp(`^${name} `) });
+    await option.check();
+    await expect(option).toBeChecked();
+  }
   await page.getByRole('radio', { name: /Lao QR/ }).check();
   // A second tab can quote again before the accepted first quote creates its payment.
   const me = await (await page.request.get('/api/v1/me')).json();
@@ -83,10 +302,22 @@ test('individual application to demonstration evidence, responsive and accessibl
   });
   expect(secondQuote.ok()).toBe(true);
   await page.getByRole('button', { name: 'Create demonstration payment' }).click();
-  await expect(page.getByText('Method: LAO QR')).toBeVisible();
+  await expect(page.getByText('Method: Lao QR')).toBeVisible();
   await page.getByRole('button', { name: 'Simulate successful payment' }).click();
   await page.getByRole('button', { name: 'Run demonstration bind' }).click();
   await expect(page.getByText('Demo complete', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Create sample policy' }).click();
+  await expect(page.getByText(/SAMPLE-\d{8}_001/)).toBeVisible();
+  await page.screenshot({ path: info.outputPath('sample-policy.png'), fullPage: true });
+  const sampleDownload = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download NO COVERAGE sample PDF' }).click();
+  const sampleFile = await sampleDownload;
+  const samplePdf = await readFile((await sampleFile.path())!);
+  expect(await pdfText(samplePdf)).toContain('SAMPLE - NO COVERAGE');
+  await page.getByRole('link', { name: 'Open dual-status verification' }).click();
+  await expect(page.getByText('Sample only')).toBeVisible();
+  await expect(page.getByText('No real coverage or permit')).toBeVisible();
+  await page.goBack();
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download workflow record' }).click();
   const file = await download;
@@ -580,7 +811,9 @@ test('a full-size group renders only the selected QR page in both workflows', as
   }
 });
 
-test('group operator can submit and amend TeleTour on desktop and phone', async ({ page }) => {
+test('group operator can submit, review MoPS first and amend TeleTour on desktop and phone', async ({
+  page,
+}) => {
   await page.goto('/');
   await page.getByLabel('Demonstration account').selectOption({ label: 'Sone · tour operator' });
   await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
@@ -682,25 +915,47 @@ test('group operator can submit and amend TeleTour on desktop and phone', async 
   const first = await (await page.request.get(`/api/v1/cases/${c.id}`)).json();
   expect(first.tour.payload.entryBorder.id).toBe(String(borderCatalog.checkpoints[0].id));
   expect(first.tour.payload.itinerary[0].stayPlace.village.id).toBe(String(village.vid));
-  const reviewer = await request.newContext({ baseURL: 'http://127.0.0.1:5182' });
-  try {
-    await reviewer.post('/api/v1/auth/dev', {
-      headers: { Origin: 'http://127.0.0.1:5182' },
-      data: { userId: '00000000-0000-4000-8000-000000000003' },
-    });
-    const reviewerMe = await (await reviewer.get('/api/v1/me')).json();
-    const returned = await reviewer.post(`/api/v1/reviews/${first.tour.snapshotId}/decisions`, {
-      headers: { Origin: 'http://127.0.0.1:5182', 'X-CSRF-Token': reviewerMe.csrf },
-      data: {
-        snapshotHash: first.tour.snapshotHash,
-        outcome: 'RETURNED',
-        reason: 'Correct the roster',
-      },
-    });
-    expect(returned.ok(), await returned.text()).toBe(true);
-  } finally {
-    await reviewer.dispose();
-  }
+  await page
+    .getByLabel('Switch demonstration account')
+    .selectOption({ label: 'Kham · security reviewer' });
+  await page.goto('/#reviews');
+  await expect(page.getByRole('heading', { name: 'Security review desk' })).toBeVisible();
+  await page.getByLabel('Case reference').fill(c.reference);
+  await page.getByRole('button', { name: 'Find assigned case' }).click();
+  await page.getByRole('button').filter({ hasText: c.reference }).click();
+  await expect(page.getByLabel('Outcome', { exact: true })).toBeVisible();
+  await expect(page.getByText('MoCT has not decided this version.')).toBeVisible();
+  await expect(page.getByLabel('Outcome', { exact: true })).toHaveValue('');
+  const reviewAudit = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  expect(reviewAudit.violations.map((v) => v.id)).toEqual([]);
+  await page.getByLabel('Outcome', { exact: true }).selectOption('DEMO_APPROVED');
+  await page.getByLabel('Reason', { exact: true }).fill('Synthetic MoPS review first');
+  await page.getByRole('button', { name: 'Record immutable decision' }).click();
+  await page.getByRole('button', { name: 'Confirm immutable decision' }).click();
+  await expect(
+    page.getByText('An immutable decision has been recorded for this stage.'),
+  ).toBeVisible();
+  await page
+    .getByLabel('Switch demonstration account')
+    .selectOption({ label: 'Noy · tourism reviewer' });
+  await page.goto('/#reviews');
+  await expect(page.getByRole('heading', { name: 'Tourism review desk' })).toBeVisible();
+  await page.getByLabel('Case reference').fill(c.reference);
+  await page.getByRole('button', { name: 'Find assigned case' }).click();
+  await page.getByRole('button').filter({ hasText: c.reference }).click();
+  await expect(page.getByText('MoPS: Demo approved')).toBeVisible();
+  await expect(page.getByText('Synthetic MoPS review first')).toBeVisible();
+  await page.getByLabel('Outcome', { exact: true }).selectOption('RETURNED');
+  await page.getByLabel('Reason', { exact: true }).fill('Correct the roster');
+  await page.getByRole('button', { name: 'Record immutable decision' }).click();
+  await page.getByRole('button', { name: 'Confirm immutable decision' }).click();
+  await page
+    .getByLabel('Switch demonstration account')
+    .selectOption({ label: 'Sone · tour operator' });
+  await page.goto('/#overview');
+  await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
   await page.goto('/#tour/' + c.id);
   await expect(tour.getByLabel('Entry · Border of Access')).toHaveValue(
     String(borderCatalog.checkpoints[0].id),
@@ -1099,6 +1354,7 @@ test('insurance and TeleTour form controls reflow with user text spacing at 320p
 test('assigned officer returns a snapshot without exposing raw identity fields', async ({
   page,
 }, info) => {
+  if (info.project.name === 'mobile') await page.setViewportSize({ width: 320, height: 640 });
   await page.goto('/');
   await page.getByLabel('Demonstration account').selectOption({ label: 'Sone · tour operator' });
   await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
@@ -1143,6 +1399,9 @@ test('assigned officer returns a snapshot without exposing raw identity fields',
   await expect(page.getByRole('alert')).toHaveText(
     'Manifest preview: XLSX archive exceeds local expansion limits.',
   );
+  await page.getByLabel('CSV or XLSX file').setInputFiles('tests/fixtures/synthetic-10000.xlsx');
+  await page.getByRole('button', { name: 'Preview manifest' }).click();
+  await expect(page.getByText('10000 valid rows · 0 errors')).toBeVisible();
   await page.getByLabel('CSV or XLSX file').setInputFiles('tests/fixtures/synthetic-sparse.xlsx');
   await expect(page.getByRole('alert')).toHaveText(
     'Manifest preview: XLSX row or column exceeds local limits.',
@@ -1306,10 +1565,22 @@ test('assigned officer returns a snapshot without exposing raw identity fields',
   await page.getByRole('button', { name: 'Next' }).click();
   await expect(page.getByRole('button', { name: 'Previous' })).toBeEnabled();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  if ((page.viewportSize()?.width ?? 1000) < 500)
+    expect((await page.getByLabel('Review status').boundingBox())!.height).toBeGreaterThanOrEqual(
+      44,
+    );
   await page.getByRole('button').filter({ hasText: c.reference }).click();
   await expect(page.getByText('Synthetic Group Traveller', { exact: true })).toBeVisible();
   await expect(page.getByText('Planned entry Border of Access: Wattay airport')).toBeVisible();
   await expect(page.getByText('Planned exit Border of Access: Friendship Bridge')).toBeVisible();
+  if ((page.viewportSize()?.width ?? 1000) < 500) {
+    expect(
+      (await page.getByRole('button', { name: 'Back to assigned queue' }).boundingBox())!.height,
+    ).toBeGreaterThanOrEqual(44);
+    expect(
+      (await page.getByLabel('Search permitted traveller list').boundingBox())!.height,
+    ).toBeGreaterThanOrEqual(44);
+  }
   await expect(page.getByText('TEST-XLSX')).toHaveCount(0);
   const officerAudit = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
@@ -1325,6 +1596,7 @@ test('assigned officer returns a snapshot without exposing raw identity fields',
     .getByLabel('Reason', { exact: true })
     .fill('Synthetic correction request: confirm the itinerary.');
   await page.getByRole('button', { name: 'Record immutable decision' }).click();
+  await page.getByRole('button', { name: 'Confirm immutable decision' }).click();
   await expect(
     page.getByText('Decision recorded. Find this version under Decided this stage.'),
   ).toBeVisible();

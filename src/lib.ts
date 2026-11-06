@@ -15,19 +15,26 @@ export type Me = {
   mode: string;
   memberships: { id: string; name: string; role: string }[];
 };
-export type Review = {
+export type ReviewSummary = {
   id: string;
   reference: string;
   caseId: string;
   version: number;
   stage: string;
+  purpose: 'insurance' | 'teletour';
   snapshotHash: string;
+  createdAt: string;
+  destination: string;
+  travellerCount: number;
+  decisions: Pick<CaseDetail['decisions'][number], 'stage' | 'outcome'>[];
+};
+export type ReviewDetail = Omit<ReviewSummary, 'destination' | 'travellerCount' | 'decisions'> & {
   decisions: CaseDetail['decisions'];
+  endorsements: { stage: 'tourism' | 'security'; createdAt: string }[];
   payload: Omit<
     Application,
     'travellers' | 'companyLicence' | 'guideLicence' | 'vehicleLicence' | 'vehicles'
   > & {
-    travellers: Pick<Traveller, 'name' | 'nationality'>[];
     companyLicence: { expiresOn: string; provenance: string } | null;
     guideLicence: { expiresOn: string; provenance: string } | null;
     vehicleLicence: { expiresOn: string; capacity: number; provenance: string } | null;
@@ -35,11 +42,17 @@ export type Review = {
       | {
           expiresOn: string;
           capacity: number;
-          travellerIndexes: number[];
+          assignedCount: number;
           provenance: string;
         }[]
       | null;
   };
+};
+export type ReviewTravellersPage = {
+  items: Pick<Traveller, 'name' | 'nationality'>[];
+  total: number;
+  offset: number;
+  nextOffset: number | null;
 };
 export type Actor = { id: string; name: string };
 export type CasePage = {
@@ -49,9 +62,11 @@ export type CasePage = {
   nextOffset: number | null;
 };
 export type ReviewPage = {
-  items: Review[];
+  items: ReviewSummary[];
   total: number;
   status: 'all' | 'pending' | 'decided';
+  purpose: 'all' | 'insurance' | 'teletour';
+  age: 'all' | 'recent' | 'older';
   reference: string;
   cursor: string | null;
   nextCursor: string | null;
@@ -107,6 +122,7 @@ export const label = (value: string) =>
     SIMULATED_SUCCEEDED: 'Payment simulated',
     SIMULATED_FAILED: 'Payment failed (demo)',
     PENDING: 'Payment pending',
+    PENDING_REVIEW: 'Review pending',
     NOT_STARTED: 'Not started',
     NOT_SUBMITTED: 'Not submitted',
     PAYMENT_PENDING: 'Payment pending',
@@ -114,6 +130,8 @@ export const label = (value: string) =>
     ISSUANCE_PENDING: 'Insurance issuance pending',
     ISSUANCE_BLOCKED_PERMIT: 'Insurance issuance blocked by TeleTour decision',
     PRE_REVIEW_DEMO: 'Pre-review (demo)',
+    SAMPLE_ONLY: 'Sample only',
+    NOT_APPLICABLE: 'Not applicable',
   })[value] ?? value.replaceAll('_', ' ').toLowerCase();
 export const money = (amount: number, currency: string) =>
   new Intl.NumberFormat('en', { style: 'currency', currency, maximumFractionDigits: 0 }).format(

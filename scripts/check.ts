@@ -6,8 +6,8 @@ import { readdirSync } from 'node:fs';
 import { loadConfig } from '../server/config.js';
 
 const mode = process.argv[2];
-if (!['api', 'browser', 'bench', 'restore'].includes(mode))
-  throw new Error('Choose api, browser, bench or restore checks.');
+if (!['api', 'browser', 'bench', 'queue', 'restore'].includes(mode))
+  throw new Error('Choose api, browser, bench, queue or restore checks.');
 if (
   mode === 'bench' &&
   (process.argv.length !== 5 ||
@@ -48,7 +48,7 @@ const onSignal = (code: number) => {
 };
 const onInterrupt = () => onSignal(130),
   onTerminate = () => onSignal(143);
-if (mode === 'bench' || mode === 'restore') {
+if (mode === 'bench' || mode === 'queue' || mode === 'restore') {
   process.once('SIGINT', onInterrupt);
   process.once('SIGTERM', onTerminate);
 }
@@ -76,7 +76,12 @@ try {
     }
     const seeded = await run(['--import', 'tsx', 'scripts/database.ts', 'seed']);
     if (seeded || interrupted) process.exitCode = interrupted || seeded;
-    else if (mode === 'bench') {
+    else if (mode === 'queue') {
+      process.env.DATABASE_URL = target.href;
+      process.env.NODE_ENV = 'test';
+      process.env.DEV_LOGIN = 'true';
+      await import('./officer-queue-bench.js');
+    } else if (mode === 'bench') {
       process.env.DATABASE_URL = target.href;
       process.env.NODE_ENV = 'test';
       process.env.DEV_LOGIN = 'true';
@@ -104,7 +109,7 @@ try {
   // Only the freshly created, validated disposable database can reach this cleanup.
   if (created) await admin.query(`DROP DATABASE "${name}" WITH (FORCE)`);
   await admin.end();
-  if (mode === 'bench' || mode === 'restore') {
+  if (mode === 'bench' || mode === 'queue' || mode === 'restore') {
     process.off('SIGINT', onInterrupt);
     process.off('SIGTERM', onTerminate);
   }

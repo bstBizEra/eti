@@ -163,10 +163,12 @@ export function parseManifest(csv: string): {
   errors: FieldError[];
   sourceRows: number[];
 } {
-  if (Buffer.byteLength(csv) > 512000)
-    return { rows: [], errors: [{ path: 'file', message: 'CSV exceeds 500 KB.' }], sourceRows: [] };
+  if (Buffer.byteLength(csv) > 2_000_000)
+    return { rows: [], errors: [{ path: 'file', message: 'CSV exceeds 2 MB.' }], sourceRows: [] };
   let raw: { record: Record<string, string>; info: { lines: number } }[];
   let invalidHeader = false;
+  let tooManyRows = false;
+  let recordCount = 0;
   try {
     raw = parse(csv, {
       columns: (header: string[]) => {
@@ -187,6 +189,13 @@ export function parseManifest(csv: string): {
       max_record_size: 2000,
       trim: true,
       info: true,
+      on_record: (record) => {
+        if (++recordCount > 10000) {
+          tooManyRows = true;
+          throw new Error('Too many manifest rows');
+        }
+        return record;
+      },
     });
   } catch {
     return {
@@ -196,16 +205,18 @@ export function parseManifest(csv: string): {
           path: 'file',
           message: invalidHeader
             ? 'Use the supplied four-column template without duplicate or unknown headers.'
-            : 'Malformed CSV. Use the supplied four-column template.',
+            : tooManyRows
+              ? 'Maximum 10,000 travellers per import.'
+              : 'Malformed CSV. Use the supplied four-column template.',
         },
       ],
       sourceRows: [],
     };
   }
-  if (raw.length > 1000)
+  if (raw.length > 10000)
     return {
       rows: [],
-      errors: [{ path: 'file', message: 'Maximum 1,000 travellers per import.' }],
+      errors: [{ path: 'file', message: 'Maximum 10,000 travellers per import.' }],
       sourceRows: [],
     };
   const rows: Traveller[] = [],
@@ -257,6 +268,11 @@ export function parseManifest(csv: string): {
   return { rows, errors, sourceRows };
 }
 export function reviewerProjection(p: Application) {
+  const memberIndexes = new Map<string, number>();
+  p.travellers.forEach((row, index) => {
+    if (row.membershipId && !memberIndexes.has(row.membershipId))
+      memberIndexes.set(row.membershipId, index);
+  });
   return {
     ...p,
     travellers: p.travellers.map(({ name, nationality }) => ({ name, nationality })),
@@ -277,9 +293,7 @@ export function reviewerProjection(p: Application) {
       p.vehicles?.map((vehicle) => ({
         expiresOn: vehicle.expiresOn,
         capacity: vehicle.capacity,
-        travellerIndexes: vehicle.travellerIds.map((id) =>
-          p.travellers.findIndex((row) => row.membershipId === id),
-        ),
+        travellerIndexes: vehicle.travellerIds.map((id) => memberIndexes.get(id) ?? -1),
         provenance: 'DECLARED_UNVERIFIED',
       })) ?? null,
   };

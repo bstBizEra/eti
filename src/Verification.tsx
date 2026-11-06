@@ -66,6 +66,15 @@ export function Verification({ token, me }: { token: string; me: Me }) {
                 <p className="muted">
                   Checked {new Date(result[key].lastCheckedAt).toLocaleString()}
                 </p>
+                {result[key].status === 'SAMPLE_ONLY' && (
+                  <p>
+                    Next: obtain an actual insurer confirmation before treating this trip as
+                    covered.
+                  </p>
+                )}
+                {result[key].status === 'NOT_APPLICABLE' && (
+                  <p>This individual trip does not require a group TeleTour contract.</p>
+                )}
               </section>
             ))}
           </div>

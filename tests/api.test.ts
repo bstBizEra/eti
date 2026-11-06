@@ -2,16 +2,29 @@ import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, generateKeyPairSync, randomUUID, sign } from 'node:crypto';
 import request from 'supertest';
+import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import type { INestApplication } from '@nestjs/common';
 import { createApp } from '../server/app.js';
 import { loadConfig } from '../server/config.js';
 import { Database } from '../server/database.js';
+import { Platform } from '../server/platform.js';
 import type { Application } from '../shared/contracts.js';
 import { decrypt, encrypt, contentHash, insuredHash, hash } from '../server/domain.js';
 
 let app: INestApplication, db: Database;
 const origin = 'http://127.0.0.1:5180';
 const user = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+async function pdfText(buffer: Buffer) {
+  const loading = getDocument({ data: new Uint8Array(buffer) });
+  try {
+    const page = await (await loading.promise).getPage(1);
+    return (await page.getTextContent()).items
+      .map((item) => ('str' in item ? item.str : ''))
+      .join('');
+  } finally {
+    await loading.destroy();
+  }
+}
 before(async () => {
   const config = loadConfig();
   if (
@@ -381,25 +394,33 @@ test('QA-11/13/16/17/18/22 scoped group review and demonstration fulfilment pres
     outcome: 'DEMO_APPROVED',
     reason: 'Synthetic review completed',
   };
-  await send(security, 'post', `/reviews/${tour.snapshotId}/decisions`, decision).expect(409);
+  await send(security, 'post', `/reviews/${tour.snapshotId}/decisions`, decision).expect(201);
+  assert.equal(
+    (await send(operator, 'post', '/verification/check', { token }).expect(201)).body.teletour
+      .status,
+    'TOURISM_REVIEW',
+  );
+  await send(operator, 'post', `/cases/${c.id}/simulate-bind`, bind).expect(409);
   const queue = (await tourism.agent.get('/api/v1/reviews').expect(200)).body,
     assigned = queue.find((r: { id: string }) => r.id === tour.snapshotId);
-  assert.equal(assigned.payload.travellers[0].documentNumber, undefined);
-  assert.equal(assigned.payload.travellers[0].birthDate, undefined);
-  assert.equal(assigned.payload.companyLicence.number, undefined);
+  assert.equal(assigned.payload, undefined);
+  assert.equal(assigned.travellerCount, 2);
+  const assignedDetail = (await tourism.agent.get(`/api/v1/reviews/${tour.snapshotId}`).expect(200))
+    .body;
+  assert.equal(assignedDetail.payload.travellers, undefined);
+  assert.equal(assignedDetail.payload.companyLicence.number, undefined);
   assert.deepEqual(
-    assigned.payload.vehicles.map(
-      (vehicle: { travellerIndexes: number[] }) => vehicle.travellerIndexes,
+    assignedDetail.payload.vehicles.map(
+      (vehicle: { assignedCount: number }) => vehicle.assignedCount,
     ),
-    [[0], [1]],
+    [1, 1],
   );
-  assert.equal(assigned.payload.vehicles[0].number, undefined);
-  assert.equal(assigned.payload.vehicles[0].travellerIds, undefined);
+  assert.equal(assignedDetail.payload.vehicles[0].number, undefined);
+  assert.equal(assignedDetail.payload.vehicles[0].travellerIds, undefined);
   await send(other, 'post', `/reviews/${tour.snapshotId}/decisions`, decision).expect(403);
   await send(tourism, 'post', `/reviews/${tour.snapshotId}/decisions`, decision).expect(201);
   await send(tourism, 'post', `/reviews/${tour.snapshotId}/decisions`, decision).expect(409);
-  await send(operator, 'post', `/cases/${c.id}/simulate-bind`, bind).expect(409);
-  await send(security, 'post', `/reviews/${tour.snapshotId}/decisions`, decision).expect(201);
+  await send(security, 'post', `/reviews/${tour.snapshotId}/decisions`, decision).expect(409);
   assert.equal(
     (await operator.agent.get(`/api/v1/cases/${c.id}`).expect(200)).body.demoBindReady,
     true,
@@ -528,6 +549,276 @@ test('TeleTour-first freezes the shared roster and insurance can follow during r
   assert.equal(paid.noCoverage, true);
 });
 
+test('TeleTour-only parallel reviews allow security first but require both decisions', async () => {
+  const operator = await actor(2),
+    tourism = await actor(3),
+    security = await actor(4);
+  const tour = await submitTour(operator, await create(operator, 'group'));
+  const decision = {
+    snapshotHash: tour.tour.snapshotHash,
+    outcome: 'DEMO_APPROVED',
+    reason: 'Synthetic parallel review',
+  };
+  await send(security, 'post', `/reviews/${tour.tour.snapshotId}/decisions`, decision).expect(201);
+  const pending = (await operator.agent.get(`/api/v1/cases/${tour.id}`).expect(200)).body;
+  assert.equal(pending.tour.status, 'TOURISM_REVIEW');
+  assert.equal(pending.demoBindReady, false);
+  assert.equal(pending.quotes.length, 0);
+  await send(tourism, 'post', `/reviews/${tour.tour.snapshotId}/decisions`, decision).expect(201);
+  const approved = (await operator.agent.get(`/api/v1/cases/${tour.id}`).expect(200)).body;
+  assert.equal(approved.tour.status, 'DEMO_APPROVED');
+  assert.equal(approved.snapshotId, null);
+  const verified = (
+    await send(operator, 'post', '/verification/check', {
+      token: tour.verification[0].token,
+    }).expect(201)
+  ).body;
+  assert.equal(verified.teletour.status, 'DEMO_APPROVED');
+  assert.equal(verified.noPermit, true);
+  assert.equal(verified.insurance.status, 'NOT_STARTED');
+});
+
+test('joint local Telex sample needs both same-version officer endorsements, with no insurance purchase', async () => {
+  for (const order of [
+    [4, 3],
+    [3, 4],
+  ]) {
+    const operator = await actor(2),
+      first = await actor(order[0]),
+      second = await actor(order[1]),
+      other = await actor(5),
+      wrongRole = await actor(6);
+    const c = await submitTour(operator, await create(operator, 'group'));
+    const id = c.tour.snapshotId,
+      snapshotHash = c.tour.snapshotHash;
+    const decision = {
+      snapshotHash,
+      outcome: 'DEMO_APPROVED',
+      reason: 'Synthetic parallel approval',
+    };
+    await send(first, 'post', `/reviews/${id}/endorsements`, { snapshotHash }).expect(409);
+    await send(operator, 'post', `/cases/${c.id}/sample-teletour`, {}).expect(409);
+    await send(first, 'post', `/reviews/${id}/decisions`, decision).expect(201);
+    const endorsed = await Promise.all([
+      send(first, 'post', `/reviews/${id}/endorsements`, { snapshotHash }).expect(201),
+      send(first, 'post', `/reviews/${id}/endorsements`, { snapshotHash }).expect(201),
+    ]);
+    assert.equal(endorsed[0].body.id, endorsed[1].body.id);
+    await send(operator, 'post', `/cases/${c.id}/sample-teletour`, {}).expect(409);
+    await send(wrongRole, 'post', `/reviews/${id}/endorsements`, { snapshotHash }).expect(403);
+    await send(second, 'post', `/reviews/${id}/decisions`, decision).expect(201);
+    await send(second, 'post', `/reviews/${id}/endorsements`, {
+      snapshotHash: '0'.repeat(64),
+    }).expect(409);
+    await send(second, 'post', `/reviews/${id}/endorsements`, { snapshotHash }).expect(201);
+    const autoIssued = (await operator.agent.get(`/api/v1/cases/${c.id}`).expect(200)).body;
+    assert.match(autoIssued.tour.sample.number, /^SAMPLE-TELEX-\d{8}$/);
+    assert.equal(
+      (
+        await db.pool.query(
+          'SELECT code,amount_minor FROM teletour_demo_fees WHERE snapshot_id=$1',
+          [id],
+        )
+      ).rows[0].code,
+      'DEMO_FREE',
+    );
+    const [issued, retried] = await Promise.all([
+      send(operator, 'post', `/cases/${c.id}/sample-teletour`, {}).expect(201),
+      send(operator, 'post', `/cases/${c.id}/sample-teletour`, {}).expect(201),
+    ]);
+    assert.equal(issued.body.number, retried.body.number);
+    assert.match(issued.body.number, /^SAMPLE-TELEX-\d{8}$/);
+    assert.equal(issued.body.feeCode, 'DEMO_FREE');
+    assert.equal(issued.body.noPermit, true);
+    await send(other, 'post', `/cases/${c.id}/sample-teletour`, {}).expect(404);
+    await other.agent.get(`/api/v1/cases/${c.id}/sample-teletour.pdf`).expect(404);
+    const detail = (await operator.agent.get(`/api/v1/cases/${c.id}`).expect(200)).body;
+    assert.equal(detail.tour.sample.number, issued.body.number);
+    assert.equal(detail.quotes.length, 0);
+    await db.tx({ userId: user(5), tenantId: other.tenant }, async (client) => {
+      assert.equal(
+        (await client.query('SELECT 1 FROM teletour_endorsements WHERE snapshot_id=$1', [id]))
+          .rowCount,
+        0,
+      );
+      assert.equal(
+        (await client.query('SELECT 1 FROM sample_teletour_documents WHERE case_id=$1', [c.id]))
+          .rowCount,
+        0,
+      );
+    });
+    const pdf = await operator.agent.get(`/api/v1/cases/${c.id}/sample-teletour.pdf`).expect(200);
+    assert.match(pdf.headers['content-type'], /application\/pdf/);
+    const content = await pdfText(pdf.body);
+    assert.match(content, /SAMPLE - NO PERMIT/);
+    assert.match(content, /DEMO_FREE/);
+    assert.match(content, new RegExp(`Source snapshot: ${id} \/ v1`));
+    assert.match(content, /MoCT: DEMO_APPROVED \/ ENDORSED/);
+    assert.match(content, /MoPS: DEMO_APPROVED \/ ENDORSED/);
+    assert.match(content, new RegExp(`/#tour/${c.id}`));
+  }
+});
+
+test('an older two-endorsement TeleTour version recovers one local sample', async () => {
+  const operator = await actor(2),
+    tourism = await actor(3),
+    security = await actor(4),
+    c = await submitTour(operator, await create(operator, 'group'));
+  const id = c.tour.snapshotId,
+    snapshotHash = c.tour.snapshotHash;
+  for (const reviewer of [tourism, security])
+    await send(reviewer, 'post', `/reviews/${id}/decisions`, {
+      snapshotHash,
+      outcome: 'DEMO_APPROVED',
+      reason: 'Synthetic legacy approval',
+    }).expect(201);
+  for (const [stage, reviewerId] of [
+    ['tourism', user(3)],
+    ['security', user(4)],
+  ])
+    await db.pool.query(
+      'INSERT INTO teletour_endorsements(id,snapshot_id,tenant_id,reviewer_id,stage,snapshot_hash) VALUES($1,$2,$3,$4,$5,$6)',
+      [randomUUID(), id, operator.tenant, reviewerId, stage, snapshotHash],
+    );
+  assert.equal(
+    (await operator.agent.get(`/api/v1/cases/${c.id}`).expect(200)).body.tour.sample,
+    null,
+  );
+  const recovered = await Promise.all([
+    send(operator, 'post', `/cases/${c.id}/sample-teletour`, {}).expect(201),
+    send(operator, 'post', `/cases/${c.id}/sample-teletour`, {}).expect(201),
+  ]);
+  assert.equal(recovered[0].body.number, recovered[1].body.number);
+  assert.match(recovered[0].body.number, /^SAMPLE-TELEX-\d{8}$/);
+});
+
+test('returned TeleTour cannot be endorsed or issued as a joint sample', async () => {
+  const operator = await actor(2),
+    tourism = await actor(3),
+    security = await actor(4);
+  const c = await submitTour(operator, await create(operator, 'group'));
+  const id = c.tour.snapshotId,
+    snapshotHash = c.tour.snapshotHash;
+  await send(tourism, 'post', `/reviews/${id}/decisions`, {
+    snapshotHash,
+    outcome: 'RETURNED',
+    reason: 'Synthetic correction required',
+  }).expect(201);
+  await send(security, 'post', `/reviews/${id}/decisions`, {
+    snapshotHash,
+    outcome: 'DEMO_APPROVED',
+    reason: 'Synthetic review',
+  }).expect(201);
+  await send(security, 'post', `/reviews/${id}/endorsements`, { snapshotHash }).expect(409);
+  await send(operator, 'post', `/cases/${c.id}/sample-teletour`, {}).expect(409);
+});
+
+test('group insurance sample waits for matching joint Telex sample after payment and bind', async () => {
+  const operator = await actor(2),
+    tourism = await actor(3),
+    security = await actor(4);
+  const c = await submit(operator, await create(operator, 'group'));
+  const quoted = (
+    await send(operator, 'post', `/cases/${c.id}/quotes`, {
+      productId: 'gold-demo',
+      insurerId: 'demo-a',
+    }).expect(201)
+  ).body;
+  const q = quoted.quotes[0];
+  await send(operator, 'post', `/quotes/${q.id}/accept`, {
+    termsVersion: q.termsVersion,
+    accepted: true,
+  }).expect(201);
+  const payment = (
+    await send(operator, 'post', `/quotes/${q.id}/payment`, {
+      idempotencyKey: randomUUID(),
+      method: 'lao_qr',
+    }).expect(201)
+  ).body;
+  await send(operator, 'post', `/payments/${payment.id}/simulate`, { outcome: 'success' }).expect(
+    201,
+  );
+  const submitted = await submitTour(operator, c);
+  const id = submitted.tour.snapshotId,
+    snapshotHash = submitted.tour.snapshotHash;
+  const decision = { snapshotHash, outcome: 'DEMO_APPROVED', reason: 'Synthetic group review' };
+  await send(tourism, 'post', `/reviews/${id}/decisions`, decision).expect(201);
+  await send(security, 'post', `/reviews/${id}/decisions`, decision).expect(201);
+  await send(operator, 'post', `/cases/${c.id}/simulate-bind`, {
+    quoteId: q.id,
+    idempotencyKey: randomUUID(),
+    outcome: 'confirm',
+  }).expect(201);
+  await send(operator, 'post', `/cases/${c.id}/sample-policy`, {}).expect(409);
+  await send(tourism, 'post', `/reviews/${id}/endorsements`, { snapshotHash }).expect(201);
+  await send(security, 'post', `/reviews/${id}/endorsements`, { snapshotHash }).expect(201);
+  assert.ok((await operator.agent.get(`/api/v1/cases/${c.id}`).expect(200)).body.tour.sample);
+  const policy = (await send(operator, 'post', `/cases/${c.id}/sample-policy`, {}).expect(201))
+    .body;
+  const verified = (
+    await send(operator, 'post', '/verification/check', { token: policy.token }).expect(201)
+  ).body;
+  assert.equal(verified.insurance.status, 'SAMPLE_ONLY');
+  assert.equal(verified.teletour.status, 'SAMPLE_ONLY');
+  assert.equal(verified.noPermit, true);
+});
+
+test('officer reads one assigned snapshot through compact queue, detail and paged roster', async () => {
+  const operator = await actor(2),
+    tourism = await actor(3),
+    security = await actor(4),
+    outsider = await actor(5);
+  const payload = draft('group');
+  payload.travellers = Array.from({ length: 25 }, (_, index) => ({
+    name: `Synthetic Guest ${String(index + 1).padStart(2, '0')}`,
+    nationality: index === 24 ? 'CN' : 'LA',
+    birthDate: '1990-01-01',
+    documentNumber: `TEST-ROSTER-${index + 1}`,
+  }));
+  const group = (await send(operator, 'post', '/cases', payload).expect(201)).body;
+  const tour = tourPayload(group);
+  tour.vehicles![0].capacity = 25;
+  tour.vehicles![0].travellerIds = group.payload.travellers.map(
+    (row: { membershipId: string }) => row.membershipId,
+  );
+  const id = (await submitTour(operator, group, tour)).tour.snapshotId;
+  const queue = (await tourism.agent.get('/api/v1/reviews/page').expect(200)).body.items.find(
+    (item: { id: string }) => item.id === id,
+  );
+  assert.equal(queue.travellerCount, 25);
+  assert.equal(queue.destination, 'Luang Prabang');
+  assert.equal(queue.payload, undefined);
+  const detail = (await tourism.agent.get(`/api/v1/reviews/${id}`).expect(200)).body;
+  assert.equal(detail.snapshotHash, queue.snapshotHash);
+  assert.equal(detail.payload.travellers, undefined);
+  const first = (await tourism.agent.get(`/api/v1/reviews/${id}/travellers`).expect(200)).body;
+  assert.equal(first.total, 25);
+  assert.equal(first.items.length, 20);
+  assert.equal(first.nextOffset, 20);
+  assert.deepEqual(first.items[0], { name: 'Synthetic Guest 01', nationality: 'LA' });
+  const second = (await tourism.agent.get(`/api/v1/reviews/${id}/travellers?offset=20`).expect(200))
+    .body;
+  assert.equal(second.items.length, 5);
+  assert.equal(second.nextOffset, null);
+  const match = (await tourism.agent.get(`/api/v1/reviews/${id}/travellers?q=CN`).expect(200)).body;
+  assert.equal(match.total, 1);
+  assert.equal(match.items[0].name, 'Synthetic Guest 25');
+  assert.ok(!JSON.stringify({ queue, detail, first, second, match }).includes('documentNumber'));
+  await tourism.agent
+    .get(`/api/v1/reviews/${id}/travellers?q=TEST-ROSTER`)
+    .expect(200)
+    .then(({ body }) => assert.equal(body.total, 0));
+  await outsider.agent.get(`/api/v1/reviews/${id}`).expect(403);
+  await outsider.agent.get(`/api/v1/reviews/${id}/travellers`).expect(403);
+  await security.agent.get(`/api/v1/reviews/${id}`).expect(200);
+  await db.pool.query(
+    "UPDATE review_grants SET active=false WHERE snapshot_id=$1 AND stage='tourism'",
+    [id],
+  );
+  await tourism.agent.get(`/api/v1/reviews/${id}`).expect(404);
+  await tourism.agent.get(`/api/v1/reviews/${id}/travellers`).expect(404);
+});
+
 test('officer queue reaches assignments beyond the first hundred without exposing identity fields', async () => {
   const operator = await actor(2),
     tourism = await actor(3),
@@ -648,6 +939,36 @@ test('officer queue reaches assignments beyond the first hundred without exposin
     )
     .expect(400);
   await operator.agent.get('/api/v1/reviews/page').expect(403);
+});
+
+test('officer purpose and age filters stay inside the assigned queue', async () => {
+  const operator = await actor(2),
+    tourism = await actor(3),
+    other = await actor(5);
+  const c = await submitTour(operator, await create(operator, 'group'));
+  const recent = (
+    await tourism.agent
+      .get('/api/v1/reviews/page?purpose=teletour&age=recent&reference=' + c.reference)
+      .expect(200)
+  ).body;
+  assert.equal(recent.purpose, 'teletour');
+  assert.equal(recent.age, 'recent');
+  assert.equal(recent.total, 1);
+  assert.equal(recent.items[0].id, c.tour.snapshotId);
+  assert.ok(recent.items[0].createdAt);
+  const older = (
+    await tourism.agent
+      .get('/api/v1/reviews/page?purpose=teletour&age=older&reference=' + c.reference)
+      .expect(200)
+  ).body;
+  assert.equal(older.total, 0);
+  await tourism.agent.get('/api/v1/reviews/page?purpose=other').expect(400);
+  await tourism.agent.get('/api/v1/reviews/page?age=other').expect(400);
+  assert.equal(
+    (await other.agent.get('/api/v1/reviews/page?reference=' + c.reference).expect(403)).body.error
+      .code,
+    'ROLE_DENIED',
+  );
 });
 
 test('group membership IDs survive draft reorder and bind each QR to the same traveller', async () => {
@@ -1964,7 +2285,138 @@ test('QA-16 unknown and declined simulation never produce downloadable coverage'
       outcome,
     }).expect(201);
     await a.agent.get(`/api/v1/cases/${c.id}/evidence`).expect(409);
+    await send(a, 'post', `/cases/${c.id}/sample-policy`, {}).expect(409);
   }
+});
+
+test('one owner-scoped individual sample PDF follows the current simulated payment and bind', async () => {
+  const customer = await actor(1),
+    other = await actor(6);
+  const c = await submit(customer, await create(customer));
+  await send(customer, 'post', `/cases/${c.id}/sample-policy`, {}).expect(409);
+  await customer.agent.get(`/api/v1/cases/${c.id}/sample-policy.pdf`).expect(409);
+  const quoted = (
+    await send(customer, 'post', `/cases/${c.id}/quotes`, {
+      productId: 'gold-demo',
+      insurerId: 'demo-a',
+    }).expect(201)
+  ).body;
+  const q = quoted.quotes[0];
+  await send(customer, 'post', `/quotes/${q.id}/accept`, {
+    termsVersion: q.termsVersion,
+    accepted: true,
+  }).expect(201);
+  const payment = (
+    await send(customer, 'post', `/quotes/${q.id}/payment`, {
+      idempotencyKey: randomUUID(),
+      method: 'lao_qr',
+    }).expect(201)
+  ).body;
+  await send(customer, 'post', `/cases/${c.id}/sample-policy`, {}).expect(409);
+  await send(customer, 'post', `/payments/${payment.id}/simulate`, { outcome: 'success' }).expect(
+    201,
+  );
+  await send(customer, 'post', `/cases/${c.id}/sample-policy`, {}).expect(409);
+  await send(customer, 'post', `/cases/${c.id}/simulate-bind`, {
+    quoteId: q.id,
+    idempotencyKey: randomUUID(),
+    outcome: 'confirm',
+  }).expect(201);
+  const [first, retry] = await Promise.all([
+    send(customer, 'post', `/cases/${c.id}/sample-policy`, {}).expect(201),
+    send(customer, 'post', `/cases/${c.id}/sample-policy`, {}).expect(201),
+  ]);
+  assert.equal(first.body.number, retry.body.number);
+  assert.match(first.body.number, /^SAMPLE-\d{8}_001$/);
+  assert.equal(first.body.noCoverage, true);
+  assert.equal(
+    (await customer.agent.get(`/api/v1/cases/${c.id}`).expect(200)).body.samplePolicy.number,
+    first.body.number,
+  );
+  await send(other, 'post', `/cases/${c.id}/sample-policy`, {}).expect(404);
+  await other.agent.get(`/api/v1/cases/${c.id}/sample-policy.pdf`).expect(404);
+  const pdf = await customer.agent.get(`/api/v1/cases/${c.id}/sample-policy.pdf`).expect(200);
+  assert.match(pdf.headers['content-type'], /application\/pdf/);
+  assert.ok(pdf.body.subarray(0, 8).toString().startsWith('%PDF-1.4'));
+  const content = await pdfText(pdf.body);
+  assert.match(content, /SAMPLE - NO COVERAGE/);
+  assert.match(content, new RegExp(first.body.number));
+  assert.match(content, new RegExp(`Source snapshot: ${c.snapshotId} / v${c.version}`));
+  assert.match(content, /Insurance: SAMPLE_ONLY; TeleTour: NOT_APPLICABLE/);
+  const verified = (
+    await send(customer, 'post', '/verification/check', { token: first.body.token }).expect(201)
+  ).body;
+  assert.equal(verified.insurance.status, 'SAMPLE_ONLY');
+  assert.equal(verified.noCoverage, true);
+  assert.equal(
+    (
+      await db.pool.query(
+        "SELECT count(*)::int AS n FROM audit_events WHERE case_id=$1 AND action='sample.policy.downloaded'",
+        [c.id],
+      )
+    ).rows[0].n,
+    1,
+  );
+});
+
+test('sample policy commands are disabled without the local demonstration flag', async () => {
+  const platform = new Platform(new Database({ ...db.config, devLogin: false }));
+  const context = { userId: user(1), tenantId: (await actor(1)).tenant, role: 'customer' as const };
+  await assert.rejects(
+    platform.issueSamplePolicy(context, randomUUID()),
+    /isolated demonstration environment/,
+  );
+  await assert.rejects(
+    platform.samplePolicyPdf(context, randomUUID()),
+    /isolated demonstration environment/,
+  );
+});
+
+test('requested local payment methods persist only one synthetic intent per quote', async () => {
+  const customer = await actor(1);
+  for (const method of ['lao_qr', 'visa', 'mastercard', 'alipay', 'wechat', 'lapnet']) {
+    const c = await submit(customer, await create(customer));
+    const q = (
+      await send(customer, 'post', `/cases/${c.id}/quotes`, {
+        productId: 'gold-demo',
+        insurerId: 'demo-a',
+      }).expect(201)
+    ).body.quotes[0];
+    await send(customer, 'post', `/quotes/${q.id}/accept`, {
+      termsVersion: q.termsVersion,
+      accepted: true,
+    }).expect(201);
+    const key = randomUUID();
+    const first = (
+      await send(customer, 'post', `/quotes/${q.id}/payment`, {
+        idempotencyKey: key,
+        method,
+      }).expect(201)
+    ).body;
+    const retry = (
+      await send(customer, 'post', `/quotes/${q.id}/payment`, {
+        idempotencyKey: key,
+        method,
+      }).expect(201)
+    ).body;
+    assert.equal(first.id, retry.id);
+    assert.equal(first.method, method);
+    assert.equal(first.synthetic, true);
+    assert.equal(first.status, 'PENDING');
+    assert.equal(
+      (await db.pool.query('SELECT count(*)::int AS count FROM payments WHERE quote_id=$1', [q.id]))
+        .rows[0].count,
+      1,
+    );
+    await send(customer, 'post', `/quotes/${q.id}/payment`, {
+      idempotencyKey: randomUUID(),
+      method: method === 'visa' ? 'mastercard' : 'visa',
+    }).expect(409);
+  }
+  await send(customer, 'post', '/quotes/00000000-0000-4000-8000-000000000000/payment', {
+    idempotencyKey: randomUUID(),
+    method: 'unknown',
+  }).expect(400);
 });
 
 test('QA-23 payment transition racing revision preserves a single current version', async () => {
@@ -2083,6 +2535,342 @@ test('PR-02 versioned profiles enforce membership, encryption, stale writes and 
     ).profile.version,
     1,
   );
+});
+
+test('runtime role cannot add itself to an established tenant', async () => {
+  const operator = await actor(2),
+    other = await actor(6);
+  await db.tx({ userId: user(6), tenantId: other.tenant }, async (client) => {
+    await assert.rejects(
+      client.query('INSERT INTO memberships(user_id,tenant_id,role) VALUES($1,$2,$3)', [
+        user(6),
+        operator.tenant,
+        'submitter',
+      ]),
+      /row-level security/i,
+    );
+  });
+});
+
+test('local registration isolates individual and agency accounts and versions synthetic KYC', async () => {
+  const handle = `demo_${randomUUID().slice(0, 8)}`;
+  const individual = request.agent(app.getHttpServer());
+  const challenge = (await individual.get('/api/v1/auth/register').expect(200)).body;
+  const registration = {
+    handle,
+    name: 'Synthetic New Traveller',
+    kind: 'individual',
+    password: 'Synthetic local passphrase 2026',
+  };
+  await individual
+    .post('/api/v1/auth/register')
+    .set('Origin', 'http://wrong.invalid')
+    .set('X-CSRF-Token', challenge.csrf)
+    .send(registration)
+    .expect(403);
+  await individual
+    .post('/api/v1/auth/register')
+    .set('Origin', origin)
+    .send(registration)
+    .expect(403);
+  const registered = await individual
+    .post('/api/v1/auth/register')
+    .set('Origin', origin)
+    .set('X-CSRF-Token', challenge.csrf)
+    .send(registration)
+    .expect(201);
+  assert.equal(registered.body.role, 'customer');
+  const person = (await individual.get('/api/v1/me').expect(200)).body;
+  assert.equal(person.tenantId, registered.body.tenantId);
+  const demoActors = (await request(app.getHttpServer()).get('/api/v1/auth/actors').expect(200))
+    .body;
+  assert.ok(!demoActors.some((actor: { id: string }) => actor.id === person.userId));
+  await request(app.getHttpServer())
+    .post('/api/v1/auth/dev')
+    .set('Origin', origin)
+    .send({ userId: person.userId })
+    .expect(401);
+  const duplicate = request.agent(app.getHttpServer());
+  const duplicateChallenge = (await duplicate.get('/api/v1/auth/register').expect(200)).body;
+  const repeated = await Promise.all([
+    duplicate
+      .post('/api/v1/auth/register')
+      .set('Origin', origin)
+      .set('X-CSRF-Token', duplicateChallenge.csrf)
+      .send(registration),
+    duplicate
+      .post('/api/v1/auth/register')
+      .set('Origin', origin)
+      .set('X-CSRF-Token', duplicateChallenge.csrf)
+      .send(registration),
+  ]);
+  assert.deepEqual(repeated.map((result) => result.status).sort(), [409, 409]);
+  const details = {
+    displayName: 'Synthetic New Traveller',
+    fullNameLao: 'ທົດລອງ',
+    fullNameEnglish: 'Synthetic New Traveller',
+    address: 'Sample address',
+    location: 'Vientiane',
+    contactEmail: '',
+    contactPhone: '',
+    nationality: 'LA',
+  };
+  await individual
+    .put('/api/v1/profile')
+    .set('Origin', origin)
+    .set('X-CSRF-Token', person.csrf)
+    .send({ expectedVersion: 0, details })
+    .expect(200);
+  assert.deepEqual((await individual.get('/api/v1/profile').expect(200)).body.details, details);
+  const pendingKyc = (await individual.get('/api/v1/kyc').expect(200)).body;
+  assert.equal(pendingKyc.status, 'DEMO_PENDING');
+  assert.equal(pendingKyc.version, 1);
+  const completed = await individual
+    .post('/api/v1/kyc')
+    .set('Origin', origin)
+    .set('X-CSRF-Token', person.csrf)
+    .send({ expectedVersion: 1 })
+    .expect(201);
+  assert.equal(completed.body.status, 'DEMO_COMPLETE');
+  assert.equal(completed.body.version, 2);
+  await individual
+    .post('/api/v1/kyc')
+    .set('Origin', origin)
+    .set('X-CSRF-Token', person.csrf)
+    .send({ expectedVersion: 1 })
+    .expect(409);
+
+  const agency = request.agent(app.getHttpServer());
+  const agencyChallenge = (await agency.get('/api/v1/auth/register').expect(200)).body;
+  const agencyResult = await agency
+    .post('/api/v1/auth/register')
+    .set('Origin', origin)
+    .set('X-CSRF-Token', agencyChallenge.csrf)
+    .send({
+      handle: `agency_${randomUUID().slice(0, 8)}`,
+      name: 'Synthetic Agent',
+      kind: 'agency',
+      agencyName: 'Synthetic Travel Agency',
+      password: 'Synthetic agency passphrase 2026',
+    })
+    .expect(201);
+  assert.equal(agencyResult.body.role, 'submitter');
+  const agencyMe = (await agency.get('/api/v1/me').expect(200)).body;
+  assert.notEqual(agencyMe.tenantId, person.tenantId);
+  assert.equal((await agency.get('/api/v1/profile').expect(200)).body.kind, 'company');
+  assert.equal(
+    (await individual.get('/api/v1/profile').set('X-Tenant-ID', agencyMe.tenantId).expect(403)).body
+      .error.code,
+    'NO_MEMBERSHIP',
+  );
+  await db.tx({ userId: agencyMe.userId, tenantId: agencyMe.tenantId }, async (client) => {
+    assert.equal(
+      (await client.query('SELECT 1 FROM kyc_versions WHERE tenant_id=$1', [person.tenantId]))
+        .rowCount,
+      0,
+    );
+  });
+  await agency
+    .put('/api/v1/profile')
+    .set('Origin', origin)
+    .set('X-CSRF-Token', agencyMe.csrf)
+    .send({
+      expectedVersion: 0,
+      details: {
+        legalName: 'Synthetic Travel Agency',
+        travelAgentName: 'Synthetic Agent',
+        address: 'Sample address',
+        location: 'Vientiane',
+        licenceNumber: 'TEST-LICENCE',
+        licenceEndDate: '2027-12-31',
+        contactEmail: '',
+        contactPhone: '',
+        registrationReference: '',
+      },
+    })
+    .expect(200);
+
+  const racingHandle = `race_${randomUUID().slice(0, 8)}`;
+  const contenders = [request.agent(app.getHttpServer()), request.agent(app.getHttpServer())];
+  const tokens = await Promise.all(
+    contenders.map(
+      async (client) => (await client.get('/api/v1/auth/register').expect(200)).body.csrf,
+    ),
+  );
+  const race = await Promise.all(
+    contenders.map((client, index) =>
+      client
+        .post('/api/v1/auth/register')
+        .set('Origin', origin)
+        .set('X-CSRF-Token', tokens[index])
+        .send({
+          handle: racingHandle,
+          name: 'Synthetic Race',
+          kind: 'individual',
+          password: 'Synthetic racing passphrase 2026',
+        }),
+    ),
+  );
+  assert.deepEqual(race.map((result) => result.status).sort(), [201, 409]);
+  assert.equal(
+    (
+      await db.pool.query("SELECT 1 FROM users WHERE issuer='local-development' AND subject=$1", [
+        `registered:${racingHandle}`,
+      ])
+    ).rowCount,
+    1,
+  );
+});
+
+test('registered local accounts re-enter with their own password after sign-out', async () => {
+  const first = request.agent(app.getHttpServer());
+  const second = request.agent(app.getHttpServer());
+  const handle = `resume_${randomUUID().slice(0, 8)}`;
+  const otherHandle = `other_${randomUUID().slice(0, 8)}`;
+  const password = 'Synthetic traveller passphrase 2026';
+  for (const [agent, accountHandle, secret] of [
+    [first, handle, password],
+    [second, otherHandle, 'Another synthetic passphrase 2026'],
+  ] as const) {
+    const challenge = (await agent.get('/api/v1/auth/register').expect(200)).body;
+    await agent
+      .post('/api/v1/auth/register')
+      .set('Origin', origin)
+      .set('X-CSRF-Token', challenge.csrf)
+      .send({
+        handle: accountHandle,
+        name: 'Synthetic Account',
+        kind: 'individual',
+        password: secret,
+      })
+      .expect(201);
+  }
+  const firstMe = (await first.get('/api/v1/me').expect(200)).body;
+  const otherMe = (await second.get('/api/v1/me').expect(200)).body;
+  await first
+    .delete('/api/v1/auth/session')
+    .set('Origin', origin)
+    .set('X-CSRF-Token', firstMe.csrf)
+    .expect(200);
+  await first.get('/api/v1/me').expect(401);
+  const challenge = (await first.get('/api/v1/auth/reenter').expect(200)).body;
+  await first
+    .post('/api/v1/auth/reenter')
+    .set('Origin', 'http://wrong.invalid')
+    .set('X-CSRF-Token', challenge.csrf)
+    .send({ handle, password })
+    .expect(403);
+  await first
+    .post('/api/v1/auth/reenter')
+    .set('Origin', origin)
+    .send({ handle, password })
+    .expect(403);
+  await first
+    .post('/api/v1/auth/reenter')
+    .set('Origin', origin)
+    .set('X-CSRF-Token', challenge.csrf)
+    .send({ handle, password: 'wrong password value' })
+    .expect(401);
+  await first
+    .post('/api/v1/auth/reenter')
+    .set('Origin', origin)
+    .set('X-CSRF-Token', challenge.csrf)
+    .send({ handle: otherHandle, password })
+    .expect(401);
+  await first.get('/api/v1/me').expect(401);
+  await first
+    .post('/api/v1/auth/reenter')
+    .set('Origin', origin)
+    .set('X-CSRF-Token', challenge.csrf)
+    .send({ handle, password })
+    .expect(201);
+  const resumed = (await first.get('/api/v1/me').expect(200)).body;
+  assert.equal(resumed.userId, firstMe.userId);
+  assert.equal(resumed.tenantId, firstMe.tenantId);
+  assert.notEqual(resumed.tenantId, otherMe.tenantId);
+  await db.tx({ userId: resumed.userId, tenantId: resumed.tenantId }, async (client) => {
+    assert.equal(
+      (await client.query('SELECT 1 FROM local_credentials WHERE user_id=$1', [otherMe.userId]))
+        .rowCount,
+      0,
+    );
+  });
+  assert.equal(
+    (await first.get('/api/v1/profile').set('X-Tenant-ID', otherMe.tenantId).expect(403)).body.error
+      .code,
+    'NO_MEMBERSHIP',
+  );
+  await db.pool.query("UPDATE sessions SET expires_at=now()-interval '1 second' WHERE user_id=$1", [
+    firstMe.userId,
+  ]);
+  await first.get('/api/v1/me').expect(401);
+  const expiredChallenge = (await first.get('/api/v1/auth/reenter').expect(200)).body;
+  await first
+    .post('/api/v1/auth/reenter')
+    .set('Origin', origin)
+    .set('X-CSRF-Token', expiredChallenge.csrf)
+    .send({ handle, password })
+    .expect(201);
+  assert.equal((await first.get('/api/v1/me').expect(200)).body.userId, firstMe.userId);
+  const limited = request.agent(app.getHttpServer());
+  const limitedChallenge = (await limited.get('/api/v1/auth/reenter').expect(200)).body;
+  for (let attempt = 0; attempt < 5; attempt++)
+    await limited
+      .post('/api/v1/auth/reenter')
+      .set('Origin', origin)
+      .set('X-CSRF-Token', limitedChallenge.csrf)
+      .send({ handle: `missing_${handle}_${attempt}`, password: 'wrong local passphrase' })
+      .expect(401);
+  await limited
+    .post('/api/v1/auth/reenter')
+    .set('Origin', origin)
+    .set('X-CSRF-Token', limitedChallenge.csrf)
+    .send({ handle, password })
+    .expect(201);
+  const locked = request.agent(app.getHttpServer());
+  const lockedChallenge = (await locked.get('/api/v1/auth/reenter').expect(200)).body;
+  for (let attempt = 0; attempt < 5; attempt++)
+    await locked
+      .post('/api/v1/auth/reenter')
+      .set('Origin', origin)
+      .set('X-CSRF-Token', lockedChallenge.csrf)
+      .send({ handle, password: 'wrong local passphrase' })
+      .expect(401);
+  await locked
+    .post('/api/v1/auth/reenter')
+    .set('Origin', origin)
+    .set('X-CSRF-Token', lockedChallenge.csrf)
+    .send({ handle, password })
+    .expect(429);
+  assert.equal(
+    (
+      await db.pool.query(
+        'SELECT 1 FROM local_credentials c JOIN users u ON u.id=c.user_id WHERE u.subject=$1 AND c.verifier::text LIKE $2',
+        [`registered:${handle}`, `%${password}%`],
+      )
+    ).rowCount,
+    0,
+  );
+});
+
+test('local registration is absent when development login is disabled', async () => {
+  const withoutLocal = await createApp({ ...db.config, devLogin: false });
+  try {
+    await request(withoutLocal.getHttpServer()).get('/api/v1/auth/register').expect(404);
+    await request(withoutLocal.getHttpServer()).get('/api/v1/auth/reenter').expect(404);
+    await request(withoutLocal.getHttpServer())
+      .post('/api/v1/auth/register')
+      .set('Origin', origin)
+      .send({})
+      .expect(404);
+    await request(withoutLocal.getHttpServer())
+      .post('/api/v1/auth/reenter')
+      .set('Origin', origin)
+      .send({})
+      .expect(404);
+  } finally {
+    await withoutLocal.close();
+  }
 });
 
 test('role change cannot bind an individual case to a company profile', async () => {
@@ -2229,6 +3017,63 @@ test('PR-06 import preview lineage is scoped, keyed and applied only with matchi
   ).body;
   assert.equal(changed.version, 3);
   await send(preparer, 'put', `/cases/${c.id}`, importRequest).expect(409);
+});
+
+test('10,000-row local import saves atomically and 10,001 rows or oversized text do not change the draft', async () => {
+  const operator = await actor(2);
+  const c = await create(operator, 'group');
+  const header = 'name,nationality,birthDate,documentNumber\n';
+  const rows = Array.from(
+    { length: 10000 },
+    (_, index) => `Synthetic Person ${index},LA,1990-01-01,TEST-LARGE-${index}\n`,
+  );
+  const csv = header + rows.join('');
+  const preview = (
+    await send(operator, 'post', '/imports/preview', {
+      caseId: c.id,
+      sourceKind: 'csv',
+      csv,
+    }).expect(201)
+  ).body;
+  assert.equal(preview.rows.length, 10000);
+  assert.equal(preview.errors.length, 0);
+  const saved = (
+    await send(operator, 'put', `/cases/${c.id}`, {
+      expectedVersion: c.version,
+      payload: { ...c.payload, travellers: preview.rows },
+      importBatchId: preview.batchId,
+    }).expect(200)
+  ).body;
+  assert.equal(saved.payload.travellers.length, 10000);
+  assert.equal(saved.imports[0].appliedVersion, c.version + 1);
+  const excess = await send(operator, 'post', '/imports/preview', {
+    caseId: c.id,
+    sourceKind: 'csv',
+    csv: csv + rows[0],
+  }).expect(201);
+  assert.equal(excess.body.rows.length, 0);
+  assert.match(excess.body.errors[0].message, /10,000/);
+  await send(operator, 'post', '/imports/preview', {
+    caseId: c.id,
+    sourceKind: 'csv',
+    csv: ' '.repeat(2_000_001),
+  }).expect(400);
+  assert.equal(
+    (await operator.agent.get(`/api/v1/cases/${c.id}`).expect(200)).body.version,
+    c.version + 1,
+  );
+  const tour = tourPayload(saved);
+  tour.vehicles = Array.from({ length: 10 }, (_, index) => ({
+    number: `TEST-BUS-${index}`,
+    expiresOn: '2027-01-01',
+    capacity: 1000,
+    travellerIds: saved.payload.travellers
+      .slice(index * 1000, (index + 1) * 1000)
+      .map((row: { membershipId: string }) => row.membershipId),
+  }));
+  const submitted = await submitTour(operator, saved, tour);
+  assert.equal(submitted.verification.length, 10000);
+  assert.equal(submitted.tour.payload.travellers.length, 10000);
 });
 
 test('case import history pages older batches without exposing another tenant or source values', async () => {

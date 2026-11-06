@@ -122,7 +122,7 @@ class Api {
       async (db) =>
         (
           await db.query(
-            "SELECT id,name FROM users WHERE issuer='local-development' ORDER BY subject",
+            "SELECT id,name FROM users WHERE issuer='local-development' AND subject=id::text ORDER BY subject",
           )
         ).rows,
     );
@@ -143,13 +143,40 @@ class Api {
       undefined,
       async (db) =>
         (
-          await db.query("SELECT id FROM users WHERE id=$1 AND issuer='local-development'", [
-            userId,
-          ])
+          await db.query(
+            "SELECT id FROM users WHERE id=$1 AND issuer='local-development' AND subject=id::text",
+            [userId],
+          )
         ).rows[0],
     );
     if (!user) fail(401, 'DEV_IDENTITY', 'Development identity not found.');
     return this.auth.session(userId, res);
+  }
+  @Get('auth/register') registrationChallenge(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    return this.auth.registrationChallenge(req, res);
+  }
+  @Post('auth/register') register(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+    @Body() body: unknown,
+  ) {
+    return this.auth.register(req, res, body);
+  }
+  @Get('auth/reenter') reentryChallenge(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    return this.auth.registrationChallenge(req, res);
+  }
+  @Post('auth/reenter') reenter(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+    @Body() body: unknown,
+  ) {
+    return this.auth.reenter(req, res, body);
   }
   @Get('auth/login') login(@Req() req: Request, @Res() res: Response) {
     return this.auth.login(req, res);
@@ -198,6 +225,12 @@ class Api {
   }
   @Put('profile') async saveProfile(@Req() req: Request, @Body() body: unknown) {
     return this.platform.saveProfile(await this.auth.context(req, true), body);
+  }
+  @Get('kyc') async kyc(@Req() req: Request) {
+    return this.platform.kyc(await this.auth.context(req));
+  }
+  @Post('kyc') async completeKyc(@Req() req: Request, @Body() body: unknown) {
+    return this.platform.completeKyc(await this.auth.context(req, true), body);
   }
   @Post('cases') async create(@Req() req: Request, @Body() body: unknown) {
     return this.platform.create(await this.auth.context(req, true), body);
@@ -254,12 +287,28 @@ class Api {
   @Get('reviews/page') async reviewPage(@Req() req: Request) {
     return this.platform.reviewPage(await this.auth.context(req), req.query);
   }
+  @Get('reviews/:id') async reviewDetail(@Req() req: Request, @Param('id') id: string) {
+    return this.platform.reviewDetail(await this.auth.context(req), id);
+  }
+  @Get('reviews/:id/travellers') async reviewTravellers(
+    @Req() req: Request,
+    @Param('id') id: string,
+  ) {
+    return this.platform.reviewTravellers(await this.auth.context(req), id, req.query);
+  }
   @Post('reviews/:id/decisions') async decide(
     @Req() req: Request,
     @Param('id') id: string,
     @Body() body: unknown,
   ) {
     return this.platform.decide(await this.auth.context(req, true), id, body);
+  }
+  @Post('reviews/:id/endorsements') async endorseTour(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.platform.endorseTour(await this.auth.context(req, true), id, body);
   }
   @Post('cases/:id/quotes') async quote(
     @Req() req: Request,
@@ -304,6 +353,41 @@ class Api {
     const data = await this.platform.evidence(await this.auth.context(req), id);
     res.setHeader('Content-Disposition', 'attachment; filename="etravel-demonstration.json"');
     return data;
+  }
+  @Post('cases/:id/sample-policy') async issueSamplePolicy(
+    @Req() req: Request,
+    @Param('id') id: string,
+  ) {
+    return this.platform.issueSamplePolicy(await this.auth.context(req, true), id);
+  }
+  @Get('cases/:id/sample-policy.pdf') async samplePolicyPdf(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Res() res: Response,
+  ) {
+    const pdf = await this.platform.samplePolicyPdf(await this.auth.context(req), id);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', 'attachment; filename="etravel-sample-no-coverage.pdf"');
+    res.send(pdf);
+  }
+  @Post('cases/:id/sample-teletour') async issueSampleTour(
+    @Req() req: Request,
+    @Param('id') id: string,
+  ) {
+    return this.platform.issueSampleTour(await this.auth.context(req, true), id);
+  }
+  @Get('cases/:id/sample-teletour.pdf') async sampleTourPdf(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Res() res: Response,
+  ) {
+    const pdf = await this.platform.sampleTourPdf(await this.auth.context(req), id);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader(
+      'Content-Disposition',
+      'attachment; filename="etravel-sample-telex-no-permit.pdf"',
+    );
+    res.send(pdf);
   }
 }
 @Module({})
@@ -366,7 +450,7 @@ export async function createApp(config: Config = loadConfig()) {
     next();
   });
   app.use(cookieParser());
-  app.use(express.json({ limit: '1mb' }));
+  app.use(express.json({ limit: '4mb' }));
   if (config.production) {
     app.use(express.static(resolve('dist/web'), { index: false }));
     app.use((req: Request, res: Response, next: () => void) => {

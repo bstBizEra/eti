@@ -1,7 +1,9 @@
 import { HttpException } from '@nestjs/common';
-import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
+import { promisify } from 'node:util';
 import type { Request, Response } from 'express';
 import * as oidc from 'openid-client';
+import { z } from 'zod';
 import { Database } from './database.js';
 import { hash } from './domain.js';
 import type { Context } from '../shared/contracts.js';
@@ -14,9 +16,158 @@ const same = (a: string, b: string) => {
     right = Buffer.from(b);
   return left.length === right.length && timingSafeEqual(left, right);
 };
+const derive = promisify(scrypt);
 export class Auth {
   private oidcConfig?: Promise<oidc.Configuration>;
+  private reentryAttempts = new Map<string, { failures: number; until: number }>();
   constructor(readonly db: Database) {}
+  private localRegistration(req: Request) {
+    if (
+      !this.db.config.devLogin ||
+      this.db.config.production ||
+      !['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.ip ?? '')
+    )
+      fail(404, 'NOT_FOUND', 'Not found.');
+  }
+  registrationChallenge(req: Request, res: Response) {
+    this.localRegistration(req);
+    const csrf = randomBytes(32).toString('base64url');
+    res.cookie('etravel_local_challenge', csrf, {
+      httpOnly: true,
+      sameSite: 'strict',
+      path: '/api/v1/auth',
+      maxAge: 600000,
+    });
+    return { csrf };
+  }
+  private localChallenge(req: Request) {
+    this.localRegistration(req);
+    this.checkOrigin(req);
+    const cookie = req.cookies?.etravel_local_challenge;
+    const csrf = req.headers['x-csrf-token'];
+    if (typeof cookie !== 'string' || typeof csrf !== 'string' || !same(cookie, csrf))
+      fail(403, 'CSRF_DENIED', 'Refresh sign-in and retry.');
+  }
+  async register(req: Request, res: Response, input: unknown) {
+    this.localChallenge(req);
+    const body = z
+      .object({
+        handle: z.string().regex(/^[a-z][a-z0-9_-]{2,39}$/),
+        name: z.string().trim().min(2).max(160),
+        kind: z.enum(['individual', 'agency']),
+        agencyName: z.string().trim().min(2).max(160).optional(),
+        password: z.string().min(12).max(128),
+      })
+      .strict()
+      .parse(input);
+    if (body.kind === 'agency' && !body.agencyName)
+      fail(400, 'AGENCY_NAME_REQUIRED', 'Enter the demonstration agency name.');
+    if (body.kind === 'individual' && body.agencyName)
+      fail(400, 'AGENCY_NAME_UNEXPECTED', 'An individual account has no agency name.');
+    const userId = randomUUID(),
+      tenantId = randomUUID(),
+      salt = randomBytes(16),
+      verifier = (await derive(body.password, salt, 64)) as Buffer;
+    await this.db.tx({ userId, tenantId }, async (db) => {
+      await db.query('INSERT INTO users(id,issuer,subject,name) VALUES($1,$2,$3,$4)', [
+        userId,
+        'local-development',
+        `registered:${body.handle}`,
+        body.name,
+      ]);
+      await db.query('INSERT INTO local_credentials(user_id,salt,verifier) VALUES($1,$2,$3)', [
+        userId,
+        salt,
+        verifier,
+      ]);
+      await db.query(
+        'INSERT INTO organisations(id,name,kind,registration_owner_id) VALUES($1,$2,$3,$4)',
+        [
+          tenantId,
+          body.agencyName ?? body.name,
+          body.kind === 'agency' ? 'agency' : 'individual',
+          userId,
+        ],
+      );
+      await db.query('INSERT INTO memberships(user_id,tenant_id,role) VALUES($1,$2,$3)', [
+        userId,
+        tenantId,
+        body.kind === 'agency' ? 'submitter' : 'customer',
+      ]);
+      await db.query(
+        "INSERT INTO kyc_versions(tenant_id,owner_id,version,status) VALUES($1,$2,1,'DEMO_PENDING')",
+        [tenantId, userId],
+      );
+    });
+    res.clearCookie('etravel_local_challenge', { path: '/api/v1/auth' });
+    await this.session(userId, res);
+    return { tenantId, role: body.kind === 'agency' ? 'submitter' : 'customer', synthetic: true };
+  }
+  async reenter(req: Request, res: Response, input: unknown) {
+    this.localChallenge(req);
+    const body = z
+      .object({
+        handle: z.string().regex(/^[a-z][a-z0-9_-]{2,39}$/),
+        password: z.string().min(1).max(128),
+      })
+      .strict()
+      .parse(input);
+    const key = `${req.ip}:${body.handle}`;
+    const attempts = this.reentryAttempts.get(key);
+    if (!attempts && this.reentryAttempts.size >= 1000) {
+      for (const [oldKey, old] of this.reentryAttempts)
+        if (old.until <= Date.now()) this.reentryAttempts.delete(oldKey);
+      if (this.reentryAttempts.size >= 1000)
+        fail(429, 'SIGN_IN_LIMIT', 'Too many attempts. Try again in 15 minutes.');
+    }
+    if (attempts && attempts.until > Date.now() && attempts.failures >= 5)
+      fail(429, 'SIGN_IN_LIMIT', 'Too many attempts. Try again in 15 minutes.');
+    const user = await this.db.tx(
+      undefined,
+      async (db) =>
+        (
+          await db.query("SELECT id FROM users WHERE issuer='local-development' AND subject=$1", [
+            `registered:${body.handle}`,
+          ])
+        ).rows[0],
+    );
+    const credential = user
+      ? await this.db.tx(
+          { userId: user.id, tenantId: '' },
+          async (db) =>
+            (
+              await db.query('SELECT salt,verifier FROM local_credentials WHERE user_id=$1', [
+                user.id,
+              ])
+            ).rows[0],
+        )
+      : null;
+    const candidate = (await derive(
+      body.password,
+      credential?.salt ?? Buffer.alloc(16),
+      64,
+    )) as Buffer;
+    const valid =
+      credential?.verifier?.length === candidate.length &&
+      timingSafeEqual(candidate, credential.verifier);
+    const active =
+      valid &&
+      (
+        await this.db.tx({ userId: user.id, tenantId: '' }, async (db) =>
+          db.query('SELECT 1 FROM memberships WHERE user_id=$1 AND active LIMIT 1', [user.id]),
+        )
+      ).rowCount;
+    if (!active) {
+      this.reentryAttempts.set(key, {
+        failures: attempts && attempts.until > Date.now() ? attempts.failures + 1 : 1,
+        until: Date.now() + 15 * 60_000,
+      });
+      fail(401, 'LOCAL_SIGN_IN', 'Handle or password is incorrect.');
+    }
+    this.reentryAttempts.delete(key);
+    res.clearCookie('etravel_local_challenge', { path: '/api/v1/auth' });
+    return this.session(user.id, res);
+  }
   private oidc() {
     if (!process.env.OIDC_ISSUER || !process.env.OIDC_CLIENT_ID || !process.env.OIDC_CLIENT_SECRET)
       fail(503, 'IDENTITY_UNCONFIGURED', 'Sign-in provider is not configured.');

@@ -37,6 +37,16 @@ test('upgraded legacy group can complete the browser demonstration bind', async 
     await pool.end();
   }
 
+  await page
+    .getByLabel('Switch demonstration account')
+    .selectOption({ label: 'Kham · security reviewer' });
+  await expect(page.getByRole('heading', { name: 'Security review desk' })).toBeVisible();
+  await page.getByLabel('Case reference').fill(c.reference);
+  await page.getByRole('button', { name: 'Find assigned case' }).click();
+  await page.getByRole('button').filter({ hasText: c.reference }).click();
+  await expect(page.getByText('Waiting for the tourism stage to complete.')).toBeVisible();
+  await expect(page.getByLabel('Outcome', { exact: true })).toHaveCount(0);
+
   for (const [account, heading] of [
     ['Noy · tourism reviewer', 'Tourism review desk'],
     ['Kham · security reviewer', 'Security review desk'],
@@ -47,8 +57,10 @@ test('upgraded legacy group can complete the browser demonstration bind', async 
     await page.getByRole('button', { name: 'Find assigned case' }).click();
     await expect(page.getByText(/^1 assigned versions · page 1, 1 shown\./)).toBeVisible();
     await page.getByRole('button').filter({ hasText: c.reference }).click();
+    await page.getByLabel('Outcome', { exact: true }).selectOption('DEMO_APPROVED');
     await page.getByLabel('Reason', { exact: true }).fill('Legacy synthetic review approved');
     await page.getByRole('button', { name: 'Record immutable decision' }).click();
+    await page.getByRole('button', { name: 'Confirm immutable decision' }).click();
     await expect(
       page.getByText('An immutable decision has been recorded for this stage.'),
     ).toBeVisible();

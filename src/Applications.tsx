@@ -26,7 +26,23 @@ import type {
 } from '../shared/contracts';
 import { api, ApiError, label, money, date, emptyTraveller, type ActionProps } from './lib';
 import { Field, Badge, PageHeading } from './components';
-import { BorderPicker, PlacePicker, useLaoReferences } from './references';
+import { BorderPicker, PlacePicker, TravelPlacesPicker, useLaoReferences } from './references';
+
+async function downloadSamplePdf(path: string, filename: string, tenantId: string) {
+  const response = await fetch(`/api/v1${path}`, {
+    credentials: 'same-origin',
+    headers: { 'X-Tenant-ID': tenantId },
+  });
+  if (!response.ok) throw new Error('The sample PDF could not be downloaded.');
+  const url = URL.createObjectURL(
+    new Blob([await response.arrayBuffer()], { type: 'application/pdf' }),
+  );
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 export function NewApplication({
   me,
   busy,
@@ -38,6 +54,7 @@ export function NewApplication({
   const [endDate, setEndDate] = useState(tomorrow);
   const [destination, setDestination] = useState('');
   const [destinationPlace, setDestinationPlace] = useState<Application['destinationPlace']>();
+  const [travelPlaces, setTravelPlaces] = useState<NonNullable<Application['travelPlaces']>>([]);
   const [entryPoint, setEntryPoint] = useState('');
   const [entryBorder, setEntryBorder] = useState<Application['entryBorder']>();
   const { catalog, error: referenceError } = useLaoReferences();
@@ -67,6 +84,7 @@ export function NewApplication({
               kind: me.role === 'customer' ? 'individual' : 'group',
               destination: f.get('destination'),
               ...(destinationPlace ? { destinationPlace } : {}),
+              ...(travelPlaces.length ? { travelPlaces } : {}),
               ...(entryPoint.trim() ? { entryPoint: entryPoint.trim() } : {}),
               ...(entryBorder ? { entryBorder } : {}),
               startDate: f.get('startDate'),
@@ -115,6 +133,12 @@ export function NewApplication({
             setDestinationPlace(place);
             if (place) setDestination(`${place.village.en}, ${place.province.en}`);
           }}
+        />
+        <TravelPlacesPicker
+          catalog={catalog}
+          error={referenceError}
+          value={travelPlaces}
+          onChange={setTravelPlaces}
         />
         {next === 'insurance' && (
           <BorderPicker
@@ -206,7 +230,10 @@ export function ApplicationDetail({
   // shortcut: draft plan choice is local until quoted; persist it when approved product terms exist.
   const [attested, setAttested] = useState(false),
     [accepted, setAccepted] = useState(false),
-    [paymentMethod, setPaymentMethod] = useState<'card' | 'lao_qr'>('lao_qr'),
+    [insuredPage, setInsuredPage] = useState(0),
+    [paymentMethod, setPaymentMethod] = useState<
+      'lao_qr' | 'visa' | 'mastercard' | 'alipay' | 'wechat' | 'lapnet'
+    >('lao_qr'),
     [insurerId, setInsurerId] = useState('demo-a'),
     [productId, setProductId] = useState('gold-demo'),
     [bindOutcome, setBindOutcome] = useState('confirm'),
@@ -293,7 +320,12 @@ export function ApplicationDetail({
         eyebrow={`${d.reference} · VERSION ${d.version}`}
         title={d.destination}
         subtitle={`${date(d.startDate)} – ${date(d.endDate)} · ${d.kind === 'group' ? 'Group tour' : 'Individual trip'}`}
-        action={<Badge value={d.status} />}
+        action={
+          <span className="sample-status">
+            <Badge value={d.status} />
+            {d.samplePolicy && <span className="sample-stamp">SAMPLE · NO COVERAGE</span>}
+          </span>
+        }
       />
       <div className="progress-track" role="region" aria-label="Application progress" tabIndex={0}>
         {steps.map((s, i) => (
@@ -360,16 +392,45 @@ export function ApplicationDetail({
                   </div>
                 </dl>
                 <div className="traveller-summary">
-                  {d.payload.travellers.map((t, i) => (
-                    <div key={i}>
-                      <span className="mini-avatar">{t.name[0]}</span>
-                      <strong>{t.name}</strong>
-                      <span>
-                        {t.nationality} · ••••{t.documentNumber.slice(-3)}
-                      </span>
-                    </div>
-                  ))}
+                  {d.payload.travellers
+                    .slice(insuredPage * 20, insuredPage * 20 + 20)
+                    .map((t, offset) => {
+                      const i = insuredPage * 20 + offset;
+                      return (
+                        <div key={i}>
+                          <span className="mini-avatar">{t.name[0]}</span>
+                          <strong>{t.name}</strong>
+                          <small>Insured No. {i + 1}</small>
+                          <span>
+                            {t.nationality} · ••••{t.documentNumber.slice(-3)}
+                          </span>
+                        </div>
+                      );
+                    })}
                 </div>
+                {d.payload.travellers.length > 20 && (
+                  <nav className="page-controls" aria-label="Insured list pages">
+                    <span>
+                      Travellers {insuredPage * 20 + 1}–
+                      {Math.min((insuredPage + 1) * 20, d.payload.travellers.length)} of{' '}
+                      {d.payload.travellers.length}
+                    </span>
+                    <select
+                      aria-label="Insured list page"
+                      value={insuredPage}
+                      onChange={(event) => setInsuredPage(Number(event.target.value))}
+                    >
+                      {Array.from(
+                        { length: Math.ceil(d.payload.travellers.length / 20) },
+                        (_, index) => (
+                          <option key={index} value={index}>
+                            Page {index + 1}
+                          </option>
+                        ),
+                      )}
+                    </select>
+                  </nav>
+                )}
                 {canSubmit && !d.payments.some((p) => p.status === 'SIMULATED_SUCCEEDED') && (
                   <button
                     className="button secondary"
@@ -498,35 +559,33 @@ export function ApplicationDetail({
                     <>
                       <fieldset className="payment-methods">
                         <legend>Choose one payment method · demonstration</legend>
-                        <label>
-                          <input
-                            type="radio"
-                            name="paymentMethod"
-                            value="card"
-                            checked={paymentMethod === 'card'}
-                            onChange={() => setPaymentMethod('card')}
-                          />
-                          <span>
-                            <strong>Card</strong>
-                            <small>No card details are collected here.</small>
-                          </span>
-                        </label>
-                        <label>
-                          <input
-                            type="radio"
-                            name="paymentMethod"
-                            value="lao_qr"
-                            checked={paymentMethod === 'lao_qr'}
-                            onChange={() => setPaymentMethod('lao_qr')}
-                          />
-                          <span>
-                            <strong>Lao QR</strong>
-                            <small>No payable QR is generated.</small>
-                          </span>
-                        </label>
+                        {(
+                          [
+                            ['lao_qr', 'Lao QR', 'No payable QR is generated.'],
+                            ['visa', 'Visa', 'No card details are collected.'],
+                            ['mastercard', 'Mastercard', 'No card details are collected.'],
+                            ['alipay', 'Alipay', 'No wallet is contacted.'],
+                            ['wechat', 'WeChat Pay', 'No wallet is contacted.'],
+                            ['lapnet', 'Lao LAPNet', 'No network payment is requested.'],
+                          ] as const
+                        ).map(([value, label, note]) => (
+                          <label key={value}>
+                            <input
+                              type="radio"
+                              name="paymentMethod"
+                              value={value}
+                              checked={paymentMethod === value}
+                              onChange={() => setPaymentMethod(value)}
+                            />
+                            <span>
+                              <strong>{label}</strong>
+                              <small>{note}</small>
+                            </span>
+                          </label>
+                        ))}
                       </fieldset>
                       <p className="muted">
-                        No payable QR is created and no card details are collected.
+                        This simulation never moves money or contacts a bank or wallet.
                       </p>
                       <button
                         className="button primary"
@@ -548,11 +607,18 @@ export function ApplicationDetail({
                       <Badge value={payment.status} />
                       <p className="muted">
                         Method:{' '}
-                        {payment.method === 'lao_qr'
-                          ? 'LAO QR'
-                          : payment.method === 'card'
-                            ? 'Card'
-                            : 'Legacy demonstration'}
+                        {
+                          {
+                            lao_qr: 'Lao QR',
+                            visa: 'Visa',
+                            mastercard: 'Mastercard',
+                            alipay: 'Alipay',
+                            wechat: 'WeChat Pay',
+                            lapnet: 'Lao LAPNet',
+                            card: 'Legacy card demonstration',
+                            legacy_demo: 'Legacy demonstration',
+                          }[payment.method]
+                        }
                       </p>
                       {payment.status === 'PENDING' ? (
                         <div className="simulation-controls">
@@ -672,6 +738,60 @@ export function ApplicationDetail({
                       Download workflow record
                     </button>
                   )}
+                  {d.bind?.status === 'SIMULATED_CONFIRMED' &&
+                    (d.kind === 'individual' || d.tour?.sample) && (
+                      <section className="notice" aria-label="Sample insurance document">
+                        <strong>Step 04 · Local sample only</strong>
+                        {d.samplePolicy ? (
+                          <>
+                            <p>
+                              <strong className="sample-stamp">SAMPLE · NO COVERAGE</strong> Sample
+                              number {d.samplePolicy.number} · created{' '}
+                              {new Date(d.samplePolicy.createdAt).toLocaleString()}
+                            </p>
+                            <p>
+                              This PDF and QR show a synthetic status. They provide no coverage,
+                              payment receipt or government authorization.
+                            </p>
+                            <button
+                              className="button secondary"
+                              disabled={busy}
+                              onClick={() =>
+                                void act(() =>
+                                  downloadSamplePdf(
+                                    `/cases/${d.id}/sample-policy.pdf`,
+                                    'etravel-sample-no-coverage.pdf',
+                                    me.tenantId,
+                                  ),
+                                )
+                              }
+                            >
+                              <Download size={17} /> Download NO COVERAGE sample PDF
+                            </button>
+                            <TravellerQR
+                              token={d.samplePolicy.token}
+                              name="SAMPLE · NO COVERAGE verification"
+                            />
+                          </>
+                        ) : (
+                          <>
+                            <p>
+                              The simulated payment and insurer bind have completed. You can create
+                              one nonofficial sample document for this version.
+                            </p>
+                            <button
+                              className="button secondary"
+                              disabled={busy}
+                              onClick={() =>
+                                void act(() => api(`/cases/${d.id}/sample-policy`, me, 'POST'))
+                              }
+                            >
+                              Create sample policy
+                            </button>
+                          </>
+                        )}
+                      </section>
+                    )}
                 </div>
               )}
             </>
@@ -793,7 +913,11 @@ export function ApplicationDetail({
                 <span className="activity-dot" />
                 <p>
                   <strong>
-                    {a.action.replaceAll('.', ' ').replaceAll('demo', 'demonstration')}
+                    {a.action === 'sample.policy.issued.demo'
+                      ? 'Sample PDF created · NO COVERAGE'
+                      : a.action === 'teletour.sample.issued.demo'
+                        ? 'Joint Telex sample created · NO PERMIT'
+                        : a.action.replaceAll('.', ' ').replaceAll('demo', 'demonstration')}
                   </strong>
                   <small>
                     {a.actor} · {new Date(a.createdAt).toLocaleDateString('en-GB')}
@@ -834,7 +958,12 @@ export function TourDetail({ detail: d, me, busy, act }: ActionProps & { detail:
         eyebrow={`${d.reference} · GROUP TRIP`}
         title="TeleTour Contract"
         subtitle={`${d.destination} · ${date(d.startDate)} – ${date(d.endDate)}`}
-        action={<Badge value={d.tour?.status ?? 'NOT_SUBMITTED'} />}
+        action={
+          <span className="sample-status">
+            <Badge value={d.tour?.status ?? 'NOT_SUBMITTED'} />
+            {d.tour?.sample && <span className="sample-stamp">SAMPLE · NO PERMIT</span>}
+          </span>
+        }
       />
       <div className="panel">
         <h2>Shared trip and traveller roster</h2>
@@ -892,6 +1021,68 @@ export function TourDetail({ detail: d, me, busy, act }: ActionProps & { detail:
         <div className="panel" role="status">
           This legacy review version must finish or be revised before a new TeleTour submission.
         </div>
+      )}
+      {d.tour && (
+        <section className="panel" aria-label="Joint TeleTour sample status">
+          <h2>Joint Telex sample</h2>
+          <p className="muted">
+            This local exercise records two independent officer endorsements. It cannot authorize
+            entry or replace a ministry document.
+          </p>
+          {(['tourism', 'security'] as const).map((stage) => {
+            const decision = d.tour!.decisions.find((item) => item.stage === stage);
+            const endorsement = d.tour!.endorsements.find((item) => item.stage === stage);
+            return (
+              <p key={stage}>
+                {stage === 'tourism' ? 'MoCT' : 'MoPS'}:{' '}
+                {decision ? label(decision.outcome) : 'Waiting for review'} ·{' '}
+                {endorsement
+                  ? `Locally endorsed ${new Date(endorsement.createdAt).toLocaleString()}`
+                  : 'No local endorsement'}
+              </p>
+            );
+          })}
+          {d.tour.sample ? (
+            <div className="notice" role="status">
+              <strong>
+                <span className="sample-stamp">SAMPLE · NO PERMIT</span> Sample Telex number{' '}
+                {d.tour.sample.number}
+              </strong>
+              <span>
+                DEMO_FREE · 0 LAK · created {new Date(d.tour.sample.createdAt).toLocaleString()} ·
+                no permit or official fee approval.
+              </span>
+              <button
+                className="button secondary"
+                disabled={busy}
+                onClick={() =>
+                  void act(() =>
+                    downloadSamplePdf(
+                      `/cases/${d.id}/sample-teletour.pdf`,
+                      'etravel-sample-telex-no-permit.pdf',
+                      me.tenantId,
+                    ),
+                  )
+                }
+              >
+                <Download size={17} /> Download NO PERMIT Telex sample PDF
+              </button>
+            </div>
+          ) : d.tour.status === 'DEMO_APPROVED' && d.tour.endorsements.length === 2 ? (
+            <button
+              className="button secondary"
+              disabled={busy}
+              onClick={() => void act(() => api(`/cases/${d.id}/sample-teletour`, me, 'POST'))}
+            >
+              Recover joint Telex sample
+            </button>
+          ) : (
+            <p role="status">
+              Next: wait for both local officer decisions and endorsements for this version.
+              Insurance purchase is optional.
+            </p>
+          )}
+        </section>
       )}
       <GroupVerification detail={d} me={me} busy={busy} act={act} />
     </>
@@ -1186,10 +1377,10 @@ function DraftEditor({
     setImportSelection(null);
     setCsv('');
     setSourceKind(/\.xlsx$/i.test(file.name) ? 'xlsx' : 'csv');
-    if (file.size > 512000 || !/\.(csv|xlsx)$/i.test(file.name)) {
+    if (file.size > 2_000_000 || !/\.(csv|xlsx)$/i.test(file.name)) {
       setPreview({
         rows: [],
-        errors: [{ path: 'file', message: 'Choose CSV or XLSX smaller than 500 KB.' }],
+        errors: [{ path: 'file', message: 'Choose CSV or XLSX smaller than 2 MB.' }],
       });
       return;
     }
@@ -1205,7 +1396,7 @@ function DraftEditor({
       try {
         const buffer = await file.arrayBuffer();
         const csv = await new Promise<string>((resolve, reject) => {
-          const timeout = setTimeout(() => reject(new Error('XLSX processing timed out.')), 10000);
+          const timeout = setTimeout(() => reject(new Error('XLSX processing timed out.')), 30000);
           worker.onmessage = (event: MessageEvent<{ csv?: string; error?: string }>) => {
             clearTimeout(timeout);
             if (event.data.error) reject(new Error(event.data.error));
@@ -1218,7 +1409,7 @@ function DraftEditor({
           };
           worker.postMessage(buffer, [buffer]);
         });
-        if (new Blob([csv]).size > 512000) throw new Error('Converted manifest exceeds 500 KB.');
+        if (new Blob([csv]).size > 2_000_000) throw new Error('Converted manifest exceeds 2 MB.');
         if (generation === importGeneration.current) setCsv(csv);
       } finally {
         worker.terminate();
@@ -1320,6 +1511,12 @@ function DraftEditor({
             destination: place ? `${place.village.en}, ${place.province.en}` : p.destination,
           })
         }
+      />
+      <TravelPlacesPicker
+        catalog={catalog}
+        error={referenceError}
+        value={p.travelPlaces ?? []}
+        onChange={(travelPlaces) => setP({ ...p, travelPlaces })}
       />
       {workflow === 'insurance' && (
         <BorderPicker
@@ -1558,6 +1755,31 @@ function DraftEditor({
                     onChange={(e) => updateTraveller(i, 'birthDate', e.target.value)}
                   />
                 </Field>
+                <Field label="Gender (optional)">
+                  <select
+                    value={t.gender ?? ''}
+                    onChange={(e) => {
+                      setImportBatchId(null);
+                      setImportSelection(null);
+                      setP({
+                        ...p,
+                        travellers: p.travellers.map((row, index) =>
+                          index === i
+                            ? {
+                                ...row,
+                                gender: (e.target.value || undefined) as Traveller['gender'],
+                              }
+                            : row,
+                        ),
+                      });
+                    }}
+                  >
+                    <option value="">Prefer not to state</option>
+                    <option value="F">Female</option>
+                    <option value="M">Male</option>
+                    <option value="X">Other</option>
+                  </select>
+                </Field>
                 <Field
                   label="Travel document number"
                   hint={
@@ -1624,7 +1846,7 @@ function DraftEditor({
         <button
           type="button"
           className="button secondary"
-          disabled={p.travellers.length >= 1000}
+          disabled={p.travellers.length >= 10000}
           onClick={() => {
             setInvalidTraveller(null);
             setImportBatchId(null);
@@ -1652,7 +1874,7 @@ function DraftEditor({
                 Import a CSV or XLSX manifest
               </summary>
               <p>
-                Preview up to 1,000 rows before replacing your draft manifest. Nothing is saved
+                Preview up to 10,000 rows before replacing your draft manifest. Nothing is saved
                 until you choose Save draft.
               </p>
               <Field label="CSV or XLSX file">

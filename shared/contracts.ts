@@ -17,6 +17,7 @@ export const travellerSchema = z
       .transform((v) => v.toUpperCase()),
     birthDate: date,
     documentNumber: z.string().trim().min(3).max(40),
+    gender: z.enum(['F', 'M', 'X']).optional(),
     membershipId: z.uuid().optional(),
   })
   .strict();
@@ -53,11 +54,12 @@ export const applicationSchema = z
     endDate: date,
     destination: z.string().trim().min(2).max(160),
     destinationPlace: placeReference.optional(),
+    travelPlaces: z.array(placeReference).max(30).optional(),
     entryPoint: z.string().trim().min(2).max(160).optional(),
     exitPoint: z.string().trim().min(2).max(160).optional(),
     entryBorder: borderReference.optional(),
     exitBorder: borderReference.optional(),
-    travellers: z.array(travellerSchema).max(1000),
+    travellers: z.array(travellerSchema).max(10000),
     companyLicence: licence.optional(),
     guideLicence: licence.optional(),
     vehicleLicence: licence.extend({ capacity: z.number().int().min(1).max(1000) }).optional(),
@@ -91,6 +93,10 @@ export const personalProfileSchema = z
     contactEmail: z.email().max(254).or(z.literal('')),
     contactPhone: z.string().trim().max(40),
     nationality: z.string().trim().length(2).or(z.literal('')),
+    fullNameLao: z.string().trim().max(160).optional(),
+    fullNameEnglish: z.string().trim().max(160).optional(),
+    address: z.string().trim().max(500).optional(),
+    location: z.string().trim().max(160).optional(),
   })
   .strict();
 export const companyProfileSchema = z
@@ -99,6 +105,11 @@ export const companyProfileSchema = z
     contactEmail: z.email().max(254).or(z.literal('')),
     contactPhone: z.string().trim().max(40),
     registrationReference: z.string().trim().max(80),
+    travelAgentName: z.string().trim().max(160).optional(),
+    address: z.string().trim().max(500).optional(),
+    location: z.string().trim().max(160).optional(),
+    licenceNumber: z.string().trim().max(80).optional(),
+    licenceEndDate: z.iso.date().or(z.literal('')).optional(),
   })
   .strict();
 export type Profile = {
@@ -134,6 +145,8 @@ export type CaseDetail = CaseSummary & {
     status: string;
     payload: Application;
     decisions: { stage: string; outcome: string; reason: string; createdAt: string }[];
+    endorsements: { stage: 'tourism' | 'security'; createdAt: string }[];
+    sample: { number: string; feeCode: 'DEMO_FREE'; createdAt: string; noPermit: true } | null;
   } | null;
   insuranceEntry: Pick<Application, 'entryPoint' | 'entryBorder'> | null;
   verification: { token: string; travellerIndex: number; membershipId: string }[];
@@ -142,6 +155,7 @@ export type CaseDetail = CaseSummary & {
   bind: { status: string } | null;
   provisional: { status: string; createdAt: string } | null;
   insurerTask: { status: string } | null;
+  samplePolicy: { number: string; token: string; createdAt: string; noCoverage: true } | null;
   audit: { action: string; createdAt: string; actor: string }[];
   errors: FieldError[];
   imports: ImportBatch[];
@@ -173,7 +187,8 @@ export type Payment = {
   id: string;
   quoteId: string;
   status: string;
-  method: 'card' | 'lao_qr' | 'legacy_demo';
+  method:
+    'card' | 'lao_qr' | 'visa' | 'mastercard' | 'alipay' | 'wechat' | 'lapnet' | 'legacy_demo';
   amountMinor: number;
   currency: string;
   synthetic: boolean;

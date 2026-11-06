@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { eligibleProducts, priceFor } from '../shared/products.js';
+import { eligibleProducts, priceFor, products } from '../shared/products.js';
 import {
   validateSubmission,
   validateInsuranceSubmission,
@@ -10,6 +10,7 @@ import {
   encrypt,
   decrypt,
   parseManifest,
+  reviewerProjection,
 } from '../server/domain.js';
 import { referenceErrors } from '../server/references.js';
 
@@ -37,6 +38,68 @@ test('manifest preview rejects duplicate and unknown column headers', () => {
   );
   assert.equal(reordered.errors.length, 0);
   assert.equal(reordered.rows[0].documentNumber, 'TEST-A');
+});
+test('optional gender and several travel places remain informational', () => {
+  const catalog = JSON.parse(readFileSync('public/reference/lao-places.json', 'utf8'));
+  const place = (village: (typeof catalog.villages)[number]) => {
+    const district = catalog.districts.find((row: { did: number }) => row.did === village.did);
+    const province = catalog.provinces.find((row: { pid: number }) => row.pid === district.pid);
+    const selected = (row: { name_lo: string; name_en: string }, id: number) => ({
+      id: String(id),
+      lo: row.name_lo,
+      en: row.name_en,
+    });
+    return {
+      catalogVersion: catalog.version,
+      province: selected(province, province.pid),
+      district: selected(district, district.did),
+      village: selected(village, village.vid),
+    };
+  };
+  const base = {
+    kind: 'individual',
+    destination: 'Laos',
+    startDate: '2026-12-01',
+    endDate: '2026-12-01',
+    travellers: [
+      {
+        name: 'Synthetic Person',
+        nationality: 'LA',
+        birthDate: '1990-01-01',
+        documentNumber: 'TEST-1',
+        gender: 'F',
+      },
+    ],
+    travelPlaces: [place(catalog.villages[0]), place(catalog.villages[1])],
+    itinerary: [],
+  };
+  assert.deepEqual(validateInsuranceSubmission(base), []);
+  assert.notEqual(
+    insuredHash(base.travellers),
+    insuredHash([{ ...base.travellers[0], gender: 'M' }]),
+  );
+  assert.deepEqual(
+    validateInsuranceSubmission({
+      ...base,
+      travelPlaces: [base.travelPlaces[0], base.travelPlaces[0]],
+    }).map((error) => error.path),
+    ['travelPlaces'],
+  );
+});
+test('four-column manifest accepts 10,000 rows under 2 MB and rejects excess', () => {
+  const header = 'name,nationality,birthDate,documentNumber\n';
+  const rows = Array.from(
+    { length: 10000 },
+    (_, index) => `Synthetic Person ${index},LA,1990-01-01,TEST-${index}\n`,
+  );
+  const csv = header + rows.join('');
+  assert.ok(Buffer.byteLength(csv) < 2_000_000);
+  const valid = parseManifest(csv);
+  assert.equal(valid.errors.length, 0);
+  assert.equal(valid.rows.length, 10000);
+  assert.equal(parseManifest(csv + rows[0]).rows.length, 0);
+  assert.match(parseManifest(csv + rows[0]).errors[0].message, /10,000/);
+  assert.equal(parseManifest(csv + ' '.repeat(2_000_001)).rows.length, 0);
 });
 test('manifest errors identify each field without echoing invalid identity values', () => {
   const result = parseManifest(
@@ -207,6 +270,35 @@ test('TeleTour vehicle assignments cover stable members once within each capacit
   );
 });
 
+test('officer projection indexes a 10,000-person manifest without repeated roster scans', () => {
+  const travellers = Array.from({ length: 10_000 }, (_, index) => ({
+    membershipId: `synthetic-member-${index}`,
+    name: `Synthetic ${index}`,
+    nationality: 'LA',
+    birthDate: '1990-01-01',
+    documentNumber: `TEST-${index}`,
+  }));
+  const started = performance.now();
+  const projected = reviewerProjection({
+    kind: 'group',
+    startDate: '2026-11-01',
+    endDate: '2026-11-01',
+    destination: 'Synthetic',
+    travellers,
+    itinerary: [],
+    vehicles: [
+      {
+        number: 'TEST-BUS',
+        expiresOn: '2027-01-01',
+        capacity: 10_000,
+        travellerIds: travellers.map((row) => row.membershipId),
+      },
+    ],
+  });
+  assert.deepEqual(projected.vehicles?.[0].travellerIndexes.slice(-2), [9998, 9999]);
+  assert.ok(performance.now() - started < 300, 'projection must stay linear at the local cap');
+});
+
 test('QA-25 encryption is bound to tenant and resource', () => {
   const key = Buffer.alloc(32, 7).toString('base64');
   const sealed = encrypt({ name: 'Synthetic' }, 'tenant-a:case-a', key);
@@ -318,4 +410,15 @@ test('proposed package bands use inclusive travel days and keep Platinum unavail
   assert.deepEqual(eligibleProducts('2026-12-01', '2027-01-30'), []);
   assert.equal(priceFor('gold-demo', '2026-12-02', '2026-12-01', 1), null);
   assert.deepEqual(eligibleProducts('2026-02-30', '2026-03-02'), []);
+});
+test('long Platinum demonstration bands use the matching Gold duration proposal', () => {
+  assert.equal(
+    products.find((product) => product.id === 'platinum-demo')?.termsVersion,
+    'proposed-2026-11-06-matching-bands',
+  );
+  assert.equal(priceFor('platinum-demo', '2026-12-01', '2026-12-04', 1), 21250000);
+  assert.equal(priceFor('platinum-demo', '2026-12-01', '2026-12-08', 1), 35000000);
+  assert.equal(priceFor('platinum-demo', '2026-12-01', '2026-12-15', 1), 133670000);
+  assert.equal(priceFor('platinum-demo', '2026-12-01', '2027-01-01', 1), 199670000);
+  assert.equal(priceFor('platinum-demo', '2026-12-01', '2026-12-15', 2), 267340000);
 });
