@@ -43,12 +43,12 @@ export function Field({
 }
 export function Brand() {
   return (
-    <a href="#overview" className="brand" aria-label="eTravel home">
+    <a href="#overview" className="brand" aria-label="eTravel Insurance home">
       <span className="brand-icon">
         <PlaneTakeoff size={23} />
       </span>
       <span>
-        eTravel<span className="brand-sub">INSURANCE</span>
+        eTravel <span className="brand-sub">INSURANCE</span>
       </span>
     </a>
   );

@@ -4,6 +4,14 @@ Standalone responsive web is the confirmed first channel. React + TypeScript, Ne
 
 ## Execution
 
+### Accessible-name hardening — 7 November 2026
+
+User scope: fix brand and language-toggle names in the original checkout without changing visuals or synthetic-data boundaries. Base `38c6950`; files `src/components.tsx`, `src/App.tsx`, existing language journey in `tests/browser/journeys.spec.ts`, and audit/design evidence. Root cause: brand aria-label omitted Insurance and concatenated textContent lacked a separator; toggle's fixed generic name omitted both visible language labels. Added the complete brand name/real whitespace and a dynamic toggle name. No CSS, backend, database or dependency change.
+
+Parent and independent reviewer RED both fail 2/2 on unfixed source; actual axe rule and direct name assertions exercise both states. GREEN 2/2; full browser suite 34/34; verify 58/58 plus typecheck/build; formatting/diff checks pass. Four Lighthouse light/dark navigation/snapshot runs each have score 100 and zero failed accessibility-category audits. Scoped small-tweak detector/contrast/polish checks pass with inherited-font waiver. Default desktop screenshots have identical hashes. Review `/root/original_name_review`: no findings, ready for this bounded local fix; separate temporary worktree used for reviewer RED. See `audit.md` and `.local/name-hardening*` for evidence. No hosted PR/CI result or production acceptance claimed.
+
+Verification uses original source on 4191/5191 against the existing synthetic local fixture; browser/API suites use disposable databases and harness ports 4182/5182. Temporary web/API servers stopped at handoff; existing PostgreSQL retained. Prior untracked docs/tmp preserved. Rollback: revert the scoped fix commit; no schema/data rollback is needed. P2 hit areas and demonstration account-selector mismatch remain outside this change.
+
 1. **Foundation:** server-side identity/session context, active memberships, PostgreSQL RLS, encrypted case data, append-only audit, CSRF and validation. Prove QA-02/21/22/25/26 before business scope.
 2. **Applications:** individual and group drafts, traveller validation/import preview, itinerary and licence metadata, optimistic versions and immutable submission snapshots. Cover QA-05/08/09/10/12/23.
 3. **Review and purchase:** purpose-scoped officer grants, separate stages, quote terms/expiry, idempotent demonstration payment and bind. Never turn synthetic results into coverage. Cover QA-11/13/14/16/18/24.

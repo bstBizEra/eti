@@ -217,7 +217,7 @@ components:
 
 A calm, precise and welcoming workspace for following a travel application. Gently layered, restrained and dependable: mostly flat bordered cards, small structural shadows and clear buttons and inputs. The user confirmed this descriptive language on 7 November 2026; it records the incumbent interface rather than prescribing a redesign.
 
-Captured from the original `etravel_eti` checkout at `a9c21f0` on 7 November 2026. The implemented authority is `src/styles.css` and existing components, reconciled with the journeys in `docs/UX_Flow_Design_System.md`. The stylesheet was verified identical to the earlier extracted MVP vocabulary; component behavior was checked separately against this checkout. That document's earlier proposed palette differs from implemented tokens; this record captures current code and does not silently restyle it. Subsequent running-app verification of source `537b6f6` confirmed sampled desktop/320px rendering and documented two accessible-name failures in `audit.md`; that is not a clean accessibility acceptance. A future visual change updates implementation and this record together. Product authority and evidence boundaries remain in PRODUCT.md and the decision register.
+Captured from the original `etravel_eti` checkout at `a9c21f0` on 7 November 2026. The implemented authority is `src/styles.css` and existing components, reconciled with the journeys in `docs/UX_Flow_Design_System.md`. The stylesheet was verified identical to the earlier extracted MVP vocabulary; component behavior was checked separately against this checkout. That document's earlier proposed palette differs from implemented tokens; this record captures current code and does not silently restyle it. Initial running-app verification confirmed sampled desktop/320px rendering and found two accessible-name failures; subsequent scoped hardening resolved them without visual changes. `audit.md` separates the current acceptance from historical evidence. A future visual change updates implementation and this record together. Product authority and evidence boundaries remain in PRODUCT.md and the decision register.
 
 **Key Characteristics:**
 
@@ -270,7 +270,7 @@ Badges communicate named states with text and a dot. Notices explain pending, fa
 
 **The Visible Name Rule.** Accessible control names must include their visible wording.
 
-Capture caveat: this original checkout still names its brand link `eTravel home` while displaying eTravel Insurance, and its visibly Lao/English toggle has only an English generic accessible name. These are existing accessibility gaps, not endorsed design rules. No UI fix or current runtime accessibility pass is claimed by this documentation.
+Verified hardening: the original checkout now names the brand `eTravel Insurance home` with a real text separator between its words. The language toggle includes its current visible Lao/English wording while retaining the preview qualification. Both states pass the actual label-in-name rule on desktop and mobile; the scoped evidence and remaining unrelated findings are in `audit.md`. CSS and visible presentation are unchanged.
 
 ## Do's and Don'ts
 

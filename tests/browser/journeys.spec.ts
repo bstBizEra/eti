@@ -918,12 +918,29 @@ test('workspace choice and partial Lao language stay explicit, with sign-out on 
   await page.goto('/');
   await page.getByLabel('Demonstration account').selectOption({ label: 'Mali · traveller' });
   await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
-  await page.getByRole('button', { name: 'Toggle Lao navigation preview' }).click();
+  const languageToggle = page.getByRole('button', { name: 'Toggle Lao navigation preview' });
+  await expect
+    .soft(languageToggle)
+    .toHaveAccessibleName(/\u0e9e\u0eb2\u0eaa\u0eb2\u0ea5\u0eb2\u0ea7/);
+  expect
+    .soft(
+      (await new AxeBuilder({ page }).withRules(['label-content-name-mismatch']).analyze())
+        .violations,
+    )
+    .toEqual([]);
+  await languageToggle.click();
+  await expect.soft(languageToggle).toHaveAccessibleName(/English/);
+  expect
+    .soft(
+      (await new AxeBuilder({ page }).withRules(['label-content-name-mismatch']).analyze())
+        .violations,
+    )
+    .toEqual([]);
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await expect(
     page.getByRole('heading', { name: 'ການເດີນທາງຂອງທ່ານ, ເບິ່ງແຍງໄດ້' }),
   ).toHaveAttribute('lang', 'lo');
-  await page.getByRole('button', { name: 'Toggle Lao navigation preview' }).click();
+  await languageToggle.click();
   const selected = page.waitForResponse(
     (response) =>
       response.url().endsWith('/api/v1/me') &&

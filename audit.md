@@ -1,5 +1,21 @@
 # Original eTI documented-design verification — 7 November 2026
 
+## Current hardening acceptance — 7 November 2026
+
+The two P1 accessible-name findings below are **resolved** in the current source. UI change size: **small tweak**, existing controls only. Brand now has `eTravel Insurance home` plus a real whitespace separator before its nested Insurance span. Toggle retains the preview wording and includes its current visible Lao/English label. Visible copy, CSS, layout, roles, title, pressed-state semantics and all synthetic authority boundaries are preserved.
+
+Regression added to the existing language/workspace browser journey: direct accessible-name assertions and actual axe `label-content-name-mismatch` analysis in **both** toggle states. Parent RED: 2/2 desktop/mobile tests failed on unfixed `38c6950`; focused GREEN: 2/2 pass. Independent reviewer `/root/original_name_review` repeated RED in a detached temporary worktree with the new tests copied onto unfixed source: 2/2 failed, targeting both brand and language control; no findings on the fix. Reviewer's temporary worktree was removed and test ports freed. No active-checkout mutation was used for reviewer RED.
+
+Final `npm run verify`: **58/58**, typecheck and production build PASS. Full `npm run test:browser`: **34/34 PASS**. Formatting and diff checks PASS. Four fresh Lighthouse overview runs (navigation/snapshot, light/dark) each score 100 **with zero failed accessibility audits**. Navigation runs measure the visible Lao label; snapshot runs measure the pressed English label after preparing that state. The broader baseline failures below are historical evidence, not current results.
+
+Computed contrast on changed controls is unchanged: brand 11.69:1, language 11.87:1, in both preferences and toggle states; hover gives the same values, and no active/pressed color override exists. Detector retains one inherited Inter warning, waived for the user's preserved design; no ignore config changed. Polish was scoped to control-name clarity and preserving visual/interaction behavior. The before/after default desktop PNGs are **byte-for-byte identical** (`.local/original-desktop.png` and `.local/name-hardened-desktop.png`). Own-tab interaction and a fresh 320px English-state screenshot confirm the responsive appearance remains intact.
+
+Evidence: `.local/name-hardening-{red,green,reviewer-red,verify,browser-full}.log`, `.local/name-hardening/lighthouse/{light,dark}-{navigation,snapshot}.{json,html}`, `.local/name-hardening/contrast.json`, `.local/name-hardened-{desktop,english-state,phone-320}.png`. Tests use disposable synthetic databases; manual rendering uses the existing synthetic fixture and seeded Mali. No real payment, insurer, ministry, identity-provider or production endpoint was invoked. Temporary servers are stopped at handoff.
+
+Current scoped acceptance: no open P0/P1 from this audit. The two P2 hit-area/account-selector findings below remain unchanged and outside this fix. Full screen-reader certification, unsampled routes and production performance remain outside the demonstrated checks. Hosted PR/CI acceptance is not implied by local review.
+
+## Historical pre-fix verification
+
 ## Verdict and scope
 
 **Rendering matches the sampled DESIGN.md tokens; accessibility acceptance FAILS.** Two P1 accessible-name defects remain. No application code, visuals, profiles, cases, payments or policies were changed. This is verification of existing screens, not a component build or redesign; no critique/fix/polish cycle was performed.
