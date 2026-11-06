@@ -1,6 +1,3 @@
-import { createApp } from '../dist/server/app.js';
-import { loadConfig } from '../dist/server/config.js';
-
 const target = process.env.DATABASE_URL ? new URL(process.env.DATABASE_URL) : undefined;
 if (
   process.env.NODE_ENV !== 'test' ||
@@ -11,6 +8,8 @@ if (
 )
   throw new Error('Officer candidate requires a disposable local synthetic database.');
 
+const { createApp } = await import('../dist/server/app.js');
+const { loadConfig } = await import('../dist/server/config.js');
 const app = await createApp({
   ...loadConfig(),
   origin: 'http://127.0.0.1:5180',
