@@ -19,6 +19,7 @@
     "test": "tsx scripts/check.ts api",
     "test:browser": "tsx scripts/check.ts browser",
     "bench:local": "tsx scripts/check.ts bench",
+    "bench:officer-queue": "tsx scripts/check.ts queue",
     "verify": "npm run typecheck && npm test && npm run build",
     "format": "prettier --write server src shared tests scripts *.json *.ts *.html docs/ENGINEERING.md README.md AGENTS.md",
     "format:check": "prettier --check server src shared tests scripts *.json *.ts *.html docs/ENGINEERING.md README.md AGENTS.md",

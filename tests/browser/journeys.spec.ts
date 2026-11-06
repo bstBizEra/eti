@@ -4,12 +4,19 @@ import { readFile } from 'node:fs/promises';
 
 test('local registration, synthetic KYC and complete profile journey', async ({ page }) => {
   await page.goto('/');
+  if ((page.viewportSize()?.width ?? 1000) < 500)
+    expect((await page.locator('.sign-in-card').boundingBox())?.y).toBeLessThan(220);
   await page.getByRole('button', { name: 'Create local account' }).click();
-  await expect(
-    page.getByText(/after sign-out or expiry, use a seeded demonstration account/),
-  ).toBeVisible();
-  await page.getByLabel('Local account handle').fill(`traveller_${Date.now()}`);
+  await expect(page.getByRole('heading', { name: 'Create local account' })).toBeVisible();
+  await page.getByRole('button', { name: 'Back to demonstration accounts' }).click();
+  await page.getByRole('button', { name: 'Create local account' }).click();
+  await expect(page.getByText(/3–40 characters/)).toBeVisible();
+  await expect(page.getByText(/At least 12 characters/)).toBeVisible();
+  const handle = `traveller_${Date.now()}`;
+  const password = 'Synthetic browser passphrase 2026';
+  await page.getByLabel('Local account handle').fill(handle);
   await page.getByLabel('Your name').fill('Synthetic Local Traveller');
+  await page.getByLabel('Create local password').fill(password);
   await page.getByRole('button', { name: 'Create demonstration workspace' }).click();
   await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
   await page.getByRole('link', { name: 'Settings' }).click();
@@ -22,6 +29,14 @@ test('local registration, synthetic KYC and complete profile journey', async ({ 
   await page.getByLabel('Address').fill('Sample address');
   await page.getByLabel('Location').fill('Vientiane');
   await page.getByRole('button', { name: 'Save profile' }).click();
+  await expect(page.getByText('Version 1')).toBeVisible();
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await page.getByRole('button', { name: 'Return to local account' }).click();
+  await page.getByLabel('Local account handle').fill(handle);
+  await page.getByLabel('Local password').fill(password);
+  await page.getByRole('button', { name: 'Open local workspace' }).click();
+  await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
+  await page.getByRole('link', { name: 'Settings' }).click();
   await expect(page.getByText('Version 1')).toBeVisible();
 });
 

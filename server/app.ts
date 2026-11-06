@@ -165,6 +165,19 @@ class Api {
   ) {
     return this.auth.register(req, res, body);
   }
+  @Get('auth/reenter') reentryChallenge(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    return this.auth.registrationChallenge(req, res);
+  }
+  @Post('auth/reenter') reenter(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+    @Body() body: unknown,
+  ) {
+    return this.auth.reenter(req, res, body);
+  }
   @Get('auth/login') login(@Req() req: Request, @Res() res: Response) {
     return this.auth.login(req, res);
   }

@@ -2486,7 +2486,12 @@ test('local registration isolates individual and agency accounts and versions sy
   const handle = `demo_${randomUUID().slice(0, 8)}`;
   const individual = request.agent(app.getHttpServer());
   const challenge = (await individual.get('/api/v1/auth/register').expect(200)).body;
-  const registration = { handle, name: 'Synthetic New Traveller', kind: 'individual' };
+  const registration = {
+    handle,
+    name: 'Synthetic New Traveller',
+    kind: 'individual',
+    password: 'Synthetic local passphrase 2026',
+  };
   await individual
     .post('/api/v1/auth/register')
     .set('Origin', 'http://wrong.invalid')
@@ -2576,6 +2581,7 @@ test('local registration isolates individual and agency accounts and versions sy
       name: 'Synthetic Agent',
       kind: 'agency',
       agencyName: 'Synthetic Travel Agency',
+      password: 'Synthetic agency passphrase 2026',
     })
     .expect(201);
   assert.equal(agencyResult.body.role, 'submitter');
@@ -2627,7 +2633,12 @@ test('local registration isolates individual and agency accounts and versions sy
         .post('/api/v1/auth/register')
         .set('Origin', origin)
         .set('X-CSRF-Token', tokens[index])
-        .send({ handle: racingHandle, name: 'Synthetic Race', kind: 'individual' }),
+        .send({
+          handle: racingHandle,
+          name: 'Synthetic Race',
+          kind: 'individual',
+          password: 'Synthetic racing passphrase 2026',
+        }),
     ),
   );
   assert.deepEqual(race.map((result) => result.status).sort(), [201, 409]);
@@ -2641,12 +2652,149 @@ test('local registration isolates individual and agency accounts and versions sy
   );
 });
 
+test('registered local accounts re-enter with their own password after sign-out', async () => {
+  const first = request.agent(app.getHttpServer());
+  const second = request.agent(app.getHttpServer());
+  const handle = `resume_${randomUUID().slice(0, 8)}`;
+  const otherHandle = `other_${randomUUID().slice(0, 8)}`;
+  const password = 'Synthetic traveller passphrase 2026';
+  for (const [agent, accountHandle, secret] of [
+    [first, handle, password],
+    [second, otherHandle, 'Another synthetic passphrase 2026'],
+  ] as const) {
+    const challenge = (await agent.get('/api/v1/auth/register').expect(200)).body;
+    await agent
+      .post('/api/v1/auth/register')
+      .set('Origin', origin)
+      .set('X-CSRF-Token', challenge.csrf)
+      .send({
+        handle: accountHandle,
+        name: 'Synthetic Account',
+        kind: 'individual',
+        password: secret,
+      })
+      .expect(201);
+  }
+  const firstMe = (await first.get('/api/v1/me').expect(200)).body;
+  const otherMe = (await second.get('/api/v1/me').expect(200)).body;
+  await first
+    .delete('/api/v1/auth/session')
+    .set('Origin', origin)
+    .set('X-CSRF-Token', firstMe.csrf)
+    .expect(200);
+  await first.get('/api/v1/me').expect(401);
+  const challenge = (await first.get('/api/v1/auth/reenter').expect(200)).body;
+  await first
+    .post('/api/v1/auth/reenter')
+    .set('Origin', 'http://wrong.invalid')
+    .set('X-CSRF-Token', challenge.csrf)
+    .send({ handle, password })
+    .expect(403);
+  await first
+    .post('/api/v1/auth/reenter')
+    .set('Origin', origin)
+    .send({ handle, password })
+    .expect(403);
+  await first
+    .post('/api/v1/auth/reenter')
+    .set('Origin', origin)
+    .set('X-CSRF-Token', challenge.csrf)
+    .send({ handle, password: 'wrong password value' })
+    .expect(401);
+  await first
+    .post('/api/v1/auth/reenter')
+    .set('Origin', origin)
+    .set('X-CSRF-Token', challenge.csrf)
+    .send({ handle: otherHandle, password })
+    .expect(401);
+  await first.get('/api/v1/me').expect(401);
+  await first
+    .post('/api/v1/auth/reenter')
+    .set('Origin', origin)
+    .set('X-CSRF-Token', challenge.csrf)
+    .send({ handle, password })
+    .expect(201);
+  const resumed = (await first.get('/api/v1/me').expect(200)).body;
+  assert.equal(resumed.userId, firstMe.userId);
+  assert.equal(resumed.tenantId, firstMe.tenantId);
+  assert.notEqual(resumed.tenantId, otherMe.tenantId);
+  await db.tx({ userId: resumed.userId, tenantId: resumed.tenantId }, async (client) => {
+    assert.equal(
+      (await client.query('SELECT 1 FROM local_credentials WHERE user_id=$1', [otherMe.userId]))
+        .rowCount,
+      0,
+    );
+  });
+  assert.equal(
+    (await first.get('/api/v1/profile').set('X-Tenant-ID', otherMe.tenantId).expect(403)).body.error
+      .code,
+    'NO_MEMBERSHIP',
+  );
+  await db.pool.query("UPDATE sessions SET expires_at=now()-interval '1 second' WHERE user_id=$1", [
+    firstMe.userId,
+  ]);
+  await first.get('/api/v1/me').expect(401);
+  const expiredChallenge = (await first.get('/api/v1/auth/reenter').expect(200)).body;
+  await first
+    .post('/api/v1/auth/reenter')
+    .set('Origin', origin)
+    .set('X-CSRF-Token', expiredChallenge.csrf)
+    .send({ handle, password })
+    .expect(201);
+  assert.equal((await first.get('/api/v1/me').expect(200)).body.userId, firstMe.userId);
+  const limited = request.agent(app.getHttpServer());
+  const limitedChallenge = (await limited.get('/api/v1/auth/reenter').expect(200)).body;
+  for (let attempt = 0; attempt < 5; attempt++)
+    await limited
+      .post('/api/v1/auth/reenter')
+      .set('Origin', origin)
+      .set('X-CSRF-Token', limitedChallenge.csrf)
+      .send({ handle: `missing_${handle}_${attempt}`, password: 'wrong local passphrase' })
+      .expect(401);
+  await limited
+    .post('/api/v1/auth/reenter')
+    .set('Origin', origin)
+    .set('X-CSRF-Token', limitedChallenge.csrf)
+    .send({ handle, password })
+    .expect(201);
+  const locked = request.agent(app.getHttpServer());
+  const lockedChallenge = (await locked.get('/api/v1/auth/reenter').expect(200)).body;
+  for (let attempt = 0; attempt < 5; attempt++)
+    await locked
+      .post('/api/v1/auth/reenter')
+      .set('Origin', origin)
+      .set('X-CSRF-Token', lockedChallenge.csrf)
+      .send({ handle, password: 'wrong local passphrase' })
+      .expect(401);
+  await locked
+    .post('/api/v1/auth/reenter')
+    .set('Origin', origin)
+    .set('X-CSRF-Token', lockedChallenge.csrf)
+    .send({ handle, password })
+    .expect(429);
+  assert.equal(
+    (
+      await db.pool.query(
+        'SELECT 1 FROM local_credentials c JOIN users u ON u.id=c.user_id WHERE u.subject=$1 AND c.verifier::text LIKE $2',
+        [`registered:${handle}`, `%${password}%`],
+      )
+    ).rowCount,
+    0,
+  );
+});
+
 test('local registration is absent when development login is disabled', async () => {
   const withoutLocal = await createApp({ ...db.config, devLogin: false });
   try {
     await request(withoutLocal.getHttpServer()).get('/api/v1/auth/register').expect(404);
+    await request(withoutLocal.getHttpServer()).get('/api/v1/auth/reenter').expect(404);
     await request(withoutLocal.getHttpServer())
       .post('/api/v1/auth/register')
+      .set('Origin', origin)
+      .send({})
+      .expect(404);
+    await request(withoutLocal.getHttpServer())
+      .post('/api/v1/auth/reenter')
       .set('Origin', origin)
       .send({})
       .expect(404);

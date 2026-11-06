@@ -1716,6 +1716,9 @@ main#main-content {
 .sign-in-card .field {
   margin-top: 23px;
 }
+.sign-in-card .button + .button {
+  margin-top: 10px;
+}
 .welcome-footer {
   display: flex;
   justify-content: space-between;
@@ -2267,7 +2270,7 @@ main#main-content {
     display: flex;
     flex-direction: column;
     gap: 35px;
-    padding: 48px 0;
+    padding: 24px 0;
   }
   .welcome-grid > section:first-child h1 {
     font-size: 42px;
@@ -2287,6 +2290,7 @@ main#main-content {
   }
   .sign-in-card {
     padding: 26px;
+    order: -1;
   }
   .welcome-footer {
     font-size: 10px;

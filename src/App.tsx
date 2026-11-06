@@ -70,9 +70,12 @@ export function App() {
     [revision, setRevision] = useState(0),
     [lao, setLao] = useState(false),
     [registrationCsrf, setRegistrationCsrf] = useState<string | null>(null),
+    [reentryCsrf, setReentryCsrf] = useState<string | null>(null),
+    [reentry, setReentry] = useState({ handle: '', password: '' }),
     [registration, setRegistration] = useState({
       handle: '',
       name: '',
+      password: '',
       kind: 'individual' as 'individual' | 'agency',
       agencyName: '',
     });
@@ -229,12 +232,25 @@ export function App() {
       await api('/auth/register', { csrf: registrationCsrf, tenantId: '' }, 'POST', {
         handle: registration.handle,
         name: registration.name,
+        password: registration.password,
         kind: registration.kind,
         ...(registration.kind === 'agency' ? { agencyName: registration.agencyName } : {}),
       });
       const user = await api<Me>('/me', null);
       setMe(user);
       setRegistrationCsrf(null);
+      setRegistration({ ...registration, password: '' });
+      location.hash = 'overview';
+    });
+  }
+  async function reopenLocalAccount() {
+    if (!reentryCsrf) return;
+    await act(async () => {
+      await api('/auth/reenter', { csrf: reentryCsrf, tenantId: '' }, 'POST', reentry);
+      const user = await api<Me>('/me', null);
+      setMe(user);
+      setReentry({ handle: '', password: '' });
+      setReentryCsrf(null);
       location.hash = 'overview';
     });
   }
@@ -305,8 +321,20 @@ export function App() {
             <span className="small-icon">
               <Compass />
             </span>
-            <h2>Welcome to eTravel</h2>
-            <p>Sign in to your travel workspace.</p>
+            <h2>
+              {registrationCsrf
+                ? 'Create local account'
+                : reentryCsrf
+                  ? 'Return to local account'
+                  : 'Welcome to eTravel'}
+            </h2>
+            <p>
+              {registrationCsrf
+                ? 'Create a synthetic individual or agency workspace.'
+                : reentryCsrf
+                  ? 'Use the handle and password you saved when registering.'
+                  : 'Sign in to your travel workspace.'}
+            </p>
             <ErrorBox error={error} clear={() => setError(null)} />
             {error?.status === 403 && (
               <button className="button secondary" onClick={() => void logout()}>
@@ -322,24 +350,26 @@ export function App() {
                     are created.
                   </span>
                 </div>
-                <label className="field">
-                  <span>Choose a demonstration account</span>
-                  <select
-                    aria-label="Demonstration account"
-                    defaultValue=""
-                    onChange={(e) => void login(e.target.value)}
-                    disabled={busy}
-                  >
-                    <option value="" disabled>
-                      Select a workspace
-                    </option>
-                    {actors.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.name}
+                {!registrationCsrf && !reentryCsrf && (
+                  <label className="field">
+                    <span>Choose a demonstration account</span>
+                    <select
+                      aria-label="Demonstration account"
+                      defaultValue=""
+                      onChange={(e) => void login(e.target.value)}
+                      disabled={busy}
+                    >
+                      <option value="" disabled>
+                        Select a workspace
                       </option>
-                    ))}
-                  </select>
-                </label>
+                      {actors.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
                 {registrationCsrf ? (
                   <form
                     onSubmit={(event) => {
@@ -351,6 +381,7 @@ export function App() {
                       <span>Local account handle</span>
                       <input
                         required
+                        autoComplete="username"
                         pattern="[a-z][a-z0-9_-]{2,39}"
                         maxLength={40}
                         value={registration.handle}
@@ -358,6 +389,10 @@ export function App() {
                           setRegistration({ ...registration, handle: event.target.value })
                         }
                       />
+                      <small>
+                        3–40 characters; start with a lowercase letter, then use letters, numbers, _
+                        or -.
+                      </small>
                     </label>
                     <label className="field">
                       <span>Your name</span>
@@ -370,6 +405,23 @@ export function App() {
                           setRegistration({ ...registration, name: event.target.value })
                         }
                       />
+                    </label>
+                    <label className="field">
+                      <span>Create local password</span>
+                      <input
+                        required
+                        type="password"
+                        autoComplete="new-password"
+                        minLength={12}
+                        maxLength={128}
+                        value={registration.password}
+                        onChange={(event) =>
+                          setRegistration({ ...registration, password: event.target.value })
+                        }
+                      />
+                      <small>
+                        At least 12 characters. This disposable demo has no password recovery.
+                      </small>
                     </label>
                     <label className="field">
                       <span>Workspace type</span>
@@ -401,30 +453,96 @@ export function App() {
                       </label>
                     )}
                     <p className="muted">
-                      Local exercise only. No identity or licence is verified. A new account lasts
-                      for this session; after sign-out or expiry, use a seeded demonstration account
-                      for another visit.
+                      Local exercise only. No identity or licence is verified. Save this handle and
+                      password to return after sign-out or session expiry.
                     </p>
                     <button className="button primary full" disabled={busy}>
                       Create demonstration workspace
                     </button>
+                    <button
+                      className="button secondary full"
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        setRegistrationCsrf(null);
+                        setRegistration({ ...registration, password: '' });
+                      }}
+                    >
+                      Back to demonstration accounts
+                    </button>
+                  </form>
+                ) : reentryCsrf ? (
+                  <form
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      void reopenLocalAccount();
+                    }}
+                  >
+                    <label className="field">
+                      <span>Local account handle</span>
+                      <input
+                        required
+                        autoComplete="username"
+                        value={reentry.handle}
+                        onChange={(event) => setReentry({ ...reentry, handle: event.target.value })}
+                      />
+                    </label>
+                    <label className="field">
+                      <span>Local password</span>
+                      <input
+                        required
+                        type="password"
+                        autoComplete="current-password"
+                        value={reentry.password}
+                        onChange={(event) =>
+                          setReentry({ ...reentry, password: event.target.value })
+                        }
+                      />
+                    </label>
+                    <button className="button primary full" disabled={busy}>
+                      Open local workspace
+                    </button>
+                    <button
+                      className="button secondary full"
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        setReentryCsrf(null);
+                        setReentry({ ...reentry, password: '' });
+                      }}
+                    >
+                      Back to demonstration accounts
+                    </button>
                   </form>
                 ) : (
-                  <button
-                    className="button secondary full"
-                    disabled={busy}
-                    onClick={() =>
-                      void act(
-                        async () =>
+                  <>
+                    <button
+                      className="button secondary full"
+                      disabled={busy}
+                      onClick={() =>
+                        void act(async () => {
+                          setReentryCsrf(null);
                           setRegistrationCsrf(
                             (await api<{ csrf: string }>('/auth/register', null)).csrf,
-                          ),
-                        false,
-                      )
-                    }
-                  >
-                    Create local account
-                  </button>
+                          );
+                        }, false)
+                      }
+                    >
+                      Create local account
+                    </button>
+                    <button
+                      className="button secondary full"
+                      disabled={busy}
+                      onClick={() =>
+                        void act(async () => {
+                          setRegistrationCsrf(null);
+                          setReentryCsrf((await api<{ csrf: string }>('/auth/reenter', null)).csrf);
+                        }, false)
+                      }
+                    >
+                      Return to local account
+                    </button>
+                  </>
                 )}
               </>
             ) : (
