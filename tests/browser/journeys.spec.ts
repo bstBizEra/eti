@@ -1,6 +1,19 @@
 import { test, expect, request, type Locator } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { readFile } from 'node:fs/promises';
+import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
+
+async function pdfText(buffer: Buffer) {
+  const loading = getDocument({ data: new Uint8Array(buffer) });
+  try {
+    const page = await (await loading.promise).getPage(1);
+    return (await page.getTextContent()).items
+      .map((item) => ('str' in item ? item.str : ''))
+      .join('');
+  } finally {
+    await loading.destroy();
+  }
+}
 
 test('local registration, synthetic KYC and complete profile journey', async ({ page }) => {
   await page.goto('/');
@@ -151,8 +164,8 @@ test('parallel officer endorsements create a Telex-only sample PDF', async ({ pa
   await page.screenshot({ path: info.outputPath('joint-telex.png'), fullPage: true });
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download NO PERMIT Telex sample PDF' }).click();
-  const pdf = await readFile((await (await download).path())!, 'utf8');
-  expect(pdf).toContain('SAMPLE - NO PERMIT');
+  const pdf = await readFile((await (await download).path())!);
+  expect(await pdfText(pdf)).toContain('SAMPLE - NO PERMIT');
   expect((await (await page.request.get(`/api/v1/cases/${c.id}`)).json()).quotes).toHaveLength(0);
 });
 
@@ -299,8 +312,8 @@ test('individual application to demonstration evidence, responsive and accessibl
   const sampleDownload = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download NO COVERAGE sample PDF' }).click();
   const sampleFile = await sampleDownload;
-  const samplePdf = await readFile((await sampleFile.path())!, 'utf8');
-  expect(samplePdf).toContain('SAMPLE - NO COVERAGE');
+  const samplePdf = await readFile((await sampleFile.path())!);
+  expect(await pdfText(samplePdf)).toContain('SAMPLE - NO COVERAGE');
   await page.getByRole('link', { name: 'Open dual-status verification' }).click();
   await expect(page.getByText('Sample only')).toBeVisible();
   await expect(page.getByText('No real coverage or permit')).toBeVisible();

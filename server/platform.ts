@@ -2150,7 +2150,7 @@ export class Platform {
         `${ctx.tenantId}:${sample.id}`,
         this.db.config.key,
       );
-      const pdf = sampleInsurancePdf({
+      const pdf = await sampleInsurancePdf({
         sourceSnapshot: sample.snapshot_id,
         sourceVersion: Number(source.version),
         number: sample.number,
@@ -2265,7 +2265,7 @@ export class Platform {
             )
           ).rowCount
         : 0;
-      const pdf = sampleTeletourPdf({
+      const pdf = await sampleTeletourPdf({
         sourceSnapshot: tour.id,
         sourceVersion: Number(tour.version),
         number: sample.number,

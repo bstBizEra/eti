@@ -1,6 +1,13 @@
 import QRCode from 'qrcode';
+import PDFDocument from 'pdfkit';
+import { fileURLToPath } from 'node:url';
 
-const pdfText = (value: string) => value.replace(/[^\x20-\x7e]/g, '?').replace(/[\\()]/g, '\\$&');
+const laoFont = fileURLToPath(
+  import.meta.resolve('@fontsource/noto-sans-lao/files/noto-sans-lao-lao-400-normal.woff'),
+);
+const latinFont = fileURLToPath(
+  import.meta.resolve('@fontsource/noto-sans-lao/files/noto-sans-lao-latin-400-normal.woff'),
+);
 
 export function sampleInsurancePdf(data: {
   sourceSnapshot: string;
@@ -16,7 +23,7 @@ export function sampleInsurancePdf(data: {
   premium: string;
   teletourStatus: string;
   verifyUrl: string;
-}): Buffer {
+}): Promise<Buffer> {
   const lines = [
     'DEMONSTRATION ONLY - NO COVERAGE OR OFFICIAL PERMIT',
     'SAMPLE - NO COVERAGE',
@@ -50,7 +57,7 @@ export function sampleTeletourPdf(data: {
   securityAt: string;
   insuranceStatus: string;
   verifyUrl: string;
-}): Buffer {
+}): Promise<Buffer> {
   return renderSamplePdf(
     [
       'DEMONSTRATION ONLY - NO COVERAGE OR OFFICIAL PERMIT',
@@ -72,44 +79,41 @@ export function sampleTeletourPdf(data: {
   );
 }
 
-function renderSamplePdf(lines: string[], verifyUrl?: string): Buffer {
-  const content: string[] = ['0.10 0.28 0.23 rg', '36 746 523 60 re f', '1 1 1 rg'];
+function renderSamplePdf(lines: string[], verifyUrl?: string): Promise<Buffer> {
+  const pdf = new PDFDocument({ size: [595, 842], margin: 0, pdfVersion: '1.4', compress: false });
+  pdf.registerFont('Lao', laoFont);
+  pdf.registerFont('Latin', latinFont);
+  pdf.rect(36, 30, 523, 66).fill('#1a473b');
   lines.forEach((line, index) => {
-    const y = index === 0 ? 784 : index === 1 ? 756 : 718 - (index - 2) * 28;
+    const y = index === 0 ? 44 : index === 1 ? 70 : 110 + (index - 2) * 28;
     const size = index === 0 ? 14 : index === 1 ? 17 : 11;
-    if (index === 2) content.push('0.12 0.20 0.18 rg');
-    content.push(`BT /F1 ${size} Tf 46 ${y} Td (${pdfText(line)}) Tj ET`);
+    pdf.fillColor(index < 2 ? '#ffffff' : '#1f332d').fontSize(size);
+    let x = 46;
+    for (const part of line.match(/[\u0E80-\u0EFF]+|[^\u0E80-\u0EFF]+/g) ?? []) {
+      pdf.font(/[\u0E80-\u0EFF]/.test(part) ? 'Lao' : 'Latin');
+      pdf.text(part, x, y, { lineBreak: false });
+      x += pdf.widthOfString(part);
+    }
   });
   if (verifyUrl) {
     const qr = QRCode.create(verifyUrl, { errorCorrectionLevel: 'M' }).modules;
     const cell = 2.2;
-    content.push('0 0 0 rg');
+    pdf.fillColor('#000000');
     for (let row = 0; row < qr.size; row++)
       for (let col = 0; col < qr.size; col++)
         if (qr.get(row, col))
-          content.push(
-            `${(420 + col * cell).toFixed(1)} ${(196 + (qr.size - 1 - row) * cell).toFixed(1)} ${cell} ${cell} re f`,
-          );
-    content.push(`BT /F1 8 Tf 46 155 Td (${pdfText(verifyUrl)}) Tj ET`);
+          pdf.rect(420 + col * cell, 646 - (qr.size - row) * cell, cell, cell).fill();
+    pdf.font('Latin').fontSize(8).text(verifyUrl, 46, 679, { lineBreak: false });
   }
-  content.push('BT /F1 9 Tf 46 100 Td (SAMPLE DOCUMENT. Printed from a local simulator.) Tj ET');
-  const stream = content.join('\n') + '\n';
-  const objects = [
-    '<< /Type /Catalog /Pages 2 0 R >>',
-    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
-    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
-    `<< /Length ${Buffer.byteLength(stream)} >>\nstream\n${stream}endstream`,
-  ];
-  let pdf = '%PDF-1.4\n';
-  const offsets = [0];
-  for (const [index, object] of objects.entries()) {
-    offsets.push(Buffer.byteLength(pdf));
-    pdf += `${index + 1} 0 obj\n${object}\nendobj\n`;
-  }
-  const xref = Buffer.byteLength(pdf);
-  pdf += `xref\n0 ${offsets.length}\n0000000000 65535 f \n`;
-  for (const offset of offsets.slice(1)) pdf += `${String(offset).padStart(10, '0')} 00000 n \n`;
-  pdf += `trailer\n<< /Size ${offsets.length} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
-  return Buffer.from(pdf, 'ascii');
+  pdf
+    .font('Latin')
+    .fontSize(9)
+    .text('SAMPLE DOCUMENT. Printed from a local simulator.', 46, 733, { lineBreak: false });
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    pdf.on('data', (chunk: Buffer) => chunks.push(chunk));
+    pdf.on('error', reject);
+    pdf.on('end', () => resolve(Buffer.concat(chunks)));
+    pdf.end();
+  });
 }

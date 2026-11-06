@@ -2,6 +2,7 @@ import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, generateKeyPairSync, randomUUID, sign } from 'node:crypto';
 import request from 'supertest';
+import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import type { INestApplication } from '@nestjs/common';
 import { createApp } from '../server/app.js';
 import { loadConfig } from '../server/config.js';
@@ -13,6 +14,17 @@ import { decrypt, encrypt, contentHash, insuredHash, hash } from '../server/doma
 let app: INestApplication, db: Database;
 const origin = 'http://127.0.0.1:5180';
 const user = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+async function pdfText(buffer: Buffer) {
+  const loading = getDocument({ data: new Uint8Array(buffer) });
+  try {
+    const page = await (await loading.promise).getPage(1);
+    return (await page.getTextContent()).items
+      .map((item) => ('str' in item ? item.str : ''))
+      .join('');
+  } finally {
+    await loading.destroy();
+  }
+}
 before(async () => {
   const config = loadConfig();
   if (
@@ -637,12 +649,13 @@ test('joint local Telex sample needs both same-version officer endorsements, wit
     });
     const pdf = await operator.agent.get(`/api/v1/cases/${c.id}/sample-teletour.pdf`).expect(200);
     assert.match(pdf.headers['content-type'], /application\/pdf/);
-    assert.match(pdf.body.toString('latin1'), /SAMPLE - NO PERMIT/);
-    assert.match(pdf.body.toString('latin1'), /DEMO_FREE/);
-    assert.match(pdf.body.toString('latin1'), new RegExp(`Source snapshot: ${id} / v1`));
-    assert.match(pdf.body.toString('latin1'), /MoCT: DEMO_APPROVED \/ ENDORSED/);
-    assert.match(pdf.body.toString('latin1'), /MoPS: DEMO_APPROVED \/ ENDORSED/);
-    assert.match(pdf.body.toString('latin1'), new RegExp(`/#tour/${c.id}`));
+    const content = await pdfText(pdf.body);
+    assert.match(content, /SAMPLE - NO PERMIT/);
+    assert.match(content, /DEMO_FREE/);
+    assert.match(content, new RegExp(`Source snapshot: ${id} \/ v1`));
+    assert.match(content, /MoCT: DEMO_APPROVED \/ ENDORSED/);
+    assert.match(content, /MoPS: DEMO_APPROVED \/ ENDORSED/);
+    assert.match(content, new RegExp(`/#tour/${c.id}`));
   }
 });
 
@@ -2325,13 +2338,11 @@ test('one owner-scoped individual sample PDF follows the current simulated payme
   const pdf = await customer.agent.get(`/api/v1/cases/${c.id}/sample-policy.pdf`).expect(200);
   assert.match(pdf.headers['content-type'], /application\/pdf/);
   assert.ok(pdf.body.subarray(0, 8).toString().startsWith('%PDF-1.4'));
-  assert.match(pdf.body.toString('latin1'), /SAMPLE - NO COVERAGE/);
-  assert.match(pdf.body.toString('latin1'), new RegExp(first.body.number));
-  assert.match(
-    pdf.body.toString('latin1'),
-    new RegExp(`Source snapshot: ${c.snapshotId} / v${c.version}`),
-  );
-  assert.match(pdf.body.toString('latin1'), /Insurance: SAMPLE_ONLY; TeleTour: NOT_APPLICABLE/);
+  const content = await pdfText(pdf.body);
+  assert.match(content, /SAMPLE - NO COVERAGE/);
+  assert.match(content, new RegExp(first.body.number));
+  assert.match(content, new RegExp(`Source snapshot: ${c.snapshotId} / v${c.version}`));
+  assert.match(content, /Insurance: SAMPLE_ONLY; TeleTour: NOT_APPLICABLE/);
   const verified = (
     await send(customer, 'post', '/verification/check', { token: first.body.token }).expect(201)
   ).body;
