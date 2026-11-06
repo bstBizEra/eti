@@ -184,8 +184,13 @@ test('optional gender and two planned places persist with snapshot insured numbe
   await page.getByLabel('Date of birth', { exact: true }).fill('1990-01-01');
   await page.getByLabel('Travel document number').fill('TEST-GENDER');
   await page.getByLabel('Gender (optional)').selectOption('F');
-  await page.getByRole('button', { name: 'Save draft' }).click();
   const caseId = page.url().split('#case/')[1];
+  const savedResponse = page.waitForResponse(
+    (response) =>
+      response.url().endsWith(`/api/v1/cases/${caseId}`) && response.request().method() === 'PUT',
+  );
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  expect((await savedResponse).status()).toBe(200);
   const saved = await (await page.request.get(`/api/v1/cases/${caseId}`)).json();
   expect(saved.payload.travelPlaces).toHaveLength(2);
   expect(saved.payload.travellers[0].gender).toBe('F');
