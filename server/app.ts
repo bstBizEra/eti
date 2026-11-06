@@ -287,6 +287,15 @@ class Api {
   @Get('reviews/page') async reviewPage(@Req() req: Request) {
     return this.platform.reviewPage(await this.auth.context(req), req.query);
   }
+  @Get('reviews/:id') async reviewDetail(@Req() req: Request, @Param('id') id: string) {
+    return this.platform.reviewDetail(await this.auth.context(req), id);
+  }
+  @Get('reviews/:id/travellers') async reviewTravellers(
+    @Req() req: Request,
+    @Param('id') id: string,
+  ) {
+    return this.platform.reviewTravellers(await this.auth.context(req), id, req.query);
+  }
   @Post('reviews/:id/decisions') async decide(
     @Req() req: Request,
     @Param('id') id: string,

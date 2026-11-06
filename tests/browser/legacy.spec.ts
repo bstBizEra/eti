@@ -60,6 +60,7 @@ test('upgraded legacy group can complete the browser demonstration bind', async 
     await page.getByLabel('Outcome', { exact: true }).selectOption('DEMO_APPROVED');
     await page.getByLabel('Reason', { exact: true }).fill('Legacy synthetic review approved');
     await page.getByRole('button', { name: 'Record immutable decision' }).click();
+    await page.getByRole('button', { name: 'Confirm immutable decision' }).click();
     await expect(
       page.getByText('An immutable decision has been recorded for this stage.'),
     ).toBeVisible();

@@ -55,6 +55,8 @@ type Snapshot = {
   version: number;
   profile: { tenantId: string; kind: 'personal' | 'company'; ownerId: string; version: number };
 };
+const reviewQueueColumns =
+  's.id,s.case_id,s.case_reference,s.tenant_id,s.version,s.purpose,s.snapshot_hash,s.created_at,s.review_destination,s.review_traveller_count,CASE WHEN s.review_destination IS NULL THEN s.payload END AS legacy_payload,g.stage';
 const sharedTrip = (p: Application) => ({
   kind: p.kind,
   startDate: p.startDate,
@@ -960,7 +962,7 @@ export class Platform {
             },
           };
         await db.query(
-          'INSERT INTO snapshots(id,case_id,tenant_id,version,payload,snapshot_hash,insured_hash,roster_version) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',
+          'INSERT INTO snapshots(id,case_id,tenant_id,version,payload,snapshot_hash,insured_hash,roster_version,review_destination,review_traveller_count) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
           [
             snapshotId,
             id,
@@ -970,6 +972,8 @@ export class Platform {
             contentHash(payload),
             insuredHash(p.travellers),
             row.roster_version,
+            insurance.destination,
+            insurance.travellers.length,
           ],
         );
         await db.query(
@@ -1090,7 +1094,7 @@ export class Platform {
             },
           };
         await db.query(
-          "INSERT INTO snapshots(id,case_id,tenant_id,version,payload,snapshot_hash,insured_hash,purpose,roster_version) VALUES($1,$2,$3,$4,$5,$6,$7,'teletour',$8)",
+          "INSERT INTO snapshots(id,case_id,tenant_id,version,payload,snapshot_hash,insured_hash,purpose,roster_version,review_destination,review_traveller_count) VALUES($1,$2,$3,$4,$5,$6,$7,'teletour',$8,$9,$10)",
           [
             snapshotId,
             id,
@@ -1100,6 +1104,8 @@ export class Platform {
             contentHash(snapshot),
             insuredHash(body.payload.travellers),
             row.roster_version,
+            body.payload.destination,
+            body.payload.travellers.length,
           ],
         );
         await db.query(
@@ -1176,7 +1182,7 @@ export class Platform {
     return this.db.tx(ctx, async (db) => {
       const rows = (
         await db.query(
-          'SELECT s.*,g.stage FROM snapshots s JOIN review_grants g ON g.snapshot_id=s.id WHERE g.reviewer_id=$1 AND g.active AND g.stage=$2 AND g.reviewer_tenant_id=$3 ORDER BY s.created_at DESC LIMIT 100',
+          `SELECT ${reviewQueueColumns} FROM snapshots s JOIN review_grants g ON g.snapshot_id=s.id WHERE g.reviewer_id=$1 AND g.active AND g.stage=$2 AND g.reviewer_tenant_id=$3 ORDER BY s.created_at DESC LIMIT 100`,
           [ctx.userId, ctx.role, ctx.tenantId],
         )
       ).rows;
@@ -1234,7 +1240,7 @@ export class Platform {
         const total = Number((await db.query(`SELECT count(*) ${scope}`, values)).rows[0].count);
         const rows = (
           await db.query(
-            `SELECT s.*,g.stage,to_char(s.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_at ${scope}${match ? ` AND (s.created_at,s.id)<($${values.length + 1}::timestamptz,$${values.length + 2}::uuid)` : ''} ORDER BY s.created_at DESC,s.id DESC LIMIT 21`,
+            `SELECT ${reviewQueueColumns},to_char(s.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_at ${scope}${match ? ` AND (s.created_at,s.id)<($${values.length + 1}::timestamptz,$${values.length + 2}::uuid)` : ''} ORDER BY s.created_at DESC,s.id DESC LIMIT 21`,
             match ? [...values, match[1], match[2]] : values,
           )
         ).rows;
@@ -1263,41 +1269,135 @@ export class Platform {
       version: number;
       stage: string;
       purpose: 'insurance' | 'teletour';
-      payload: string;
+      case_reference: string;
+      review_destination: string | null;
+      review_traveller_count: number | null;
+      legacy_payload: string | null;
       snapshot_hash: string;
       created_at: Date;
     }[],
   ) {
     const result = [];
     for (const row of rows) {
-      const p = decrypt<Snapshot>(row.payload, `${row.tenant_id}:${row.id}`, this.db.config.key),
-        decisions = await this.decisions(db, row.id);
+      const legacy = row.legacy_payload
+        ? decrypt<Snapshot>(row.legacy_payload, `${row.tenant_id}:${row.id}`, this.db.config.key)
+        : null;
+      const decisions = (await this.decisions(db, row.id)).map(({ stage, outcome }) => ({
+        stage,
+        outcome,
+      }));
       result.push({
         id: row.id,
         caseId: row.case_id,
-        reference: p.reference,
+        reference: row.case_reference,
         version: row.version,
         stage: row.stage,
         purpose: row.purpose,
-        payload: reviewerProjection(p.application),
+        destination: row.review_destination ?? legacy?.application.destination,
+        travellerCount: row.review_traveller_count ?? legacy?.application.travellers.length,
         snapshotHash: row.snapshot_hash,
         decisions,
         createdAt: new Date(row.created_at).toISOString(),
-        endorsements:
-          row.purpose === 'teletour'
-            ? (
-                await db.query(
-                  'SELECT stage,created_at AS "createdAt" FROM teletour_endorsements WHERE snapshot_id=$1 ORDER BY stage',
-                  [row.id],
-                )
-              ).rows.map((e) => ({
-                stage: e.stage as 'tourism' | 'security',
-                createdAt: new Date(e.createdAt).toISOString(),
-              }))
-            : [],
       });
     }
     return result;
+  }
+  private async assignedReview(db: PoolClient, ctx: Context, id: string) {
+    const row = (
+      await db.query(
+        'SELECT s.*,g.stage FROM snapshots s JOIN review_grants g ON g.snapshot_id=s.id WHERE s.id=$1 AND g.reviewer_id=$2 AND g.active AND g.stage=$3 AND g.reviewer_tenant_id=$4',
+        [id, ctx.userId, ctx.role, ctx.tenantId],
+      )
+    ).rows[0];
+    if (!row) fail(404, 'NOT_FOUND', 'Assigned snapshot was not found.');
+    return row;
+  }
+  async reviewDetail(ctx: Context, id: string) {
+    roles(ctx, ['tourism', 'security']);
+    uuid.parse(id);
+    return this.db.tx(
+      ctx,
+      async (db) => {
+        const row = await this.assignedReview(db, ctx, id);
+        const snapshot = decrypt<Snapshot>(
+          row.payload,
+          `${row.tenant_id}:${id}`,
+          this.db.config.key,
+        );
+        const {
+          travellers: _travellers,
+          vehicles,
+          ...payload
+        } = reviewerProjection(snapshot.application);
+        return {
+          id,
+          caseId: row.case_id,
+          reference: row.case_reference,
+          version: row.version,
+          stage: row.stage,
+          purpose: row.purpose,
+          payload: {
+            ...payload,
+            vehicles:
+              vehicles?.map(({ travellerIndexes, ...vehicle }) => ({
+                ...vehicle,
+                assignedCount: travellerIndexes.length,
+              })) ?? null,
+          },
+          snapshotHash: row.snapshot_hash,
+          decisions: await this.decisions(db, id),
+          createdAt: new Date(row.created_at).toISOString(),
+          endorsements:
+            row.purpose === 'teletour'
+              ? (
+                  await db.query(
+                    'SELECT stage,created_at AS "createdAt" FROM teletour_endorsements WHERE snapshot_id=$1 ORDER BY stage',
+                    [id],
+                  )
+                ).rows.map((e) => ({
+                  stage: e.stage as 'tourism' | 'security',
+                  createdAt: new Date(e.createdAt).toISOString(),
+                }))
+              : [],
+        };
+      },
+      true,
+    );
+  }
+  async reviewTravellers(ctx: Context, id: string, input: unknown) {
+    roles(ctx, ['tourism', 'security']);
+    uuid.parse(id);
+    const { q, offset } = z
+      .object({
+        q: z.string().trim().max(100).default(''),
+        offset: z.coerce.number().int().min(0).max(10000).default(0),
+      })
+      .strict()
+      .parse(input);
+    return this.db.tx(
+      ctx,
+      async (db) => {
+        const row = await this.assignedReview(db, ctx, id);
+        const snapshot = decrypt<Snapshot>(
+          row.payload,
+          `${row.tenant_id}:${id}`,
+          this.db.config.key,
+        );
+        const needle = q.toLocaleLowerCase();
+        const matches = snapshot.application.travellers.filter(({ name, nationality }) =>
+          `${name} ${nationality}`.toLocaleLowerCase().includes(needle),
+        );
+        return {
+          items: matches
+            .slice(offset, offset + 20)
+            .map(({ name, nationality }) => ({ name, nationality })),
+          total: matches.length,
+          offset,
+          nextOffset: offset + 20 < matches.length ? offset + 20 : null,
+        };
+      },
+      true,
+    );
   }
   async decide(ctx: Context, id: string, input: unknown) {
     roles(ctx, ['tourism', 'security']);

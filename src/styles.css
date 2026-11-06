@@ -1753,6 +1753,17 @@ main#main-content {
 .list-filters select {
   width: 100%;
 }
+.officer-filters input,
+.officer-filters select,
+.officer-roster-search {
+  min-height: 44px;
+  padding: 10px 12px;
+  font-size: 16px;
+}
+.officer-back-link,
+.officer-clear-search {
+  min-height: 44px;
+}
 .list-count {
   color: var(--muted);
   font-size: 12px;

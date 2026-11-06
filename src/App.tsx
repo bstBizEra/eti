@@ -776,6 +776,7 @@ export function App() {
               <ReviewWorkspace
                 key={`${reviewPage.key}:${reviewStatus}:${reviewPurpose}:${reviewAge}:${reviewReference}:${reviewPage.cursor ?? ''}`}
                 page={reviewPage}
+                refreshToken={revision}
                 pageNumber={reviewHistory.length}
                 onStatus={(status, reference, purpose, age) => {
                   setReviewPage(null);

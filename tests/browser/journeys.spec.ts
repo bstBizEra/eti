@@ -112,13 +112,31 @@ test('parallel officer endorsements create a Telex-only sample PDF', async ({ pa
     await page.getByLabel('Case reference').fill(c.reference);
     await page.getByRole('button', { name: 'Find assigned case' }).click();
     await page.getByRole('button').filter({ hasText: c.reference }).click();
+    await expect(page.getByRole('heading', { name: 'Synthetic joint Telex' })).toBeVisible();
+    await expect(page.getByLabel('Review status')).toHaveCount(0);
     await page.getByLabel('Search permitted traveller list').fill('Synthetic Group Traveller');
     await expect(page.getByText('1 matching traveller(s)')).toBeVisible();
     await page.getByLabel('Search permitted traveller list').fill('missing traveller');
     await expect(page.getByText('0 matching traveller(s)')).toBeVisible();
+    await expect(page.getByText('No matching traveller pages')).toBeVisible();
+    if (info.project.name === 'mobile')
+      expect(
+        (await page.getByRole('button', { name: 'Clear search' }).boundingBox())!.height,
+      ).toBeGreaterThanOrEqual(44);
+    await page.getByRole('button', { name: 'Refresh case' }).click();
+    await expect(page.getByText('0 matching traveller(s)')).toBeVisible();
+    if (desk === 'Tourism review desk')
+      await expect(page.getByText('MoPS: Demo approved')).toBeVisible();
     await page.getByLabel('Outcome', { exact: true }).selectOption('DEMO_APPROVED');
     await page.getByLabel('Reason', { exact: true }).fill('Synthetic same-version approval');
     await page.getByRole('button', { name: 'Record immutable decision' }).click();
+    await expect(page.getByText('Review this final local decision')).toBeVisible();
+    await expect(
+      page
+        .getByRole('region', { name: 'Final local decision review' })
+        .getByText('Synthetic same-version approval'),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Confirm immutable decision' }).click();
     await page.getByRole('button', { name: 'Endorse local Telex version' }).click();
     await expect(page.getByText('Local endorsement recorded')).toBeVisible();
     if (desk === 'Tourism review desk')
@@ -897,6 +915,7 @@ test('group operator can submit, review MoPS first and amend TeleTour on desktop
   await page.getByLabel('Outcome', { exact: true }).selectOption('DEMO_APPROVED');
   await page.getByLabel('Reason', { exact: true }).fill('Synthetic MoPS review first');
   await page.getByRole('button', { name: 'Record immutable decision' }).click();
+  await page.getByRole('button', { name: 'Confirm immutable decision' }).click();
   await expect(
     page.getByText('An immutable decision has been recorded for this stage.'),
   ).toBeVisible();
@@ -913,6 +932,7 @@ test('group operator can submit, review MoPS first and amend TeleTour on desktop
   await page.getByLabel('Outcome', { exact: true }).selectOption('RETURNED');
   await page.getByLabel('Reason', { exact: true }).fill('Correct the roster');
   await page.getByRole('button', { name: 'Record immutable decision' }).click();
+  await page.getByRole('button', { name: 'Confirm immutable decision' }).click();
   await page
     .getByLabel('Switch demonstration account')
     .selectOption({ label: 'Sone · tour operator' });
@@ -1316,6 +1336,7 @@ test('insurance and TeleTour form controls reflow with user text spacing at 320p
 test('assigned officer returns a snapshot without exposing raw identity fields', async ({
   page,
 }, info) => {
+  if (info.project.name === 'mobile') await page.setViewportSize({ width: 320, height: 640 });
   await page.goto('/');
   await page.getByLabel('Demonstration account').selectOption({ label: 'Sone · tour operator' });
   await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
@@ -1526,10 +1547,22 @@ test('assigned officer returns a snapshot without exposing raw identity fields',
   await page.getByRole('button', { name: 'Next' }).click();
   await expect(page.getByRole('button', { name: 'Previous' })).toBeEnabled();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  if ((page.viewportSize()?.width ?? 1000) < 500)
+    expect((await page.getByLabel('Review status').boundingBox())!.height).toBeGreaterThanOrEqual(
+      44,
+    );
   await page.getByRole('button').filter({ hasText: c.reference }).click();
   await expect(page.getByText('Synthetic Group Traveller', { exact: true })).toBeVisible();
   await expect(page.getByText('Planned entry Border of Access: Wattay airport')).toBeVisible();
   await expect(page.getByText('Planned exit Border of Access: Friendship Bridge')).toBeVisible();
+  if ((page.viewportSize()?.width ?? 1000) < 500) {
+    expect(
+      (await page.getByRole('button', { name: 'Back to assigned queue' }).boundingBox())!.height,
+    ).toBeGreaterThanOrEqual(44);
+    expect(
+      (await page.getByLabel('Search permitted traveller list').boundingBox())!.height,
+    ).toBeGreaterThanOrEqual(44);
+  }
   await expect(page.getByText('TEST-XLSX')).toHaveCount(0);
   const officerAudit = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
@@ -1545,6 +1578,7 @@ test('assigned officer returns a snapshot without exposing raw identity fields',
     .getByLabel('Reason', { exact: true })
     .fill('Synthetic correction request: confirm the itinerary.');
   await page.getByRole('button', { name: 'Record immutable decision' }).click();
+  await page.getByRole('button', { name: 'Confirm immutable decision' }).click();
   await expect(
     page.getByText('Decision recorded. Find this version under Decided this stage.'),
   ).toBeVisible();

@@ -391,17 +391,20 @@ test('QA-11/13/16/17/18/22 scoped group review and demonstration fulfilment pres
   await send(operator, 'post', `/cases/${c.id}/simulate-bind`, bind).expect(409);
   const queue = (await tourism.agent.get('/api/v1/reviews').expect(200)).body,
     assigned = queue.find((r: { id: string }) => r.id === tour.snapshotId);
-  assert.equal(assigned.payload.travellers[0].documentNumber, undefined);
-  assert.equal(assigned.payload.travellers[0].birthDate, undefined);
-  assert.equal(assigned.payload.companyLicence.number, undefined);
+  assert.equal(assigned.payload, undefined);
+  assert.equal(assigned.travellerCount, 2);
+  const assignedDetail = (await tourism.agent.get(`/api/v1/reviews/${tour.snapshotId}`).expect(200))
+    .body;
+  assert.equal(assignedDetail.payload.travellers, undefined);
+  assert.equal(assignedDetail.payload.companyLicence.number, undefined);
   assert.deepEqual(
-    assigned.payload.vehicles.map(
-      (vehicle: { travellerIndexes: number[] }) => vehicle.travellerIndexes,
+    assignedDetail.payload.vehicles.map(
+      (vehicle: { assignedCount: number }) => vehicle.assignedCount,
     ),
-    [[0], [1]],
+    [1, 1],
   );
-  assert.equal(assigned.payload.vehicles[0].number, undefined);
-  assert.equal(assigned.payload.vehicles[0].travellerIds, undefined);
+  assert.equal(assignedDetail.payload.vehicles[0].number, undefined);
+  assert.equal(assignedDetail.payload.vehicles[0].travellerIds, undefined);
   await send(other, 'post', `/reviews/${tour.snapshotId}/decisions`, decision).expect(403);
   await send(tourism, 'post', `/reviews/${tour.snapshotId}/decisions`, decision).expect(201);
   await send(tourism, 'post', `/reviews/${tour.snapshotId}/decisions`, decision).expect(409);
@@ -745,6 +748,62 @@ test('group insurance sample waits for matching joint Telex sample after payment
   assert.equal(verified.insurance.status, 'SAMPLE_ONLY');
   assert.equal(verified.teletour.status, 'SAMPLE_ONLY');
   assert.equal(verified.noPermit, true);
+});
+
+test('officer reads one assigned snapshot through compact queue, detail and paged roster', async () => {
+  const operator = await actor(2),
+    tourism = await actor(3),
+    security = await actor(4),
+    outsider = await actor(5);
+  const payload = draft('group');
+  payload.travellers = Array.from({ length: 25 }, (_, index) => ({
+    name: `Synthetic Guest ${String(index + 1).padStart(2, '0')}`,
+    nationality: index === 24 ? 'CN' : 'LA',
+    birthDate: '1990-01-01',
+    documentNumber: `TEST-ROSTER-${index + 1}`,
+  }));
+  const group = (await send(operator, 'post', '/cases', payload).expect(201)).body;
+  const tour = tourPayload(group);
+  tour.vehicles![0].capacity = 25;
+  tour.vehicles![0].travellerIds = group.payload.travellers.map(
+    (row: { membershipId: string }) => row.membershipId,
+  );
+  const id = (await submitTour(operator, group, tour)).tour.snapshotId;
+  const queue = (await tourism.agent.get('/api/v1/reviews/page').expect(200)).body.items.find(
+    (item: { id: string }) => item.id === id,
+  );
+  assert.equal(queue.travellerCount, 25);
+  assert.equal(queue.destination, 'Luang Prabang');
+  assert.equal(queue.payload, undefined);
+  const detail = (await tourism.agent.get(`/api/v1/reviews/${id}`).expect(200)).body;
+  assert.equal(detail.snapshotHash, queue.snapshotHash);
+  assert.equal(detail.payload.travellers, undefined);
+  const first = (await tourism.agent.get(`/api/v1/reviews/${id}/travellers`).expect(200)).body;
+  assert.equal(first.total, 25);
+  assert.equal(first.items.length, 20);
+  assert.equal(first.nextOffset, 20);
+  assert.deepEqual(first.items[0], { name: 'Synthetic Guest 01', nationality: 'LA' });
+  const second = (await tourism.agent.get(`/api/v1/reviews/${id}/travellers?offset=20`).expect(200))
+    .body;
+  assert.equal(second.items.length, 5);
+  assert.equal(second.nextOffset, null);
+  const match = (await tourism.agent.get(`/api/v1/reviews/${id}/travellers?q=CN`).expect(200)).body;
+  assert.equal(match.total, 1);
+  assert.equal(match.items[0].name, 'Synthetic Guest 25');
+  assert.ok(!JSON.stringify({ queue, detail, first, second, match }).includes('documentNumber'));
+  await tourism.agent
+    .get(`/api/v1/reviews/${id}/travellers?q=TEST-ROSTER`)
+    .expect(200)
+    .then(({ body }) => assert.equal(body.total, 0));
+  await outsider.agent.get(`/api/v1/reviews/${id}`).expect(403);
+  await outsider.agent.get(`/api/v1/reviews/${id}/travellers`).expect(403);
+  await security.agent.get(`/api/v1/reviews/${id}`).expect(200);
+  await db.pool.query(
+    "UPDATE review_grants SET active=false WHERE snapshot_id=$1 AND stage='tourism'",
+    [id],
+  );
+  await tourism.agent.get(`/api/v1/reviews/${id}`).expect(404);
+  await tourism.agent.get(`/api/v1/reviews/${id}/travellers`).expect(404);
 });
 
 test('officer queue reaches assignments beyond the first hundred without exposing identity fields', async () => {

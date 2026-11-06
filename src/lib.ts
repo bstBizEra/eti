@@ -15,7 +15,7 @@ export type Me = {
   mode: string;
   memberships: { id: string; name: string; role: string }[];
 };
-export type Review = {
+export type ReviewSummary = {
   id: string;
   reference: string;
   caseId: string;
@@ -24,13 +24,17 @@ export type Review = {
   purpose: 'insurance' | 'teletour';
   snapshotHash: string;
   createdAt: string;
+  destination: string;
+  travellerCount: number;
+  decisions: Pick<CaseDetail['decisions'][number], 'stage' | 'outcome'>[];
+};
+export type ReviewDetail = Omit<ReviewSummary, 'destination' | 'travellerCount' | 'decisions'> & {
   decisions: CaseDetail['decisions'];
   endorsements: { stage: 'tourism' | 'security'; createdAt: string }[];
   payload: Omit<
     Application,
     'travellers' | 'companyLicence' | 'guideLicence' | 'vehicleLicence' | 'vehicles'
   > & {
-    travellers: Pick<Traveller, 'name' | 'nationality'>[];
     companyLicence: { expiresOn: string; provenance: string } | null;
     guideLicence: { expiresOn: string; provenance: string } | null;
     vehicleLicence: { expiresOn: string; capacity: number; provenance: string } | null;
@@ -38,11 +42,17 @@ export type Review = {
       | {
           expiresOn: string;
           capacity: number;
-          travellerIndexes: number[];
+          assignedCount: number;
           provenance: string;
         }[]
       | null;
   };
+};
+export type ReviewTravellersPage = {
+  items: Pick<Traveller, 'name' | 'nationality'>[];
+  total: number;
+  offset: number;
+  nextOffset: number | null;
 };
 export type Actor = { id: string; name: string };
 export type CasePage = {
@@ -52,7 +62,7 @@ export type CasePage = {
   nextOffset: number | null;
 };
 export type ReviewPage = {
-  items: Review[];
+  items: ReviewSummary[];
   total: number;
   status: 'all' | 'pending' | 'decided';
   purpose: 'all' | 'insurance' | 'teletour';

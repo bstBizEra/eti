@@ -79,8 +79,17 @@ try {
         [caseId, tenantId, ownerId, reference, payload],
       );
       await db.query(
-        "INSERT INTO snapshots(id,case_id,tenant_id,version,payload,snapshot_hash,insured_hash,purpose,roster_version) VALUES($1,$2,$3,1,$4,$5,$6,'teletour',1)",
-        [snapshotId, caseId, tenantId, snapshot, hash(snapshot), hash('synthetic queue roster')],
+        "INSERT INTO snapshots(id,case_id,tenant_id,version,payload,snapshot_hash,insured_hash,purpose,roster_version,review_destination,review_traveller_count) VALUES($1,$2,$3,1,$4,$5,$6,'teletour',1,$7,$8)",
+        [
+          snapshotId,
+          caseId,
+          tenantId,
+          snapshot,
+          hash(snapshot),
+          hash('synthetic queue roster'),
+          application.destination,
+          travellers.length,
+        ],
       );
       await db.query(
         "INSERT INTO review_grants(snapshot_id,tenant_id,reviewer_id,stage,active,reviewer_tenant_id) VALUES($1,$2,$3,'tourism',true,$4)",
@@ -122,8 +131,8 @@ try {
           items.length !== 20 ||
           response.body.total !== 20 ||
           items.some(
-            (item: { payload: { travellers: unknown[] } }) =>
-              item.payload.travellers.length !== 10000,
+            (item: { payload?: unknown; travellerCount: number }) =>
+              item.payload !== undefined || item.travellerCount !== 10000,
           ) ||
           JSON.stringify(items[0]).includes('documentNumber')
         )
@@ -134,10 +143,31 @@ try {
         clearInterval(sample);
       }
     }
+    const sorted = [...elapsedMs].sort((a, b) => a - b);
+    const selected = (await agent.get('/api/v1/reviews/page').expect(200)).body.items[0].id;
+    const detailTimes: number[] = [],
+      rosterTimes: number[] = [];
+    let detailBytes = 0,
+      rosterBytes = 0;
+    for (let index = 0; index < 3; index++) {
+      let started = performance.now();
+      const detail = await agent.get(`/api/v1/reviews/${selected}`).expect(200);
+      detailTimes.push(performance.now() - started);
+      detailBytes = Number(detail.headers['content-length']);
+      if (detail.body.payload.travellers !== undefined) throw new Error('Detail leaked a roster.');
+      started = performance.now();
+      const roster = await agent.get(`/api/v1/reviews/${selected}/travellers?q=10000`).expect(200);
+      rosterTimes.push(performance.now() - started);
+      rosterBytes = Number(roster.headers['content-length']);
+      if (
+        roster.body.total !== 1 ||
+        roster.body.items[0]?.name !== 'Synthetic Queue Traveller 10000'
+      )
+        throw new Error('Roster search did not match the immutable snapshot.');
+    }
     const end = process.memoryUsage();
     peakRss = Math.max(peakRss, end.rss);
     peakHeap = Math.max(peakHeap, end.heapUsed);
-    const sorted = [...elapsedMs].sort((a, b) => a - b);
     const mb = (bytes: number) => Math.round((bytes / 1048576) * 10) / 10;
     console.log(
       JSON.stringify({
@@ -148,6 +178,8 @@ try {
         responseMs: elapsedMs.map((value) => Math.round(value)),
         medianMs: Math.round(sorted[1]),
         maxMs: Math.round(sorted[2]),
+        selectedDetail: { responseBytes: detailBytes, responseMs: detailTimes.map(Math.round) },
+        searchedRoster: { responseBytes: rosterBytes, responseMs: rosterTimes.map(Math.round) },
         combinedProcessMemoryMb: {
           baselineRss: mb(baseline.rss),
           peakRss: mb(peakRss),
