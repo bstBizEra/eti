@@ -82,14 +82,16 @@ export async function api<T>(
     },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  const data = await response.json();
-  if (!response.ok)
+  if (!response.ok) {
+    // A proxy or gateway error (e.g. the dev proxy's 502) has no JSON body.
+    const data = await response.json().catch(() => null);
     throw new ApiError(
       response.status,
-      data.error?.message ?? 'Request failed.',
-      data.error?.fields ?? [],
+      data?.error?.message ?? 'Request failed.',
+      data?.error?.fields ?? [],
     );
-  return data as T;
+  }
+  return (await response.json()) as T;
 }
 export const label = (value: string) =>
   ({
