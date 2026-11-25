@@ -4,6 +4,7 @@ import { createHash, generateKeyPairSync, randomUUID, sign } from 'node:crypto';
 import request from 'supertest';
 import type { INestApplication } from '@nestjs/common';
 import { createApp } from '../server/app.js';
+import { Auth } from '../server/auth.js';
 import { loadConfig } from '../server/config.js';
 import { Database } from '../server/database.js';
 import type { Application } from '../shared/contracts.js';
@@ -24,6 +25,22 @@ before(async () => {
 });
 after(async () => {
   await app?.close();
+});
+test('local writes accept the localhost alias of the loopback origin; production stays exact', async () => {
+  const signIn = (from: string) =>
+    request(app.getHttpServer())
+      .post('/api/v1/auth/dev')
+      .set('Origin', from)
+      .send({ userId: user(1) });
+  await signIn('http://localhost:5180').expect(201);
+  await signIn('http://localhost:5181').expect(403);
+  await signIn('https://localhost:5180').expect(403);
+  const production = new Auth({ config: { ...db.config, production: true } } as Database);
+  assert.throws(
+    () => production.checkOrigin({ headers: { origin: 'http://localhost:5180' } } as never),
+    /not permitted/,
+  );
+  production.checkOrigin({ headers: { origin } } as never);
 });
 async function actor(n: number) {
   const agent = request.agent(app.getHttpServer());
