@@ -1,0 +1,12 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "etravel-dev",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": ["/c", "set PORT=4180&& npm run dev"],
+      "port": 5180,
+      "url": "http://127.0.0.1:5180"
+    }
+  ]
+}
