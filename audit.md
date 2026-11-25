@@ -1,5 +1,17 @@
 # Original eTI documented-design verification — 7 November 2026
 
+## Screen-reader follow-up — 7 November 2026
+
+**PASS for announcements on focus.** Tested the original checkout at `f1647f7` in Microsoft Edge 156.0.4314.58 with Windows Narrator 10.0.26100.8972. The local Overview used the seeded synthetic traveller workspace. The table transcribes the relevant lines from Narrator's Speech Recap, with surrounding window and landmark context omitted. [Microsoft Narrator Speech Recap](https://support.microsoft.com/en-us/accessibility/windows/narrator/complete-guide-to-narrator)
+
+| Focused control | Narrator Speech Recap |
+| --- | --- |
+| Brand | “link, eTravel Insurance home” |
+| Toggle off, English navigation | “Toggle Lao navigation preview: ພາສາລາວ, toggle button, off, Lao navigation preview; forms remain in English” |
+| Toggle on, Lao navigation preview | “Toggle Lao navigation preview: English, toggle button, on, Lao navigation preview; forms remain in English” |
+
+Space switched the focused toggle in both directions. Narrator recapped the off state after native Space and the on state when focus returned. A separate native off-to-on attempt captured “Space” immediately and the full on announcement after refocus, so immediate on-state speech is unconfirmed. Speech Recap verifies the text sent to speech. Lao pronunciation and other browser or screen-reader combinations were outside this sample. Application source, styling and runtime configuration were untouched. The check used loopback services and seeded synthetic data.
+
 ## Current hardening acceptance — 7 November 2026
 
 The two P1 accessible-name findings below are **resolved** in the current source. UI change size: **small tweak**, existing controls only. Brand now has `eTravel Insurance home` plus a real whitespace separator before its nested Insurance span. Toggle retains the preview wording and includes its current visible Lao/English label. Visible copy, CSS, layout, roles, title, pressed-state semantics and all synthetic authority boundaries are preserved.

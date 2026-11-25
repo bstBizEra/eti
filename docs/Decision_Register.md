@@ -37,6 +37,10 @@ Local UX clarification, 19 October 2026: the user selected **one system with par
 
 Decision records should include owner, date, alternatives, rationale, evidence, affected requirement IDs and approval. Update the relevant product documents after a decision; do not silently rewrite a baseline.
 
+## ADR-016 real sign-in
+
+**PENDING.** The product and identity owners decide verified email/password versus email OTP or magic link, which travellers may self-enroll, and how accounts may be linked. The security and operations owners confirm the broker, MFA and access-revocation policy, identity-data region, recovery ownership, approved sender and environment-specific OAuth clients. Require an approved WeChat Website Application and callback domain, a verified LINE v2.1 staging exchange, and a stable subject mapping before activating either provider. Local synthetic broker and mail-catcher work can proceed under ADR-003. The implementation sequence and acceptance checks live in [the engineering plan](ENGINEERING.md#real-sign-in-plan-for-standalone-web).
+
 ## Nonbinding engineering recommendations for pending ADRs
 
 These are engineering recommendations for owner review, not decisions, legal conclusions, authority or partner approval. Each gate remains **PENDING** until its accountable owner accepts the decision and the minimum evidence is recorded. Safe work below remains local and synthetic where applicable.
