@@ -128,7 +128,9 @@ test('retail dates highlight proposed bands and friends can be imported without 
   const end = new Date(Date.parse(start) + 3 * 86400000).toISOString().slice(0, 10);
   await page.getByLabel('Planned exit date / requested cover end').fill(end);
   await expect(page.getByText(/4 travel days/)).toBeVisible();
-  await expect(page.getByText(/Platinum .* per person/)).toBeVisible();
+  await expect(
+    page.getByRole('row', { name: /Platinum LAK\s?212,500 4–7 days/ }),
+  ).toBeVisible();
   await chooseDestination(page.locator('.new-form .place-picker'));
   await page.getByRole('button', { name: 'Continue to cover & travellers' }).click();
   await page.getByText('Import a CSV or XLSX manifest').click();

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import QRCode from 'qrcode';
-import { eligibleProducts, bandFor, travelDays, insurers, products } from '../shared/products';
+import { bandFor, travelDays, insurers, products } from '../shared/products';
 import {
   PlaneTakeoff,
   ShieldCheck,
@@ -177,24 +177,64 @@ export function NewApplication({
             />
           </Field>
         </div>
-        <div className="notice" role="status">
-          <strong>
-            {days ? `${days} travel day${days === 1 ? '' : 's'}` : 'Check travel dates'}
-          </strong>
-          <span>
-            {next === 'tour'
-              ? 'Use these dates for the shared trip. TeleTour plan and evidence follow.'
-              : `${
-                  days
-                    ? eligibleProducts(startDate, endDate)
-                        .map(
-                          (p) =>
-                            `${p.name} ${money(bandFor(p.id, startDate, endDate)!.amountMinor, p.currency)} per person`,
-                        )
-                        .join(' · ') || 'No proposed package for this duration.'
-                    : 'The end date must be on or after the start date.'
-                } Proposed demonstration rates only.`}
-          </span>
+        <div className="pkg-quote" role="status">
+          {next === 'tour' || !days ? (
+            <div className="notice">
+              <strong>
+                {days ? `${days} travel day${days === 1 ? '' : 's'}` : 'Check travel dates'}
+              </strong>
+              <span>
+                {next === 'tour'
+                  ? 'Use these dates for the shared trip. TeleTour plan and evidence follow.'
+                  : 'The end date must be on or after the start date.'}
+              </span>
+            </div>
+          ) : (
+            <>
+              <table>
+                <caption>
+                  Proposed price for {days} travel day{days === 1 ? '' : 's'}
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Package</th>
+                    <th scope="col" className="num">
+                      Per person
+                    </th>
+                    <th scope="col" className="num">
+                      Rate band
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {products.map((p) => {
+                    const band = bandFor(p.id, startDate, endDate);
+                    const min = Math.min(...p.bands.map((b) => b.minDays));
+                    return (
+                      <tr key={p.id}>
+                        <th scope="row">{p.name}</th>
+                        {band ? (
+                          <>
+                            <td className="num price">{money(band.amountMinor, p.currency)}</td>
+                            <td className="num">
+                              {band.minDays === band.maxDays
+                                ? `${band.minDays} day`
+                                : `${band.minDays}–${band.maxDays} days`}
+                            </td>
+                          </>
+                        ) : (
+                          <td className="unavailable" colSpan={2}>
+                            Not offered for {days} day{days === 1 ? '' : 's'} (from {min} days)
+                          </td>
+                        )}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              <p className="pkg-note">Proposed demonstration rates only.</p>
+            </>
+          )}
         </div>
         <div className="form-actions">
           <a href={next === 'tour' ? '#tele-tour' : '#applications'} className="button secondary">

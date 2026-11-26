@@ -290,6 +290,66 @@ code {
   gap: var(--space-xs);
   line-height: 1.65;
 }
+/* Proposed package price table on the new-application form (Gold and Platinum). */
+.pkg-quote {
+  margin: var(--space-lg) 0;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+  padding: var(--space-lg);
+}
+.pkg-quote:has(> .notice) {
+  border: 0;
+  padding: 0;
+  background: none;
+}
+.pkg-quote .notice {
+  margin: 0;
+}
+.pkg-quote table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.pkg-quote caption {
+  text-align: left;
+  font-weight: 650;
+  font-size: 13px;
+  padding-bottom: var(--space-sm);
+}
+.pkg-quote th,
+.pkg-quote td {
+  text-align: left;
+  font-size: 13px;
+  padding: var(--space-md) var(--space-sm);
+  border-top: 1px solid var(--line);
+}
+.pkg-quote thead th {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  border-top: 0;
+  padding-top: 0;
+}
+.pkg-quote tbody th {
+  font-weight: 650;
+}
+.pkg-quote .num {
+  text-align: right;
+  white-space: nowrap;
+}
+.pkg-quote .price {
+  font-size: 15px;
+  font-weight: 650;
+}
+.pkg-quote .unavailable {
+  color: var(--muted);
+}
+.pkg-quote .pkg-note {
+  margin: var(--space-sm) 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
 .error-banner {
   background: #fdf0ed;
   border: 1px solid #e9c5bf;
