@@ -280,7 +280,7 @@ Gently curved controls: badges, inputs and buttons use the distinct small radii 
 
 Buttons are clear and dependable: primary for the main task, bordered secondary for alternatives, text/icon controls for compact actions. Keep current hover feedback and disabled busy behavior. Primary height is a minimum, not a fixed clipping box. Focus-visible uses a 3px teal outline with 3px offset.
 
-Fields have visible associated labels, a white surface, a 1px green-grey border (`#7c9186`, at least 3:1 against white, canvas and selected-option surfaces for WCAG 1.4.11) and a greener focused border. Radio cards, timeline dots and activity dots use the same border tone. Hint text stays associated through the house Field component. Errors use alert semantics and actionable text; preserve invalid input for correction.
+Fields, filter inputs, selects and buttons share one 44px control height. Fields have visible associated labels, a white surface, a 1px green-grey border (`#7c9186`, at least 3:1 against white, canvas and selected-option surfaces for WCAG 1.4.11) and a greener focused border. Radio cards, timeline dots and activity dots use the same border tone. Hint text stays associated through the house Field component. Errors use alert semantics and actionable text; preserve invalid input for correction.
 
 Navigation uses the existing active treatment, icons and readable labels. Phone navigation scrolls horizontally rather than hiding destinations. Preserve skip-to-content and keyboard focus.
 

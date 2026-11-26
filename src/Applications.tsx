@@ -1754,24 +1754,26 @@ function DraftEditor({
             </button>
           </nav>
         )}
-        <button
-          type="button"
-          className="button secondary"
-          disabled={p.travellers.length >= 1000}
-          onClick={() => {
-            setInvalidTraveller(null);
-            setImportBatchId(null);
-            setImportSelection(null);
-            setP({ ...p, travellers: [...p.travellers, emptyTraveller()] });
-            setTravellerPage(Math.floor(p.travellers.length / travellerPageSize));
-          }}
-        >
-          <Plus size={17} />
-          Add traveller
-        </button>
-        <button type="button" className="text-link" onClick={template}>
-          Download CSV template <Download size={14} />
-        </button>
+        <div className="roster-actions">
+          <button
+            type="button"
+            className="button secondary"
+            disabled={p.travellers.length >= 1000}
+            onClick={() => {
+              setInvalidTraveller(null);
+              setImportBatchId(null);
+              setImportSelection(null);
+              setP({ ...p, travellers: [...p.travellers, emptyTraveller()] });
+              setTravellerPage(Math.floor(p.travellers.length / travellerPageSize));
+            }}
+          >
+            <Plus size={17} />
+            Add traveller
+          </button>
+          <button type="button" className="text-link" onClick={template}>
+            Download CSV template <Download size={14} />
+          </button>
+        </div>
         {(p.kind === 'group' || p.kind === 'individual') && (
           <>
             {preview?.errors.length ? (

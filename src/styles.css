@@ -917,7 +917,7 @@ main#main-content {
   border: 1px solid #7c9186;
   border-radius: 7px;
   padding: var(--space-md) var(--space-md);
-  min-height: 43px;
+  min-height: 44px;
   width: 100%;
   font-size: 13px;
   transition: border 0.15s;
@@ -1106,6 +1106,18 @@ main#main-content {
 .traveller-form .field {
   margin-bottom: var(--space-md);
 }
+/* Share label, control and hint rows across each pair so inputs line up when a label wraps. */
+.traveller-form .form-grid > .field {
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: var(--space-sm);
+  align-content: start;
+}
+.traveller-form .form-grid > .field > label {
+  align-self: end;
+}
 .licence-form legend,
 .itinerary-day legend {
   padding: 0 var(--space-6);
@@ -1132,6 +1144,18 @@ main#main-content {
   display: flex;
   gap: var(--space-sm);
   align-items: center;
+  min-width: 0;
+}
+.save-bar .button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.roster-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-md) var(--space-xl);
+  margin-top: var(--space-lg);
 }
 .import-panel {
   border-top: 1px solid var(--line);
@@ -1713,9 +1737,30 @@ main#main-content {
   min-width: 145px;
   flex: 1;
 }
+.list-filters label {
+  font-weight: 600;
+  color: #3e5750;
+}
 .list-filters input,
 .list-filters select {
   width: 100%;
+  min-height: 44px;
+  background: #fff;
+  border: 1px solid #7c9186;
+  border-radius: 7px;
+  padding: 0 var(--space-md);
+  font-size: 13px;
+  font-weight: 400;
+}
+.list-filters input:focus,
+.list-filters select:focus {
+  border-color: #3b8a71;
+}
+.list-filters .button {
+  height: 44px;
+  min-height: 44px;
+  padding-top: 0;
+  padding-bottom: 0;
 }
 .list-count {
   color: var(--muted);
