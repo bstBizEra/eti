@@ -65,7 +65,12 @@ test('individual application to demonstration evidence, responsive and accessibl
   ).toEqual([]);
   await page.getByLabel('I have checked the traveller details').check();
   await page.getByRole('button', { name: 'Submit frozen version' }).click();
-  await expect(page.getByRole('heading', { name: 'Submitted version' })).toBeVisible();
+  // Step 2 folds to its summary once submitted; step 3 opens.
+  await expect(page.getByText(/Submitted version \d+ ·/)).toBeVisible();
+  await expect(page.getByRole('button', { name: /Step 3 · Review & payment/ })).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
   await expect(page.getByText(`Planned entry: ${borders.checkpoints[0].name_en}`)).toBeVisible();
   await page.getByRole('button', { name: 'Get demonstration quote' }).first().click();
   await page.getByLabel('I confirm the listed travellers').check();

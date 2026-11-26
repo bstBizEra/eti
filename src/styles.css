@@ -2411,6 +2411,161 @@ main#main-content {
     grid-template-columns: 1fr;
   }
 }
+/* Single insurance form: four steps; a finished step folds to its summary. */
+.journey {
+  display: grid;
+  align-content: start;
+  gap: var(--space-md);
+  margin-bottom: var(--space-xl);
+  min-width: 0;
+}
+.journey-step {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  min-width: 0;
+}
+.journey-step[data-state='active'] {
+  border-color: #7c9186;
+}
+.journey-head {
+  margin: 0;
+  font-size: inherit;
+}
+.journey-head button {
+  width: 100%;
+  min-height: 64px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  padding: var(--space-lg) var(--space-xl);
+  border: 0;
+  background: none;
+  border-radius: 10px;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--motion-fast) ease-out;
+}
+.journey-head button:hover:not(:disabled) {
+  background: #fafdf9;
+}
+.journey-head button:disabled {
+  cursor: default;
+}
+.journey-num {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  font-weight: 650;
+  border: 1px solid #7c9186;
+  color: var(--muted);
+  transition:
+    background var(--motion-base) ease-out,
+    color var(--motion-base) ease-out,
+    border-color var(--motion-base) ease-out;
+}
+.journey-step[data-state='active'] .journey-num {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #fff;
+}
+.journey-step[data-state='done'] .journey-num {
+  background: #e1efdf;
+  border-color: #cfe4cd;
+  color: #25664b;
+}
+.journey-title {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: var(--space-2xs);
+}
+.journey-title > span {
+  font-size: 15px;
+  font-weight: 650;
+}
+.journey-title small {
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.journey-step[data-state='locked'] .journey-title > span {
+  color: var(--muted);
+}
+.journey-state {
+  flex: none;
+  font-size: 12px;
+  font-weight: 600;
+  color: #28594c;
+}
+.journey-step[data-state='locked'] .journey-state {
+  color: var(--muted);
+}
+.journey-body {
+  padding: 0 var(--space-xl) var(--space-xl);
+  border-top: 1px solid var(--line);
+  animation: arrive var(--motion-base) var(--ease-out) both;
+}
+.journey-body > .new-form {
+  max-width: none;
+  padding: var(--space-xl) 0 0;
+}
+/* Sections inside a step are flat blocks separated by rules, not nested cards. */
+.journey-body .panel,
+.journey-body .journey-block,
+.journey-body .frozen-summary,
+.journey-body .journey-checks {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  margin: 0;
+  padding: var(--space-xl) 0 0;
+}
+.journey-body .panel + .panel,
+.journey-body > * + .journey-block,
+.journey-body > * + .journey-checks,
+.journey-body > * + .notice {
+  border-top: 1px solid var(--line);
+  margin-top: var(--space-xl);
+}
+.journey-body > .notice {
+  margin-top: var(--space-xl);
+}
+.journey-body h3 {
+  font-size: 16px;
+  margin: 0 0 var(--space-md);
+}
+.journey-body .summary-grid {
+  margin-top: var(--space-xl);
+}
+.journey-edit {
+  margin-top: var(--space-xl);
+  display: grid;
+  justify-items: start;
+  gap: var(--space-sm);
+}
+.journey-edit p {
+  margin: 0;
+}
+.journey-checks .check-label {
+  margin: var(--space-lg) 0;
+}
+.epolicy-record h3 {
+  margin-top: var(--space-md);
+}
+@media (max-width: 680px) {
+  .journey-head button {
+    padding: var(--space-md) var(--space-lg);
+  }
+  .journey-body {
+    padding: 0 var(--space-lg) var(--space-lg);
+  }
+}
 /* Motion. Content is visible by default; these only explain arrivals and changes. */
 .application-row,
 .review-queue-row {

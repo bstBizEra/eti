@@ -55,6 +55,26 @@ export function NewApplication({
   const days = travelDays(startDate, endDate);
   // Group insurance trips enter the destination in Cover & travellers.
   const askDestination = me.role === 'customer' || next === 'tour';
+  // Insurance starts the single folding form at step 1; TeleTour keeps its own page.
+  const wrapJourney = (form: ReactNode) =>
+    next === 'tour' ? (
+      form
+    ) : (
+      <div className="journey" aria-label="Application steps">
+        <JourneyStep index={0} state="active" open summary="Dates, destination and entry">
+          {form}
+        </JourneyStep>
+        {[1, 2, 3].map((i) => (
+          <JourneyStep
+            key={i}
+            index={i}
+            state="locked"
+            open={false}
+            summary="Opens after the step before it"
+          />
+        ))}
+      </div>
+    );
   return (
     <>
       <a href={next === 'tour' ? '#tele-tour' : '#applications'} className="back-link">
@@ -70,182 +90,189 @@ export function NewApplication({
             : 'Save the shared trip first. Insurance and TeleTour can then proceed separately. No document is issued at this step.'
         }
       />
-      <form
-        className="panel new-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const f = new FormData(e.currentTarget);
-          void act(async () => {
-            const c = await api<CaseDetail>('/cases', me, 'POST', {
-              kind: me.role === 'customer' ? 'individual' : 'group',
-              ...(askDestination ? { destination } : {}),
-              ...(askDestination && destinationPlace ? { destinationPlace } : {}),
-              ...(entryPoint.trim() ? { entryPoint: entryPoint.trim() } : {}),
-              ...(entryBorder ? { entryBorder } : {}),
-              startDate: f.get('startDate'),
-              endDate: f.get('endDate'),
-              travellers: [],
-              itinerary: [],
+      {wrapJourney(
+        <form
+          className={next === 'tour' ? 'panel new-form' : 'new-form'}
+          onSubmit={(e) => {
+            e.preventDefault();
+            const f = new FormData(e.currentTarget);
+            void act(async () => {
+              const c = await api<CaseDetail>('/cases', me, 'POST', {
+                kind: me.role === 'customer' ? 'individual' : 'group',
+                ...(askDestination ? { destination } : {}),
+                ...(askDestination && destinationPlace ? { destinationPlace } : {}),
+                ...(entryPoint.trim() ? { entryPoint: entryPoint.trim() } : {}),
+                ...(entryBorder ? { entryBorder } : {}),
+                startDate: f.get('startDate'),
+                endDate: f.get('endDate'),
+                travellers: [],
+                itinerary: [],
+              });
+              location.hash = (next === 'tour' ? 'tour/' : 'case/') + c.id;
             });
-            location.hash = (next === 'tour' ? 'tour/' : 'case/') + c.id;
-          });
-        }}
-      >
-        <div className="form-section-title">
-          <span className="small-icon">
-            {me.role === 'customer' ? <PlaneTakeoff /> : <UsersRound />}
-          </span>
-          <div>
-            <h2>{me.role === 'customer' ? 'Individual travel' : 'Group trip'}</h2>
-            <p>
-              {me.role === 'customer'
-                ? 'For you and the people travelling with you.'
-                : 'Start with insurance or TeleTour using one shared trip and traveller roster.'}
-            </p>
+          }}
+        >
+          <div className="form-section-title">
+            <span className="small-icon">
+              {me.role === 'customer' ? <PlaneTakeoff /> : <UsersRound />}
+            </span>
+            <div>
+              <h2>{me.role === 'customer' ? 'Individual travel' : 'Group trip'}</h2>
+              <p>
+                {me.role === 'customer'
+                  ? 'For you and the people travelling with you.'
+                  : 'Start with insurance or TeleTour using one shared trip and traveller roster.'}
+              </p>
+            </div>
           </div>
-        </div>
-        {askDestination &&
-          (referenceError ? (
-            <Field label="Destination" hint="The place list is unavailable; enter the destination.">
-              <input
-                value={destination}
-                onChange={(e) => setDestination(e.target.value)}
+          {askDestination &&
+            (referenceError ? (
+              <Field
+                label="Destination"
+                hint="The place list is unavailable; enter the destination."
+              >
+                <input
+                  value={destination}
+                  onChange={(e) => setDestination(e.target.value)}
+                  required
+                  minLength={2}
+                  maxLength={160}
+                />
+              </Field>
+            ) : (
+              <PlacePicker
+                level="district"
                 required
-                minLength={2}
-                maxLength={160}
+                title="Destination"
+                catalog={catalog}
+                error={referenceError}
+                value={destinationPlace}
+                onChange={(place) => {
+                  setDestinationPlace(place);
+                  setDestination(place ? destinationText(place) : '');
+                }}
               />
-            </Field>
-          ) : (
-            <PlacePicker
-              level="district"
-              required
-              title="Destination"
+            ))}
+          {next === 'insurance' && (
+            <BorderPicker
+              title="Planned entry"
               catalog={catalog}
-              error={referenceError}
-              value={destinationPlace}
-              onChange={(place) => {
-                setDestinationPlace(place);
-                setDestination(place ? destinationText(place) : '');
+              value={entryBorder}
+              text={entryPoint}
+              required={false}
+              onChange={(text, border) => {
+                setEntryPoint(text);
+                setEntryBorder(border);
               }}
             />
-          ))}
-        {next === 'insurance' && (
-          <BorderPicker
-            title="Planned entry"
-            catalog={catalog}
-            value={entryBorder}
-            text={entryPoint}
-            required={false}
-            onChange={(text, border) => {
-              setEntryPoint(text);
-              setEntryBorder(border);
-            }}
-          />
-        )}
-        {referenceError && (
-          <p className="muted" role="status">
-            {askDestination ? `Place${next === 'insurance' ? ' and border' : ''}` : 'Border'}{' '}
-            references are unavailable. Enter details manually.
-          </p>
-        )}
-        <div className="form-grid">
-          <Field
-            label={
-              next === 'tour' ? 'Planned entry date' : 'Planned entry date / requested cover start'
-            }
-          >
-            <input
-              name="startDate"
-              type="date"
-              value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
-              required
-            />
-          </Field>
-          <Field
-            label={
-              next === 'tour' ? 'Planned exit date' : 'Planned exit date / requested cover end'
-            }
-          >
-            <input
-              name="endDate"
-              type="date"
-              min={startDate}
-              value={endDate}
-              onChange={(e) => setEndDate(e.target.value)}
-              required
-            />
-          </Field>
-        </div>
-        <div className="pkg-quote" role="status">
-          {next === 'tour' || !days ? (
-            <div className="notice">
-              <strong>
-                {days ? `${days} travel day${days === 1 ? '' : 's'}` : 'Check travel dates'}
-              </strong>
-              <span>
-                {next === 'tour'
-                  ? 'Use these dates for the shared trip. TeleTour plan and evidence follow.'
-                  : 'The end date must be on or after the start date.'}
-              </span>
-            </div>
-          ) : (
-            <>
-              <table>
-                <caption>
-                  Proposed price for {days} travel day{days === 1 ? '' : 's'}
-                </caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Package</th>
-                    <th scope="col" className="num">
-                      Per person
-                    </th>
-                    <th scope="col" className="num">
-                      Rate band
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {products.map((p) => {
-                    const band = bandFor(p.id, startDate, endDate);
-                    const min = Math.min(...p.bands.map((b) => b.minDays));
-                    return (
-                      <tr key={p.id}>
-                        <th scope="row">{p.name}</th>
-                        {band ? (
-                          <>
-                            <td className="num price">{money(band.amountMinor, p.currency)}</td>
-                            <td className="num">
-                              {band.minDays === band.maxDays
-                                ? `${band.minDays} day`
-                                : `${band.minDays}–${band.maxDays} days`}
-                            </td>
-                          </>
-                        ) : (
-                          <td className="unavailable" colSpan={2}>
-                            Not offered for {days} day{days === 1 ? '' : 's'} (from {min} days)
-                          </td>
-                        )}
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-              <p className="pkg-note">Proposed demonstration rates only.</p>
-            </>
           )}
-        </div>
-        <div className="form-actions">
-          <a href={next === 'tour' ? '#tele-tour' : '#applications'} className="button secondary">
-            Cancel
-          </a>
-          <button className="button primary" disabled={busy}>
-            {next === 'tour' ? 'Continue to TeleTour' : 'Continue to cover & travellers'}{' '}
-            <ChevronRight size={17} />
-          </button>
-        </div>
-      </form>
+          {referenceError && (
+            <p className="muted" role="status">
+              {askDestination ? `Place${next === 'insurance' ? ' and border' : ''}` : 'Border'}{' '}
+              references are unavailable. Enter details manually.
+            </p>
+          )}
+          <div className="form-grid">
+            <Field
+              label={
+                next === 'tour'
+                  ? 'Planned entry date'
+                  : 'Planned entry date / requested cover start'
+              }
+            >
+              <input
+                name="startDate"
+                type="date"
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+                required
+              />
+            </Field>
+            <Field
+              label={
+                next === 'tour' ? 'Planned exit date' : 'Planned exit date / requested cover end'
+              }
+            >
+              <input
+                name="endDate"
+                type="date"
+                min={startDate}
+                value={endDate}
+                onChange={(e) => setEndDate(e.target.value)}
+                required
+              />
+            </Field>
+          </div>
+          <div className="pkg-quote" role="status">
+            {next === 'tour' || !days ? (
+              <div className="notice">
+                <strong>
+                  {days ? `${days} travel day${days === 1 ? '' : 's'}` : 'Check travel dates'}
+                </strong>
+                <span>
+                  {next === 'tour'
+                    ? 'Use these dates for the shared trip. TeleTour plan and evidence follow.'
+                    : 'The end date must be on or after the start date.'}
+                </span>
+              </div>
+            ) : (
+              <>
+                <table>
+                  <caption>
+                    Proposed price for {days} travel day{days === 1 ? '' : 's'}
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Package</th>
+                      <th scope="col" className="num">
+                        Per person
+                      </th>
+                      <th scope="col" className="num">
+                        Rate band
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {products.map((p) => {
+                      const band = bandFor(p.id, startDate, endDate);
+                      const min = Math.min(...p.bands.map((b) => b.minDays));
+                      return (
+                        <tr key={p.id}>
+                          <th scope="row">{p.name}</th>
+                          {band ? (
+                            <>
+                              <td className="num price">{money(band.amountMinor, p.currency)}</td>
+                              <td className="num">
+                                {band.minDays === band.maxDays
+                                  ? `${band.minDays} day`
+                                  : `${band.minDays}–${band.maxDays} days`}
+                              </td>
+                            </>
+                          ) : (
+                            <td className="unavailable" colSpan={2}>
+                              Not offered for {days} day{days === 1 ? '' : 's'} (from {min} days)
+                            </td>
+                          )}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+                <p className="pkg-note">Proposed demonstration rates only.</p>
+              </>
+            )}
+          </div>
+          <div className="form-actions">
+            <a href={next === 'tour' ? '#tele-tour' : '#applications'} className="button secondary">
+              Cancel
+            </a>
+            <button className="button primary" disabled={busy}>
+              {next === 'tour' ? 'Continue to TeleTour' : 'Continue to cover & travellers'}{' '}
+              <ChevronRight size={17} />
+            </button>
+          </div>
+        </form>,
+      )}
     </>
   );
 }
@@ -329,13 +356,72 @@ export function ApplicationDetail({
       setProductId(q.productId);
     }
   }, [d.id, q?.id]);
-  const steps = ['Cover & travellers', 'Review & payment', 'Status & documents'];
-  const activeStep =
-    d.status === 'DRAFT' || (d.status === 'READY_FOR_QUOTE' && !q)
-      ? 0
-      : payment?.status === 'SIMULATED_SUCCEEDED' || d.bind
-        ? 2
-        : 1;
+  // One folding form: a finished step collapses to its summary and the next step opens.
+  const paid = payment?.status === 'SIMULATED_SUCCEEDED';
+  const complete = d.status === 'DEMO_COMPLETE';
+  const active = d.status === 'DRAFT' ? 1 : paid || d.bind ? 3 : 2;
+  const stateOf = (i: number): StepState =>
+    complete || i < active ? 'done' : i === active ? 'active' : 'locked';
+  const [openSteps, setOpenSteps] = useState<Record<number, boolean>>({});
+  const stepHeads = useRef<(HTMLButtonElement | null)[]>([]);
+  const lastActive = useRef(active);
+  useEffect(() => {
+    setOpenSteps({});
+    if (lastActive.current === active) return;
+    lastActive.current = active;
+    const head = stepHeads.current[active];
+    head?.focus({ preventScroll: true });
+    head?.scrollIntoView({
+      block: 'start',
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+    });
+  }, [d.id, active]);
+  const isOpen = (i: number) => openSteps[i] ?? (complete ? i === 3 : i === active);
+  const stepProps = (i: number) => ({
+    index: i,
+    state: stateOf(i),
+    open: isOpen(i),
+    onToggle: () => setOpenSteps((s) => ({ ...s, [i]: !isOpen(i) })),
+    headRef: (el: HTMLButtonElement | null) => {
+      stepHeads.current[i] = el;
+    },
+  });
+  // Earlier steps stay editable: a draft edits in place; a submitted, unpaid version revises.
+  const tripEditable =
+    d.status === 'DRAFT' && !(d.tour && !['RETURNED', 'REJECTED'].includes(d.tour.status));
+  const canRevise = canSubmit && d.status !== 'DRAFT' && !paid;
+  const revise = () =>
+    void act(() => api(`/cases/${d.id}/revise`, me, 'POST', { expectedVersion: d.version }));
+  const editTrip = () => {
+    setOpenSteps((s) => ({ ...s, 1: true }));
+    requestAnimationFrame(() => {
+      const section = document.getElementById('trip-and-cover');
+      section?.scrollIntoView({ block: 'start' });
+      section?.parentElement?.querySelector<HTMLElement>('select')?.focus();
+    });
+  };
+  const travellers = `${d.travellerCount} traveller${d.travellerCount === 1 ? '' : 's'}`;
+  const entryText = shownEntry?.entryBorder?.en ?? shownEntry?.entryPoint;
+  const summaries = [
+    `${destinationLabel(d.destination)} · ${date(d.startDate)} – ${date(d.endDate)}`,
+    d.status === 'DRAFT'
+      ? `${travellers} · draft`
+      : `Submitted version ${d.version} · ${travellers}`,
+    q
+      ? `${q.productName} · ${money(q.amountMinor, q.currency)} · ${
+          payment ? label(payment.status) : q.acceptedAt ? 'terms accepted' : 'quote ready'
+        }`
+      : active < 2
+        ? 'Opens after you submit step 2'
+        : 'Choose cover and get a quote',
+    complete
+      ? 'Demonstration ePolicy record · no coverage'
+      : d.bind
+        ? label(d.bind.status)
+        : active < 3
+          ? 'Opens after payment'
+          : 'Insurer outcome pending',
+  ];
   return (
     <>
       <a href="#applications" className="back-link">
@@ -348,52 +434,141 @@ export function ApplicationDetail({
         subtitle={`${date(d.startDate)} – ${date(d.endDate)} · ${d.kind === 'group' ? 'Group tour' : 'Individual trip'}`}
         action={<Badge value={d.status} />}
       />
-      <div className="progress-track" role="region" aria-label="Application progress" tabIndex={0}>
-        {steps.map((s, i) => (
-          <div
-            key={s}
-            className={i < activeStep || d.status === 'DEMO_COMPLETE' ? 'done' : ''}
-            aria-current={i === activeStep ? 'step' : undefined}
-          >
-            <span>
-              {i < activeStep || d.status === 'DEMO_COMPLETE' ? <Check size={13} /> : i + 1}
-            </span>
-            {s}
-          </div>
-        ))}
-      </div>
       <div className="detail-layout">
-        <section>
-          {d.status === 'DRAFT' ? (
-            d.tour && !['RETURNED', 'REJECTED'].includes(d.tour.status) ? (
-              <div className="panel frozen-summary">
-                <h2>Shared trip and roster frozen</h2>
-                <p>
-                  TeleTour version {d.tour.version} uses these {d.travellerCount} travellers. You
-                  can submit insurance from this trip while review continues. Shared details need a
-                  versioned amendment before they can change.
+        <section className="journey" aria-label="Application steps">
+          <JourneyStep
+            {...stepProps(0)}
+            editable={tripEditable || canRevise}
+            summary={summaries[0]}
+          >
+            <dl className="summary-grid">
+              <div>
+                <dt>Destination</dt>
+                <dd>{destinationLabel(d.destination)}</dd>
+              </div>
+              <div>
+                <dt>Requested dates</dt>
+                <dd>
+                  {date(d.startDate)} – {date(d.endDate)}
+                </dd>
+              </div>
+              <div>
+                <dt>Planned entry</dt>
+                <dd>{entryText ?? 'Not recorded'}</dd>
+              </div>
+              <div>
+                <dt>Trip type</dt>
+                <dd>{d.kind === 'group' ? 'Group tour' : 'Individual trip'}</dd>
+              </div>
+            </dl>
+            {tripEditable ? (
+              <div className="journey-edit">
+                <p className="muted">
+                  Dates, destination and entry are edited with cover in step 2 and saved together.
                 </p>
+                <button type="button" className="button secondary" onClick={editTrip}>
+                  Edit trip details
+                </button>
+              </div>
+            ) : canRevise ? (
+              <div className="journey-edit">
+                <p className="muted">
+                  This version is submitted and frozen. To change the trip, create a revision; it
+                  opens a new draft before payment.
+                </p>
+                <button type="button" className="button secondary" disabled={busy} onClick={revise}>
+                  Create a revision to edit
+                </button>
               </div>
             ) : (
-              <DraftEditor
-                detail={d}
-                me={me}
-                busy={busy}
-                act={act}
-                insurerId={insurerId}
-                onInsurerChange={setInsurerId}
-                productId={productId}
-                onProductChange={setProductId}
-              />
-            )
-          ) : (
-            <>
-              <div className="panel frozen-summary">
+              d.status !== 'DRAFT' && (
+                <p className="muted">
+                  Paid versions stay frozen. A change needs a new application.
+                </p>
+              )
+            )}
+          </JourneyStep>
+          <JourneyStep {...stepProps(1)} editable={canRevise} summary={summaries[1]}>
+            {d.status === 'DRAFT' ? (
+              <>
+                {d.tour && !['RETURNED', 'REJECTED'].includes(d.tour.status) ? (
+                  <div className="frozen-summary">
+                    <h3>Shared trip and roster frozen</h3>
+                    <p>
+                      TeleTour version {d.tour.version} uses these {d.travellerCount} travellers.
+                      You can submit insurance from this trip while review continues. Shared details
+                      need a versioned amendment before they can change.
+                    </p>
+                  </div>
+                ) : (
+                  <DraftEditor
+                    detail={d}
+                    me={me}
+                    busy={busy}
+                    act={act}
+                    insurerId={insurerId}
+                    onInsurerChange={setInsurerId}
+                    productId={productId}
+                    onProductChange={setProductId}
+                  />
+                )}
+                <div className="journey-checks">
+                  <h3>Application checks</h3>
+                  {d.errors.length ? (
+                    <ul className="validation-list">
+                      {d.errors.map((e, i) => (
+                        <li key={i}>
+                          <AlertCircle size={16} />
+                          {e.message}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="success-copy">
+                      <Check size={17} />
+                      Your saved draft passes the application checks.
+                    </p>
+                  )}
+                  <p className="fineprint">
+                    Checks apply to the saved draft. Save your changes before submitting.
+                  </p>
+                  {canSubmit && (
+                    <>
+                      <label className="check-label">
+                        <input
+                          type="checkbox"
+                          checked={attested}
+                          onChange={(e) => setAttested(e.target.checked)}
+                        />
+                        I have checked the traveller details and attest to this synthetic
+                        submission.
+                      </label>
+                      <button
+                        className="button primary"
+                        disabled={busy || !attested || d.errors.length > 0}
+                        onClick={() =>
+                          void act(() =>
+                            api(`/cases/${d.id}/submit`, me, 'POST', {
+                              expectedVersion: d.version,
+                              idempotencyKey: crypto.randomUUID(),
+                              attested: true,
+                            }),
+                          )
+                        }
+                      >
+                        Submit frozen version <ArrowUpRight size={16} />
+                      </button>
+                    </>
+                  )}
+                </div>
+              </>
+            ) : (
+              <div className="frozen-summary">
                 <div className="section-title">
-                  <h2>
+                  <h3>
                     <LockKeyhole size={19} />
                     Submitted version
-                  </h2>
+                  </h3>
                   <span className="muted">v{d.version}</span>
                 </div>
                 <p>
@@ -437,298 +612,307 @@ export function ApplicationDetail({
                   </button>
                 )}
               </div>
-              {d.kind === 'group' &&
-                ['TOURISM_REVIEW', 'SECURITY_REVIEW', 'CORRECTION_REQUIRED', 'REJECTED'].includes(
-                  d.status,
-                ) && (
-                  <div className="panel">
-                    <h2>Earlier group review</h2>
-                    <p className="muted">
-                      This version was submitted under the earlier review-first demonstration flow.
-                      Its assigned decisions must finish or the unpaid version must be revised
-                      before quoting.
+            )}
+          </JourneyStep>
+          <JourneyStep {...stepProps(2)} summary={summaries[2]}>
+            {d.kind === 'group' &&
+              ['TOURISM_REVIEW', 'SECURITY_REVIEW', 'CORRECTION_REQUIRED', 'REJECTED'].includes(
+                d.status,
+              ) && (
+                <div className="journey-block">
+                  <h3>Earlier group review</h3>
+                  <p className="muted">
+                    This version was submitted under the earlier review-first demonstration flow.
+                    Its assigned decisions must finish or the unpaid version must be revised before
+                    quoting.
+                  </p>
+                  {d.decisions.map((decision) => (
+                    <p key={decision.stage}>
+                      {decision.stage}: <Badge value={decision.outcome} /> {decision.reason}
                     </p>
-                    {d.decisions.map((decision) => (
-                      <p key={decision.stage}>
-                        {decision.stage}: <Badge value={decision.outcome} /> {decision.reason}
-                      </p>
-                    ))}
-                  </div>
-                )}
-              {d.status === 'READY_FOR_QUOTE' &&
-                canSubmit &&
-                !payment &&
-                (!q?.acceptedAt || quoteExpired) && (
-                  <div className="panel">
-                    <h2>Section 01 · Choose proposed cover</h2>
-                    <CoverChoice
-                      startDate={d.startDate}
-                      endDate={d.endDate}
-                      travellerCount={d.travellerCount}
-                      insurerId={insurerId}
-                      onInsurerChange={setInsurerId}
-                      productId={productId}
-                      onProductChange={setProductId}
-                    >
-                      <p>
-                        Planned entry:{' '}
-                        {shownEntry?.entryBorder?.en ?? shownEntry?.entryPoint ?? 'Not recorded'}
-                      </p>
-                      <p>
-                        Requested cover: {date(d.startDate)} – {date(d.endDate)}
-                      </p>
-                      <p>{d.travellerCount} traveller(s) in the frozen roster.</p>
-                    </CoverChoice>
+                  ))}
+                </div>
+              )}
+            {d.status === 'READY_FOR_QUOTE' &&
+              canSubmit &&
+              !payment &&
+              (!q?.acceptedAt || quoteExpired) && (
+                <div className="journey-block">
+                  <h3>Choose proposed cover</h3>
+                  <CoverChoice
+                    startDate={d.startDate}
+                    endDate={d.endDate}
+                    travellerCount={d.travellerCount}
+                    insurerId={insurerId}
+                    onInsurerChange={setInsurerId}
+                    productId={productId}
+                    onProductChange={setProductId}
+                  >
+                    <p>Planned entry: {entryText ?? 'Not recorded'}</p>
+                    <p>
+                      Requested cover: {date(d.startDate)} – {date(d.endDate)}
+                    </p>
+                    <p>{d.travellerCount} traveller(s) in the frozen roster.</p>
+                  </CoverChoice>
+                  <button
+                    className="button primary"
+                    disabled={busy || !!payment || !bandFor(productId, d.startDate, d.endDate)}
+                    onClick={() =>
+                      void act(() =>
+                        api(`/cases/${d.id}/quotes`, me, 'POST', { productId, insurerId }),
+                      )
+                    }
+                  >
+                    {quoteExpired
+                      ? 'Request a fresh demonstration quote'
+                      : 'Get demonstration quote'}
+                  </button>
+                </div>
+              )}
+            {q && (
+              <div className="journey-block purchase-panel">
+                <h3>{q.productName}</h3>
+                <p className="muted">
+                  {insurers.find((i) => i.id === q.insurerId)?.name ?? 'Legacy demonstration brand'}
+                </p>
+                <div className="quote-total">
+                  <span>Total illustrative premium</span>
+                  <strong>{money(q.amountMinor, q.currency)}</strong>
+                </div>
+                <p className="muted">
+                  {d.travellerCount} traveller(s) ·{' '}
+                  {money(q.amountMinor / d.travellerCount, q.currency)} per person · requested dates{' '}
+                  {date(d.startDate)} – {date(d.endDate)}.
+                </p>
+                <p className="muted">
+                  Expires{' '}
+                  {new Date(q.expiresAt).toLocaleTimeString([], {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })}{' '}
+                  · terms {q.termsVersion}. No real cover is offered.
+                </p>
+                {quoteExpired && !payment ? (
+                  <p role="status">This quote has expired. Request a fresh quote to continue.</p>
+                ) : !q.acceptedAt ? (
+                  <>
+                    <label className="check-label">
+                      <input
+                        type="checkbox"
+                        checked={accepted}
+                        onChange={(e) => setAccepted(e.target.checked)}
+                      />
+                      I confirm the listed travellers, selected insurer and package, total, and
+                      sample terms. I understand this is a demonstration without coverage.
+                    </label>
                     <button
                       className="button primary"
-                      disabled={busy || !!payment || !bandFor(productId, d.startDate, d.endDate)}
+                      disabled={busy || !accepted}
                       onClick={() =>
                         void act(() =>
-                          api(`/cases/${d.id}/quotes`, me, 'POST', { productId, insurerId }),
+                          api(`/quotes/${q.id}/accept`, me, 'POST', {
+                            termsVersion: q.termsVersion,
+                            accepted: true,
+                          }),
                         )
                       }
                     >
-                      {quoteExpired
-                        ? 'Request a fresh demonstration quote'
-                        : 'Get demonstration quote'}
+                      Accept demonstration terms
                     </button>
-                  </div>
-                )}
-              {q && (
-                <div className="panel purchase-panel">
-                  <span className="eyebrow">STEP 02 · REVIEW TOTAL & PAYMENT</span>
-                  <h2>{q.productName}</h2>
-                  <p className="muted">
-                    {insurers.find((i) => i.id === q.insurerId)?.name ??
-                      'Legacy demonstration brand'}
-                  </p>
-                  <div className="quote-total">
-                    <span>Total illustrative premium</span>
-                    <strong>{money(q.amountMinor, q.currency)}</strong>
-                  </div>
-                  <p className="muted">
-                    {d.travellerCount} traveller(s) ·{' '}
-                    {money(q.amountMinor / d.travellerCount, q.currency)} per person · requested
-                    dates {date(d.startDate)} – {date(d.endDate)}.
-                  </p>
-                  <p className="muted">
-                    Expires{' '}
-                    {new Date(q.expiresAt).toLocaleTimeString([], {
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}{' '}
-                    · terms {q.termsVersion}. No real cover is offered.
-                  </p>
-                  {quoteExpired && !payment ? (
-                    <p role="status">This quote has expired. Request a fresh quote to continue.</p>
-                  ) : !q.acceptedAt ? (
-                    <>
-                      <label className="check-label">
+                  </>
+                ) : !payment ? (
+                  <>
+                    <fieldset className="payment-methods">
+                      <legend>Choose one payment method · demonstration</legend>
+                      <label>
                         <input
-                          type="checkbox"
-                          checked={accepted}
-                          onChange={(e) => setAccepted(e.target.checked)}
+                          type="radio"
+                          name="paymentMethod"
+                          value="card"
+                          checked={paymentMethod === 'card'}
+                          onChange={() => setPaymentMethod('card')}
                         />
-                        I confirm the listed travellers, selected insurer and package, total, and
-                        sample terms. I understand this is a demonstration without coverage.
-                      </label>
-                      <button
-                        className="button primary"
-                        disabled={busy || !accepted}
-                        onClick={() =>
-                          void act(() =>
-                            api(`/quotes/${q.id}/accept`, me, 'POST', {
-                              termsVersion: q.termsVersion,
-                              accepted: true,
-                            }),
-                          )
-                        }
-                      >
-                        Accept demonstration terms
-                      </button>
-                    </>
-                  ) : !payment ? (
-                    <>
-                      <fieldset className="payment-methods">
-                        <legend>Choose one payment method · demonstration</legend>
-                        <label>
-                          <input
-                            type="radio"
-                            name="paymentMethod"
-                            value="card"
-                            checked={paymentMethod === 'card'}
-                            onChange={() => setPaymentMethod('card')}
-                          />
-                          <span>
-                            <strong>Card</strong>
-                            <small>No card details are collected here.</small>
-                          </span>
-                        </label>
-                        <label>
-                          <input
-                            type="radio"
-                            name="paymentMethod"
-                            value="lao_qr"
-                            checked={paymentMethod === 'lao_qr'}
-                            onChange={() => setPaymentMethod('lao_qr')}
-                          />
-                          <span>
-                            <strong>Lao QR</strong>
-                            <small>No payable QR is generated.</small>
-                          </span>
-                        </label>
-                      </fieldset>
-                      <p className="muted">
-                        No payable QR is created and no card details are collected.
-                      </p>
-                      <button
-                        className="button primary"
-                        disabled={busy}
-                        onClick={() =>
-                          void act(() =>
-                            api(`/quotes/${q.id}/payment`, me, 'POST', {
-                              idempotencyKey: crypto.randomUUID(),
-                              method: paymentMethod,
-                            }),
-                          )
-                        }
-                      >
-                        Create demonstration payment
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      <Badge value={payment.status} />
-                      <p className="muted">
-                        Method:{' '}
-                        {payment.method === 'lao_qr'
-                          ? 'LAO QR'
-                          : payment.method === 'card'
-                            ? 'Card'
-                            : 'Legacy demonstration'}
-                      </p>
-                      {payment.status === 'PENDING' ? (
-                        <div className="simulation-controls">
-                          <p>No money will move. Choose a test outcome.</p>
-                          <button
-                            className="button primary"
-                            disabled={busy}
-                            onClick={() =>
-                              void act(() =>
-                                api(`/payments/${payment.id}/simulate`, me, 'POST', {
-                                  outcome: 'success',
-                                }),
-                              )
-                            }
-                          >
-                            Simulate successful payment
-                          </button>
-                          <button
-                            className="button secondary"
-                            disabled={busy}
-                            onClick={() =>
-                              void act(() =>
-                                api(`/payments/${payment.id}/simulate`, me, 'POST', {
-                                  outcome: 'failure',
-                                }),
-                              )
-                            }
-                          >
-                            Simulate failure
-                          </button>
-                        </div>
-                      ) : payment.status === 'SIMULATED_SUCCEEDED' && !d.bind && d.demoBindReady ? (
-                        <div className="simulation-controls">
-                          <Field label="Demonstration insurer outcome">
-                            <select
-                              value={bindOutcome}
-                              onChange={(e) => setBindOutcome(e.target.value)}
-                            >
-                              <option value="confirm">Confirm simulation</option>
-                              <option value="decline">Decline simulation</option>
-                              <option value="unknown">Unknown / timed out</option>
-                            </select>
-                          </Field>
-                          <button
-                            className="button primary"
-                            disabled={busy}
-                            onClick={() =>
-                              void act(() =>
-                                api(`/cases/${d.id}/simulate-bind`, me, 'POST', {
-                                  quoteId: q.id,
-                                  idempotencyKey: crypto.randomUUID(),
-                                  outcome: bindOutcome,
-                                }),
-                              )
-                            }
-                          >
-                            Run demonstration bind
-                          </button>
-                        </div>
-                      ) : null}
-                    </>
-                  )}
-                  {d.bind && (
-                    <div className="notice">
-                      <strong>{label(d.bind.status)}</strong>
-                      <span>
-                        Simulation results provide no insurance coverage. A real policy requires
-                        authoritative insurer confirmation.
-                      </span>
-                    </div>
-                  )}
-                  {d.kind === 'group' && d.provisional && !d.bind && (
-                    <div className="notice" role="status">
-                      <strong>Step 03 · Payment simulated · insurance issuance pending</strong>
-                      <span>
-                        eTI provisional confirmation. Case reference {d.reference}. No insurer
-                        policy number or ePolicy is available yet; this is not coverage.{' '}
-                        {d.insurerTask
-                          ? 'Insurer pre-review is queued in the local portal. External email is not connected.'
-                          : 'Insurer pre-review is not assigned yet.'}{' '}
-                        {d.tour && ['RETURNED', 'REJECTED'].includes(d.tour.status)
-                          ? 'TeleTour needs correction or has been rejected. Insurance issuance is blocked; payment cancellation or refund needs a separate assessment.'
-                          : 'You can continue TeleTour while review is pending.'}
-                      </span>
-                    </div>
-                  )}
-                  {d.kind === 'individual' &&
-                    payment?.status === 'SIMULATED_SUCCEEDED' &&
-                    !d.bind && (
-                      <div className="notice" role="status">
-                        <strong>Step 03 · Payment simulated · insurance issuance pending</strong>
                         <span>
-                          No insurer policy number or ePolicy is available. This demonstration does
-                          not establish coverage.
+                          <strong>Card</strong>
+                          <small>No card details are collected here.</small>
                         </span>
-                      </div>
-                    )}
-                  {d.status === 'DEMO_COMPLETE' && (
+                      </label>
+                      <label>
+                        <input
+                          type="radio"
+                          name="paymentMethod"
+                          value="lao_qr"
+                          checked={paymentMethod === 'lao_qr'}
+                          onChange={() => setPaymentMethod('lao_qr')}
+                        />
+                        <span>
+                          <strong>Lao QR</strong>
+                          <small>No payable QR is generated.</small>
+                        </span>
+                      </label>
+                    </fieldset>
+                    <p className="muted">
+                      No payable QR is created and no card details are collected.
+                    </p>
                     <button
-                      className="button secondary"
+                      className="button primary"
                       disabled={busy}
                       onClick={() =>
-                        void act(async () => {
-                          const data = await api(`/cases/${d.id}/evidence`, me);
-                          const url = URL.createObjectURL(
-                            new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }),
-                          );
-                          const link = document.createElement('a');
-                          link.href = url;
-                          link.download = 'etravel-demonstration.json';
-                          link.click();
-                          setTimeout(() => URL.revokeObjectURL(url), 1000);
-                        })
+                        void act(() =>
+                          api(`/quotes/${q.id}/payment`, me, 'POST', {
+                            idempotencyKey: crypto.randomUUID(),
+                            method: paymentMethod,
+                          }),
+                        )
                       }
                     >
-                      <Download size={17} />
-                      Download workflow record
+                      Create demonstration payment
                     </button>
-                  )}
-                </div>
-              )}
-            </>
-          )}
+                  </>
+                ) : (
+                  <>
+                    <Badge value={payment.status} />
+                    <p className="muted">
+                      Method:{' '}
+                      {payment.method === 'lao_qr'
+                        ? 'LAO QR'
+                        : payment.method === 'card'
+                          ? 'Card'
+                          : 'Legacy demonstration'}
+                    </p>
+                    {payment.status === 'PENDING' && (
+                      <div className="simulation-controls">
+                        <p>No money will move. Choose a test outcome.</p>
+                        <button
+                          className="button primary"
+                          disabled={busy}
+                          onClick={() =>
+                            void act(() =>
+                              api(`/payments/${payment.id}/simulate`, me, 'POST', {
+                                outcome: 'success',
+                              }),
+                            )
+                          }
+                        >
+                          Simulate successful payment
+                        </button>
+                        <button
+                          className="button secondary"
+                          disabled={busy}
+                          onClick={() =>
+                            void act(() =>
+                              api(`/payments/${payment.id}/simulate`, me, 'POST', {
+                                outcome: 'failure',
+                              }),
+                            )
+                          }
+                        >
+                          Simulate failure
+                        </button>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+          </JourneyStep>
+          <JourneyStep {...stepProps(3)} summary={summaries[3]}>
+            {q && paid && !d.bind && d.demoBindReady && (
+              <div className="journey-block simulation-controls">
+                <p>
+                  Payment is simulated. The selected insurer must confirm before any ePolicy can be
+                  issued. Choose a test outcome.
+                </p>
+                <Field label="Demonstration insurer outcome">
+                  <select value={bindOutcome} onChange={(e) => setBindOutcome(e.target.value)}>
+                    <option value="confirm">Confirm simulation</option>
+                    <option value="decline">Decline simulation</option>
+                    <option value="unknown">Unknown / timed out</option>
+                  </select>
+                </Field>
+                <button
+                  className="button primary"
+                  disabled={busy}
+                  onClick={() =>
+                    void act(() =>
+                      api(`/cases/${d.id}/simulate-bind`, me, 'POST', {
+                        quoteId: q.id,
+                        idempotencyKey: crypto.randomUUID(),
+                        outcome: bindOutcome,
+                      }),
+                    )
+                  }
+                >
+                  Run demonstration bind
+                </button>
+              </div>
+            )}
+            {d.bind && (
+              <div className="notice">
+                <strong>{label(d.bind.status)}</strong>
+                <span>
+                  Simulation results provide no insurance coverage. A real policy requires
+                  authoritative insurer confirmation.
+                </span>
+              </div>
+            )}
+            {q && d.kind === 'group' && d.provisional && !d.bind && (
+              <div className="notice" role="status">
+                <strong>Payment simulated · ePolicy issuance pending</strong>
+                <span>
+                  eTI provisional confirmation. Case reference {d.reference}. No insurer policy
+                  number or ePolicy is available yet; this is not coverage.{' '}
+                  {d.insurerTask
+                    ? 'Insurer pre-review is queued in the local portal. External email is not connected.'
+                    : 'Insurer pre-review is not assigned yet.'}{' '}
+                  {d.tour && ['RETURNED', 'REJECTED'].includes(d.tour.status)
+                    ? 'TeleTour needs correction or has been rejected. Insurance issuance is blocked; payment cancellation or refund needs a separate assessment.'
+                    : 'You can continue TeleTour while review is pending.'}
+                </span>
+              </div>
+            )}
+            {d.kind === 'individual' && paid && !d.bind && (
+              <div className="notice" role="status">
+                <strong>Payment simulated · ePolicy issuance pending</strong>
+                <span>
+                  No insurer policy number or ePolicy is available. This demonstration does not
+                  establish coverage.
+                </span>
+              </div>
+            )}
+            {complete && (
+              <div className="journey-block epolicy-record">
+                <Badge value={d.status} />
+                <h3>Demonstration ePolicy record</h3>
+                <p className="muted">
+                  Case reference {d.reference} · version {d.version}. This record traces the
+                  simulated workflow. It is not an ePolicy, a policy number or insurance coverage.
+                  Real issuance needs a confirmed bind by the selected insurer and approved eTravel
+                  issuance authority.
+                </p>
+                <button
+                  className="button secondary"
+                  disabled={busy}
+                  onClick={() =>
+                    void act(async () => {
+                      const data = await api(`/cases/${d.id}/evidence`, me);
+                      const url = URL.createObjectURL(
+                        new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }),
+                      );
+                      const link = document.createElement('a');
+                      link.href = url;
+                      link.download = 'etravel-demonstration.json';
+                      link.click();
+                      setTimeout(() => URL.revokeObjectURL(url), 1000);
+                    })
+                  }
+                >
+                  <Download size={17} />
+                  Download workflow record
+                </button>
+              </div>
+            )}
+          </JourneyStep>
           {d.kind === 'group' && (
             <div className="panel">
               <h2>TeleTour Contract</h2>
@@ -744,59 +928,7 @@ export function ApplicationDetail({
           <GroupVerification detail={d} me={me} busy={busy} act={act} />
         </section>
         <aside className="case-aside">
-          {d.status === 'DRAFT' ? (
-            <div className="panel">
-              <span className="eyebrow">BEFORE YOU SUBMIT</span>
-              <h2>Application checks</h2>
-              {d.errors.length ? (
-                <ul className="validation-list">
-                  {d.errors.map((e, i) => (
-                    <li key={i}>
-                      <AlertCircle size={16} />
-                      {e.message}
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="success-copy">
-                  <Check size={17} />
-                  Your saved draft passes the application checks.
-                </p>
-              )}
-              <p className="fineprint">
-                Checks apply to the saved draft. Save your changes before submitting.
-              </p>
-              {canSubmit && (
-                <>
-                  <label className="check-label">
-                    <input
-                      type="checkbox"
-                      checked={attested}
-                      onChange={(e) => setAttested(e.target.checked)}
-                    />
-                    I have checked the traveller details and attest to this synthetic submission.
-                  </label>
-                  <button
-                    className="button primary full"
-                    disabled={busy || !attested || d.errors.length > 0}
-                    onClick={() =>
-                      void act(() =>
-                        api(`/cases/${d.id}/submit`, me, 'POST', {
-                          expectedVersion: d.version,
-                          idempotencyKey: crypto.randomUUID(),
-                          attested: true,
-                        }),
-                      )
-                    }
-                  >
-                    Submit frozen version <ArrowUpRight size={16} />
-                  </button>
-                </>
-              )}
-            </div>
-          ) : (
-            <StatusBoard detail={d} />
-          )}
+          {d.status !== 'DRAFT' && <StatusBoard detail={d} />}
           <div className="panel activity">
             <h3>Activity</h3>
             {imports.length > 0 && (
@@ -896,6 +1028,71 @@ const when = (value: string) =>
     hour: '2-digit',
     minute: '2-digit',
   });
+const JOURNEY_STEPS = ['Trip details', 'Cover & travellers', 'Review & payment', 'ePolicy'];
+type StepState = 'done' | 'active' | 'locked';
+/** One step of the single insurance form. A finished step folds to its summary; locked steps wait. */
+function JourneyStep({
+  index,
+  state,
+  summary,
+  open,
+  onToggle,
+  headRef,
+  editable = false,
+  children,
+}: {
+  index: number;
+  state: StepState;
+  editable?: boolean;
+  summary?: string;
+  open: boolean;
+  onToggle?: () => void;
+  headRef?: (el: HTMLButtonElement | null) => void;
+  children?: ReactNode;
+}) {
+  const id = `journey-step-${index + 1}`;
+  const shown = open && state !== 'locked';
+  return (
+    <section className="journey-step" data-state={state} aria-labelledby={`${id}-title`}>
+      <h2 className="journey-head" id={`${id}-title`}>
+        <button
+          type="button"
+          ref={headRef}
+          aria-expanded={state === 'locked' ? undefined : shown}
+          aria-controls={shown ? `${id}-body` : undefined}
+          disabled={state === 'locked'}
+          onClick={onToggle}
+        >
+          <span className="journey-num" aria-hidden="true">
+            {state === 'done' ? <Check size={14} /> : index + 1}
+          </span>
+          <span className="journey-title">
+            <span>
+              Step {index + 1} · {JOURNEY_STEPS[index]}
+            </span>
+            {summary && <small>{summary}</small>}
+          </span>
+          <span className="journey-state">
+            {state === 'locked'
+              ? 'Locked'
+              : state === 'active'
+                ? 'In progress'
+                : shown
+                  ? 'Hide'
+                  : editable
+                    ? 'Edit'
+                    : 'View'}
+          </span>
+        </button>
+      </h2>
+      {shown && (
+        <div className="journey-body" id={`${id}-body`}>
+          {children}
+        </div>
+      )}
+    </section>
+  );
+}
 function StatusBoard({ detail: d }: { detail: CaseDetail }) {
   const payment = d.payments[0];
   const latestTourDecision = d.tour?.decisions.reduce<string | null>(
@@ -1586,7 +1783,7 @@ function DraftEditor({
       }}
     >
       <div className="panel">
-        <h2>Section 01 · Shared trip</h2>
+        <h3 id="trip-and-cover">Trip and cover</h3>
         {workflow === 'insurance' ? (
           <CoverChoice
             startDate={p.startDate}
@@ -1606,7 +1803,7 @@ function DraftEditor({
       <div className="panel">
         <div className="section-title">
           <div>
-            <h2>Section 02 · Traveller details</h2>
+            <h3>Traveller details</h3>
             <p className="muted">Enter names as they appear on the travel document.</p>
           </div>
           <span className="count-pill">{p.travellers.length}</span>
