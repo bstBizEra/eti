@@ -35,7 +35,7 @@ import {
   emptyTraveller,
   type ActionProps,
 } from './lib';
-import { Field, Badge, PageHeading } from './components';
+import { Field, Badge, PageHeading, CountrySelect } from './components';
 import { BorderPicker, PlacePicker, useLaoReferences } from './references';
 const destinationText = (place: { province: { en: string }; district: { en: string } }) =>
   `${place.district.en}, ${place.province.en}`;
@@ -1971,8 +1971,8 @@ function DraftEditor({
                         onChange={(e) => updateTraveller(i, 'name', e.target.value)}
                       />
                     </Field>
-                    <Field label="Nationality (two letters)">
-                      <input
+                    <Field label="Nationality">
+                      <CountrySelect
                         id={`traveller-${i}-nationality`}
                         aria-describedby={
                           invalidTraveller?.index === i && invalidTraveller.field === 'nationality'
@@ -1980,12 +1980,8 @@ function DraftEditor({
                             : undefined
                         }
                         required
-                        pattern="[a-zA-Z]{2}"
-                        maxLength={2}
-                        value={t.nationality}
-                        onChange={(e) =>
-                          updateTraveller(i, 'nationality', e.target.value.toUpperCase())
-                        }
+                        value={t.nationality.toUpperCase()}
+                        onChange={(code) => updateTraveller(i, 'nationality', code)}
                       />
                     </Field>
                     <Field label="Date of birth">

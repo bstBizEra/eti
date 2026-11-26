@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Profile } from '../shared/contracts';
 import { api, type ActionProps } from './lib';
-import { Field, PageHeading } from './components';
+import { Field, PageHeading, CountrySelect } from './components';
 
 export function ProfileEditor({ me, busy, act }: ActionProps) {
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -104,7 +104,12 @@ export function ProfileEditor({ me, busy, act }: ActionProps) {
             ) : (
               <>
                 {field('displayName', 'Preferred name')}
-                {field('nationality', 'Nationality (two letters)')}
+                <Field label="Nationality">
+                  <CountrySelect
+                    value={values.nationality.toUpperCase()}
+                    onChange={(code) => setValues({ ...values, nationality: code })}
+                  />
+                </Field>
               </>
             )}
             {field('contactEmail', 'Contact email', 'email')}

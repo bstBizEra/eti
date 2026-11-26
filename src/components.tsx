@@ -1,6 +1,14 @@
-import { useId, cloneElement, isValidElement, type ReactElement, type ReactNode } from 'react';
+import {
+  useId,
+  cloneElement,
+  isValidElement,
+  type ReactElement,
+  type ReactNode,
+  type SelectHTMLAttributes,
+} from 'react';
 import { PlaneTakeoff, AlertCircle } from 'lucide-react';
 import { label, ApiError } from './lib';
+import { COMMON_COUNTRIES, COUNTRIES, countryName } from './countries';
 // Finished demonstration outcomes are never shown as success: they create no coverage or approval.
 const demoOutcomes = new Set([
   'DEMO_COMPLETE',
@@ -24,6 +32,37 @@ export function Badge({ value }: { value: string }) {
       <span />
       {label(value)}
     </span>
+  );
+}
+/** Nationality as a country list (ISO two-letter codes). Neighbouring countries are listed first. */
+export function CountrySelect({
+  value,
+  onChange,
+  ...rest
+}: Omit<SelectHTMLAttributes<HTMLSelectElement>, 'onChange' | 'value'> & {
+  value: string;
+  onChange: (code: string) => void;
+}) {
+  const known = COUNTRIES.some((c) => c.code === value);
+  return (
+    <select {...rest} value={value} onChange={(e) => onChange(e.target.value)}>
+      <option value="">Select a country</option>
+      {value && !known && <option value={value}>{value}</option>}
+      <optgroup label="Neighbouring countries">
+        {COMMON_COUNTRIES.map((code) => (
+          <option key={code} value={code}>
+            {countryName(code)} ({code})
+          </option>
+        ))}
+      </optgroup>
+      <optgroup label="All countries">
+        {COUNTRIES.map((c) => (
+          <option key={c.code} value={c.code}>
+            {c.name} ({c.code})
+          </option>
+        ))}
+      </optgroup>
+    </select>
   );
 }
 export function Field({

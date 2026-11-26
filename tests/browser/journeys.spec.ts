@@ -22,7 +22,7 @@ test('individual application to demonstration evidence, responsive and accessibl
   await page.getByRole('link', { name: 'Settings' }).click();
   await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
   await page.getByLabel('Preferred name').fill('Synthetic Browser Profile');
-  await page.getByLabel('Nationality (two letters)').fill('LA');
+  await page.getByLabel('Nationality', { exact: true }).selectOption('LA');
   await page.getByRole('button', { name: 'Save profile' }).click();
   await expect(page.getByText(/Version [1-9]/)).toBeVisible();
   await page.getByRole('link', { name: 'Overview' }).click();
