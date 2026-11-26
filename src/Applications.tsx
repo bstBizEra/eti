@@ -126,142 +126,100 @@ export function NewApplication({
               </p>
             </div>
           </div>
-          {askDestination &&
-            (referenceError ? (
-              <Field
-                label="Destination"
-                hint="The place list is unavailable; enter the destination."
-              >
-                <input
-                  value={destination}
-                  onChange={(e) => setDestination(e.target.value)}
-                  required
-                  minLength={2}
-                  maxLength={160}
+          <div className="trip-layout">
+            <div className="trip-fields">
+              {next === 'insurance' && (
+                <BorderPicker
+                  title="Planned entry"
+                  catalog={catalog}
+                  value={entryBorder}
+                  text={entryPoint}
+                  required={false}
+                  onChange={(text, border) => {
+                    setEntryPoint(text);
+                    setEntryBorder(border);
+                  }}
                 />
-              </Field>
-            ) : (
-              <PlacePicker
-                level="district"
-                required
-                title="Destination"
-                catalog={catalog}
-                error={referenceError}
-                value={destinationPlace}
-                onChange={(place) => {
-                  setDestinationPlace(place);
-                  setDestination(place ? destinationText(place) : '');
-                }}
-              />
-            ))}
-          {next === 'insurance' && (
-            <BorderPicker
-              title="Planned entry"
-              catalog={catalog}
-              value={entryBorder}
-              text={entryPoint}
-              required={false}
-              onChange={(text, border) => {
-                setEntryPoint(text);
-                setEntryBorder(border);
-              }}
-            />
-          )}
-          {referenceError && (
-            <p className="muted" role="status">
-              {askDestination ? `Place${next === 'insurance' ? ' and border' : ''}` : 'Border'}{' '}
-              references are unavailable. Enter details manually.
-            </p>
-          )}
-          <div className="form-grid">
-            <Field
-              label={
-                next === 'tour'
-                  ? 'Planned entry date'
-                  : 'Planned entry date / requested cover start'
-              }
-            >
-              <input
-                name="startDate"
-                type="date"
-                value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
-                required
-              />
-            </Field>
-            <Field
-              label={
-                next === 'tour' ? 'Planned exit date' : 'Planned exit date / requested cover end'
-              }
-            >
-              <input
-                name="endDate"
-                type="date"
-                min={startDate}
-                value={endDate}
-                onChange={(e) => setEndDate(e.target.value)}
-                required
-              />
-            </Field>
-          </div>
-          <div className="pkg-quote" role="status">
-            {next === 'tour' || !days ? (
-              <div className="notice">
-                <strong>
-                  {days ? `${days} travel day${days === 1 ? '' : 's'}` : 'Check travel dates'}
-                </strong>
-                <span>
-                  {next === 'tour'
-                    ? 'Use these dates for the shared trip. TeleTour plan and evidence follow.'
-                    : 'The end date must be on or after the start date.'}
-                </span>
+              )}
+              {askDestination &&
+                (referenceError ? (
+                  <Field
+                    label="Destination"
+                    hint="The place list is unavailable; enter the destination."
+                  >
+                    <input
+                      value={destination}
+                      onChange={(e) => setDestination(e.target.value)}
+                      required
+                      minLength={2}
+                      maxLength={160}
+                    />
+                  </Field>
+                ) : (
+                  <PlacePicker
+                    level="district"
+                    required
+                    title="Destination"
+                    catalog={catalog}
+                    error={referenceError}
+                    value={destinationPlace}
+                    onChange={(place) => {
+                      setDestinationPlace(place);
+                      setDestination(place ? destinationText(place) : '');
+                    }}
+                  />
+                ))}
+              {referenceError && (
+                <p className="muted" role="status">
+                  {askDestination ? `Place${next === 'insurance' ? ' and border' : ''}` : 'Border'}{' '}
+                  references are unavailable. Enter details manually.
+                </p>
+              )}
+              <div className="form-grid">
+                <Field
+                  label={
+                    next === 'tour'
+                      ? 'Planned entry date'
+                      : 'Planned entry date / requested cover start'
+                  }
+                >
+                  <input
+                    name="startDate"
+                    type="date"
+                    value={startDate}
+                    onChange={(e) => setStartDate(e.target.value)}
+                    required
+                  />
+                </Field>
+                <Field
+                  label={
+                    next === 'tour'
+                      ? 'Planned exit date'
+                      : 'Planned exit date / requested cover end'
+                  }
+                >
+                  <input
+                    name="endDate"
+                    type="date"
+                    min={startDate}
+                    value={endDate}
+                    onChange={(e) => setEndDate(e.target.value)}
+                    required
+                  />
+                </Field>
               </div>
-            ) : (
-              <>
-                <table>
-                  <caption>
-                    Proposed price for {days} travel day{days === 1 ? '' : 's'}
-                  </caption>
-                  <thead>
-                    <tr>
-                      <th scope="col">Package</th>
-                      <th scope="col" className="num">
-                        Per person
-                      </th>
-                      <th scope="col" className="num">
-                        Rate band
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {products.map((p) => {
-                      const band = bandFor(p.id, startDate, endDate);
-                      const min = Math.min(...p.bands.map((b) => b.minDays));
-                      return (
-                        <tr key={p.id}>
-                          <th scope="row">{p.name}</th>
-                          {band ? (
-                            <>
-                              <td className="num price">{money(band.amountMinor, p.currency)}</td>
-                              <td className="num">
-                                {band.minDays === band.maxDays
-                                  ? `${band.minDays} day`
-                                  : `${band.minDays}–${band.maxDays} days`}
-                              </td>
-                            </>
-                          ) : (
-                            <td className="unavailable" colSpan={2}>
-                              Not offered for {days} day{days === 1 ? '' : 's'} (from {min} days)
-                            </td>
-                          )}
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-                <p className="pkg-note">Proposed demonstration rates only.</p>
-              </>
-            )}
+              {next === 'tour' && (
+                <div className="notice" role="status">
+                  <strong>
+                    {days ? `${days} travel day${days === 1 ? '' : 's'}` : 'Check travel dates'}
+                  </strong>
+                  <span>
+                    Use these dates for the shared trip. TeleTour plan and evidence follow.
+                  </span>
+                </div>
+              )}
+            </div>
+            {next === 'insurance' && <RateCard startDate={startDate} endDate={endDate} />}
           </div>
           <div className="form-actions">
             <a href={next === 'tour' ? '#tele-tour' : '#applications'} className="button secondary">
@@ -1032,6 +990,71 @@ const when = (value: string) =>
     hour: '2-digit',
     minute: '2-digit',
   });
+/** Full proposed rate card for Gold and Platinum, with the trip's cover-days band highlighted. */
+function RateCard({ startDate, endDate }: { startDate: string; endDate: string }) {
+  const days = travelDays(startDate, endDate);
+  const bands = [
+    ...new Map(products.flatMap((p) => p.bands).map((b) => [b.minDays, b] as const)).values(),
+  ].sort((a, b) => a.minDays - b.minDays);
+  const prices = days
+    ? products
+        .map((p) => {
+          const band = bandFor(p.id, startDate, endDate);
+          return band ? `${p.name} ${money(band.amountMinor, p.currency)}` : null;
+        })
+        .filter(Boolean)
+        .join(' · ')
+    : '';
+  return (
+    <aside className="rate-card" aria-label="Proposed packages by cover days">
+      <p className="rate-card-status" role="status">
+        <strong>
+          {days ? `${days} travel day${days === 1 ? '' : 's'}` : 'Check travel dates'}
+        </strong>
+        <span>
+          {days
+            ? prices || 'No proposed package for this duration.'
+            : 'The end date must be on or after the start date.'}
+        </span>
+      </p>
+      <table>
+        <caption>Cover days and price per person</caption>
+        <thead>
+          <tr>
+            <th scope="col">Cover days</th>
+            {products.map((p) => (
+              <th scope="col" className="num" key={p.id}>
+                {p.name}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {bands.map((b) => {
+            const current = !!days && b.minDays <= days && days <= b.maxDays;
+            return (
+              <tr key={b.minDays} className={current ? 'is-current' : undefined}>
+                <th scope="row">
+                  {b.minDays === b.maxDays ? b.minDays : `${b.minDays}–${b.maxDays}`}
+                  {current && <span className="here">Your trip</span>}
+                </th>
+                {products.map((p) => {
+                  const pb = p.bands.find((x) => x.minDays === b.minDays);
+                  return (
+                    <td className={pb ? 'num' : 'num unavailable'} key={p.id}>
+                      {pb ? money(pb.amountMinor, p.currency) : 'Not offered'}
+                    </td>
+                  );
+                })}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <p className="rate-card-note">Proposed demonstration rates only.</p>
+    </aside>
+  );
+}
 const JOURNEY_STEPS = ['Trip details', 'Cover & travellers', 'Review & payment', 'ePolicy'];
 type StepState = 'done' | 'active' | 'locked';
 /** One step of the single insurance form. A finished step folds to its summary; locked steps wait. */
@@ -1669,6 +1692,18 @@ function DraftEditor({
   }
   const tripInputs = (
     <>
+      {workflow === 'insurance' && (
+        <BorderPicker
+          title="Planned entry"
+          catalog={catalog}
+          value={p.entryBorder}
+          text={p.entryPoint ?? ''}
+          required={false}
+          onChange={(text, border) =>
+            setP({ ...p, entryPoint: text || undefined, entryBorder: border })
+          }
+        />
+      )}
       {referenceError ? (
         <Field label="Destination" hint="The place list is unavailable; enter the destination.">
           <input
@@ -1695,18 +1730,6 @@ function DraftEditor({
               destinationPlace: place,
               destination: place ? destinationText(place) : p.destination,
             })
-          }
-        />
-      )}
-      {workflow === 'insurance' && (
-        <BorderPicker
-          title="Planned entry"
-          catalog={catalog}
-          value={p.entryBorder}
-          text={p.entryPoint ?? ''}
-          required={false}
-          onChange={(text, border) =>
-            setP({ ...p, entryPoint: text || undefined, entryBorder: border })
           }
         />
       )}
@@ -1792,7 +1815,10 @@ function DraftEditor({
         tripSlot &&
         createPortal(
           <form className="trip-step-form" onSubmit={save}>
-            {tripInputs}
+            <div className="trip-layout">
+              <div className="trip-fields">{tripInputs}</div>
+              <RateCard startDate={p.startDate} endDate={p.endDate} />
+            </div>
             <div className="form-actions">
               <button className="button primary" disabled={busy}>
                 {busy ? 'Saving…' : 'Save trip details'} <Check size={17} />

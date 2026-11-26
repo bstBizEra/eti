@@ -290,65 +290,103 @@ code {
   gap: var(--space-xs);
   line-height: 1.65;
 }
-/* Proposed package price table on the new-application form (Gold and Platinum). */
-.pkg-quote {
-  margin: var(--space-lg) 0;
+/* Step 1 trip form: fields in one column, the Gold and Platinum rate card beside them. */
+.trip-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 320px);
+  gap: var(--space-xl);
+  align-items: start;
+}
+.trip-fields {
+  min-width: 0;
+}
+.rate-card {
   border: 1px solid var(--line);
   border-radius: 9px;
   background: var(--surface);
   padding: var(--space-lg);
-}
-.pkg-quote:has(> .notice) {
-  border: 0;
-  padding: 0;
-  background: none;
-}
-.pkg-quote .notice {
-  margin: 0;
-}
-.pkg-quote table {
-  width: 100%;
-  border-collapse: collapse;
   font-variant-numeric: tabular-nums;
 }
-.pkg-quote caption {
+.rate-card-status {
+  display: grid;
+  gap: var(--space-2xs);
+  margin: 0 0 var(--space-md);
+  font-size: 12px;
+  color: var(--muted);
+}
+.rate-card-status strong {
+  font-size: 14px;
+  color: #223a3a;
+}
+.rate-card table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.rate-card caption {
   text-align: left;
   font-weight: 650;
   font-size: 13px;
   padding-bottom: var(--space-sm);
 }
-.pkg-quote th,
-.pkg-quote td {
+.rate-card th,
+.rate-card td {
   text-align: left;
   font-size: 13px;
-  padding: var(--space-md) var(--space-sm);
+  padding: var(--space-sm);
   border-top: 1px solid var(--line);
+  transition:
+    background var(--motion-base) ease-out,
+    color var(--motion-base) ease-out;
 }
-.pkg-quote thead th {
+.rate-card thead th {
   font-size: 12px;
   font-weight: 600;
   color: var(--muted);
   border-top: 0;
   padding-top: 0;
 }
-.pkg-quote tbody th {
-  font-weight: 650;
+.rate-card tbody th {
+  font-weight: 550;
+  white-space: nowrap;
 }
-.pkg-quote .num {
+.rate-card .num {
   text-align: right;
   white-space: nowrap;
 }
-.pkg-quote .price {
-  font-size: 15px;
-  font-weight: 650;
-}
-.pkg-quote .unavailable {
+.rate-card .unavailable {
   color: var(--muted);
 }
-.pkg-quote .pkg-note {
+.rate-card tr.is-current th,
+.rate-card tr.is-current td {
+  background: #edf7f1;
+  color: #155940;
+  font-weight: 650;
+}
+.rate-card tr.is-current .unavailable {
+  color: #155940;
+}
+.rate-card .here {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: #155940;
+}
+.rate-card-note {
   margin: var(--space-sm) 0 0;
   font-size: 12px;
   color: var(--muted);
+}
+/* Stack when the step itself is narrow (case page with its side panel, tablets, phones). */
+.journey-body {
+  container-type: inline-size;
+}
+@container (max-width: 760px) {
+  .trip-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .trip-layout > .rate-card {
+    max-width: 440px;
+  }
 }
 .error-banner {
   background: #fdf0ed;

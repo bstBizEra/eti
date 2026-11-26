@@ -133,7 +133,10 @@ test('retail dates highlight proposed bands and friends can be imported without 
   const end = new Date(Date.parse(start) + 3 * 86400000).toISOString().slice(0, 10);
   await page.getByLabel('Planned exit date / requested cover end').fill(end);
   await expect(page.getByText(/4 travel days/)).toBeVisible();
-  await expect(page.getByRole('row', { name: /Platinum LAK\s?212,500 4–7 days/ })).toBeVisible();
+  // The rate card highlights the 4–7 day band for both packages.
+  await expect(
+    page.locator('.rate-card tr.is-current', { hasText: /4–7.*Your trip/ }),
+  ).toContainText(/LAK\s?212,500/);
   await chooseDestination(page.locator('.new-form .place-picker'));
   await page.getByRole('button', { name: 'Continue to cover & travellers' }).click();
   await page.getByText('Import a CSV or XLSX manifest').click();
