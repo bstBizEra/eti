@@ -51,7 +51,11 @@ export const applicationSchema = z
     kind: z.enum(['individual', 'group']),
     startDate: date,
     endDate: date,
-    destination: z.string().trim().min(2).max(160),
+    destination: z
+      .string()
+      .trim()
+      .min(2, 'Enter the destination (at least 2 characters).')
+      .max(160),
     destinationPlace: placeReference.optional(),
     entryPoint: z.string().trim().min(2).max(160).optional(),
     exitPoint: z.string().trim().min(2).max(160).optional(),
