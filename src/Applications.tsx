@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import QRCode from 'qrcode';
 import { bandFor, travelDays, insurers, products } from '../shared/products';
 import {
@@ -376,7 +377,13 @@ export function ApplicationDetail({
       behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
     });
   }, [d.id, active]);
-  const isOpen = (i: number) => openSteps[i] ?? (complete ? i === 3 : i === active);
+  // A draft without a destination keeps step 1 open so the trip can be completed first.
+  const tripIncomplete =
+    d.status === 'DRAFT' &&
+    !d.destination?.trim() &&
+    !(d.tour && !['RETURNED', 'REJECTED'].includes(d.tour.status));
+  const isOpen = (i: number) =>
+    openSteps[i] ?? (complete ? i === 3 : i === active || (i === 0 && tripIncomplete));
   const stepProps = (i: number) => ({
     index: i,
     state: stateOf(i),
@@ -392,14 +399,8 @@ export function ApplicationDetail({
   const canRevise = canSubmit && d.status !== 'DRAFT' && !paid;
   const revise = () =>
     void act(() => api(`/cases/${d.id}/revise`, me, 'POST', { expectedVersion: d.version }));
-  const editTrip = () => {
-    setOpenSteps((s) => ({ ...s, 1: true }));
-    requestAnimationFrame(() => {
-      const section = document.getElementById('trip-and-cover');
-      section?.scrollIntoView({ block: 'start' });
-      section?.parentElement?.querySelector<HTMLElement>('select')?.focus();
-    });
-  };
+  // A draft edits trip details inside step 1; DraftEditor renders its trip fields into this slot.
+  const [tripSlot, setTripSlot] = useState<HTMLDivElement | null>(null);
   const travellers = `${d.travellerCount} traveller${d.travellerCount === 1 ? '' : 's'}`;
   const entryText = shownEntry?.entryBorder?.en ?? shownEntry?.entryPoint;
   const summaries = [
@@ -441,51 +442,53 @@ export function ApplicationDetail({
             editable={tripEditable || canRevise}
             summary={summaries[0]}
           >
-            <dl className="summary-grid">
-              <div>
-                <dt>Destination</dt>
-                <dd>{destinationLabel(d.destination)}</dd>
-              </div>
-              <div>
-                <dt>Requested dates</dt>
-                <dd>
-                  {date(d.startDate)} – {date(d.endDate)}
-                </dd>
-              </div>
-              <div>
-                <dt>Planned entry</dt>
-                <dd>{entryText ?? 'Not recorded'}</dd>
-              </div>
-              <div>
-                <dt>Trip type</dt>
-                <dd>{d.kind === 'group' ? 'Group tour' : 'Individual trip'}</dd>
-              </div>
-            </dl>
             {tripEditable ? (
-              <div className="journey-edit">
-                <p className="muted">
-                  Dates, destination and entry are edited with cover in step 2 and saved together.
-                </p>
-                <button type="button" className="button secondary" onClick={editTrip}>
-                  Edit trip details
-                </button>
-              </div>
-            ) : canRevise ? (
-              <div className="journey-edit">
-                <p className="muted">
-                  This version is submitted and frozen. To change the trip, create a revision; it
-                  opens a new draft before payment.
-                </p>
-                <button type="button" className="button secondary" disabled={busy} onClick={revise}>
-                  Create a revision to edit
-                </button>
-              </div>
+              <div ref={setTripSlot} className="trip-slot" />
             ) : (
-              d.status !== 'DRAFT' && (
-                <p className="muted">
-                  Paid versions stay frozen. A change needs a new application.
-                </p>
-              )
+              <>
+                <dl className="summary-grid">
+                  <div>
+                    <dt>Destination</dt>
+                    <dd>{destinationLabel(d.destination)}</dd>
+                  </div>
+                  <div>
+                    <dt>Requested dates</dt>
+                    <dd>
+                      {date(d.startDate)} – {date(d.endDate)}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Planned entry</dt>
+                    <dd>{entryText ?? 'Not recorded'}</dd>
+                  </div>
+                  <div>
+                    <dt>Trip type</dt>
+                    <dd>{d.kind === 'group' ? 'Group tour' : 'Individual trip'}</dd>
+                  </div>
+                </dl>
+                {canRevise ? (
+                  <div className="journey-edit">
+                    <p className="muted">
+                      This version is submitted and frozen. To change the trip, create a revision;
+                      it opens a new draft before payment.
+                    </p>
+                    <button
+                      type="button"
+                      className="button secondary"
+                      disabled={busy}
+                      onClick={revise}
+                    >
+                      Create a revision to edit
+                    </button>
+                  </div>
+                ) : (
+                  d.status !== 'DRAFT' && (
+                    <p className="muted">
+                      Paid versions stay frozen. A change needs a new application.
+                    </p>
+                  )
+                )}
+              </>
             )}
           </JourneyStep>
           <JourneyStep {...stepProps(1)} editable={canRevise} summary={summaries[1]}>
@@ -510,6 +513,7 @@ export function ApplicationDetail({
                     onInsurerChange={setInsurerId}
                     productId={productId}
                     onProductChange={setProductId}
+                    tripSlot={tripSlot}
                   />
                 )}
                 <div className="journey-checks">
@@ -1505,6 +1509,7 @@ function DraftEditor({
   onInsurerChange,
   productId,
   onProductChange,
+  tripSlot,
 }: ActionProps & {
   detail: CaseDetail;
   workflow?: 'insurance' | 'tour';
@@ -1512,6 +1517,8 @@ function DraftEditor({
   onInsurerChange: (id: string) => void;
   productId: string;
   onProductChange: (id: string) => void;
+  /** When set, trip fields render in this element (step 1) with their own save button. */
+  tripSlot?: HTMLElement | null;
 }) {
   const { catalog, error: referenceError } = useLaoReferences();
   const [p, setP] = useState<Application>(() => sharedDraftPayload(detail)),
@@ -1746,530 +1753,562 @@ function DraftEditor({
       )}
     </>
   );
-  return (
-    <form
-      className="draft-editor"
-      onSubmit={(e: FormEvent) => {
-        e.preventDefault();
-        void act(async () => {
-          try {
-            await api(`/cases/${detail.id}`, me, 'PUT', {
-              expectedVersion: detail.version,
-              payload: p,
-              ...(importBatchId ? { importBatchId } : {}),
-              ...(importSelection ? { importSelection } : {}),
-            });
-          } catch (error) {
-            if (error instanceof ApiError) {
-              for (const field of error.fields) {
-                const match =
-                  /^payload\.travellers\.(\d+)\.(name|nationality|birthDate|documentNumber)$/.exec(
-                    field.path,
-                  );
-                if (!match) continue;
-                const index = Number(match[1]);
-                setInvalidTraveller({
-                  index,
-                  field: match[2] as 'name' | 'nationality' | 'birthDate' | 'documentNumber',
-                  message: field.message,
-                });
-                setTravellerPage(Math.floor(index / travellerPageSize));
-                break;
-              }
-            }
-            throw error;
-          }
+  const save = (e: FormEvent) => {
+    e.preventDefault();
+    void act(async () => {
+      try {
+        await api(`/cases/${detail.id}`, me, 'PUT', {
+          expectedVersion: detail.version,
+          payload: p,
+          ...(importBatchId ? { importBatchId } : {}),
+          ...(importSelection ? { importSelection } : {}),
         });
-      }}
-    >
-      <div className="panel">
-        <h3 id="trip-and-cover">Trip and cover</h3>
-        {workflow === 'insurance' ? (
-          <CoverChoice
-            startDate={p.startDate}
-            endDate={p.endDate}
-            travellerCount={p.travellers.length}
-            insurerId={insurerId}
-            onInsurerChange={onInsurerChange}
-            productId={productId}
-            onProductChange={onProductChange}
-          >
+      } catch (error) {
+        if (error instanceof ApiError) {
+          for (const field of error.fields) {
+            const match =
+              /^payload\.travellers\.(\d+)\.(name|nationality|birthDate|documentNumber)$/.exec(
+                field.path,
+              );
+            if (!match) continue;
+            const index = Number(match[1]);
+            setInvalidTraveller({
+              index,
+              field: match[2] as 'name' | 'nationality' | 'birthDate' | 'documentNumber',
+              message: field.message,
+            });
+            setTravellerPage(Math.floor(index / travellerPageSize));
+            break;
+          }
+        }
+        throw error;
+      }
+    });
+  };
+  const tripInStepOne = workflow === 'insurance' && tripSlot !== undefined;
+  return (
+    <>
+      {tripInStepOne &&
+        tripSlot &&
+        createPortal(
+          <form className="trip-step-form" onSubmit={save}>
             {tripInputs}
-          </CoverChoice>
-        ) : (
-          tripInputs
-        )}
-      </div>
-      <div className="panel">
-        <div className="section-title">
-          <div>
-            <h3>Traveller details</h3>
-            <p className="muted">Enter names as they appear on the travel document.</p>
-          </div>
-          <span className="count-pill">{p.travellers.length}</span>
-        </div>
-        {invalidTraveller && (
-          <p id="traveller-error" className="error" role="alert">
-            Traveller {invalidTraveller.index + 1} ·{' '}
-            {
-              {
-                name: 'Full name',
-                nationality: 'Nationality',
-                birthDate: 'Date of birth',
-                documentNumber: 'Travel document number',
-              }[invalidTraveller.field]
-            }
-            : {invalidTraveller.message}
-          </p>
-        )}
-        {p.travellers.length === 0 && (
-          <div className="roster-example">
-            <p>
-              <strong>Example only · not saved</strong>
-            </p>
-            <div
-              className="table-scroll"
-              role="region"
-              aria-label="Example traveller table"
-              tabIndex={0}
-            >
-              <table>
-                <thead>
-                  <tr>
-                    <th>Full name</th>
-                    <th>Nationality</th>
-                    <th>Date of birth</th>
-                    <th>Travel document number</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td>Sample Traveller</td>
-                    <td>LA</td>
-                    <td>1990-01-01</td>
-                    <td>TEST-001</td>
-                  </tr>
-                </tbody>
-              </table>
+            <div className="form-actions">
+              <button className="button primary" disabled={busy}>
+                {busy ? 'Saving…' : 'Save trip details'} <Check size={17} />
+              </button>
             </div>
-          </div>
+          </form>,
+          tripSlot,
         )}
-        {p.travellers.slice(firstTraveller, firstTraveller + travellerPageSize).map((t, offset) => {
-          const i = firstTraveller + offset;
-          return (
-            <fieldset className="traveller-form" key={i}>
-              <legend>Traveller {i + 1}</legend>
-              <div className="traveller-heading">
-                <span className="eyebrow">PERSON {String(i + 1).padStart(2, '0')}</span>
-                <button
-                  type="button"
-                  className="icon-button"
-                  aria-label={`Remove traveller ${i + 1}`}
-                  onClick={() => {
-                    setInvalidTraveller(null);
-                    setImportBatchId(null);
-                    setImportSelection(null);
-                    setP({ ...p, travellers: p.travellers.filter((_, n) => n !== i) });
-                    setTravellerPage(
-                      Math.min(
-                        travellerPage,
-                        Math.max(0, Math.ceil((p.travellers.length - 1) / travellerPageSize) - 1),
-                      ),
-                    );
-                  }}
-                >
-                  <Trash2 size={16} />
-                </button>
-              </div>
-              <div className="form-grid">
-                <Field label="Full name">
-                  <input
-                    id={`traveller-${i}-name`}
-                    aria-describedby={
-                      invalidTraveller?.index === i && invalidTraveller.field === 'name'
-                        ? 'traveller-error'
-                        : undefined
-                    }
-                    required
-                    minLength={2}
-                    maxLength={160}
-                    value={t.name}
-                    onChange={(e) => updateTraveller(i, 'name', e.target.value)}
-                  />
-                </Field>
-                <Field label="Nationality (two letters)">
-                  <input
-                    id={`traveller-${i}-nationality`}
-                    aria-describedby={
-                      invalidTraveller?.index === i && invalidTraveller.field === 'nationality'
-                        ? 'traveller-error'
-                        : undefined
-                    }
-                    required
-                    pattern="[a-zA-Z]{2}"
-                    maxLength={2}
-                    value={t.nationality}
-                    onChange={(e) =>
-                      updateTraveller(i, 'nationality', e.target.value.toUpperCase())
-                    }
-                  />
-                </Field>
-                <Field label="Date of birth">
-                  <input
-                    id={`traveller-${i}-birthDate`}
-                    aria-describedby={
-                      invalidTraveller?.index === i && invalidTraveller.field === 'birthDate'
-                        ? 'traveller-error'
-                        : undefined
-                    }
-                    required
-                    type="date"
-                    value={t.birthDate}
-                    onChange={(e) => updateTraveller(i, 'birthDate', e.target.value)}
-                  />
-                </Field>
-                <Field
-                  label="Travel document number"
-                  hint={
-                    me.mode === 'demonstration'
-                      ? 'Use a synthetic value such as TEST-001.'
-                      : undefined
-                  }
-                >
-                  <input
-                    id={`traveller-${i}-documentNumber`}
-                    aria-describedby={
-                      invalidTraveller?.index === i && invalidTraveller.field === 'documentNumber'
-                        ? 'traveller-error'
-                        : undefined
-                    }
-                    required
-                    minLength={3}
-                    maxLength={40}
-                    autoComplete="off"
-                    value={t.documentNumber}
-                    onChange={(e) => updateTraveller(i, 'documentNumber', e.target.value)}
-                  />
-                </Field>
-              </div>
-            </fieldset>
-          );
-        })}
-        {travellerPages > 1 && (
-          <nav className="page-controls traveller-pages" aria-label="Traveller pages">
-            <span className="list-count">
-              Travellers {firstTraveller + 1}–
-              {Math.min(firstTraveller + travellerPageSize, p.travellers.length)} of{' '}
-              {p.travellers.length}
-            </span>
-            <select
-              aria-label="Traveller page"
-              value={travellerPage}
-              onChange={(e) => setTravellerPage(Number(e.target.value))}
+      <form className="draft-editor" onSubmit={save}>
+        <div className="panel">
+          <h3 id="trip-and-cover">{tripInStepOne ? 'Cover' : 'Trip and cover'}</h3>
+          {workflow === 'insurance' ? (
+            <CoverChoice
+              startDate={p.startDate}
+              endDate={p.endDate}
+              travellerCount={p.travellers.length}
+              insurerId={insurerId}
+              onInsurerChange={onInsurerChange}
+              productId={productId}
+              onProductChange={onProductChange}
             >
-              {Array.from({ length: travellerPages }, (_, page) => (
-                <option value={page} key={page}>
-                  Page {page + 1} of {travellerPages}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              className="button secondary"
-              disabled={travellerPage === 0}
-              onClick={() => setTravellerPage(travellerPage - 1)}
-            >
-              Previous travellers
-            </button>
-            <button
-              type="button"
-              className="button secondary"
-              disabled={travellerPage >= travellerPages - 1}
-              onClick={() => setTravellerPage(travellerPage + 1)}
-            >
-              Next travellers
-            </button>
-          </nav>
-        )}
-        <div className="roster-actions">
-          <button
-            type="button"
-            className="button secondary"
-            disabled={p.travellers.length >= 1000}
-            onClick={() => {
-              setInvalidTraveller(null);
-              setImportBatchId(null);
-              setImportSelection(null);
-              setP({ ...p, travellers: [...p.travellers, emptyTraveller()] });
-              setTravellerPage(Math.floor(p.travellers.length / travellerPageSize));
-            }}
-          >
-            <Plus size={17} />
-            Add traveller
-          </button>
-          <button type="button" className="text-link" onClick={template}>
-            Download CSV template <Download size={14} />
-          </button>
+              {tripInStepOne ? (
+                <p className="muted">
+                  Trip: {destinationLabel(p.destination)} · {date(p.startDate)} – {date(p.endDate)}.
+                  Change it in step 1.
+                </p>
+              ) : (
+                tripInputs
+              )}
+            </CoverChoice>
+          ) : (
+            tripInputs
+          )}
         </div>
-        {(p.kind === 'group' || p.kind === 'individual') && (
-          <>
-            {preview?.errors.length ? (
-              <p className="error-copy" role="alert">
-                Manifest preview: {preview.errors[0].message}
-              </p>
-            ) : null}
-            <details className="import-panel">
-              <summary>
-                <Upload size={16} />
-                Import a CSV or XLSX manifest
-              </summary>
+        <div className="panel">
+          <div className="section-title">
+            <div>
+              <h3>Traveller details</h3>
+              <p className="muted">Enter names as they appear on the travel document.</p>
+            </div>
+            <span className="count-pill">{p.travellers.length}</span>
+          </div>
+          {invalidTraveller && (
+            <p id="traveller-error" className="error" role="alert">
+              Traveller {invalidTraveller.index + 1} ·{' '}
+              {
+                {
+                  name: 'Full name',
+                  nationality: 'Nationality',
+                  birthDate: 'Date of birth',
+                  documentNumber: 'Travel document number',
+                }[invalidTraveller.field]
+              }
+              : {invalidTraveller.message}
+            </p>
+          )}
+          {p.travellers.length === 0 && (
+            <div className="roster-example">
               <p>
-                Preview up to 1,000 rows before replacing your draft manifest. Nothing is saved
-                until you choose Save draft.
+                <strong>Example only · not saved</strong>
               </p>
-              <Field label="CSV or XLSX file">
-                <input
-                  type="file"
-                  accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (file) void chooseManifest(file);
-                  }}
-                />
-              </Field>
-              <Field label="Or paste CSV">
-                <textarea
-                  rows={4}
-                  value={csv}
-                  onChange={(e) => {
-                    importGeneration.current++;
-                    setCsv(e.target.value);
-                    setPreview(null);
-                    setErrorPage(0);
-                    setValidPage(0);
-                    setChosenRows([]);
-                    setImportBatchId(null);
-                    setImportSelection(null);
-                    setSourceKind('csv');
-                  }}
-                  placeholder="name,nationality,birthDate,documentNumber"
-                />
-              </Field>
+              <div
+                className="table-scroll"
+                role="region"
+                aria-label="Example traveller table"
+                tabIndex={0}
+              >
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Full name</th>
+                      <th>Nationality</th>
+                      <th>Date of birth</th>
+                      <th>Travel document number</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>Sample Traveller</td>
+                      <td>LA</td>
+                      <td>1990-01-01</td>
+                      <td>TEST-001</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+          {p.travellers
+            .slice(firstTraveller, firstTraveller + travellerPageSize)
+            .map((t, offset) => {
+              const i = firstTraveller + offset;
+              return (
+                <fieldset className="traveller-form" key={i}>
+                  <legend>Traveller {i + 1}</legend>
+                  <div className="traveller-heading">
+                    <span className="eyebrow">PERSON {String(i + 1).padStart(2, '0')}</span>
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label={`Remove traveller ${i + 1}`}
+                      onClick={() => {
+                        setInvalidTraveller(null);
+                        setImportBatchId(null);
+                        setImportSelection(null);
+                        setP({ ...p, travellers: p.travellers.filter((_, n) => n !== i) });
+                        setTravellerPage(
+                          Math.min(
+                            travellerPage,
+                            Math.max(
+                              0,
+                              Math.ceil((p.travellers.length - 1) / travellerPageSize) - 1,
+                            ),
+                          ),
+                        );
+                      }}
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  </div>
+                  <div className="form-grid">
+                    <Field label="Full name">
+                      <input
+                        id={`traveller-${i}-name`}
+                        aria-describedby={
+                          invalidTraveller?.index === i && invalidTraveller.field === 'name'
+                            ? 'traveller-error'
+                            : undefined
+                        }
+                        required
+                        minLength={2}
+                        maxLength={160}
+                        value={t.name}
+                        onChange={(e) => updateTraveller(i, 'name', e.target.value)}
+                      />
+                    </Field>
+                    <Field label="Nationality (two letters)">
+                      <input
+                        id={`traveller-${i}-nationality`}
+                        aria-describedby={
+                          invalidTraveller?.index === i && invalidTraveller.field === 'nationality'
+                            ? 'traveller-error'
+                            : undefined
+                        }
+                        required
+                        pattern="[a-zA-Z]{2}"
+                        maxLength={2}
+                        value={t.nationality}
+                        onChange={(e) =>
+                          updateTraveller(i, 'nationality', e.target.value.toUpperCase())
+                        }
+                      />
+                    </Field>
+                    <Field label="Date of birth">
+                      <input
+                        id={`traveller-${i}-birthDate`}
+                        aria-describedby={
+                          invalidTraveller?.index === i && invalidTraveller.field === 'birthDate'
+                            ? 'traveller-error'
+                            : undefined
+                        }
+                        required
+                        type="date"
+                        value={t.birthDate}
+                        onChange={(e) => updateTraveller(i, 'birthDate', e.target.value)}
+                      />
+                    </Field>
+                    <Field
+                      label="Travel document number"
+                      hint={
+                        me.mode === 'demonstration'
+                          ? 'Use a synthetic value such as TEST-001.'
+                          : undefined
+                      }
+                    >
+                      <input
+                        id={`traveller-${i}-documentNumber`}
+                        aria-describedby={
+                          invalidTraveller?.index === i &&
+                          invalidTraveller.field === 'documentNumber'
+                            ? 'traveller-error'
+                            : undefined
+                        }
+                        required
+                        minLength={3}
+                        maxLength={40}
+                        autoComplete="off"
+                        value={t.documentNumber}
+                        onChange={(e) => updateTraveller(i, 'documentNumber', e.target.value)}
+                      />
+                    </Field>
+                  </div>
+                </fieldset>
+              );
+            })}
+          {travellerPages > 1 && (
+            <nav className="page-controls traveller-pages" aria-label="Traveller pages">
+              <span className="list-count">
+                Travellers {firstTraveller + 1}–
+                {Math.min(firstTraveller + travellerPageSize, p.travellers.length)} of{' '}
+                {p.travellers.length}
+              </span>
+              <select
+                aria-label="Traveller page"
+                value={travellerPage}
+                onChange={(e) => setTravellerPage(Number(e.target.value))}
+              >
+                {Array.from({ length: travellerPages }, (_, page) => (
+                  <option value={page} key={page}>
+                    Page {page + 1} of {travellerPages}
+                  </option>
+                ))}
+              </select>
               <button
                 type="button"
                 className="button secondary"
-                disabled={!csv || busy}
-                onClick={() => {
-                  const generation = importGeneration.current;
-                  void act(async () => {
-                    const result = await api<{
-                      rows: Traveller[];
-                      errors: FieldError[];
-                      batchId: string;
-                      rowProofs: string[];
-                      sourceRows: number[];
-                    }>('/imports/preview', me, 'POST', { csv, caseId: detail.id, sourceKind });
-                    if (generation === importGeneration.current) {
-                      setPreview(result);
+                disabled={travellerPage === 0}
+                onClick={() => setTravellerPage(travellerPage - 1)}
+              >
+                Previous travellers
+              </button>
+              <button
+                type="button"
+                className="button secondary"
+                disabled={travellerPage >= travellerPages - 1}
+                onClick={() => setTravellerPage(travellerPage + 1)}
+              >
+                Next travellers
+              </button>
+            </nav>
+          )}
+          <div className="roster-actions">
+            <button
+              type="button"
+              className="button secondary"
+              disabled={p.travellers.length >= 1000}
+              onClick={() => {
+                setInvalidTraveller(null);
+                setImportBatchId(null);
+                setImportSelection(null);
+                setP({ ...p, travellers: [...p.travellers, emptyTraveller()] });
+                setTravellerPage(Math.floor(p.travellers.length / travellerPageSize));
+              }}
+            >
+              <Plus size={17} />
+              Add traveller
+            </button>
+            <button type="button" className="text-link" onClick={template}>
+              Download CSV template <Download size={14} />
+            </button>
+          </div>
+          {(p.kind === 'group' || p.kind === 'individual') && (
+            <>
+              {preview?.errors.length ? (
+                <p className="error-copy" role="alert">
+                  Manifest preview: {preview.errors[0].message}
+                </p>
+              ) : null}
+              <details className="import-panel">
+                <summary>
+                  <Upload size={16} />
+                  Import a CSV or XLSX manifest
+                </summary>
+                <p>
+                  Preview up to 1,000 rows before replacing your draft manifest. Nothing is saved
+                  until you choose Save draft.
+                </p>
+                <Field label="CSV or XLSX file">
+                  <input
+                    type="file"
+                    accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) void chooseManifest(file);
+                    }}
+                  />
+                </Field>
+                <Field label="Or paste CSV">
+                  <textarea
+                    rows={4}
+                    value={csv}
+                    onChange={(e) => {
+                      importGeneration.current++;
+                      setCsv(e.target.value);
+                      setPreview(null);
                       setErrorPage(0);
                       setValidPage(0);
                       setChosenRows([]);
-                    }
-                  }, false);
-                }}
-              >
-                Preview manifest
-              </button>
-              {preview && (
-                <div role="status">
-                  <p>
-                    {preview.rows.length} valid rows · {preview.errors.length} errors
-                  </p>
-                  {preview.errors
-                    .slice(errorPage * errorPageSize, (errorPage + 1) * errorPageSize)
-                    .map((e, i) => (
-                      <p className="error-copy" key={errorPage * errorPageSize + i}>
-                        {e.path}: {e.message}
-                      </p>
-                    ))}
-                  {preview.errors.length > errorPageSize && (
-                    <nav className="page-controls" aria-label="Manifest error pages">
-                      <span className="list-count">
-                        Errors {errorPage * errorPageSize + 1}–
-                        {Math.min((errorPage + 1) * errorPageSize, preview.errors.length)} of{' '}
-                        {preview.errors.length}
-                      </span>
-                      <button
-                        type="button"
-                        className="button secondary"
-                        disabled={errorPage === 0}
-                        onClick={() => setErrorPage(errorPage - 1)}
-                      >
-                        Previous errors
-                      </button>
-                      <button
-                        type="button"
-                        className="button secondary"
-                        disabled={(errorPage + 1) * errorPageSize >= preview.errors.length}
-                        onClick={() => setErrorPage(errorPage + 1)}
-                      >
-                        Next errors
-                      </button>
-                    </nav>
-                  )}
-                  {preview.errors.length > 0 && (
-                    <button
-                      type="button"
-                      className="button secondary"
-                      onClick={() =>
-                        downloadCsv(
-                          'etravel-manifest-errors.csv',
-                          [
-                            'location,reason',
-                            ...preview.errors.map(({ path, message }) =>
-                              [path, message]
-                                .map((value) => `"${value.replaceAll('"', '""')}"`)
-                                .join(','),
-                            ),
-                          ].join('\r\n'),
-                        )
+                      setImportBatchId(null);
+                      setImportSelection(null);
+                      setSourceKind('csv');
+                    }}
+                    placeholder="name,nationality,birthDate,documentNumber"
+                  />
+                </Field>
+                <button
+                  type="button"
+                  className="button secondary"
+                  disabled={!csv || busy}
+                  onClick={() => {
+                    const generation = importGeneration.current;
+                    void act(async () => {
+                      const result = await api<{
+                        rows: Traveller[];
+                        errors: FieldError[];
+                        batchId: string;
+                        rowProofs: string[];
+                        sourceRows: number[];
+                      }>('/imports/preview', me, 'POST', { csv, caseId: detail.id, sourceKind });
+                      if (generation === importGeneration.current) {
+                        setPreview(result);
+                        setErrorPage(0);
+                        setValidPage(0);
+                        setChosenRows([]);
                       }
-                    >
-                      Download error report
-                    </button>
-                  )}
-                  {preview.rows.length > 0 && preview.errors.length === 0 && (
-                    <button
-                      type="button"
-                      className="button secondary"
-                      onClick={() => {
-                        setInvalidTraveller(null);
-                        setP({ ...p, travellers: preview.rows });
-                        setTravellerPage(0);
-                        setImportBatchId(preview.batchId ?? null);
-                        setImportSelection(null);
-                        setPreview(null);
-                      }}
-                    >
-                      Replace draft manifest with these rows
-                    </button>
-                  )}
-                  {preview.rows.length > 0 &&
-                    preview.errors.length > 0 &&
-                    preview.batchId &&
-                    preview.rowProofs?.length === preview.rows.length &&
-                    preview.sourceRows?.length === preview.rows.length && (
-                      <fieldset className="valid-row-choices">
-                        <legend>Valid rows to apply</legend>
-                        <p>
-                          Choose the valid rows that will replace the draft manifest. Invalid and
-                          unselected rows will stay out.
+                    }, false);
+                  }}
+                >
+                  Preview manifest
+                </button>
+                {preview && (
+                  <div role="status">
+                    <p>
+                      {preview.rows.length} valid rows · {preview.errors.length} errors
+                    </p>
+                    {preview.errors
+                      .slice(errorPage * errorPageSize, (errorPage + 1) * errorPageSize)
+                      .map((e, i) => (
+                        <p className="error-copy" key={errorPage * errorPageSize + i}>
+                          {e.path}: {e.message}
                         </p>
-                        {preview.rows
-                          .slice(validPage * travellerPageSize, (validPage + 1) * travellerPageSize)
-                          .map((row, offset) => {
-                            const index = validPage * travellerPageSize + offset;
-                            return (
-                              <label key={index}>
-                                <input
-                                  type="checkbox"
-                                  aria-label={`Select source row ${preview.sourceRows![index]}`}
-                                  checked={chosenRows.includes(index)}
-                                  onChange={(event) =>
-                                    setChosenRows((current) =>
-                                      event.target.checked
-                                        ? [...current, index].sort((a, b) => a - b)
-                                        : current.filter((value) => value !== index),
-                                    )
-                                  }
-                                />
-                                <span>
-                                  Source row {preview.sourceRows![index]}: {row.name} ·{' '}
-                                  {row.nationality}
-                                </span>
-                              </label>
-                            );
-                          })}
-                        {preview.rows.length > travellerPageSize && (
-                          <nav className="page-controls" aria-label="Valid manifest row pages">
-                            <span className="list-count">
-                              Valid rows {validPage * travellerPageSize + 1}–
-                              {Math.min((validPage + 1) * travellerPageSize, preview.rows.length)}{' '}
-                              of {preview.rows.length}
-                            </span>
-                            <button
-                              type="button"
-                              className="button secondary"
-                              disabled={validPage === 0}
-                              onClick={() => setValidPage(validPage - 1)}
-                            >
-                              Previous valid rows
-                            </button>
-                            <button
-                              type="button"
-                              className="button secondary"
-                              disabled={(validPage + 1) * travellerPageSize >= preview.rows.length}
-                              onClick={() => setValidPage(validPage + 1)}
-                            >
-                              Next valid rows
-                            </button>
-                          </nav>
-                        )}
+                      ))}
+                    {preview.errors.length > errorPageSize && (
+                      <nav className="page-controls" aria-label="Manifest error pages">
+                        <span className="list-count">
+                          Errors {errorPage * errorPageSize + 1}–
+                          {Math.min((errorPage + 1) * errorPageSize, preview.errors.length)} of{' '}
+                          {preview.errors.length}
+                        </span>
                         <button
                           type="button"
                           className="button secondary"
-                          onClick={() => setChosenRows(preview.rows.map((_, index) => index))}
+                          disabled={errorPage === 0}
+                          onClick={() => setErrorPage(errorPage - 1)}
                         >
-                          Select all valid rows
+                          Previous errors
                         </button>
-                        <p className="selected-row-summary">
-                          Selected source rows ({chosenRows.length}):{' '}
-                          {chosenRows.length
-                            ? chosenRows.map((index) => preview.sourceRows![index]).join(', ')
-                            : 'None'}
-                        </p>
                         <button
                           type="button"
                           className="button secondary"
-                          disabled={chosenRows.length === 0}
-                          onClick={() => {
-                            setInvalidTraveller(null);
-                            setP({
-                              ...p,
-                              travellers: chosenRows.map((index) => preview.rows[index]),
-                            });
-                            setTravellerPage(0);
-                            setImportBatchId(preview.batchId ?? null);
-                            setImportSelection(
-                              chosenRows.map((index) => ({
-                                index,
-                                sourceRow: preview.sourceRows![index],
-                                proof: preview.rowProofs![index],
-                              })),
-                            );
-                            setPreview(null);
-                          }}
+                          disabled={(errorPage + 1) * errorPageSize >= preview.errors.length}
+                          onClick={() => setErrorPage(errorPage + 1)}
                         >
-                          Confirm and replace draft with {chosenRows.length} selected valid rows
+                          Next errors
                         </button>
-                      </fieldset>
+                      </nav>
                     )}
-                </div>
-              )}
-            </details>
-          </>
-        )}
-      </div>
-      <div className="save-bar">
-        <span>
-          <LockKeyhole size={14} />
-          Your draft is private to this workspace.
-        </span>
-        <button className="button primary" disabled={busy}>
-          {busy ? 'Saving…' : 'Save draft'} <Check size={17} />
-        </button>
-      </div>
-    </form>
+                    {preview.errors.length > 0 && (
+                      <button
+                        type="button"
+                        className="button secondary"
+                        onClick={() =>
+                          downloadCsv(
+                            'etravel-manifest-errors.csv',
+                            [
+                              'location,reason',
+                              ...preview.errors.map(({ path, message }) =>
+                                [path, message]
+                                  .map((value) => `"${value.replaceAll('"', '""')}"`)
+                                  .join(','),
+                              ),
+                            ].join('\r\n'),
+                          )
+                        }
+                      >
+                        Download error report
+                      </button>
+                    )}
+                    {preview.rows.length > 0 && preview.errors.length === 0 && (
+                      <button
+                        type="button"
+                        className="button secondary"
+                        onClick={() => {
+                          setInvalidTraveller(null);
+                          setP({ ...p, travellers: preview.rows });
+                          setTravellerPage(0);
+                          setImportBatchId(preview.batchId ?? null);
+                          setImportSelection(null);
+                          setPreview(null);
+                        }}
+                      >
+                        Replace draft manifest with these rows
+                      </button>
+                    )}
+                    {preview.rows.length > 0 &&
+                      preview.errors.length > 0 &&
+                      preview.batchId &&
+                      preview.rowProofs?.length === preview.rows.length &&
+                      preview.sourceRows?.length === preview.rows.length && (
+                        <fieldset className="valid-row-choices">
+                          <legend>Valid rows to apply</legend>
+                          <p>
+                            Choose the valid rows that will replace the draft manifest. Invalid and
+                            unselected rows will stay out.
+                          </p>
+                          {preview.rows
+                            .slice(
+                              validPage * travellerPageSize,
+                              (validPage + 1) * travellerPageSize,
+                            )
+                            .map((row, offset) => {
+                              const index = validPage * travellerPageSize + offset;
+                              return (
+                                <label key={index}>
+                                  <input
+                                    type="checkbox"
+                                    aria-label={`Select source row ${preview.sourceRows![index]}`}
+                                    checked={chosenRows.includes(index)}
+                                    onChange={(event) =>
+                                      setChosenRows((current) =>
+                                        event.target.checked
+                                          ? [...current, index].sort((a, b) => a - b)
+                                          : current.filter((value) => value !== index),
+                                      )
+                                    }
+                                  />
+                                  <span>
+                                    Source row {preview.sourceRows![index]}: {row.name} ·{' '}
+                                    {row.nationality}
+                                  </span>
+                                </label>
+                              );
+                            })}
+                          {preview.rows.length > travellerPageSize && (
+                            <nav className="page-controls" aria-label="Valid manifest row pages">
+                              <span className="list-count">
+                                Valid rows {validPage * travellerPageSize + 1}–
+                                {Math.min((validPage + 1) * travellerPageSize, preview.rows.length)}{' '}
+                                of {preview.rows.length}
+                              </span>
+                              <button
+                                type="button"
+                                className="button secondary"
+                                disabled={validPage === 0}
+                                onClick={() => setValidPage(validPage - 1)}
+                              >
+                                Previous valid rows
+                              </button>
+                              <button
+                                type="button"
+                                className="button secondary"
+                                disabled={
+                                  (validPage + 1) * travellerPageSize >= preview.rows.length
+                                }
+                                onClick={() => setValidPage(validPage + 1)}
+                              >
+                                Next valid rows
+                              </button>
+                            </nav>
+                          )}
+                          <button
+                            type="button"
+                            className="button secondary"
+                            onClick={() => setChosenRows(preview.rows.map((_, index) => index))}
+                          >
+                            Select all valid rows
+                          </button>
+                          <p className="selected-row-summary">
+                            Selected source rows ({chosenRows.length}):{' '}
+                            {chosenRows.length
+                              ? chosenRows.map((index) => preview.sourceRows![index]).join(', ')
+                              : 'None'}
+                          </p>
+                          <button
+                            type="button"
+                            className="button secondary"
+                            disabled={chosenRows.length === 0}
+                            onClick={() => {
+                              setInvalidTraveller(null);
+                              setP({
+                                ...p,
+                                travellers: chosenRows.map((index) => preview.rows[index]),
+                              });
+                              setTravellerPage(0);
+                              setImportBatchId(preview.batchId ?? null);
+                              setImportSelection(
+                                chosenRows.map((index) => ({
+                                  index,
+                                  sourceRow: preview.sourceRows![index],
+                                  proof: preview.rowProofs![index],
+                                })),
+                              );
+                              setPreview(null);
+                            }}
+                          >
+                            Confirm and replace draft with {chosenRows.length} selected valid rows
+                          </button>
+                        </fieldset>
+                      )}
+                  </div>
+                )}
+              </details>
+            </>
+          )}
+        </div>
+        <div className="save-bar">
+          <span>
+            <LockKeyhole size={14} />
+            Your draft is private to this workspace.
+          </span>
+          <button className="button primary" disabled={busy}>
+            {busy ? 'Saving…' : 'Save draft'} <Check size={17} />
+          </button>
+        </div>
+      </form>
+    </>
   );
 }
 

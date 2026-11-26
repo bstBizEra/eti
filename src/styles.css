@@ -2543,6 +2543,9 @@ main#main-content {
 .journey-body .summary-grid {
   margin-top: var(--space-xl);
 }
+.trip-step-form {
+  padding-top: var(--space-xl);
+}
 .journey-edit {
   margin-top: var(--space-xl);
   display: grid;

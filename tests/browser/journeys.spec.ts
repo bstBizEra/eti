@@ -726,12 +726,14 @@ test('group operator can submit and amend TeleTour on desktop and phone', async 
     String(borderCatalog.checkpoints[0].id),
   );
   await page.goto('/#case/' + c.id);
+  // Trip details live in step 1, folded once set; open it to edit.
+  await page.getByRole('button', { name: /Step 1 · Trip details/ }).click();
   await expect(page.getByLabel('Planned entry · Border of Access')).toHaveValue('');
   await page.getByLabel('Full name', { exact: true }).first().fill('Corrected Group Traveller');
   await page.getByRole('button', { name: 'Remove traveller 2' }).click();
   await page.getByLabel('Planned entry · Border of Access').selectOption('');
   await page.getByLabel('Planned entry checkpoint detail').fill('Revised manual entry');
-  const destinationPlace = page.locator('.draft-editor .place-picker').first();
+  const destinationPlace = page.locator('.trip-step-form .place-picker').first();
   await destinationPlace.getByLabel('Province / ແຂວງ').selectOption(String(province.pid));
   await destinationPlace.getByLabel('District / ເມືອງ').selectOption(String(district.did));
   await expect(destinationPlace.getByLabel('Village / ບ້ານ')).toHaveCount(0);
@@ -1107,7 +1109,7 @@ test('insurance and TeleTour form controls reflow with user text spacing at 320p
   await page.getByRole('button', { name: 'Continue to cover & travellers' }).click();
   await expect(page.getByRole('heading', { name: 'Destination not set' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Add traveller' })).toBeVisible();
-  await chooseDestination(page.locator('.draft-editor .place-picker').first());
+  await chooseDestination(page.locator('.trip-step-form .place-picker').first());
   await page.getByRole('button', { name: 'Add traveller' }).click();
   await page.getByLabel('Full name', { exact: true }).fill('Synthetic Narrow Traveller');
   await page.getByLabel('Date of birth', { exact: true }).fill('1990-01-01');
