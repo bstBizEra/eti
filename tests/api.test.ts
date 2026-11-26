@@ -726,7 +726,7 @@ test('a group draft may start without a destination; saving and submitting still
     idempotencyKey: randomUUID(),
     attested: true,
   }).expect(422);
-  assert.ok(refused.body.fields.some((f: { path: string }) => f.path === 'destination'));
+  assert.ok(refused.body.error.fields.some((f: { path: string }) => f.path === 'destination'));
   const { destination: _individual, ...individual } = draft();
   await send(traveller, 'post', '/cases', individual).expect(400);
   await send(operator, 'post', '/cases', { ...withoutDestination, destination: ' ' }).expect(400);
