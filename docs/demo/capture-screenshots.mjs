@@ -119,9 +119,11 @@ await step('c. tourism officer review + approve', async () => {
   await page.getByLabel('Case reference').fill(groupA.reference);
   await page.getByRole('button', { name: 'Find assigned case' }).click();
   await page.getByRole('button').filter({ hasText: groupA.reference }).click();
+  await page.getByRole('radio', { name: /^Approve demonstration/ }).check();
   await page.getByLabel('Reason', { exact: true }).fill('Itinerary, licences and roster checked (synthetic).');
   await shot(page, '13-tourism-case-review', true);
-  await page.getByRole('button', { name: 'Record immutable decision' }).click();
+  await page.getByRole('button', { name: 'Review decision' }).click();
+  await page.getByRole('button', { name: /^Record decision for version/ }).click();
   await page.getByText(/decision has been recorded|Decision recorded/).first().waitFor();
 });
 await step('c. security officer approve', async () => {
@@ -131,8 +133,10 @@ await step('c. security officer approve', async () => {
   await page.getByLabel('Case reference').fill(groupA.reference);
   await page.getByRole('button', { name: 'Find assigned case' }).click();
   await page.getByRole('button').filter({ hasText: groupA.reference }).click();
+  await page.getByRole('radio', { name: /^Approve demonstration/ }).check();
   await page.getByLabel('Reason', { exact: true }).fill('Roster checked (synthetic).');
-  await page.getByRole('button', { name: 'Record immutable decision' }).click();
+  await page.getByRole('button', { name: 'Review decision' }).click();
+  await page.getByRole('button', { name: /^Record decision for version/ }).click();
   await page.getByText(/decision has been recorded|Decision recorded/).first().waitFor();
 });
 await step('c. operator runs demo bind after approvals', async () => {

@@ -55,11 +55,12 @@ Problem today: travel insurance, tour contracts and ministry checks run on paper
 
 ### C. Ministry officer review (4 min) — screenshots 12–15
 1. Overview → switch to **Noy · tourism reviewer** → Tourism review desk (12). Type the Vang Vieng case reference (from Sone's list) or pick it from the queue → **Find assigned case** → open it.
-2. Officer sees itinerary, licences and borders, **not raw ID numbers** (13). Outcome **approve** (default) → Reason `Itinerary and licences checked` → **Record immutable decision**. (To show a return instead: Outcome `RETURNED` + reason.)
-3. Overview → switch to **Kham · security reviewer** → Security review desk (14) → same case → Reason → **Record immutable decision**. Security cannot decide before tourism.
+2. Officer sees itinerary, licences and borders, **not raw ID numbers** (13). Under Outcome, nothing is pre-selected: choose **Approve demonstration** (each card states what it does) → Reason `Itinerary and licences checked` → **Review decision** → the check step repeats outcome, consequence and reason → **Record decision for version 1**. (To show a return instead: choose **Request correction**. **Change decision** goes back without losing the reason.)
+3. Overview → switch to **Kham · security reviewer** → Security review desk (14) → same case → **Approve demonstration** → Reason → **Review decision** → **Record decision for version 1**. Security cannot decide before tourism.
+   - Talking point: an officer can never approve by accident; there is no default outcome and every decision is confirmed against its consequence before it becomes permanent.
    - Shortcut if short on time: use the staged **Champasak** case, already tourism-approved, for the security step.
 4. Switch to **Sone** → open Vang Vieng → **Run demonstration bind** → **Demo complete** + one QR per traveller (15).
-- Talking point: ministry approval, payment and insurer bind are independent; none can be skipped or inferred.
+- Talking point: ministry approval, payment and insurer bind are independent; none can be skipped or inferred. Point at the **Where each part stands** panel on the case: insurance, payment, insurer and TeleTour each show their own status, source and next step.
 
 ### D. Insurer portal (1.5 min) — screenshot 16
 Overview → switch to **Insurer A · demo portal** → Insurer pre-review queue: only cases assigned to Insurer A, summary only (no traveller identity data). Switch to Insurer B to show isolation (its queue does not show A's cases).
