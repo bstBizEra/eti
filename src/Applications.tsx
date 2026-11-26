@@ -1447,44 +1447,44 @@ function CoverChoice({
           A–E are placeholders with the same proposed price and benefits; no insurer offer or logo
           is approved.
         </p>
+        <fieldset className="package-selection">
+          <legend>Choose one package</legend>
+          <p className="fineprint">
+            Gold is selected by default. Dates highlight the matching price band.
+          </p>
+          {products.map((product) => {
+            const priceBand = bandFor(product.id, startDate, endDate);
+            return (
+              <label className="package-option" key={product.id}>
+                <input
+                  type="radio"
+                  name="package"
+                  value={product.id}
+                  checked={productId === product.id}
+                  disabled={!priceBand}
+                  onChange={() => onProductChange(product.id)}
+                />
+                <span>
+                  <strong>{product.name}</strong>
+                  <small>
+                    {priceBand
+                      ? `${priceBand.minDays}–${priceBand.maxDays} day band · ${money(priceBand.amountMinor, product.currency)} per person`
+                      : 'Unavailable for these dates'}
+                  </small>
+                </span>
+              </label>
+            );
+          })}
+          <p role="status" className="fineprint">
+            {days
+              ? `${days} inclusive travel day${days === 1 ? '' : 's'}`
+              : 'Check the entry and exit dates'}
+            {band && travellerCount > 0
+              ? ` · Estimated total ${money(band.amountMinor * travellerCount, selectedProduct!.currency)}`
+              : ''}
+          </p>
+        </fieldset>
       </div>
-      <fieldset className="package-selection">
-        <legend>Choose one package</legend>
-        <p className="fineprint">
-          Gold is selected by default. Dates highlight the matching price band.
-        </p>
-        {products.map((product) => {
-          const priceBand = bandFor(product.id, startDate, endDate);
-          return (
-            <label className="package-option" key={product.id}>
-              <input
-                type="radio"
-                name="package"
-                value={product.id}
-                checked={productId === product.id}
-                disabled={!priceBand}
-                onChange={() => onProductChange(product.id)}
-              />
-              <span>
-                <strong>{product.name}</strong>
-                <small>
-                  {priceBand
-                    ? `${priceBand.minDays}–${priceBand.maxDays} day band · ${money(priceBand.amountMinor, product.currency)} per person`
-                    : 'Unavailable for these dates'}
-                </small>
-              </span>
-            </label>
-          );
-        })}
-        <p role="status" className="fineprint">
-          {days
-            ? `${days} inclusive travel day${days === 1 ? '' : 's'}`
-            : 'Check the entry and exit dates'}
-          {band && travellerCount > 0
-            ? ` · Estimated total ${money(band.amountMinor * travellerCount, selectedProduct!.currency)}`
-            : ''}
-        </p>
-      </fieldset>
       <section className="coverage-detail" aria-label="Proposed package coverage details">
         <h3>{selectedProduct?.name ?? 'Package'} · proposed coverage details</h3>
         {band ? (

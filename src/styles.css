@@ -1444,15 +1444,19 @@ main#main-content {
   border: 0;
   padding: 0;
 }
+/* Insurer, then package, in one column; coverage details follow. */
 .coverage-grid {
   display: grid;
-  grid-template-columns: minmax(0, 7fr) minmax(210px, 3fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-20);
   align-items: start;
 }
 .coverage-inputs,
 .package-selection {
   min-width: 0;
+}
+.coverage-inputs .package-selection {
+  margin-top: var(--space-lg);
 }
 .package-selection,
 .payment-methods {
