@@ -132,9 +132,11 @@ export function ReviewWorkspace({
               {review.payload.destinationPlace && (
                 <p>
                   Destination: {review.payload.destinationPlace.province.en} /{' '}
-                  {review.payload.destinationPlace.district.en} /{' '}
-                  {review.payload.destinationPlace.village.en} · reference{' '}
-                  {review.payload.destinationPlace.catalogVersion}
+                  {review.payload.destinationPlace.district.en}
+                  {review.payload.destinationPlace.village
+                    ? ` / ${review.payload.destinationPlace.village.en}`
+                    : ''}{' '}
+                  · reference {review.payload.destinationPlace.catalogVersion}
                 </p>
               )}
               <p>

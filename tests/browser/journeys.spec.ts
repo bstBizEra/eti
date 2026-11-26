@@ -2,6 +2,16 @@ import { test, expect, request, type Locator } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { readFile } from 'node:fs/promises';
 
+// The destination is chosen as a province and district; there is no free-text destination field.
+async function chooseDestination(picker: Locator, provinceIndex = 0) {
+  const places = await (await picker.page().request.get('/reference/lao-places.json')).json();
+  const province = places.provinces[provinceIndex];
+  const district = places.districts.find((row: { pid: number }) => row.pid === province.pid);
+  await picker.getByLabel('Province / ແຂວງ').selectOption(String(province.pid));
+  await picker.getByLabel('District / ເມືອງ').selectOption(String(district.did));
+  return { province, district };
+}
+
 test('individual application to demonstration evidence, responsive and accessible', async ({
   page,
 }, info) => {
@@ -26,7 +36,7 @@ test('individual application to demonstration evidence, responsive and accessibl
     })),
   ).toEqual([]);
   await page.getByRole('link', { name: 'Start an application', exact: true }).click();
-  await page.getByLabel('Destination', { exact: true }).fill('Browser journey ' + Date.now());
+  await chooseDestination(page.locator('.new-form .place-picker'));
   await expect(page.getByLabel('Planned entry · Border of Access')).toBeVisible();
   const borders = await (await page.request.get('/reference/border-access.json')).json();
   await page
@@ -119,7 +129,7 @@ test('retail dates highlight proposed bands and friends can be imported without 
   await page.getByLabel('Planned exit date / requested cover end').fill(end);
   await expect(page.getByText(/4 travel days/)).toBeVisible();
   await expect(page.getByText(/Platinum .* per person/)).toBeVisible();
-  await page.getByLabel('Destination', { exact: true }).fill('Synthetic friends trip');
+  await chooseDestination(page.locator('.new-form .place-picker'));
   await page.getByRole('button', { name: 'Continue to cover & travellers' }).click();
   await page.getByText('Import a CSV or XLSX manifest').click();
   await page
@@ -158,7 +168,7 @@ test('purchaser explicitly selects valid rows from an errorful manifest before s
   await page.goto('/');
   await page.getByLabel('Demonstration account').selectOption({ label: 'Mali · traveller' });
   await page.getByRole('link', { name: 'Start an application', exact: true }).click();
-  await page.getByLabel('Destination', { exact: true }).fill('Synthetic selected-row trip');
+  await chooseDestination(page.locator('.new-form .place-picker'));
   await page.getByRole('button', { name: 'Continue to cover & travellers' }).click();
   await expect(page).toHaveURL(/#case\/[0-9a-f-]+$/);
   const caseId = new URL(page.url()).hash.slice('#case/'.length);
@@ -251,7 +261,7 @@ test('manifest preview pages errors while the report retains every location', as
   await page.getByLabel('Demonstration account').selectOption({ label: 'Mali · traveller' });
   await expect(page.getByRole('link', { name: 'Start an application', exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'Start an application', exact: true }).click();
-  await page.getByLabel('Destination', { exact: true }).fill('Synthetic error report trip');
+  await chooseDestination(page.locator('.new-form .place-picker'));
   await page.getByRole('button', { name: 'Continue to cover & travellers' }).click();
   await page.getByText('Import a CSV or XLSX manifest').click();
   const header = 'name,nationality,birthDate,documentNumber';
@@ -719,7 +729,7 @@ test('group operator can submit and amend TeleTour on desktop and phone', async 
   const destinationPlace = page.locator('.draft-editor .place-picker').first();
   await destinationPlace.getByLabel('Province / ແຂວງ').selectOption(String(province.pid));
   await destinationPlace.getByLabel('District / ເມືອງ').selectOption(String(district.did));
-  await destinationPlace.getByLabel('Village / ບ້ານ').selectOption(String(village.vid));
+  await expect(destinationPlace.getByLabel('Village / ບ້ານ')).toHaveCount(0);
   await page.getByRole('button', { name: 'Save draft' }).click();
   await expect(page.getByText('Corrected Group Traveller')).toBeVisible();
   await page.goto('/#tour/' + c.id);
@@ -734,7 +744,8 @@ test('group operator can submit and amend TeleTour on desktop and phone', async 
   expect(amended.tour.payload.vehicles[0].travellerIds).toEqual([
     amended.tour.payload.travellers[0].membershipId,
   ]);
-  expect(amended.tour.payload.destinationPlace.village.id).toBe(String(village.vid));
+  expect(amended.tour.payload.destinationPlace.district.id).toBe(String(district.did));
+  expect(amended.tour.payload.destinationPlace.village).toBeUndefined();
   expect(amended.tour.payload.entryPoint).toBe('Revised manual entry');
   expect(amended.tour.payload.entryBorder).toBeUndefined();
   expect(amended.verification[0].token).toBe(first.verification[0].token);
@@ -1091,7 +1102,7 @@ test('insurance and TeleTour form controls reflow with user text spacing at 320p
   await page.getByRole('button', { name: 'Continue to cover & travellers' }).click();
   await expect(page.getByRole('heading', { name: 'Destination not set' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Add traveller' })).toBeVisible();
-  await page.getByLabel('Destination', { exact: true }).fill('Synthetic narrow trip');
+  await chooseDestination(page.locator('.draft-editor .place-picker').first());
   await page.getByRole('button', { name: 'Add traveller' }).click();
   await page.getByLabel('Full name', { exact: true }).fill('Synthetic Narrow Traveller');
   await page.getByLabel('Date of birth', { exact: true }).fill('1990-01-01');

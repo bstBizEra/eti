@@ -38,7 +38,7 @@ Problem today: travel insurance, tour contracts and ministry checks run on paper
 
 ### A. Individual traveller buys cover (4 min) — screenshots 02–07
 1. Pick **Mali · traveller** → Overview (02).
-2. **Start an application** → Destination `Vang Vieng` → Planned entry · Border of Access: pick the first checkpoint (03) → **Continue to cover & travellers**.
+2. **Start an application** → Destination: Province **ວຽງຈັນ · Vientiane**, District **ວັງວຽງ · Vangvieng** (no free-text destination; the trip is named "Vangvieng, Vientiane") → Planned entry · Border of Access: pick the first checkpoint (03) → **Continue to cover & travellers**.
 3. Gold is pre-selected (common package). **Add traveller** → Full name, Date of birth `1990-01-01`, Travel document number `DEMO-LIVE-001` → **Save draft** → green "passes the application checks" (04).
 4. Tick **I have checked the traveller details** → **Submit frozen version** ("the submitted version is immutable").
 5. **Get demonstration quote** → tick **I confirm the listed travellers** → **Accept demonstration terms** (05).
@@ -48,7 +48,7 @@ Problem today: travel insurance, tour contracts and ministry checks run on paper
 ### B. Tour agency group (5 min) — screenshots 09–11b
 1. Switch to **Sone · tour operator** (09).
 2. **Start an application** (Overview) → "Create a group trip" → **Continue to cover & travellers**.
-3. Type Destination `Bolaven Plateau group tour` → **Import a CSV or XLSX manifest** → choose `docs/demo/demo-roster.xlsx` → **Preview manifest** → "8 valid rows · 0 errors" (10) → **Replace draft manifest with these rows** → **Save draft** (10b).
+3. Destination: Province **ຈຳປາສັກ · Champasak**, District **ປາກຊ່ອງ · Pakxong** (Bolaven Plateau) → **Import a CSV or XLSX manifest** → choose `docs/demo/demo-roster.xlsx` → **Preview manifest** → "8 valid rows · 0 errors" (10) → **Replace draft manifest with these rows** → **Save draft** (10b).
    - Point out: rows are validated in the browser; error rows are listed and downloadable without exposing document numbers.
 4. Open the staged **Vientiane – Vang Vieng tour** → shows "paid" and TeleTour version 1 under review (11b). Sidebar **Tele Tour Contract** shows the frozen plan: itinerary, guide/company/vehicle licences, entry/exit borders (11).
 - Talking point: one roster feeds both insurance and TeleTour; a changed roster creates a new snapshot and needs a fresh review.

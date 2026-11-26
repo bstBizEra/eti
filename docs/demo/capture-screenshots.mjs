@@ -44,7 +44,8 @@ await step('a. traveller purchase: application → quote → payment → bind �
   await page.getByRole('heading', { name: 'Your journeys, in view.' }).waitFor();
   await shot(page, '02-traveller-overview');
   await page.getByRole('link', { name: 'Start an application', exact: true }).click();
-  await page.getByLabel('Destination', { exact: true }).fill('Vang Vieng');
+  await page.locator('.new-form .place-picker').getByLabel('Province / ແຂວງ').selectOption('10');
+  await page.locator('.new-form .place-picker').getByLabel('District / ເມືອງ').selectOption('1005');
   const borders = await (await page.request.get('/reference/border-access.json')).json();
   await page.getByLabel('Planned entry · Border of Access').selectOption(String(borders.checkpoints[0].id));
   await shot(page, '03-trip-details');
@@ -70,7 +71,7 @@ await step('a. traveller purchase: application → quote → payment → bind �
   await shot(page, '06-demo-payment-lao-qr', true);
   await page.getByRole('button', { name: 'Simulate successful payment' }).click();
   await page.getByRole('button', { name: 'Run demonstration bind' }).click();
-  await page.getByText('Demo complete', { exact: true }).waitFor();
+  await page.locator('.page-heading').getByText('Demo complete', { exact: true }).waitFor();
   indivId = page.url().split('#case/')[1];
   await shot(page, '07-demo-complete-qr', true);
 });
@@ -83,7 +84,9 @@ await step('b. operator group: XLSX roster import', async () => {
   await page.goto(BASE + '/#new');
   await page.getByRole('heading', { name: 'Create a group trip' }).waitFor();
   await page.getByRole('button', { name: 'Continue to cover & travellers' }).click();
-  await page.getByLabel('Destination', { exact: true }).fill('Bolaven Plateau group tour');
+  const destination = page.locator('.draft-editor .place-picker').first();
+  await destination.getByLabel('Province / ແຂວງ').selectOption('16');
+  await destination.getByLabel('District / ເມືອງ').selectOption('1604');
   await page.getByText('Import a CSV or XLSX manifest').click();
   await page.getByLabel('CSV or XLSX file').setInputFiles('docs/demo/demo-roster.xlsx');
   await page.getByRole('button', { name: 'Preview manifest' }).click();

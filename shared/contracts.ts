@@ -36,6 +36,15 @@ const placeReference = z
     village: referenceLabel,
   })
   .strict();
+// The trip destination is chosen at province and district level; older drafts may carry a village.
+const destinationPlaceReference = z
+  .object({
+    catalogVersion: z.string().min(1).max(80),
+    province: referenceLabel,
+    district: referenceLabel,
+    village: referenceLabel.optional(),
+  })
+  .strict();
 const borderReference = z
   .object({
     catalogVersion: z.string().min(1).max(80),
@@ -56,7 +65,7 @@ export const applicationSchema = z
       .trim()
       .min(2, 'Enter the destination (at least 2 characters).')
       .max(160),
-    destinationPlace: placeReference.optional(),
+    destinationPlace: destinationPlaceReference.optional(),
     entryPoint: z.string().trim().min(2).max(160).optional(),
     exitPoint: z.string().trim().min(2).max(160).optional(),
     entryBorder: borderReference.optional(),
@@ -84,6 +93,7 @@ export const applicationSchema = z
   .strict();
 export type Application = z.infer<typeof applicationSchema>;
 export type PlaceReference = z.infer<typeof placeReference>;
+export type DestinationPlace = z.infer<typeof destinationPlaceReference>;
 export type BorderReference = z.infer<typeof borderReference>;
 export type Traveller = z.infer<typeof travellerSchema>;
 export type FieldError = { path: string; message: string };

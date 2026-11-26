@@ -36,6 +36,8 @@ import {
 } from './lib';
 import { Field, Badge, PageHeading } from './components';
 import { BorderPicker, PlacePicker, useLaoReferences } from './references';
+const destinationText = (place: { province: { en: string }; district: { en: string } }) =>
+  `${place.district.en}, ${place.province.en}`;
 export function NewApplication({
   me,
   busy,
@@ -76,7 +78,7 @@ export function NewApplication({
           void act(async () => {
             const c = await api<CaseDetail>('/cases', me, 'POST', {
               kind: me.role === 'customer' ? 'individual' : 'group',
-              ...(askDestination ? { destination: f.get('destination') } : {}),
+              ...(askDestination ? { destination } : {}),
               ...(askDestination && destinationPlace ? { destinationPlace } : {}),
               ...(entryPoint.trim() ? { entryPoint: entryPoint.trim() } : {}),
               ...(entryBorder ? { entryBorder } : {}),
@@ -102,35 +104,31 @@ export function NewApplication({
             </p>
           </div>
         </div>
-        {askDestination && (
-          <>
-            <Field label="Destination">
+        {askDestination &&
+          (referenceError ? (
+            <Field label="Destination" hint="The place list is unavailable; enter the destination.">
               <input
-                name="destination"
-                placeholder="e.g. Luang Prabang, Laos"
                 value={destination}
-                onChange={(e) => {
-                  setDestination(e.target.value);
-                  setDestinationPlace(undefined);
-                }}
+                onChange={(e) => setDestination(e.target.value)}
                 required
                 minLength={2}
                 maxLength={160}
               />
             </Field>
+          ) : (
             <PlacePicker
-              key={destination}
+              level="district"
+              required
               title="Destination"
               catalog={catalog}
               error={referenceError}
               value={destinationPlace}
               onChange={(place) => {
                 setDestinationPlace(place);
-                if (place) setDestination(`${place.village.en}, ${place.province.en}`);
+                setDestination(place ? destinationText(place) : '');
               }}
             />
-          </>
-        )}
+          ))}
         {next === 'insurance' && (
           <BorderPicker
             title="Planned entry"
@@ -1427,29 +1425,35 @@ function DraftEditor({
   }
   const tripInputs = (
     <>
-      <Field label="Destination">
-        <input
-          required
-          minLength={2}
-          maxLength={160}
-          value={p.destination}
-          onChange={(e) => setP({ ...p, destination: e.target.value, destinationPlace: undefined })}
+      {referenceError ? (
+        <Field label="Destination" hint="The place list is unavailable; enter the destination.">
+          <input
+            required
+            minLength={2}
+            maxLength={160}
+            value={p.destination}
+            onChange={(e) =>
+              setP({ ...p, destination: e.target.value, destinationPlace: undefined })
+            }
+          />
+        </Field>
+      ) : (
+        <PlacePicker
+          key={detail.version}
+          level="district"
+          title="Destination"
+          catalog={catalog}
+          error={referenceError}
+          value={p.destinationPlace}
+          onChange={(place) =>
+            setP({
+              ...p,
+              destinationPlace: place,
+              destination: place ? destinationText(place) : p.destination,
+            })
+          }
         />
-      </Field>
-      <PlacePicker
-        key={`${detail.version}:${p.destination}`}
-        title="Destination"
-        catalog={catalog}
-        error={referenceError}
-        value={p.destinationPlace}
-        onChange={(place) =>
-          setP({
-            ...p,
-            destinationPlace: place,
-            destination: place ? `${place.village.en}, ${place.province.en}` : p.destination,
-          })
-        }
-      />
+      )}
       {workflow === 'insurance' && (
         <BorderPicker
           title="Planned entry"
@@ -2620,8 +2624,8 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
                 {p.destinationPlace && (
                   <small>
                     {' '}
-                    · {p.destinationPlace.province.en} / {p.destinationPlace.district.en} /{' '}
-                    {p.destinationPlace.village.en}
+                    · {p.destinationPlace.province.en} / {p.destinationPlace.district.en}
+                    {p.destinationPlace.village ? ` / ${p.destinationPlace.village.en}` : ''}
                   </small>
                 )}
               </dd>
