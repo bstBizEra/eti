@@ -113,7 +113,7 @@ code {
   overflow-wrap: anywhere;
 }
 .eyebrow {
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 1.8px;
   font-weight: 700;
   color: var(--muted);
@@ -213,7 +213,7 @@ code {
   border-radius: 6px;
   white-space: nowrap;
   padding: 5px 9px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 650;
   width: fit-content;
 }
@@ -314,7 +314,7 @@ code {
 }
 .brand-sub {
   display: block;
-  font-size: 10px;
+  font-size: 12px;
   letter-spacing: 3.6px;
   font-weight: 600;
   margin-top: 5px;
@@ -340,7 +340,7 @@ code {
   margin: 0 7px 48px;
 }
 .workspace-label {
-  font-size: 10px;
+  font-size: 12px;
   letter-spacing: 1.6px;
   color: var(--muted);
   margin: 0 14px 13px;
@@ -370,7 +370,7 @@ code {
   stroke-width: 2;
 }
 .nav-count {
-  font-size: 11px;
+  font-size: 12px;
   margin-left: auto;
   background: #d2e3d5;
   border-radius: 5px;
@@ -396,7 +396,7 @@ code {
   font-size: 13px;
 }
 .support-card p {
-  font-size: 11px;
+  font-size: 12px;
   margin: 7px 0 0;
   line-height: 1.8;
 }
@@ -428,7 +428,7 @@ code {
   font-size: 12px;
 }
 .profile small {
-  font-size: 10px;
+  font-size: 12px;
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -459,7 +459,7 @@ code {
   display: flex;
   align-items: center;
   gap: 11px;
-  font-size: 11px;
+  font-size: 12px;
 }
 .breadcrumb {
   color: var(--muted);
@@ -477,7 +477,7 @@ code {
   min-height: 40px;
 }
 .account-switch {
-  font-size: 11px;
+  font-size: 12px;
   max-width: 190px;
   border: 1px solid var(--line);
   border-radius: 7px;
@@ -493,7 +493,7 @@ code {
   padding: 7px 42px;
   background: #fcf4dd;
   color: #796332;
-  font-size: 10px;
+  font-size: 12px;
   border-bottom: 1px solid #eee4c7;
 }
 .demo-strip strong {
@@ -524,7 +524,7 @@ main#main-content {
   margin: 0;
 }
 .page-heading .eyebrow {
-  font-size: 10px;
+  font-size: 12px;
   letter-spacing: 1.5px;
 }
 .app-footer {
@@ -532,7 +532,7 @@ main#main-content {
   justify-content: space-between;
   gap: 20px;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 12px;
   padding: 20px 42px;
   border-top: 1px solid var(--line);
 }
@@ -692,7 +692,7 @@ main#main-content {
   color: #4e6e53;
 }
 .stat > div > span {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
   display: block;
   margin-bottom: 1px;
@@ -704,7 +704,7 @@ main#main-content {
 }
 .stat-caption {
   position: absolute;
-  font-size: 10px;
+  font-size: 12px;
   color: var(--muted);
   right: 15px;
   bottom: 19px;
@@ -724,7 +724,7 @@ main#main-content {
   gap: 8px;
 }
 .section-title .eyebrow {
-  font-size: 10px;
+  font-size: 12px;
   letter-spacing: 1.5px;
   margin-bottom: 5px;
 }
@@ -761,7 +761,7 @@ main#main-content {
   background: #fbfcfa;
   padding: 12px 22px;
   border-bottom: 1px solid var(--line);
-  font-size: 10px;
+  font-size: 12px;
   color: var(--muted);
 }
 .application-row {
@@ -800,17 +800,17 @@ main#main-content {
 }
 .application-title small,
 .review-queue-row small {
-  font-size: 10px;
+  font-size: 12px;
   color: var(--muted);
   display: block;
   margin-top: 4px;
 }
 .row-dates {
-  font-size: 10px;
+  font-size: 12px;
 }
 .row-dates small {
   display: block;
-  font-size: 10px;
+  font-size: 12px;
   color: var(--muted);
   margin-top: 3px;
 }
@@ -818,7 +818,7 @@ main#main-content {
   font-size: 12px;
 }
 .row-travellers span {
-  font-size: 10px;
+  font-size: 12px;
   color: var(--muted);
 }
 .application-row > svg {
@@ -870,7 +870,7 @@ main#main-content {
   margin: 0 0 7px;
 }
 .guidance p {
-  font-size: 11px;
+  font-size: 12px;
   margin: 0;
   line-height: 1.9;
 }
@@ -891,7 +891,7 @@ main#main-content {
 .field select,
 .field textarea {
   background: #fff;
-  border: 1px solid #d5dfd8;
+  border: 1px solid #7c9186;
   border-radius: 7px;
   padding: 11px 12px;
   min-height: 43px;
@@ -905,7 +905,7 @@ main#main-content {
   border-color: #3b8a71;
 }
 .field small {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
 }
 .field textarea {
@@ -913,7 +913,7 @@ main#main-content {
   min-height: 80px;
 }
 .field input[type='file'] {
-  font-size: 11px;
+  font-size: 12px;
 }
 .form-grid {
   display: grid;
@@ -1029,7 +1029,7 @@ main#main-content {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 10px;
+  font-size: 12px;
   color: var(--muted);
   white-space: nowrap;
   flex: 1;
@@ -1041,7 +1041,7 @@ main#main-content {
   display: grid;
   place-items: center;
   border-radius: 50%;
-  font-size: 10px;
+  font-size: 12px;
 }
 .progress-track .done {
   color: #25664b;
@@ -1104,7 +1104,7 @@ main#main-content {
   margin-bottom: 25px;
 }
 .save-bar > span {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
   display: flex;
   gap: 7px;
@@ -1173,7 +1173,7 @@ main#main-content {
   margin: 20px 0;
 }
 .summary-grid dt {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
   margin-bottom: 5px;
 }
@@ -1194,7 +1194,7 @@ main#main-content {
   font-size: 12px;
 }
 .traveller-summary > div > span:last-child {
-  font-size: 11px;
+  font-size: 12px;
   margin-left: auto;
   color: var(--muted);
 }
@@ -1206,7 +1206,7 @@ main#main-content {
   color: #4e6e53;
   display: grid;
   place-items: center;
-  font-size: 11px;
+  font-size: 12px;
 }
 .timeline-item {
   display: flex;
@@ -1229,7 +1229,7 @@ main#main-content {
 .timeline-dot {
   width: 23px;
   height: 23px;
-  border: 1px solid #d3dfcc;
+  border: 1px solid #7c9186;
   border-radius: 50%;
   flex-shrink: 0;
   margin-top: 2px;
@@ -1248,13 +1248,6 @@ main#main-content {
   font-size: 12px;
   margin: 6px 0 0;
 }
-.status-note > svg {
-  color: #4a8061;
-  margin-bottom: 14px;
-}
-.status-note p {
-  font-size: 12px;
-}
 .activity > div {
   display: flex;
   gap: 9px;
@@ -1262,13 +1255,13 @@ main#main-content {
 .activity-dot {
   width: 5px;
   height: 5px;
-  background: #abc0a4;
+  background: #7c9186;
   border-radius: 50%;
   margin-top: 8px;
   flex-shrink: 0;
 }
 .activity p {
-  font-size: 11px;
+  font-size: 12px;
   margin-bottom: 14px;
 }
 .activity p strong {
@@ -1278,7 +1271,7 @@ main#main-content {
 .activity small {
   display: block;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 12px;
   margin-top: 4px;
 }
 .insurer-choices {
@@ -1315,7 +1308,7 @@ main#main-content {
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  border: 1px solid #aebdb6;
+  border: 1px solid #7c9186;
   border-radius: 8px;
   padding: 12px;
   margin: 10px 0;
@@ -1391,7 +1384,7 @@ main#main-content {
   align-items: center;
   gap: 6px;
   padding: 6px 10px;
-  border: 1px solid #aebdb6;
+  border: 1px solid #7c9186;
   border-radius: 8px;
   cursor: pointer;
 }
@@ -1419,7 +1412,7 @@ main#main-content {
   flex-direction: column;
 }
 .plan-card .eyebrow {
-  font-size: 10px;
+  font-size: 12px;
   letter-spacing: 1px;
 }
 .plan-card h3 {
@@ -1427,7 +1420,7 @@ main#main-content {
   margin: 0 0 6px;
 }
 .plan-card p {
-  font-size: 11px;
+  font-size: 12px;
 }
 .plan-price {
   font-size: 21px;
@@ -1436,7 +1429,7 @@ main#main-content {
 }
 .plan-price small {
   display: block;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 400;
   color: var(--muted);
 }
@@ -1446,7 +1439,7 @@ main#main-content {
   margin: 0 0 15px;
 }
 .plan-card li {
-  font-size: 11px;
+  font-size: 12px;
   display: flex;
   gap: 6px;
   align-items: center;
@@ -1456,7 +1449,7 @@ main#main-content {
   color: #4e6e53;
 }
 .plan-card details {
-  font-size: 11px;
+  font-size: 12px;
   margin-bottom: 18px;
 }
 .plan-card summary {
@@ -1464,7 +1457,7 @@ main#main-content {
   min-height: 30px;
 }
 .plan-card .button {
-  font-size: 11px;
+  font-size: 12px;
   margin-top: auto;
 }
 .quote-total {
@@ -1483,7 +1476,7 @@ main#main-content {
   font-weight: 600;
 }
 .purchase-panel > .muted {
-  font-size: 11px;
+  font-size: 12px;
 }
 .simulation-controls {
   padding-top: 18px;
@@ -1499,7 +1492,7 @@ main#main-content {
   font-size: 12px;
 }
 .simulation-controls .button {
-  font-size: 11px;
+  font-size: 12px;
 }
 .review-queue-row {
   display: flex;
@@ -1538,7 +1531,7 @@ main#main-content {
 }
 .review-travellers > div > span {
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 .licence-status {
   font-size: 12px;
@@ -1560,7 +1553,7 @@ main#main-content {
   font-size: 12px;
 }
 .review-day small {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
 }
 .decision-panel {
@@ -1669,7 +1662,7 @@ main#main-content {
 .welcome-footer {
   display: flex;
   justify-content: space-between;
-  font-size: 10px;
+  font-size: 12px;
   color: var(--muted);
 }
 .profile-form {
@@ -1796,7 +1789,7 @@ main#main-content {
     display: none;
   }
   .application-row .badge {
-    font-size: 10px;
+    font-size: 12px;
   }
   .account-switch {
     max-width: 160px;
@@ -1864,7 +1857,7 @@ main#main-content {
     padding: 7px 22px;
   }
   .topbar > div {
-    font-size: 10px;
+    font-size: 12px;
   }
   .detail-layout {
     grid-template-columns: minmax(0, 1fr) 260px;
@@ -1876,7 +1869,7 @@ main#main-content {
     font-size: 31px;
   }
   .app-footer {
-    font-size: 10px;
+    font-size: 12px;
   }
   .welcome-grid {
     gap: 5vw;
@@ -1896,7 +1889,7 @@ main#main-content {
     font-size: 21px;
   }
   .sidebar nav a {
-    font-size: 11px;
+    font-size: 12px;
     padding: 7px 9px;
     gap: 7px;
   }
@@ -1924,23 +1917,23 @@ main#main-content {
   }
   .account-switch {
     max-width: 170px;
-    font-size: 10px;
+    font-size: 12px;
     padding: 8px;
   }
   .language-button {
-    font-size: 11px;
+    font-size: 12px;
     gap: 5px;
   }
   .demo-strip {
     padding: 8px 18px;
     flex-wrap: wrap;
     gap: 4px 6px;
-    font-size: 10px;
+    font-size: 12px;
   }
   .demo-strip > span:last-child {
     width: 100%;
     margin-left: 11px;
-    font-size: 10px;
+    font-size: 12px;
   }
   .page-heading {
     margin-bottom: 24px;
@@ -1962,7 +1955,7 @@ main#main-content {
     width: 18px;
   }
   .page-heading .eyebrow {
-    font-size: 10px;
+    font-size: 12px;
   }
   main#main-content {
     padding: 28px 18px 22px;
@@ -2025,7 +2018,7 @@ main#main-content {
     width: 16px;
   }
   .stat > div > span {
-    font-size: 10px;
+    font-size: 12px;
     min-height: 25px;
   }
   .stat strong {
@@ -2035,10 +2028,10 @@ main#main-content {
     font-size: 16px;
   }
   .section-title .eyebrow {
-    font-size: 10px;
+    font-size: 12px;
   }
   .text-link {
-    font-size: 11px;
+    font-size: 12px;
   }
   .list-header {
     display: none;
@@ -2056,7 +2049,7 @@ main#main-content {
     font-size: 13px;
   }
   .application-title small {
-    font-size: 10px;
+    font-size: 12px;
   }
   .application-row > svg {
     position: absolute;
@@ -2064,10 +2057,10 @@ main#main-content {
   }
   .application-row .badge {
     margin-left: 49px;
-    font-size: 10px;
+    font-size: 12px;
   }
   .row-dates {
-    font-size: 10px;
+    font-size: 12px;
     display: flex;
     gap: 4px;
     order: 3;
@@ -2075,7 +2068,7 @@ main#main-content {
   }
   .row-dates small {
     margin: 0;
-    font-size: 10px;
+    font-size: 12px;
   }
   .application-title .case-icon {
     width: 36px;
@@ -2098,16 +2091,16 @@ main#main-content {
     font-size: 15px;
   }
   .empty-state p {
-    font-size: 11px;
+    font-size: 12px;
   }
   .empty-state .button {
-    font-size: 11px;
+    font-size: 12px;
   }
   .app-footer {
     padding: 18px;
     flex-direction: column;
     gap: 6px;
-    font-size: 10px;
+    font-size: 12px;
   }
   .detail-layout {
     display: flex;
@@ -2127,7 +2120,7 @@ main#main-content {
   }
   .field > span,
   .field > label {
-    font-size: 11px;
+    font-size: 12px;
   }
   .field input,
   .field textarea,
@@ -2140,7 +2133,7 @@ main#main-content {
     padding: 22px;
   }
   .form-section-title p {
-    font-size: 11px;
+    font-size: 12px;
   }
   .form-section-title h2 {
     font-size: 18px;
@@ -2150,7 +2143,7 @@ main#main-content {
     padding: 12px;
   }
   .progress-track > div {
-    font-size: 10px;
+    font-size: 12px;
   }
   .progress-track > div > span {
     width: 18px;
@@ -2166,7 +2159,7 @@ main#main-content {
     align-items: flex-start;
   }
   .save-bar > span {
-    font-size: 10px;
+    font-size: 12px;
     max-width: 150px;
   }
   .save-bar .button {
@@ -2188,10 +2181,10 @@ main#main-content {
     overflow-wrap: anywhere;
   }
   .traveller-summary strong {
-    font-size: 11px;
+    font-size: 12px;
   }
   .traveller-summary > div > span:last-child {
-    font-size: 10px;
+    font-size: 12px;
   }
   .review-queue-row {
     flex-wrap: wrap;
@@ -2205,7 +2198,7 @@ main#main-content {
   }
   .licence-status {
     align-items: flex-start;
-    font-size: 11px;
+    font-size: 12px;
   }
   .welcome {
     padding: 24px;
@@ -2239,7 +2232,7 @@ main#main-content {
     padding: 26px;
   }
   .welcome-footer {
-    font-size: 10px;
+    font-size: 12px;
     gap: 20px;
     align-items: flex-start;
   }
@@ -2292,4 +2285,85 @@ main#main-content {
   max-width: 100%;
   height: auto;
   align-self: center;
+}
+.status-board h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 17px;
+  margin: 0 0 6px;
+}
+.status-board h2 svg {
+  color: #4a8061;
+}
+.status-board > p {
+  font-size: 12px;
+  margin: 0 0 6px;
+}
+.status-board dl {
+  margin: 0;
+}
+.status-row {
+  display: grid;
+  gap: 6px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+.status-row dt {
+  font-weight: 600;
+  font-size: 13px;
+}
+.status-row dd {
+  margin: 0;
+  display: grid;
+  justify-items: start;
+  gap: 5px;
+}
+.status-row small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.status-next {
+  font-size: 13px;
+}
+.decision-options {
+  border: 0;
+  padding: 0;
+  margin: 0 0 17px;
+  min-width: 0;
+}
+.decision-options legend {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 0;
+}
+.decision-confirm h3 {
+  font-size: 15px;
+  margin: 4px 0 12px;
+}
+.decision-confirm dl {
+  margin: 0;
+  display: grid;
+  gap: 10px;
+}
+.decision-confirm dt {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.decision-confirm dd {
+  margin: 2px 0 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.decision-confirm .button + .button {
+  margin-top: 9px;
+}
+/* Lao glyphs stack vowel and tone marks; keep them at 13px or more and drop Latin tracking/casing. */
+.eyebrow:lang(lo),
+.sidebar nav a span:lang(lo),
+.language-button span:lang(lo) {
+  font-size: 13px;
+  letter-spacing: 0;
+  text-transform: none;
 }

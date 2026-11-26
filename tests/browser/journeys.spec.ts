@@ -86,7 +86,12 @@ test('individual application to demonstration evidence, responsive and accessibl
   await expect(page.getByText('Method: LAO QR')).toBeVisible();
   await page.getByRole('button', { name: 'Simulate successful payment' }).click();
   await page.getByRole('button', { name: 'Run demonstration bind' }).click();
-  await expect(page.getByText('Demo complete', { exact: true })).toBeVisible();
+  await expect(
+    page.locator('.page-heading').getByText('Demo complete', { exact: true }),
+  ).toBeVisible();
+  const statusBoard = page.getByRole('region', { name: 'Where each part stands' });
+  await expect(statusBoard.getByText('Insurer confirmed (demo)', { exact: true })).toBeVisible();
+  await expect(statusBoard.getByText('Payment simulated', { exact: true })).toBeVisible();
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download workflow record' }).click();
   const file = await download;
@@ -1340,11 +1345,21 @@ test('assigned officer returns a snapshot without exposing raw identity fields',
       nodes: v.nodes.map((n) => ({ target: n.target, summary: n.failureSummary })),
     })),
   ).toEqual([]);
-  await page.getByLabel('Outcome', { exact: true }).selectOption('RETURNED');
+  for (const name of [/^Approve demonstration/, /^Request correction/, /^Reject submission/])
+    await expect(page.getByRole('radio', { name })).not.toBeChecked();
   await page
     .getByLabel('Reason', { exact: true })
     .fill('Synthetic correction request: confirm the itinerary.');
-  await page.getByRole('button', { name: 'Record immutable decision' }).click();
+  await page.getByRole('button', { name: 'Review decision' }).click();
+  await expect(page.getByRole('heading', { name: 'Check before recording' })).toHaveCount(0);
+  await page.getByRole('radio', { name: /^Request correction/ }).check();
+  await page.getByRole('button', { name: 'Review decision' }).click();
+  await expect(page.getByRole('heading', { name: 'Check before recording' })).toBeFocused();
+  await expect(page.locator('.decision-confirm dd').first()).toHaveText('Request correction');
+  await page.getByRole('button', { name: 'Change decision' }).click();
+  await expect(page.getByRole('radio', { name: /^Request correction/ })).toBeChecked();
+  await page.getByRole('button', { name: 'Review decision' }).click();
+  await page.getByRole('button', { name: /^Record decision for version/ }).click();
   await expect(
     page.getByText('Decision recorded. Find this version under Decided this stage.'),
   ).toBeVisible();

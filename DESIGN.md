@@ -72,7 +72,7 @@ colors:
   empty-icon-background: '#eef5ec'
   empty-icon-border: '#e5edde'
   field-span-color: '#3e5750'
-  field-input-border: '#d5dfd8'
+  field-input-border: '#7c9186'
   field-input-focus-border-color: '#3b8a71'
   place-picker-border: '#e3e9df'
   small-icon-background: '#eaf3e8'
@@ -88,11 +88,11 @@ colors:
   import-panel-summary-color: '#2c6a53'
   mini-avatar-background: '#edf3e8'
   timeline-item-not-last-child-before-background: '#e1e8da'
-  timeline-dot-border: '#d3dfcc'
+  timeline-dot-border: '#7c9186'
   timeline-dot-complete-background: '#e5f0df'
   status-note-svg-color: '#4a8061'
-  activity-dot-background: '#abc0a4'
-  package-option-border: '#aebdb6'
+  activity-dot-background: '#7c9186'
+  package-option-border: '#7c9186'
   package-option-has-input-checked-background: '#edf7f1'
   roster-example-background: '#f5f8f7'
   insurer-mark-background: '#285b4d'
@@ -244,6 +244,8 @@ Danger (`danger`) is the blocking-error accent. Badges use their existing neutra
 
 The shared stack is Inter Variable with Noto Sans Lao and system fallbacks. Headline, title, body and label tokens above describe the reused scale; smaller metadata and hero-specific variants remain in CSS. Body paragraphs use a more open line height (1.75). Keep Lao glyphs, diacritics and wrapping intact; do not impose Latin tracking or casing on Lao text.
 
+**The 12px Floor Rule (26 November 2026).** No text outside the journey hero and welcome hero is smaller than 12px; the earlier 10px and 11px metadata, hints, badges, eyebrows, buttons and navigation now use 12px. Lao text in eyebrows, navigation and the language toggle is at least 13px with no letter-spacing or forced casing. The two heroes keep their original sizes at the user's request (26 November 2026); that remaining sub-12px hero text is a known open item. The `observed-10px` and `observed-11px` entries above now describe the heroes only.
+
 ## Layout
 
 Desktop uses a left workspace rail and a bounded main region (maximum 1540px), with main padding (37px 42px 32px). Insurance entry uses a 7:3 content/package split; phones stack in reading order. Cards and forms use existing grids rather than a new layout framework.
@@ -262,11 +264,15 @@ Gently curved controls: badges, inputs and buttons use the distinct small radii 
 
 Buttons are clear and dependable: primary for the main task, bordered secondary for alternatives, text/icon controls for compact actions. Keep current hover feedback and disabled busy behavior. Primary height is a minimum, not a fixed clipping box. Focus-visible uses a 3px teal outline with 3px offset.
 
-Fields have visible associated labels, a white surface, fine border and a greener focused border. Hint text stays associated through the house Field component. Errors use alert semantics and actionable text; preserve invalid input for correction.
+Fields have visible associated labels, a white surface, a 1px green-grey border (`#7c9186`, at least 3:1 against white, canvas and selected-option surfaces for WCAG 1.4.11) and a greener focused border. Radio cards, timeline dots and activity dots use the same border tone. Hint text stays associated through the house Field component. Errors use alert semantics and actionable text; preserve invalid input for correction.
 
 Navigation uses the existing active treatment, icons and readable labels. Phone navigation scrolls horizontally rather than hiding destinations. Preserve skip-to-content and keyboard focus.
 
 Badges communicate named states with text and a dot. Notices explain pending, failed or demonstration conditions. A group traveller QR is an opaque authenticated lookup with meaningful alternative text. Its results label insurance and TeleTour separately; this record does not import newer individual-QR behavior from the MVP worktree.
+
+**Status board.** A submitted case's side panel lists each independent part (insurance application, payment, insurer and, for groups, TeleTour review) as its own row: badge, source, time where the record has one, and the next action. It replaces the earlier static "Clear status. Every step." note and applies the Separate Status Rule. The application list still shows one case status per row; a condensed board there needs list-level status data from the API.
+
+**Officer decision.** The outcome is a set of three radio cards with no default, each stating its consequence. "Review decision" opens a check step that repeats the outcome, consequence and reason and moves focus to its heading; only "Record decision for version N" records it, and "Change decision" returns without losing input.
 
 **The Visible Name Rule.** Accessible control names must include their visible wording.
 

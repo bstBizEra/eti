@@ -1,7 +1,29 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ListChecks, ChevronRight, Check, ArrowLeft, FileCheck2 } from 'lucide-react';
 import { api, date, type ReviewPage, type ActionProps } from './lib';
 import { Field, Badge, PageHeading } from './components';
+type Outcome = 'DEMO_APPROVED' | 'RETURNED' | 'REJECTED';
+const outcomeOptions = (role: string): { value: Outcome; title: string; consequence: string }[] => [
+  {
+    value: 'DEMO_APPROVED',
+    title: 'Approve demonstration',
+    consequence:
+      role === 'tourism'
+        ? 'Moves this version to security review. Not an official ministry approval.'
+        : 'Completes officer review of this version. Not an official ministry approval.',
+  },
+  {
+    value: 'RETURNED',
+    title: 'Request correction',
+    consequence:
+      'Returns this version to the applicant to correct and resubmit. Linked insurance issuance stays blocked.',
+  },
+  {
+    value: 'REJECTED',
+    title: 'Reject submission',
+    consequence: 'Ends this version. Linked insurance issuance is blocked.',
+  },
+];
 export function ReviewWorkspace({
   page,
   pageNumber,
@@ -23,12 +45,20 @@ export function ReviewWorkspace({
     [draftReference, setDraftReference] = useState(page.reference),
     [decisionRecorded, setDecisionRecorded] = useState(false),
     [reason, setReason] = useState(''),
-    [outcome, setOutcome] = useState('DEMO_APPROVED');
+    [outcome, setOutcome] = useState<Outcome | ''>(''),
+    [confirming, setConfirming] = useState(false);
+  const confirmHeading = useRef<HTMLHeadingElement>(null);
   const review = reviews.find((r) => r.id === selected);
+  const options = outcomeOptions(me.role);
+  const chosen = options.find((o) => o.value === outcome);
   useEffect(() => {
     setReason('');
-    setOutcome('DEMO_APPROVED');
+    setOutcome('');
+    setConfirming(false);
   }, [selected]);
+  useEffect(() => {
+    if (confirming) confirmHeading.current?.focus();
+  }, [confirming]);
   const decided = review?.decisions.some((d) => d.stage === me.role),
     stageReady =
       me.role === 'tourism' ||
@@ -195,39 +225,96 @@ export function ReviewWorkspace({
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
+                    if (!chosen) return;
+                    if (!confirming) {
+                      setConfirming(true);
+                      return;
+                    }
                     void act(async () => {
                       await api(`/reviews/${review.id}/decisions`, me, 'POST', {
                         snapshotHash: review.snapshotHash,
-                        outcome,
+                        outcome: chosen.value,
                         reason,
                       });
+                      setConfirming(false);
                       if (page.status === 'pending') setDecisionRecorded(true);
                     });
                   }}
                 >
-                  <Field label="Outcome">
-                    <select value={outcome} onChange={(e) => setOutcome(e.target.value)}>
-                      <option value="DEMO_APPROVED">Approve demonstration</option>
-                      <option value="RETURNED">Request correction</option>
-                      <option value="REJECTED">Reject submission</option>
-                    </select>
-                  </Field>
-                  <Field
-                    label="Reason"
-                    hint="Record a clear reason. Do not include raw identity numbers."
-                  >
-                    <textarea
-                      required
-                      minLength={3}
-                      maxLength={500}
-                      rows={5}
-                      value={reason}
-                      onChange={(e) => setReason(e.target.value)}
-                    />
-                  </Field>
-                  <button className="button primary full" disabled={busy}>
-                    Record immutable decision <Check size={16} />
-                  </button>
+                  {confirming && chosen ? (
+                    <div className="decision-confirm">
+                      <h3 ref={confirmHeading} tabIndex={-1}>
+                        Check before recording
+                      </h3>
+                      <dl>
+                        <div>
+                          <dt>Outcome</dt>
+                          <dd>{chosen.title}</dd>
+                        </div>
+                        <div>
+                          <dt>What happens</dt>
+                          <dd>{chosen.consequence}</dd>
+                        </div>
+                        <div>
+                          <dt>Reason</dt>
+                          <dd>{reason}</dd>
+                        </div>
+                      </dl>
+                      <p className="fineprint">
+                        The decision is permanent for version {review.version}. It cannot be edited
+                        after you record it.
+                      </p>
+                      <button className="button primary full" disabled={busy}>
+                        Record decision for version {review.version} <Check size={16} />
+                      </button>
+                      <button
+                        className="button secondary full"
+                        type="button"
+                        disabled={busy}
+                        onClick={() => setConfirming(false)}
+                      >
+                        Change decision
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <fieldset className="decision-options">
+                        <legend>Outcome</legend>
+                        {options.map((o) => (
+                          <label className="package-option" key={o.value}>
+                            <input
+                              type="radio"
+                              name={`outcome-${review.id}`}
+                              value={o.value}
+                              required
+                              checked={outcome === o.value}
+                              onChange={() => setOutcome(o.value)}
+                            />
+                            <span>
+                              <strong>{o.title}</strong>
+                              <small>{o.consequence}</small>
+                            </span>
+                          </label>
+                        ))}
+                      </fieldset>
+                      <Field
+                        label="Reason"
+                        hint="Record a clear reason. Do not include raw identity numbers."
+                      >
+                        <textarea
+                          required
+                          minLength={3}
+                          maxLength={500}
+                          rows={5}
+                          value={reason}
+                          onChange={(e) => setReason(e.target.value)}
+                        />
+                      </Field>
+                      <button className="button primary full" disabled={busy}>
+                        Review decision
+                      </button>
+                    </>
+                  )}
                 </form>
               )}
             </aside>

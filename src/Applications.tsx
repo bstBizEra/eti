@@ -757,12 +757,7 @@ export function ApplicationDetail({
               )}
             </div>
           ) : (
-            <div className="panel status-note">
-              <ShieldCheck />
-              <h3>Clear status. Every step.</h3>
-              <p>Insurance, payment, insurer response and TeleTour review have separate status.</p>
-              <p>Only your insurer can confirm a real policy.</p>
-            </div>
+            <StatusBoard detail={d} />
           )}
           <div className="panel activity">
             <h3>Activity</h3>
@@ -823,6 +818,111 @@ export function ApplicationDetail({
   );
 }
 
+const nextFor: Record<string, string> = {
+  TOURISM_REVIEW: 'Wait for officer review.',
+  SECURITY_REVIEW: 'Wait for officer review.',
+  CORRECTION_REQUIRED: 'Correct the application and submit again.',
+  RETURNED: 'Correct the TeleTour plan and submit again.',
+  REJECTED: 'This version cannot continue.',
+  READY_FOR_QUOTE: 'Accept a quote, then pay.',
+  DEMO_APPROVED: 'Nothing needed.',
+  DEMO_COMPLETE: 'Nothing needed. Demonstration only: no coverage.',
+  DEMO_DECLINED: 'No cover in this demonstration.',
+  BIND_UNKNOWN: 'Wait for the insurer outcome.',
+  NOT_SUBMITTED: 'Submit the TeleTour plan.',
+  PENDING: 'Complete the payment.',
+  SIMULATED_FAILED: 'Try the payment again.',
+  SIMULATED_SUCCEEDED: 'Nothing needed.',
+  PRE_REVIEW_DEMO: 'Wait for insurer pre-review.',
+  SIMULATED_CONFIRMED: 'Nothing needed. Demonstration only: no coverage.',
+  SIMULATED_DECLINED: 'No cover in this demonstration.',
+  SIMULATED_UNKNOWN: 'Wait for the insurer outcome.',
+};
+const when = (value: string) =>
+  new Date(value).toLocaleString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+function StatusBoard({ detail: d }: { detail: CaseDetail }) {
+  const payment = d.payments[0];
+  const latestTourDecision = d.tour?.decisions.reduce<string | null>(
+    (latest, decision) => (!latest || decision.createdAt > latest ? decision.createdAt : latest),
+    null,
+  );
+  const rows: { name: string; status: string; source: string; at?: string | null; next: string }[] =
+    [
+      {
+        name: 'Insurance application',
+        status: d.status,
+        source: 'eTravel case record',
+        at: d.updatedAt,
+        next: nextFor[d.status] ?? 'Nothing needed now.',
+      },
+      {
+        name: 'Payment',
+        status: payment?.status ?? 'NOT_STARTED',
+        source:
+          !payment || payment.synthetic ? 'Payment simulator (demonstration)' : 'Payment provider',
+        next: payment
+          ? (nextFor[payment.status] ?? 'Nothing needed now.')
+          : d.status === 'READY_FOR_QUOTE'
+            ? 'Accept a quote, then pay.'
+            : 'Opens when the application is ready for a quote.',
+      },
+      {
+        name: 'Insurer',
+        status: d.bind?.status ?? d.insurerTask?.status ?? 'NOT_STARTED',
+        source: 'Insurer simulator (demonstration)',
+        next:
+          nextFor[d.bind?.status ?? d.insurerTask?.status ?? ''] ??
+          (payment?.status === 'SIMULATED_SUCCEEDED'
+            ? 'Waiting for the insurer step.'
+            : 'Starts after payment.'),
+      },
+      ...(d.kind === 'group'
+        ? [
+            {
+              name: 'TeleTour review',
+              status: d.tour?.status ?? 'NOT_SUBMITTED',
+              source: 'TeleTour officer review (demonstration)',
+              at: latestTourDecision,
+              next: nextFor[d.tour?.status ?? 'NOT_SUBMITTED'] ?? 'Open TeleTour for details.',
+            },
+          ]
+        : []),
+    ];
+  return (
+    <section className="panel status-board" aria-labelledby="status-board-title">
+      <h2 id="status-board-title">
+        <ShieldCheck size={19} />
+        Where each part stands
+      </h2>
+      <p className="muted">
+        Each part has its own status and source. Only the selected insurer can confirm a real
+        policy.
+      </p>
+      <dl>
+        {rows.map((row) => (
+          <div className="status-row" key={row.name}>
+            <dt>{row.name}</dt>
+            <dd>
+              <Badge value={row.status} />
+              <small>
+                {row.source}
+                {row.at ? ` · updated ${when(row.at)}` : ''}
+              </small>
+              <span className="status-next">
+                <strong>Next:</strong> {row.next}
+              </span>
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
 export function TourDetail({ detail: d, me, busy, act }: ActionProps & { detail: CaseDetail }) {
   const [insurerId, setInsurerId] = useState('demo-a');
   const [productId, setProductId] = useState('gold-demo');
