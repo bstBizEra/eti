@@ -4,6 +4,10 @@ Standalone responsive web is the confirmed first channel. React + TypeScript, Ne
 
 ## Execution
 
+### Design polish pass — 26 November 2026
+
+User scope: Impeccable polish on the same branch before the 14:00 partner demo, preserving the design and both heroes. Files `src/Reviews.tsx`, `src/Applications.tsx`, `src/components.tsx`, `src/lib.ts`, `src/styles.css`, `DESIGN.md`. Fixed: reviewer queue no longer labels an undecided stage "Payment pending" (`AWAITING_DECISION` → "Awaiting your decision"); opening a queued case focuses its heading; error banners name fields in plain words instead of `payload.*` paths; activity entries use status labels in sentence case; licence lines capitalise only the first letter; disabled buttons use `not-allowed`; the phone page-heading action keeps its visible label at 44px and wraps below the title at 320px. Kept deliberately: the progress track's `tabIndex` (scrollable region must be keyboard-reachable). Not in scope: "Demo complete" success tone (design-system decision for the user), Save/Submit consolidation, and the account-switch error race. Checks: typecheck, format:check, `npm test` 61/61, build, `npm run test:browser` 34/34 and Impeccable detector (0 findings) all **PASS**; manual desktop/375px/320px checks on the local fixture with no horizontal overflow.
+
 ### Design critique P1 fixes — 26 November 2026
 
 User scope: fix the three P1 issues from the 26 November Impeccable critique (score 25/40) and keep both heroes unchanged. Base `c4c1762`, branch `design/p1-critique-fixes`; files `src/styles.css`, `src/Reviews.tsx`, `src/Applications.tsx`, `src/lib.ts`, `tests/browser/journeys.spec.ts`, `tests/browser/legacy.spec.ts`, `DESIGN.md`. No backend, migration, contract or dependency change.

@@ -121,6 +121,7 @@ export const label = (value: string) =>
     SIMULATED_CONFIRMED: 'Insurer confirmed (demo)',
     SIMULATED_DECLINED: 'Insurer declined (demo)',
     SIMULATED_UNKNOWN: 'Insurer outcome unknown',
+    AWAITING_DECISION: 'Awaiting your decision',
   })[value] ?? value.replaceAll('_', ' ').toLowerCase();
 export const money = (amount: number, currency: string) =>
   new Intl.NumberFormat('en', { style: 'currency', currency, maximumFractionDigits: 0 }).format(

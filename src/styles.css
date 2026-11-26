@@ -49,7 +49,7 @@ button {
   cursor: pointer;
 }
 button:disabled {
-  cursor: wait;
+  cursor: not-allowed;
   opacity: 0.55;
 }
 input,
@@ -1266,7 +1266,6 @@ main#main-content {
 }
 .activity p strong {
   font-weight: 500;
-  text-transform: capitalize;
 }
 .activity small {
   display: block;
@@ -1539,7 +1538,9 @@ main#main-content {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  text-transform: capitalize;
+}
+.licence-status > span:first-child::first-letter {
+  text-transform: uppercase;
 }
 .review-day {
   border: 1px solid var(--line);
@@ -1938,6 +1939,8 @@ main#main-content {
   .page-heading {
     margin-bottom: 24px;
     align-items: flex-start;
+    flex-wrap: wrap;
+    row-gap: 14px;
   }
   .page-heading h1 {
     font-size: 26px;
@@ -1947,9 +1950,10 @@ main#main-content {
     font-size: 12px;
   }
   .page-heading > .button {
-    font-size: 0;
-    padding: 10px;
-    min-width: 42px;
+    font-size: 13px;
+    padding: 10px 14px;
+    min-height: 44px;
+    white-space: nowrap;
   }
   .page-heading > .button svg {
     width: 18px;

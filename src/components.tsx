@@ -53,6 +53,17 @@ export function Brand() {
     </a>
   );
 }
+const fieldName = (path: string) =>
+  path
+    .replace(/^(tour\.)?payload\./, '')
+    .replace(/(^|\.)([a-zA-Z]+)\.(\d+)(?=\.|$)/g, (_, dot: string, list: string, index: string) => {
+      const singular = list.replace(/ies$/, 'y').replace(/s$/, '');
+      return `${dot}${singular} ${Number(index) + 1}`;
+    })
+    .split('.')
+    .map((part) => part.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase())
+    .map((part, i) => (i === 0 ? part.charAt(0).toUpperCase() + part.slice(1) : part))
+    .join(' · ');
 export function ErrorBox({ error, clear }: { error: ApiError | null; clear: () => void }) {
   return error ? (
     <div className="error-banner" role="alert">
@@ -63,7 +74,8 @@ export function ErrorBox({ error, clear }: { error: ApiError | null; clear: () =
           <ul>
             {error.fields.slice(0, 8).map((e, i) => (
               <li key={i}>
-                {e.path}: {e.message}
+                {e.path ? `${fieldName(e.path)}: ` : ''}
+                {e.message}
               </li>
             ))}
           </ul>

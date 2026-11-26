@@ -802,9 +802,7 @@ export function ApplicationDetail({
               <div key={i}>
                 <span className="activity-dot" />
                 <p>
-                  <strong>
-                    {a.action.replaceAll('.', ' ').replaceAll('demo', 'demonstration')}
-                  </strong>
+                  <strong>{auditLabel(a.action)}</strong>
                   <small>
                     {a.actor} · {new Date(a.createdAt).toLocaleDateString('en-GB')}
                   </small>
@@ -837,6 +835,21 @@ const nextFor: Record<string, string> = {
   SIMULATED_CONFIRMED: 'Nothing needed. Demonstration only: no coverage.',
   SIMULATED_DECLINED: 'No cover in this demonstration.',
   SIMULATED_UNKNOWN: 'Wait for the insurer outcome.',
+};
+const auditLabel = (action: string) => {
+  const text = action
+    .split('.')
+    .map((part) => {
+      const code = part.toUpperCase();
+      const known = label(code);
+      if (known !== code.replaceAll('_', ' ').toLowerCase()) return known;
+      return part
+        .replaceAll('_', ' ')
+        .replace(/\bdemo\b/g, 'demonstration')
+        .replace(/^teletour$/i, 'TeleTour');
+    })
+    .join(' · ');
+  return text.charAt(0).toUpperCase() + text.slice(1);
 };
 const when = (value: string) =>
   new Date(value).toLocaleString('en-GB', {

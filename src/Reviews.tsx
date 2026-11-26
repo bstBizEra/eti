@@ -59,6 +59,10 @@ export function ReviewWorkspace({
   useEffect(() => {
     if (confirming) confirmHeading.current?.focus();
   }, [confirming]);
+  const detailHeading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (selected) detailHeading.current?.focus();
+  }, [selected]);
   const decided = review?.decisions.some((d) => d.stage === me.role),
     stageReady =
       me.role === 'tourism' ||
@@ -122,7 +126,9 @@ export function ReviewWorkspace({
               <span className="eyebrow">
                 {review.reference} · VERSION {review.version}
               </span>
-              <h2>{review.payload.destination}</h2>
+              <h2 ref={detailHeading} tabIndex={-1}>
+                {review.payload.destination}
+              </h2>
               {review.payload.destinationPlace && (
                 <p>
                   Destination: {review.payload.destinationPlace.province.en} /{' '}
@@ -348,7 +354,9 @@ export function ReviewWorkspace({
                     </small>
                   </div>
                   <Badge
-                    value={r.decisions.find((d) => d.stage === me.role)?.outcome ?? 'PENDING'}
+                    value={
+                      r.decisions.find((d) => d.stage === me.role)?.outcome ?? 'AWAITING_DECISION'
+                    }
                   />
                   <ChevronRight size={18} />
                 </button>

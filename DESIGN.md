@@ -274,6 +274,8 @@ Badges communicate named states with text and a dot. Notices explain pending, fa
 
 **Officer decision.** The outcome is a set of three radio cards with no default, each stating its consequence. "Review decision" opens a check step that repeats the outcome, consequence and reason and moves focus to its heading; only "Record decision for version N" records it, and "Change decision" returns without losing input.
 
+**Polish pass (26 November 2026).** The reviewer queue labels an undecided stage "Awaiting your decision" (it previously reused "Payment pending"); opening a queued case moves focus to its heading. Error banners name fields in plain words ("Traveller 1 · name", not `payload.travellers.0.name`). Activity entries use the app's status labels in sentence case. Licence lines capitalise only their first letter. Disabled buttons use the not-allowed cursor rather than the loading cursor. On phones, a page heading's action keeps its visible label ("New application") at a 44px height and wraps below the title when space is short.
+
 **The Visible Name Rule.** Accessible control names must include their visible wording.
 
 Verified hardening: the original checkout now names the brand `eTravel Insurance home` with a real text separator between its words. The language toggle includes its current visible Lao/English wording while retaining the preview qualification. Both states pass the actual label-in-name rule on desktop and mobile; the scoped evidence and remaining unrelated findings are in `audit.md`. CSS and visible presentation are unchanged.
