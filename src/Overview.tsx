@@ -11,7 +11,7 @@ import {
   Compass,
 } from 'lucide-react';
 import type { CaseSummary } from '../shared/contracts';
-import { date, type Me } from './lib';
+import { date, destinationLabel, type Me } from './lib';
 import { Badge, PageHeading } from './components';
 export function Overview({ me, cases, lao }: { me: Me; cases: CaseSummary[]; lao: boolean }) {
   const counts = [
@@ -144,7 +144,7 @@ export function ApplicationList({
                   {c.kind === 'group' ? <UsersRound size={21} /> : <PlaneTakeoff size={21} />}
                 </span>
                 <div>
-                  <strong>{c.destination}</strong>
+                  <strong>{destinationLabel(c.destination)}</strong>
                   <small>
                     {c.reference} · {c.kind === 'group' ? 'Group tour' : 'Individual trip'}
                   </small>

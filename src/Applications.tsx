@@ -24,7 +24,16 @@ import type {
   Traveller,
   FieldError,
 } from '../shared/contracts';
-import { api, ApiError, label, money, date, emptyTraveller, type ActionProps } from './lib';
+import {
+  api,
+  ApiError,
+  label,
+  money,
+  date,
+  destinationLabel,
+  emptyTraveller,
+  type ActionProps,
+} from './lib';
 import { Field, Badge, PageHeading } from './components';
 import { BorderPicker, PlacePicker, useLaoReferences } from './references';
 export function NewApplication({
@@ -42,6 +51,8 @@ export function NewApplication({
   const [entryBorder, setEntryBorder] = useState<Application['entryBorder']>();
   const { catalog, error: referenceError } = useLaoReferences();
   const days = travelDays(startDate, endDate);
+  // Group insurance trips enter the destination in Cover & travellers.
+  const askDestination = me.role === 'customer' || next === 'tour';
   return (
     <>
       <a href={next === 'tour' ? '#tele-tour' : '#applications'} className="back-link">
@@ -65,8 +76,8 @@ export function NewApplication({
           void act(async () => {
             const c = await api<CaseDetail>('/cases', me, 'POST', {
               kind: me.role === 'customer' ? 'individual' : 'group',
-              destination: f.get('destination'),
-              ...(destinationPlace ? { destinationPlace } : {}),
+              ...(askDestination ? { destination: f.get('destination') } : {}),
+              ...(askDestination && destinationPlace ? { destinationPlace } : {}),
               ...(entryPoint.trim() ? { entryPoint: entryPoint.trim() } : {}),
               ...(entryBorder ? { entryBorder } : {}),
               startDate: f.get('startDate'),
@@ -91,31 +102,35 @@ export function NewApplication({
             </p>
           </div>
         </div>
-        <Field label="Destination">
-          <input
-            name="destination"
-            placeholder="e.g. Luang Prabang, Laos"
-            value={destination}
-            onChange={(e) => {
-              setDestination(e.target.value);
-              setDestinationPlace(undefined);
-            }}
-            required
-            minLength={2}
-            maxLength={160}
-          />
-        </Field>
-        <PlacePicker
-          key={destination}
-          title="Destination"
-          catalog={catalog}
-          error={referenceError}
-          value={destinationPlace}
-          onChange={(place) => {
-            setDestinationPlace(place);
-            if (place) setDestination(`${place.village.en}, ${place.province.en}`);
-          }}
-        />
+        {askDestination && (
+          <>
+            <Field label="Destination">
+              <input
+                name="destination"
+                placeholder="e.g. Luang Prabang, Laos"
+                value={destination}
+                onChange={(e) => {
+                  setDestination(e.target.value);
+                  setDestinationPlace(undefined);
+                }}
+                required
+                minLength={2}
+                maxLength={160}
+              />
+            </Field>
+            <PlacePicker
+              key={destination}
+              title="Destination"
+              catalog={catalog}
+              error={referenceError}
+              value={destinationPlace}
+              onChange={(place) => {
+                setDestinationPlace(place);
+                if (place) setDestination(`${place.village.en}, ${place.province.en}`);
+              }}
+            />
+          </>
+        )}
         {next === 'insurance' && (
           <BorderPicker
             title="Planned entry"
@@ -131,8 +146,8 @@ export function NewApplication({
         )}
         {referenceError && (
           <p className="muted" role="status">
-            Place{next === 'insurance' ? ' and border' : ''} references are unavailable. Enter
-            details manually.
+            {askDestination ? `Place${next === 'insurance' ? ' and border' : ''}` : 'Border'}{' '}
+            references are unavailable. Enter details manually.
           </p>
         )}
         <div className="form-grid">
@@ -291,7 +306,7 @@ export function ApplicationDetail({
       </a>
       <PageHeading
         eyebrow={`${d.reference} · VERSION ${d.version}`}
-        title={d.destination}
+        title={destinationLabel(d.destination)}
         subtitle={`${date(d.startDate)} – ${date(d.endDate)} · ${d.kind === 'group' ? 'Group tour' : 'Individual trip'}`}
         action={<Badge value={d.status} />}
       />
@@ -833,13 +848,14 @@ export function TourDetail({ detail: d, me, busy, act }: ActionProps & { detail:
       <PageHeading
         eyebrow={`${d.reference} · GROUP TRIP`}
         title="TeleTour Contract"
-        subtitle={`${d.destination} · ${date(d.startDate)} – ${date(d.endDate)}`}
+        subtitle={`${destinationLabel(d.destination)} · ${date(d.startDate)} – ${date(d.endDate)}`}
         action={<Badge value={d.tour?.status ?? 'NOT_SUBMITTED'} />}
       />
       <div className="panel">
         <h2>Shared trip and traveller roster</h2>
         <p>
-          {d.destination} · {date(d.startDate)} – {date(d.endDate)} · {d.travellerCount} traveller
+          {destinationLabel(d.destination)} · {date(d.startDate)} – {date(d.endDate)} ·{' '}
+          {d.travellerCount} traveller
           {d.travellerCount === 1 ? '' : 's'}
         </p>
         <p className="muted">
@@ -2487,7 +2503,7 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
             <div>
               <dt>Trip and dates</dt>
               <dd>
-                {p.destination} · {date(p.startDate)} – {date(p.endDate)}
+                {destinationLabel(p.destination)} · {date(p.startDate)} – {date(p.endDate)}
                 {p.destinationPlace && (
                   <small>
                     {' '}

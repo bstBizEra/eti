@@ -711,6 +711,26 @@ test('group membership IDs survive draft reorder and bind each QR to the same tr
   assert.equal(checked.teletour.status, 'TOURISM_REVIEW');
 });
 
+test('a group draft may start without a destination; saving and submitting still require one', async () => {
+  const operator = await actor(2),
+    traveller = await actor(1);
+  const { destination: _omitted, ...withoutDestination } = draft('group');
+  const created = (await send(operator, 'post', '/cases', withoutDestination).expect(201)).body;
+  assert.equal(created.destination, '');
+  await send(operator, 'put', `/cases/${created.id}`, {
+    expectedVersion: created.version,
+    payload: created.payload,
+  }).expect(400);
+  const refused = await send(operator, 'post', `/cases/${created.id}/submit`, {
+    expectedVersion: created.version,
+    idempotencyKey: randomUUID(),
+    attested: true,
+  }).expect(422);
+  assert.ok(refused.body.fields.some((f: { path: string }) => f.path === 'destination'));
+  const { destination: _individual, ...individual } = draft();
+  await send(traveller, 'post', '/cases', individual).expect(400);
+  await send(operator, 'post', '/cases', { ...withoutDestination, destination: ' ' }).expect(400);
+});
 test('a full-size group creates one stable QR handle per traveller and a retry creates none', async () => {
   const operator = await actor(2);
   const payload = draft('group');

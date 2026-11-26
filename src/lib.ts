@@ -93,6 +93,8 @@ export async function api<T>(
   }
   return (await response.json()) as T;
 }
+// A group draft can exist before its destination is entered.
+export const destinationLabel = (destination: string) => destination || 'Destination not set';
 export const label = (value: string) =>
   ({
     DRAFT: 'Draft',

@@ -628,7 +628,14 @@ export class Platform {
   }
   async create(ctx: Context, input: unknown) {
     roles(ctx, ['customer', 'preparer', 'submitter']);
-    const p = applicationSchema.parse(input);
+    // A group draft may start before its destination is entered; saving and submitting still require one.
+    const p = (
+      (input as { kind?: unknown } | null)?.kind === 'group'
+        ? applicationSchema.extend({
+            destination: applicationSchema.shape.destination.or(z.literal('')).default(''),
+          })
+        : applicationSchema
+    ).parse(input);
     if (ctx.role === 'customer' && p.kind !== 'individual')
       fail(403, 'ROLE_DENIED', 'Use an operator workspace for group tours.');
     if (ctx.role !== 'customer' && p.kind !== 'group')

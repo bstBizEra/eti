@@ -1079,11 +1079,14 @@ test('insurance and TeleTour form controls reflow with user text spacing at 320p
   await page.goto('/#new');
   await expect(page.getByRole('heading', { name: 'Create a group trip' })).toBeVisible();
   expect(await spacingApplied()).toBe(true);
-  await page.getByLabel('Destination', { exact: true }).fill('Synthetic narrow trip');
+  // Group insurance trips enter the destination in Cover & travellers, not on this form.
+  await expect(page.getByLabel('Destination', { exact: true })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await withinViewport(page.getByRole('button', { name: 'Continue to cover & travellers' }));
   await page.getByRole('button', { name: 'Continue to cover & travellers' }).click();
+  await expect(page.getByRole('heading', { name: 'Destination not set' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Add traveller' })).toBeVisible();
+  await page.getByLabel('Destination', { exact: true }).fill('Synthetic narrow trip');
   await page.getByRole('button', { name: 'Add traveller' }).click();
   await page.getByLabel('Full name', { exact: true }).fill('Synthetic Narrow Traveller');
   await page.getByLabel('Date of birth', { exact: true }).fill('1990-01-01');
