@@ -1,11 +1,26 @@
 import { useId, cloneElement, isValidElement, type ReactElement, type ReactNode } from 'react';
 import { PlaneTakeoff, AlertCircle } from 'lucide-react';
 import { label, ApiError } from './lib';
+// Finished demonstration outcomes are never shown as success: they create no coverage or approval.
+const demoOutcomes = new Set([
+  'DEMO_COMPLETE',
+  'DEMO_APPROVED',
+  'SIMULATED_CONFIRMED',
+  'SIMULATED_SUCCEEDED',
+]);
+const badgeTone = (value: string) =>
+  value === 'DRAFT'
+    ? 'neutral'
+    : value.includes('REJECT') || value.includes('DECLINED') || value.includes('FAILED')
+      ? 'danger'
+      : demoOutcomes.has(value)
+        ? 'demo'
+        : value.includes('COMPLETE') || value.includes('APPROVED')
+          ? 'success'
+          : 'pending';
 export function Badge({ value }: { value: string }) {
   return (
-    <span
-      className={`badge ${value === 'DRAFT' ? 'neutral' : value.includes('REJECT') || value.includes('DECLINED') || value.includes('FAILED') ? 'danger' : value.includes('COMPLETE') || value.includes('APPROVED') ? 'success' : 'pending'}`}
-    >
+    <span className={`badge ${badgeTone(value)}`}>
       <span />
       {label(value)}
     </span>

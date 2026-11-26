@@ -28,6 +28,9 @@ colors:
   badge-neutral-background: '#edf1ef'
   badge-success-color: '#1c6851'
   badge-success-background: '#e2f3e8'
+  badge-demo-color: '#53635c'
+  badge-demo-background: '#edf1ef'
+  badge-demo-outline: '#7c9186'
   badge-danger-color: '#a13027'
   badge-danger-background: '#fbecea'
   notice-background: '#f6f5e9'
@@ -184,9 +187,20 @@ rounded:
   observed-14px: '14px'
   observed-12px: '12px'
 spacing:
-  field-gap: '7px'
-  action-gap: '9px'
-  field-bottom: '17px'
+  2xs: '2px'
+  xs: '4px'
+  6: '6px'
+  sm: '8px'
+  md: '12px'
+  lg: '16px'
+  20: '20px'
+  xl: '24px'
+  2xl: '32px'
+  40: '40px'
+  3xl: '48px'
+  field-gap: '8px'
+  action-gap: '8px'
+  field-bottom: '16px'
   section: '24px'
 components:
   button-primary:
@@ -236,7 +250,7 @@ Deep teal (`primary`) marks actions and active context; deeper teal (`deep-teal`
 
 Ink (`ink`) carries headings and core text; muted green-grey (`muted`) supports descriptions. Canvas, surface and line separate working regions with low visual noise. There is no authored dark palette: current styles retain these colors under dark preference.
 
-Danger (`danger`) is the blocking-error accent. Badges use their existing neutral, pending, success and danger pairs; retain their labels and dots. Colors do not establish the underlying payment, insurance or permit authority.
+Danger (`danger`) is the blocking-error accent. Badges use their neutral, pending, success, danger and demo pairs; retain their labels and dots. **The Demo Tone Rule (26 November 2026, user decision):** finished demonstration outcomes (Demo complete, Demo approved, Insurer confirmed (demo), Payment simulated) use the neutral `demo` tone with a fine outline and a hollow dot, never success green, because they create no coverage or approval. Declined and failed outcomes stay danger. Colors do not establish the underlying payment, insurance or permit authority.
 
 **The Separate Status Rule.** Never collapse insurance and group TeleTour results into one green approval signal.
 
@@ -251,6 +265,8 @@ The shared stack is Inter Variable with Noto Sans Lao and system fallbacks. Head
 Desktop uses a left workspace rail and a bounded main region (maximum 1540px), with main padding (37px 42px 32px). Insurance entry uses a 7:3 content/package split; phones stack in reading order. Cards and forms use existing grids rather than a new layout framework.
 
 Observed breakpoints: wide enhancement at minimum 1450px; compact desktop at maximum 1150px; the sidebar becomes top, horizontally scrolling navigation at maximum 900px; phone stacking at maximum 680px. Preserve keyboard reachability and 320px reflow. Profile and checkout reuse the current house fields, notices and buttons. This checkout has no self-registration screen.
+
+**The Spacing Scale Rule (26 November 2026).** Margins, padding and gaps use the 4px-based scale in frontmatter, exposed as `--space-*` custom properties in `src/styles.css`: 2–8px inside a group, 12–24px between groups, 32–48px between page regions. The journey hero and welcome screen keep their original spacing at the user's request; widths and alignment offsets above 48px are layout dimensions, not spacing steps.
 
 ## Elevation & Depth
 
