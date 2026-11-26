@@ -1486,25 +1486,41 @@ function CoverChoice({
         </p>
       </fieldset>
       <section className="coverage-detail" aria-label="Proposed package coverage details">
-        <h3>{selectedProduct?.name ?? 'Package'} · proposed coverage details</h3>
-        {band ? (
+        <div className="coverage-band">
+          <h3>{selectedProduct?.name ?? 'Package'} · proposed coverage details</h3>
+          {band ? (
+            <>
+              <span className="coverage-eyeline">{selectedProduct!.description}</span>
+              <span className="coverage-eyeline coverage-headline-label">
+                {selectedProduct!.features[0]?.split(': ')[0]}
+              </span>
+              <strong>{selectedProduct!.features[0]?.split(': ')[1] ?? ''}</strong>
+              <span className="coverage-tag">Proposed · not coverage</span>
+            </>
+          ) : (
+            <span className="coverage-eyeline">
+              No proposed demonstration package covers the selected dates.
+            </span>
+          )}
+        </div>
+        {band && (
           <>
-            <p>{selectedProduct!.description}</p>
-            <ul>
-              {selectedProduct!.features.map((feature) => (
-                <li key={feature}>{feature}</li>
-              ))}
-            </ul>
-            <p>
-              <strong>Terms and exclusions:</strong> {selectedProduct!.exclusions}
-            </p>
-            <p className="fineprint">
-              Proposal version {selectedProduct!.termsVersion}. Requested dates are not confirmed
-              cover dates.
+            <dl className="coverage-list">
+              {selectedProduct!.features.slice(1).map((feature) => {
+                const [term, ...rest] = feature.split(': ');
+                return (
+                  <div key={feature}>
+                    <dt>{term}</dt>
+                    <dd>{rest.join(': ') || term}</dd>
+                  </div>
+                );
+              })}
+            </dl>
+            <p className="coverage-terms">
+              <strong>Terms and exclusions:</strong> {selectedProduct!.exclusions} Proposal version{' '}
+              {selectedProduct!.termsVersion}. Requested dates are not confirmed cover dates.
             </p>
           </>
-        ) : (
-          <p>No proposed demonstration package covers the selected dates.</p>
         )}
       </section>
     </div>
