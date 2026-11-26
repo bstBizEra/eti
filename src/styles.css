@@ -28,6 +28,12 @@
   --space-2xl: 32px;
   --space-40: 40px;
   --space-3xl: 48px;
+  /* Motion: fast feedback, routine state changes, one settling sequence. */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --motion-fast: 120ms;
+  --motion-base: 200ms;
+  --motion-settle: 360ms;
+  --motion-rise: 6px;
   font-size: 14px;
 }
 * {
@@ -159,8 +165,13 @@ code {
   min-height: 44px;
   padding: var(--space-md) var(--space-lg);
   transition:
-    background 0.15s,
-    box-shadow 0.15s;
+    background var(--motion-fast) ease-out,
+    border-color var(--motion-fast) ease-out,
+    box-shadow var(--motion-fast) ease-out,
+    transform var(--motion-fast) var(--ease-out);
+}
+.button:active:not(:disabled) {
+  transform: translateY(1px) scale(0.985);
 }
 .button.primary {
   background: var(--brand);
@@ -192,6 +203,7 @@ code {
   justify-content: center;
   border-radius: 7px;
   font-size: 22px;
+  transition: background var(--motion-fast) ease-out;
 }
 .icon-button:hover {
   background: #e9f0ec;
@@ -228,6 +240,10 @@ code {
   font-size: 12px;
   font-weight: 650;
   width: fit-content;
+  transition:
+    color var(--motion-base) ease-out,
+    background var(--motion-base) ease-out,
+    box-shadow var(--motion-base) ease-out;
 }
 .badge > span {
   width: 5px;
@@ -384,6 +400,9 @@ code {
   font-size: 13px;
   font-weight: 550;
   min-height: 46px;
+  transition:
+    background var(--motion-fast) ease-out,
+    color var(--motion-fast) ease-out;
 }
 .sidebar nav a.active {
   background: #e6f0e8;
@@ -920,7 +939,7 @@ main#main-content {
   min-height: 44px;
   width: 100%;
   font-size: 13px;
-  transition: border 0.15s;
+  transition: border-color var(--motion-fast) ease-out;
 }
 .field input:focus,
 .field select:focus,
@@ -1359,6 +1378,9 @@ main#main-content {
   padding: var(--space-md);
   margin: var(--space-md) 0;
   cursor: pointer;
+  transition:
+    border-color var(--motion-fast) ease-out,
+    background var(--motion-fast) ease-out;
 }
 .package-option:has(input:checked),
 .payment-methods label:has(input:checked) {
@@ -2329,12 +2351,90 @@ main#main-content {
     grid-template-columns: 1fr;
   }
 }
+/* Motion. Content is visible by default; these only explain arrivals and changes. */
+.application-row,
+.review-queue-row {
+  transition: background var(--motion-fast) ease-out;
+}
+/* Focal sequence: each independent part of a case settles into place in turn,
+   so the board reads as separate authorities rather than one combined result. */
+.status-board .status-row {
+  animation: status-settle var(--motion-settle) var(--ease-out) both;
+}
+.status-board .status-row:nth-child(2) {
+  animation-delay: 70ms;
+}
+.status-board .status-row:nth-child(3) {
+  animation-delay: 140ms;
+}
+.status-board .status-row:nth-child(n + 4) {
+  animation-delay: 210ms;
+}
+@keyframes status-settle {
+  from {
+    opacity: 0;
+    transform: translateY(var(--motion-rise));
+    clip-path: inset(0 0 40% 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    clip-path: inset(0 0 0 0);
+  }
+}
+/* Arrivals that need attention: the decision check step and blocking errors. */
+.decision-confirm,
+.error-banner {
+  animation: arrive var(--motion-base) var(--ease-out) both;
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(calc(var(--motion-rise) * -1));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+/* Loading text breathes gently so a wait reads as progress, not a stall. */
+.loading,
+.initial-loading {
+  animation: breathe 1.6s ease-in-out infinite;
+}
+@keyframes breathe {
+  50% {
+    opacity: 0.55;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
+  /* Keep color and opacity changes that confirm state; drop movement and loops. */
+  :root {
+    --motion-rise: 0px;
+    --motion-settle: 160ms;
+  }
   *,
   *:before,
   *:after {
     scroll-behavior: auto !important;
-    transition: none !important;
+  }
+  .button:active:not(:disabled) {
+    transform: none;
+  }
+  .status-board .status-row {
+    animation-delay: 0ms !important;
+  }
+  @keyframes status-settle {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  .loading,
+  .initial-loading {
+    animation: none;
   }
 }
 .verification-grid {

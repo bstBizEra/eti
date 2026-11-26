@@ -272,6 +272,8 @@ Observed breakpoints: wide enhancement at minimum 1450px; compact desktop at max
 
 Mostly flat tonal surfaces and fine borders separate content. The primary action has a small shadow; the welcome card has a soft structural shadow. Hero illustration glow is confined to its existing decorative scene. No new ambient layers or motion are implied by documenting them.
 
+**Motion (26 November 2026, user request).** Motion explains arrivals and state changes; content is visible by default. Tokens in `src/styles.css`: `--ease-out` (`cubic-bezier(0.16, 1, 0.3, 1)`), 120ms feedback, 200ms routine change, 360ms settle. The one authored moment is the status board: each independent part settles into place in turn (70ms apart, capped at 210ms), so the board reads as separate authorities, never one combined result. The officer "Check before recording" step and error banners arrive with a short fade from above. Buttons press down slightly; radio cards, navigation, rows, fields and badges ease their color and border changes. Loading text breathes gently while waiting. Under reduced motion, movement, stagger, press and the loading loop are removed; opacity and color changes that confirm state remain.
+
 ## Shapes
 
 Gently curved controls: badges, inputs and buttons use the distinct small radii in frontmatter. Larger hero and verification cards retain their established shapes. Borders are quiet but visible; avoid converting every region into another rounded card.
@@ -305,7 +307,7 @@ Verified hardening: the original checkout now names the brand `eTravel Insurance
 - Do reuse existing components and semantic tokens before adding new UI primitives.
 - Do preserve labels, visible focus and responsive reading order.
 - Do keep demonstration and pending-authority notices visible alongside status.
-- Do honor reduced motion; the current reduced-motion rule disables transitions and smooth scrolling.
+- Do honor reduced motion; the reduced-motion rule removes movement, stagger and loops and disables smooth scrolling, while keeping the color and opacity changes that confirm state.
 
 ### Don't:
 
