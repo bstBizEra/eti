@@ -1,4 +1,6 @@
 import {
+  createContext,
+  useContext,
   useId,
   cloneElement,
   isValidElement,
@@ -34,6 +36,9 @@ export function Badge({ value }: { value: string }) {
     </span>
   );
 }
+/** The language chosen with the header toggle. Text shows in this one language, not both. */
+export const LanguageContext = createContext<'en' | 'lo'>('en');
+export const useLanguage = () => useContext(LanguageContext);
 /** Nationality as a country list (ISO two-letter codes). Neighbouring countries are listed first. */
 export function CountrySelect({
   value,

@@ -1,6 +1,6 @@
 import { useEffect, useState, type Ref } from 'react';
 import type { BorderReference, DestinationPlace, PlaceReference } from '../shared/contracts';
-import { Field } from './components';
+import { Field, useLanguage } from './components';
 
 type PlaceRow = { pid: number; name_lo: string; name_en: string; iso: string };
 type DistrictRow = { did: number; pid: number; name_lo: string; name_en: string };
@@ -42,7 +42,9 @@ export function useLaoReferences() {
   return { catalog, error };
 }
 
-const label = (row: { name_lo: string; name_en: string }) => `${row.name_lo} · ${row.name_en}`;
+// One language at a time: the toggle picks Lao or English names, never both together.
+const nameIn = (lang: 'en' | 'lo', row: { name_lo: string; name_en: string }) =>
+  lang === 'lo' ? row.name_lo : row.name_en;
 const selected = (row: { name_lo: string; name_en: string }, id: number) => ({
   id: String(id),
   lo: row.name_lo,
@@ -86,6 +88,9 @@ export function PlacePicker({
     ((place: DestinationPlace | undefined) => void) | ((place: PlaceReference | undefined) => void);
 }) {
   const onChange = emit as (place: DestinationPlace | undefined) => void;
+  const lang = useLanguage();
+  const lo = lang === 'lo';
+  const label = (row: { name_lo: string; name_en: string }) => nameIn(lang, row);
   const districtLevel = level === 'district';
   const [provinceId, setProvinceId] = useState(value?.province.id ?? '');
   const [districtId, setDistrictId] = useState(value?.district.id ?? '');
@@ -103,8 +108,9 @@ export function PlacePicker({
     <fieldset className="place-picker">
       <legend>{districtLevel ? title : `${title} · Lao administrative location`}</legend>
       <div className="form-grid">
-        <Field label="Province / ແຂວງ">
+        <Field label={lo ? 'ແຂວງ' : 'Province'}>
           <select
+            lang={lang}
             value={provinceId}
             required={required}
             onChange={(e) => {
@@ -113,7 +119,9 @@ export function PlacePicker({
               onChange(undefined);
             }}
           >
-            <option value="">{districtLevel ? 'Select province' : 'Manual / unknown'}</option>
+            <option value="">
+              {districtLevel ? (lo ? 'ເລືອກແຂວງ' : 'Select province') : 'Manual / unknown'}
+            </option>
             {provinces.map((row) => (
               <option key={row.pid} value={row.pid}>
                 {label(row)}
@@ -121,8 +129,9 @@ export function PlacePicker({
             ))}
           </select>
         </Field>
-        <Field label="District / ເມືອງ">
+        <Field label={lo ? 'ເມືອງ' : 'District'}>
           <select
+            lang={lang}
             value={districtId}
             disabled={!provinceId}
             required={!!provinceId}
@@ -141,7 +150,7 @@ export function PlacePicker({
               );
             }}
           >
-            <option value="">Select district</option>
+            <option value="">{lo ? 'ເລືອກເມືອງ' : 'Select district'}</option>
             {districts.map((row) => (
               <option key={row.did} value={row.did}>
                 {label(row)}
@@ -150,8 +159,9 @@ export function PlacePicker({
           </select>
         </Field>
         {!districtLevel && (
-          <Field label="Village / ບ້ານ">
+          <Field label={lo ? 'ບ້ານ' : 'Village'}>
             <select
+              lang={lang}
               value={value?.village?.id ?? ''}
               disabled={!districtId}
               required={!!districtId}
@@ -171,7 +181,7 @@ export function PlacePicker({
                 );
               }}
             >
-              <option value="">Select village</option>
+              <option value="">{lo ? 'ເລືອກບ້ານ' : 'Select village'}</option>
               {villages.map((row) => (
                 <option key={row.vid} value={row.vid}>
                   {label(row)}
@@ -205,11 +215,13 @@ export function BorderPicker({
   inputRef?: Ref<HTMLInputElement>;
   required?: boolean;
 }) {
+  const lang = useLanguage();
   return (
     <div>
       {catalog && (
         <Field label={`${title} · Border of Access`}>
           <select
+            lang={lang}
             value={value?.id ?? ''}
             onChange={(e) => {
               const row = catalog.borders.checkpoints.find(
@@ -233,7 +245,7 @@ export function BorderPicker({
             <option value="">Manual / unknown checkpoint</option>
             {catalog.borders.checkpoints.map((row) => (
               <option key={row.id} value={row.id}>
-                {label(row)} · {row.province_en}
+                {lang === 'lo' ? row.name_lo : `${row.name_en} · ${row.province_en}`}
               </option>
             ))}
           </select>

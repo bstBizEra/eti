@@ -7,8 +7,8 @@ async function chooseDestination(picker: Locator, provinceIndex = 0) {
   const places = await (await picker.page().request.get('/reference/lao-places.json')).json();
   const province = places.provinces[provinceIndex];
   const district = places.districts.find((row: { pid: number }) => row.pid === province.pid);
-  await picker.getByLabel('Province / ແຂວງ').selectOption(String(province.pid));
-  await picker.getByLabel('District / ເມືອງ').selectOption(String(district.did));
+  await picker.getByLabel('Province').selectOption(String(province.pid));
+  await picker.getByLabel('District').selectOption(String(district.did));
   return { province, district };
 }
 
@@ -667,17 +667,15 @@ test('group operator can submit and amend TeleTour on desktop and phone', async 
   const district = placeCatalog.districts.find((row: { pid: number }) => row.pid === province.pid);
   const village = placeCatalog.villages.find((row: { did: number }) => row.did === district.did);
   const stayLocation = tour.locator('.itinerary-day .place-picker').first();
-  await stayLocation.getByLabel('Province / ແຂວງ').selectOption(String(province.pid));
-  await stayLocation.getByLabel('District / ເມືອງ').selectOption(String(district.did));
-  await stayLocation.getByLabel('Village / ບ້ານ').selectOption(String(village.vid));
-  await stayLocation
-    .getByLabel('Province / ແຂວງ')
-    .selectOption(String(placeCatalog.provinces[1].pid));
-  await expect(stayLocation.getByLabel('District / ເມືອງ')).toHaveValue('');
-  await expect(stayLocation.getByLabel('Village / ບ້ານ')).toBeDisabled();
-  await stayLocation.getByLabel('Province / ແຂວງ').selectOption(String(province.pid));
-  await stayLocation.getByLabel('District / ເມືອງ').selectOption(String(district.did));
-  await stayLocation.getByLabel('Village / ບ້ານ').selectOption(String(village.vid));
+  await stayLocation.getByLabel('Province').selectOption(String(province.pid));
+  await stayLocation.getByLabel('District').selectOption(String(district.did));
+  await stayLocation.getByLabel('Village').selectOption(String(village.vid));
+  await stayLocation.getByLabel('Province').selectOption(String(placeCatalog.provinces[1].pid));
+  await expect(stayLocation.getByLabel('District')).toHaveValue('');
+  await expect(stayLocation.getByLabel('Village')).toBeDisabled();
+  await stayLocation.getByLabel('Province').selectOption(String(province.pid));
+  await stayLocation.getByLabel('District').selectOption(String(district.did));
+  await stayLocation.getByLabel('Village').selectOption(String(village.vid));
   await tour.getByRole('button', { name: 'Review TeleTour version' }).click();
   await expect(
     tour.getByText('TEST-CAR-B · valid until 2027-01-01 · 1 seats · 1 assigned'),
@@ -737,9 +735,9 @@ test('group operator can submit and amend TeleTour on desktop and phone', async 
   await page.getByLabel('Planned entry · Border of Access').selectOption('');
   await page.getByLabel('Planned entry checkpoint detail').fill('Revised manual entry');
   const destinationPlace = page.locator('.trip-step-form .place-picker').first();
-  await destinationPlace.getByLabel('Province / ແຂວງ').selectOption(String(province.pid));
-  await destinationPlace.getByLabel('District / ເມືອງ').selectOption(String(district.did));
-  await expect(destinationPlace.getByLabel('Village / ບ້ານ')).toHaveCount(0);
+  await destinationPlace.getByLabel('Province').selectOption(String(province.pid));
+  await destinationPlace.getByLabel('District').selectOption(String(district.did));
+  await expect(destinationPlace.getByLabel('Village')).toHaveCount(0);
   await page.getByRole('button', { name: 'Save draft' }).click();
   await expect(page.getByText('Corrected Group Traveller')).toBeVisible();
   await page.goto('/#tour/' + c.id);
