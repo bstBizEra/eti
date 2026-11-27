@@ -10,7 +10,8 @@ import {
 } from 'react';
 import { PlaneTakeoff, AlertCircle } from 'lucide-react';
 import { label, ApiError } from './lib';
-import { COMMON_COUNTRIES, COUNTRIES, countryName } from './countries';
+import { COMMON_COUNTRIES, countries, countryName } from './countries';
+import { t } from './i18n';
 // Finished demonstration outcomes are never shown as success: they create no coverage or approval.
 const demoOutcomes = new Set([
   'DEMO_COMPLETE',
@@ -48,20 +49,21 @@ export function CountrySelect({
   value: string;
   onChange: (code: string) => void;
 }) {
-  const known = COUNTRIES.some((c) => c.code === value);
+  const all = countries();
+  const known = all.some((c) => c.code === value);
   return (
     <select {...rest} value={value} onChange={(e) => onChange(e.target.value)}>
-      <option value="">Select a country</option>
+      <option value="">{t('Select a country')}</option>
       {value && !known && <option value={value}>{value}</option>}
-      <optgroup label="Neighbouring countries">
+      <optgroup label={t('Neighbouring countries')}>
         {COMMON_COUNTRIES.map((code) => (
           <option key={code} value={code}>
             {countryName(code)} ({code})
           </option>
         ))}
       </optgroup>
-      <optgroup label="All countries">
-        {COUNTRIES.map((c) => (
+      <optgroup label={t('All countries')}>
+        {all.map((c) => (
           <option key={c.code} value={c.code}>
             {c.name} ({c.code})
           </option>
@@ -102,12 +104,12 @@ export function Field({
 }
 export function Brand() {
   return (
-    <a href="#overview" className="brand" aria-label="eTravel Insurance home">
+    <a href="#overview" className="brand" aria-label={t('eTravel Insurance home')}>
       <span className="brand-icon">
         <PlaneTakeoff size={23} />
       </span>
       <span>
-        eTravel <span className="brand-sub">INSURANCE</span>
+        eTravel <span className="brand-sub">{t('INSURANCE')}</span>
       </span>
     </a>
   );
@@ -140,7 +142,7 @@ export function ErrorBox({ error, clear }: { error: ApiError | null; clear: () =
           </ul>
         )}
       </div>
-      <button className="icon-button" onClick={clear} aria-label="Dismiss error">
+      <button className="icon-button" onClick={clear} aria-label={t('Dismiss error')}>
         ×
       </button>
     </div>

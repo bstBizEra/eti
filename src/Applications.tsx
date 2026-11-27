@@ -37,6 +37,7 @@ import {
 } from './lib';
 import { Field, Badge, PageHeading, CountrySelect } from './components';
 import { BorderPicker, PlacePicker, useLaoReferences } from './references';
+import { t } from './i18n';
 const destinationText = (place: { province: { en: string }; district: { en: string } }) =>
   `${place.district.en}, ${place.province.en}`;
 export function NewApplication({
@@ -61,8 +62,8 @@ export function NewApplication({
     next === 'tour' ? (
       form
     ) : (
-      <div className="journey" aria-label="Application steps">
-        <JourneyStep index={0} state="active" open summary="Dates, destination and entry">
+      <div className="journey" aria-label={t('Application steps')}>
+        <JourneyStep index={0} state="active" open summary={t('Dates, destination and entry')}>
           {form}
         </JourneyStep>
         {[1, 2, 3].map((i) => (
@@ -71,7 +72,7 @@ export function NewApplication({
             index={i}
             state="locked"
             open={false}
-            summary="Opens after the step before it"
+            summary={t('Opens after the step before it')}
           />
         ))}
       </div>
@@ -80,15 +81,21 @@ export function NewApplication({
     <>
       <a href={next === 'tour' ? '#tele-tour' : '#applications'} className="back-link">
         <ArrowLeft size={17} />
-        {next === 'tour' ? 'TeleTour cases' : 'All applications'}
+        {next === 'tour' ? t('TeleTour cases') : t('All applications')}
       </a>
       <PageHeading
-        eyebrow="LET’S BEGIN"
-        title={me.role === 'customer' ? 'Start an insurance application' : 'Create a group trip'}
+        eyebrow={t('LET’S BEGIN')}
+        title={
+          me.role === 'customer' ? t('Start an insurance application') : t('Create a group trip')
+        }
         subtitle={
           me.role === 'customer'
-            ? 'Create a trip draft, then add the insured travellers and choose proposed cover. No policy is issued at this step.'
-            : 'Save the shared trip first. Insurance and TeleTour can then proceed separately. No document is issued at this step.'
+            ? t(
+                'Create a trip draft, then add the insured travellers and choose proposed cover. No policy is issued at this step.',
+              )
+            : t(
+                'Save the shared trip first. Insurance and TeleTour can then proceed separately. No document is issued at this step.',
+              )
         }
       />
       {wrapJourney(
@@ -118,11 +125,13 @@ export function NewApplication({
               {me.role === 'customer' ? <PlaneTakeoff /> : <UsersRound />}
             </span>
             <div>
-              <h2>{me.role === 'customer' ? 'Individual travel' : 'Group trip'}</h2>
+              <h2>{me.role === 'customer' ? t('Individual travel') : t('Group trip')}</h2>
               <p>
                 {me.role === 'customer'
-                  ? 'For you and the people travelling with you.'
-                  : 'Start with insurance or TeleTour using one shared trip and traveller roster.'}
+                  ? t('For you and the people travelling with you.')
+                  : t(
+                      'Start with insurance or TeleTour using one shared trip and traveller roster.',
+                    )}
               </p>
             </div>
           </div>
@@ -130,7 +139,7 @@ export function NewApplication({
             <div className="trip-fields">
               {next === 'insurance' && (
                 <BorderPicker
-                  title="Planned entry"
+                  title={t('Planned entry')}
                   catalog={catalog}
                   value={entryBorder}
                   text={entryPoint}
@@ -144,8 +153,8 @@ export function NewApplication({
               {askDestination &&
                 (referenceError ? (
                   <Field
-                    label="Destination"
-                    hint="The place list is unavailable; enter the destination."
+                    label={t('Destination')}
+                    hint={t('The place list is unavailable; enter the destination.')}
                   >
                     <input
                       value={destination}
@@ -159,7 +168,7 @@ export function NewApplication({
                   <PlacePicker
                     level="district"
                     required
-                    title="Destination"
+                    title={t('Destination')}
                     catalog={catalog}
                     error={referenceError}
                     value={destinationPlace}
@@ -172,15 +181,15 @@ export function NewApplication({
               {referenceError && (
                 <p className="muted" role="status">
                   {askDestination ? `Place${next === 'insurance' ? ' and border' : ''}` : 'Border'}{' '}
-                  references are unavailable. Enter details manually.
+                  {t('references are unavailable. Enter details manually.')}
                 </p>
               )}
               <div className="form-grid">
                 <Field
                   label={
                     next === 'tour'
-                      ? 'Planned entry date'
-                      : 'Planned entry date / requested cover start'
+                      ? t('Planned entry date')
+                      : t('Planned entry date / requested cover start')
                   }
                 >
                   <input
@@ -194,8 +203,8 @@ export function NewApplication({
                 <Field
                   label={
                     next === 'tour'
-                      ? 'Planned exit date'
-                      : 'Planned exit date / requested cover end'
+                      ? t('Planned exit date')
+                      : t('Planned exit date / requested cover end')
                   }
                 >
                   <input
@@ -211,10 +220,12 @@ export function NewApplication({
               {next === 'tour' && (
                 <div className="notice" role="status">
                   <strong>
-                    {days ? `${days} travel day${days === 1 ? '' : 's'}` : 'Check travel dates'}
+                    {days
+                      ? `${days} ${t(days === 1 ? 'travel day' : 'travel days')}`
+                      : t('Check travel dates')}
                   </strong>
                   <span>
-                    Use these dates for the shared trip. TeleTour plan and evidence follow.
+                    {t('Use these dates for the shared trip. TeleTour plan and evidence follow.')}
                   </span>
                 </div>
               )}
@@ -223,10 +234,10 @@ export function NewApplication({
           </div>
           <div className="form-actions">
             <a href={next === 'tour' ? '#tele-tour' : '#applications'} className="button secondary">
-              Cancel
+              {t('Cancel')}
             </a>
             <button className="button primary" disabled={busy}>
-              {next === 'tour' ? 'Continue to TeleTour' : 'Continue to cover & travellers'}{' '}
+              {next === 'tour' ? t('Continue to TeleTour') : t('Continue to cover & travellers')}{' '}
               <ChevronRight size={17} />
             </button>
           </div>
@@ -359,42 +370,42 @@ export function ApplicationDetail({
     void act(() => api(`/cases/${d.id}/revise`, me, 'POST', { expectedVersion: d.version }));
   // A draft edits trip details inside step 1; DraftEditor renders its trip fields into this slot.
   const [tripSlot, setTripSlot] = useState<HTMLDivElement | null>(null);
-  const travellers = `${d.travellerCount} traveller${d.travellerCount === 1 ? '' : 's'}`;
+  const travellers = `${d.travellerCount} ${t(d.travellerCount === 1 ? 'traveller' : 'travellers')}`;
   const entryText = shownEntry?.entryBorder?.en ?? shownEntry?.entryPoint;
   const summaries = [
     `${destinationLabel(d.destination)} · ${date(d.startDate)} – ${date(d.endDate)}`,
     d.status === 'DRAFT'
-      ? `${travellers} · draft`
-      : `Submitted version ${d.version} · ${travellers}`,
+      ? `${travellers} · ${t('draft')}`
+      : `${t('Submitted version')} ${d.version} · ${travellers}`,
     q
       ? `${q.productName} · ${money(q.amountMinor, q.currency)} · ${
-          payment ? label(payment.status) : q.acceptedAt ? 'terms accepted' : 'quote ready'
+          payment ? label(payment.status) : t(q.acceptedAt ? 'terms accepted' : 'quote ready')
         }`
       : active < 2
-        ? 'Opens after you submit step 2'
-        : 'Choose cover and get a quote',
+        ? t('Opens after you submit step 2')
+        : t('Choose cover and get a quote'),
     complete
-      ? 'Demonstration ePolicy record · no coverage'
+      ? t('Demonstration ePolicy record · no coverage')
       : d.bind
         ? label(d.bind.status)
         : active < 3
-          ? 'Opens after payment'
-          : 'Insurer outcome pending',
+          ? t('Opens after payment')
+          : t('Insurer outcome pending'),
   ];
   return (
     <>
       <a href="#applications" className="back-link">
         <ArrowLeft size={17} />
-        All applications
+        {t('All applications')}
       </a>
       <PageHeading
-        eyebrow={`${d.reference} · VERSION ${d.version}`}
+        eyebrow={`${d.reference} · ${t('VERSION')} ${d.version}`}
         title={destinationLabel(d.destination)}
-        subtitle={`${date(d.startDate)} – ${date(d.endDate)} · ${d.kind === 'group' ? 'Group tour' : 'Individual trip'}`}
+        subtitle={`${date(d.startDate)} – ${date(d.endDate)} · ${t(d.kind === 'group' ? 'Group tour' : 'Individual trip')}`}
         action={<Badge value={d.status} />}
       />
       <div className="detail-layout">
-        <section className="journey" aria-label="Application steps">
+        <section className="journey" aria-label={t('Application steps')}>
           <JourneyStep
             {...stepProps(0)}
             editable={tripEditable || canRevise}
@@ -406,29 +417,30 @@ export function ApplicationDetail({
               <>
                 <dl className="summary-grid">
                   <div>
-                    <dt>Destination</dt>
+                    <dt>{t('Destination')}</dt>
                     <dd>{destinationLabel(d.destination)}</dd>
                   </div>
                   <div>
-                    <dt>Requested dates</dt>
+                    <dt>{t('Requested dates')}</dt>
                     <dd>
                       {date(d.startDate)} – {date(d.endDate)}
                     </dd>
                   </div>
                   <div>
-                    <dt>Planned entry</dt>
+                    <dt>{t('Planned entry')}</dt>
                     <dd>{entryText ?? 'Not recorded'}</dd>
                   </div>
                   <div>
-                    <dt>Trip type</dt>
-                    <dd>{d.kind === 'group' ? 'Group tour' : 'Individual trip'}</dd>
+                    <dt>{t('Trip type')}</dt>
+                    <dd>{d.kind === 'group' ? t('Group tour') : t('Individual trip')}</dd>
                   </div>
                 </dl>
                 {canRevise ? (
                   <div className="journey-edit">
                     <p className="muted">
-                      This version is submitted and frozen. To change the trip, create a revision;
-                      it opens a new draft before payment.
+                      {t(
+                        'This version is submitted and frozen. To change the trip, create a revision; it opens a new draft before payment.',
+                      )}
                     </p>
                     <button
                       type="button"
@@ -436,13 +448,13 @@ export function ApplicationDetail({
                       disabled={busy}
                       onClick={revise}
                     >
-                      Create a revision to edit
+                      {t('Create a revision to edit')}
                     </button>
                   </div>
                 ) : (
                   d.status !== 'DRAFT' && (
                     <p className="muted">
-                      Paid versions stay frozen. A change needs a new application.
+                      {t('Paid versions stay frozen. A change needs a new application.')}
                     </p>
                   )
                 )}
@@ -454,11 +466,12 @@ export function ApplicationDetail({
               <>
                 {d.tour && !['RETURNED', 'REJECTED'].includes(d.tour.status) ? (
                   <div className="frozen-summary">
-                    <h3>Shared trip and roster frozen</h3>
+                    <h3>{t('Shared trip and roster frozen')}</h3>
                     <p>
-                      TeleTour version {d.tour.version} uses these {d.travellerCount} travellers.
-                      You can submit insurance from this trip while review continues. Shared details
-                      need a versioned amendment before they can change.
+                      {t('TeleTour version')} {d.tour.version} {t('uses these')} {d.travellerCount}{' '}
+                      {t(
+                        'travellers. You can submit insurance from this trip while review continues. Shared details need a versioned amendment before they can change.',
+                      )}
                     </p>
                   </div>
                 ) : (
@@ -475,24 +488,24 @@ export function ApplicationDetail({
                   />
                 )}
                 <div className="journey-checks">
-                  <h3>Application checks</h3>
+                  <h3>{t('Application checks')}</h3>
                   {d.errors.length ? (
                     <ul className="validation-list">
                       {d.errors.map((e, i) => (
                         <li key={i}>
                           <AlertCircle size={16} />
-                          {e.message}
+                          {t(e.message)}
                         </li>
                       ))}
                     </ul>
                   ) : (
                     <p className="success-copy">
                       <Check size={17} />
-                      Your saved draft passes the application checks.
+                      {t('Your saved draft passes the application checks.')}
                     </p>
                   )}
                   <p className="fineprint">
-                    Checks apply to the saved draft. Save your changes before submitting.
+                    {t('Checks apply to the saved draft. Save your changes before submitting.')}
                   </p>
                   {canSubmit && (
                     <>
@@ -502,8 +515,9 @@ export function ApplicationDetail({
                           checked={attested}
                           onChange={(e) => setAttested(e.target.checked)}
                         />
-                        I have checked the traveller details and attest to this synthetic
-                        submission.
+                        {t(
+                          'I have checked the traveller details and attest to this synthetic submission.',
+                        )}
                       </label>
                       <button
                         className="button primary"
@@ -518,7 +532,7 @@ export function ApplicationDetail({
                           )
                         }
                       >
-                        Submit frozen version <ArrowUpRight size={16} />
+                        {t('Submit frozen version')} <ArrowUpRight size={16} />
                       </button>
                     </>
                   )}
@@ -529,33 +543,34 @@ export function ApplicationDetail({
                 <div className="section-title">
                   <h3>
                     <LockKeyhole size={19} />
-                    Submitted version
+                    {t('Submitted version')}
                   </h3>
                   <span className="muted">v{d.version}</span>
                 </div>
                 <p>
-                  This insurance snapshot is frozen. A material change before payment creates a new
-                  draft.
+                  {t(
+                    'This insurance snapshot is frozen. A material change before payment creates a new draft.',
+                  )}
                 </p>
                 <dl className="summary-grid">
                   <div>
-                    <dt>Travellers</dt>
+                    <dt>{t('Travellers')}</dt>
                     <dd>{d.travellerCount}</dd>
                   </div>
                   <div>
-                    <dt>Snapshot</dt>
+                    <dt>{t('Snapshot')}</dt>
                     <dd>
                       <code>{d.snapshotHash?.slice(0, 16)}…</code>
                     </dd>
                   </div>
                 </dl>
                 <div className="traveller-summary">
-                  {d.payload.travellers.map((t, i) => (
+                  {d.payload.travellers.map((person, i) => (
                     <div key={i}>
-                      <span className="mini-avatar">{t.name[0]}</span>
-                      <strong>{t.name}</strong>
+                      <span className="mini-avatar">{person.name[0]}</span>
+                      <strong>{person.name}</strong>
                       <span>
-                        {t.nationality} · ••••{t.documentNumber.slice(-3)}
+                        {person.nationality} · ••••{person.documentNumber.slice(-3)}
                       </span>
                     </div>
                   ))}
@@ -570,7 +585,7 @@ export function ApplicationDetail({
                       )
                     }
                   >
-                    Create a revision
+                    {t('Create a revision')}
                   </button>
                 )}
               </div>
@@ -582,11 +597,11 @@ export function ApplicationDetail({
                 d.status,
               ) && (
                 <div className="journey-block">
-                  <h3>Earlier group review</h3>
+                  <h3>{t('Earlier group review')}</h3>
                   <p className="muted">
-                    This version was submitted under the earlier review-first demonstration flow.
-                    Its assigned decisions must finish or the unpaid version must be revised before
-                    quoting.
+                    {t(
+                      'This version was submitted under the earlier review-first demonstration flow. Its assigned decisions must finish or the unpaid version must be revised before quoting.',
+                    )}
                   </p>
                   {d.decisions.map((decision) => (
                     <p key={decision.stage}>
@@ -600,7 +615,7 @@ export function ApplicationDetail({
               !payment &&
               (!q?.acceptedAt || quoteExpired) && (
                 <div className="journey-block">
-                  <h3>Choose proposed cover</h3>
+                  <h3>{t('Choose proposed cover')}</h3>
                   <CoverChoice
                     startDate={d.startDate}
                     endDate={d.endDate}
@@ -610,11 +625,15 @@ export function ApplicationDetail({
                     productId={productId}
                     onProductChange={setProductId}
                   >
-                    <p>Planned entry: {entryText ?? 'Not recorded'}</p>
                     <p>
-                      Requested cover: {date(d.startDate)} – {date(d.endDate)}
+                      {t('Planned entry:')} {entryText ?? 'Not recorded'}
                     </p>
-                    <p>{d.travellerCount} traveller(s) in the frozen roster.</p>
+                    <p>
+                      {t('Requested cover:')} {date(d.startDate)} – {date(d.endDate)}
+                    </p>
+                    <p>
+                      {d.travellerCount} {t('traveller(s) in the frozen roster.')}
+                    </p>
                   </CoverChoice>
                   <button
                     className="button primary"
@@ -626,8 +645,8 @@ export function ApplicationDetail({
                     }
                   >
                     {quoteExpired
-                      ? 'Request a fresh demonstration quote'
-                      : 'Get demonstration quote'}
+                      ? t('Request a fresh demonstration quote')
+                      : t('Get demonstration quote')}
                   </button>
                 </div>
               )}
@@ -635,27 +654,31 @@ export function ApplicationDetail({
               <div className="journey-block purchase-panel">
                 <h3>{q.productName}</h3>
                 <p className="muted">
-                  {insurers.find((i) => i.id === q.insurerId)?.name ?? 'Legacy demonstration brand'}
+                  {insurerName(insurers.find((i) => i.id === q.insurerId)?.name) ??
+                    t('Legacy demonstration brand')}
                 </p>
                 <div className="quote-total">
-                  <span>Total illustrative premium</span>
+                  <span>{t('Total illustrative premium')}</span>
                   <strong>{money(q.amountMinor, q.currency)}</strong>
                 </div>
                 <p className="muted">
-                  {d.travellerCount} traveller(s) ·{' '}
-                  {money(q.amountMinor / d.travellerCount, q.currency)} per person · requested dates{' '}
-                  {date(d.startDate)} – {date(d.endDate)}.
+                  {d.travellerCount} {t('traveller(s) ·')}{' '}
+                  {money(q.amountMinor / d.travellerCount, q.currency)}{' '}
+                  {t('per person · requested dates')} {date(d.startDate)} – {date(d.endDate)}.
                 </p>
                 <p className="muted">
-                  Expires{' '}
+                  {t('Expires')}{' '}
                   {new Date(q.expiresAt).toLocaleTimeString([], {
                     hour: '2-digit',
                     minute: '2-digit',
                   })}{' '}
-                  · terms {q.termsVersion}. No real cover is offered.
+                  {t('· terms')} {q.termsVersion}
+                  {t('. No real cover is offered.')}
                 </p>
                 {quoteExpired && !payment ? (
-                  <p role="status">This quote has expired. Request a fresh quote to continue.</p>
+                  <p role="status">
+                    {t('This quote has expired. Request a fresh quote to continue.')}
+                  </p>
                 ) : !q.acceptedAt ? (
                   <>
                     <label className="check-label">
@@ -664,8 +687,9 @@ export function ApplicationDetail({
                         checked={accepted}
                         onChange={(e) => setAccepted(e.target.checked)}
                       />
-                      I confirm the listed travellers, selected insurer and package, total, and
-                      sample terms. I understand this is a demonstration without coverage.
+                      {t(
+                        'I confirm the listed travellers, selected insurer and package, total, and sample terms. I understand this is a demonstration without coverage.',
+                      )}
                     </label>
                     <button
                       className="button primary"
@@ -679,13 +703,13 @@ export function ApplicationDetail({
                         )
                       }
                     >
-                      Accept demonstration terms
+                      {t('Accept demonstration terms')}
                     </button>
                   </>
                 ) : !payment ? (
                   <>
                     <fieldset className="payment-methods">
-                      <legend>Choose one payment method · demonstration</legend>
+                      <legend>{t('Choose one payment method · demonstration')}</legend>
                       <label>
                         <input
                           type="radio"
@@ -695,8 +719,8 @@ export function ApplicationDetail({
                           onChange={() => setPaymentMethod('card')}
                         />
                         <span>
-                          <strong>Card</strong>
-                          <small>No card details are collected here.</small>
+                          <strong>{t('Card')}</strong>
+                          <small>{t('No card details are collected here.')}</small>
                         </span>
                       </label>
                       <label>
@@ -708,13 +732,13 @@ export function ApplicationDetail({
                           onChange={() => setPaymentMethod('lao_qr')}
                         />
                         <span>
-                          <strong>Lao QR</strong>
-                          <small>No payable QR is generated.</small>
+                          <strong>{t('Lao QR')}</strong>
+                          <small>{t('No payable QR is generated.')}</small>
                         </span>
                       </label>
                     </fieldset>
                     <p className="muted">
-                      No payable QR is created and no card details are collected.
+                      {t('No payable QR is created and no card details are collected.')}
                     </p>
                     <button
                       className="button primary"
@@ -728,23 +752,23 @@ export function ApplicationDetail({
                         )
                       }
                     >
-                      Create demonstration payment
+                      {t('Create demonstration payment')}
                     </button>
                   </>
                 ) : (
                   <>
                     <Badge value={payment.status} />
                     <p className="muted">
-                      Method:{' '}
+                      {t('Method:')}{' '}
                       {payment.method === 'lao_qr'
                         ? 'LAO QR'
                         : payment.method === 'card'
-                          ? 'Card'
-                          : 'Legacy demonstration'}
+                          ? t('Card')
+                          : t('Legacy demonstration')}
                     </p>
                     {payment.status === 'PENDING' && (
                       <div className="simulation-controls">
-                        <p>No money will move. Choose a test outcome.</p>
+                        <p>{t('No money will move. Choose a test outcome.')}</p>
                         <button
                           className="button primary"
                           disabled={busy}
@@ -756,7 +780,7 @@ export function ApplicationDetail({
                             )
                           }
                         >
-                          Simulate successful payment
+                          {t('Simulate successful payment')}
                         </button>
                         <button
                           className="button secondary"
@@ -769,7 +793,7 @@ export function ApplicationDetail({
                             )
                           }
                         >
-                          Simulate failure
+                          {t('Simulate failure')}
                         </button>
                       </div>
                     )}
@@ -782,14 +806,15 @@ export function ApplicationDetail({
             {q && paid && !d.bind && d.demoBindReady && (
               <div className="journey-block simulation-controls">
                 <p>
-                  Payment is simulated. The selected insurer must confirm before any ePolicy can be
-                  issued. Choose a test outcome.
+                  {t(
+                    'Payment is simulated. The selected insurer must confirm before any ePolicy can be issued. Choose a test outcome.',
+                  )}
                 </p>
-                <Field label="Demonstration insurer outcome">
+                <Field label={t('Demonstration insurer outcome')}>
                   <select value={bindOutcome} onChange={(e) => setBindOutcome(e.target.value)}>
-                    <option value="confirm">Confirm simulation</option>
-                    <option value="decline">Decline simulation</option>
-                    <option value="unknown">Unknown / timed out</option>
+                    <option value="confirm">{t('Confirm simulation')}</option>
+                    <option value="decline">{t('Decline simulation')}</option>
+                    <option value="unknown">{t('Unknown / timed out')}</option>
                   </select>
                 </Field>
                 <button
@@ -805,7 +830,7 @@ export function ApplicationDetail({
                     )
                   }
                 >
-                  Run demonstration bind
+                  {t('Run demonstration bind')}
                 </button>
               </div>
             )}
@@ -813,44 +838,52 @@ export function ApplicationDetail({
               <div className="notice">
                 <strong>{label(d.bind.status)}</strong>
                 <span>
-                  Simulation results provide no insurance coverage. A real policy requires
-                  authoritative insurer confirmation.
+                  {t(
+                    'Simulation results provide no insurance coverage. A real policy requires authoritative insurer confirmation.',
+                  )}
                 </span>
               </div>
             )}
             {q && d.kind === 'group' && d.provisional && !d.bind && (
               <div className="notice" role="status">
-                <strong>Payment simulated · ePolicy issuance pending</strong>
+                <strong>{t('Payment simulated · ePolicy issuance pending')}</strong>
                 <span>
-                  eTI provisional confirmation. Case reference {d.reference}. No insurer policy
-                  number or ePolicy is available yet; this is not coverage.{' '}
+                  {t('eTI provisional confirmation. Case reference')} {d.reference}
+                  {t(
+                    '. No insurer policy number or ePolicy is available yet; this is not coverage.',
+                  )}{' '}
                   {d.insurerTask
-                    ? 'Insurer pre-review is queued in the local portal. External email is not connected.'
-                    : 'Insurer pre-review is not assigned yet.'}{' '}
+                    ? t(
+                        'Insurer pre-review is queued in the local portal. External email is not connected.',
+                      )
+                    : t('Insurer pre-review is not assigned yet.')}{' '}
                   {d.tour && ['RETURNED', 'REJECTED'].includes(d.tour.status)
-                    ? 'TeleTour needs correction or has been rejected. Insurance issuance is blocked; payment cancellation or refund needs a separate assessment.'
-                    : 'You can continue TeleTour while review is pending.'}
+                    ? t(
+                        'TeleTour needs correction or has been rejected. Insurance issuance is blocked; payment cancellation or refund needs a separate assessment.',
+                      )
+                    : t('You can continue TeleTour while review is pending.')}
                 </span>
               </div>
             )}
             {d.kind === 'individual' && paid && !d.bind && (
               <div className="notice" role="status">
-                <strong>Payment simulated · ePolicy issuance pending</strong>
+                <strong>{t('Payment simulated · ePolicy issuance pending')}</strong>
                 <span>
-                  No insurer policy number or ePolicy is available. This demonstration does not
-                  establish coverage.
+                  {t(
+                    'No insurer policy number or ePolicy is available. This demonstration does not establish coverage.',
+                  )}
                 </span>
               </div>
             )}
             {complete && (
               <div className="journey-block epolicy-record">
                 <Badge value={d.status} />
-                <h3>Demonstration ePolicy record</h3>
+                <h3>{t('Demonstration ePolicy record')}</h3>
                 <p className="muted">
-                  Case reference {d.reference} · version {d.version}. This record traces the
-                  simulated workflow. It is not an ePolicy, a policy number or insurance coverage.
-                  Real issuance needs a confirmed bind by the selected insurer and approved eTravel
-                  issuance authority.
+                  {t('Case reference')} {d.reference} {t('· version')} {d.version}
+                  {t(
+                    '. This record traces the simulated workflow. It is not an ePolicy, a policy number or insurance coverage. Real issuance needs a confirmed bind by the selected insurer and approved eTravel issuance authority.',
+                  )}
                 </p>
                 <button
                   className="button secondary"
@@ -870,20 +903,22 @@ export function ApplicationDetail({
                   }
                 >
                   <Download size={17} />
-                  Download workflow record
+                  {t('Download workflow record')}
                 </button>
               </div>
             )}
           </JourneyStep>
           {d.kind === 'group' && (
             <div className="panel">
-              <h2>TeleTour Contract</h2>
+              <h2>{t('TeleTour Contract')}</h2>
               <p>
-                Separate group document · <Badge value={d.tour?.status ?? 'NOT_SUBMITTED'} />
+                {t('Separate group document ·')} <Badge value={d.tour?.status ?? 'NOT_SUBMITTED'} />
               </p>
-              <p className="muted">Use this trip and roster in the parallel TeleTour workflow.</p>
+              <p className="muted">
+                {t('Use this trip and roster in the parallel TeleTour workflow.')}
+              </p>
               <a className="button secondary" href={`#tour/${d.id}`}>
-                Open TeleTour <ArrowUpRight size={16} />
+                {t('Open TeleTour')} <ArrowUpRight size={16} />
               </a>
             </div>
           )}
@@ -892,22 +927,22 @@ export function ApplicationDetail({
         <aside className="case-aside">
           {d.status !== 'DRAFT' && <StatusBoard detail={d} />}
           <div className="panel activity">
-            <h3>Activity</h3>
+            <h3>{t('Activity')}</h3>
             {imports.length > 0 && (
               <>
-                <h3>Manifest previews</h3>
+                <h3>{t('Manifest previews')}</h3>
                 {imports.map((batch) => (
                   <div key={batch.id}>
                     <p>
-                      {batch.sourceKind.toUpperCase()} · {batch.acceptedCount} valid ·{' '}
-                      {batch.errorCount} {batch.errorCount === 1 ? 'error' : 'errors'} ·{' '}
+                      {batch.sourceKind.toUpperCase()} · {batch.acceptedCount} {t('valid ·')}{' '}
+                      {batch.errorCount} {batch.errorCount === 1 ? t('error') : t('errors')} ·{' '}
                       {batch.appliedVersion
                         ? `${batch.selectedSourceRows?.length ?? batch.acceptedCount} applied in draft v${batch.appliedVersion}`
-                        : 'not applied'}
+                        : t('not applied')}
                     </p>
                     {batch.selectedSourceRows && (
                       <details>
-                        <summary>Selected source rows for this import</summary>
+                        <summary>{t('Selected source rows for this import')}</summary>
                         <p className="selected-row-summary">
                           {batch.selectedSourceRows.join(', ')}
                         </p>
@@ -922,11 +957,11 @@ export function ApplicationDetail({
                     disabled={importsBusy}
                     onClick={() => void loadOlderImports()}
                   >
-                    {importsBusy ? 'Loading older previews…' : 'Load older import previews'}
+                    {importsBusy ? t('Loading older previews…') : t('Load older import previews')}
                   </button>
                 )}
                 {importsError && (
-                  <p role="alert">Could not load older import previews. Try again.</p>
+                  <p role="alert">{t('Could not load older import previews. Try again.')}</p>
                 )}
               </>
             )}
@@ -1006,22 +1041,24 @@ function RateCard({ startDate, endDate }: { startDate: string; endDate: string }
         .join(' · ')
     : '';
   return (
-    <aside className="rate-card" aria-label="Proposed packages by cover days">
+    <aside className="rate-card" aria-label={t('Proposed packages by cover days')}>
       <p className="rate-card-status" role="status">
         <strong>
-          {days ? `${days} travel day${days === 1 ? '' : 's'}` : 'Check travel dates'}
+          {days
+            ? `${days} ${t(days === 1 ? 'travel day' : 'travel days')}`
+            : t('Check travel dates')}
         </strong>
         <span>
           {days
             ? prices || 'No proposed package for this duration.'
-            : 'The end date must be on or after the start date.'}
+            : t('The end date must be on or after the start date.')}
         </span>
       </p>
       <table>
-        <caption>Cover days and price per person</caption>
+        <caption>{t('Cover days and price per person')}</caption>
         <thead>
           <tr>
-            <th scope="col">Cover days</th>
+            <th scope="col">{t('Cover days')}</th>
             {products.map((p) => (
               <th scope="col" className="num" key={p.id}>
                 {p.name}
@@ -1036,13 +1073,13 @@ function RateCard({ startDate, endDate }: { startDate: string; endDate: string }
               <tr key={b.minDays} className={current ? 'is-current' : undefined}>
                 <th scope="row">
                   {b.minDays === b.maxDays ? b.minDays : `${b.minDays}–${b.maxDays}`}
-                  {current && <span className="here">Your trip</span>}
+                  {current && <span className="here">{t('Your trip')}</span>}
                 </th>
                 {products.map((p) => {
                   const pb = p.bands.find((x) => x.minDays === b.minDays);
                   return (
                     <td className={pb ? 'num' : 'num unavailable'} key={p.id}>
-                      {pb ? money(pb.amountMinor, p.currency) : 'Not offered'}
+                      {pb ? money(pb.amountMinor, p.currency) : t('Not offered')}
                     </td>
                   );
                 })}
@@ -1051,10 +1088,13 @@ function RateCard({ startDate, endDate }: { startDate: string; endDate: string }
           })}
         </tbody>
       </table>
-      <p className="rate-card-note">Proposed demonstration rates only.</p>
+      <p className="rate-card-note">{t('Proposed demonstration rates only.')}</p>
     </aside>
   );
 }
+// Placeholder insurer names are 'Placeholder insurer X'; translate the words, keep the letter.
+const insurerName = (name?: string) =>
+  name?.replace(/^Placeholder insurer/, t('Placeholder insurer'));
 const JOURNEY_STEPS = ['Trip details', 'Cover & travellers', 'Review & payment', 'ePolicy'];
 type StepState = 'done' | 'active' | 'locked';
 /** One step of the single insurance form. A finished step folds to its summary; locked steps wait. */
@@ -1095,20 +1135,20 @@ function JourneyStep({
           </span>
           <span className="journey-title">
             <span>
-              Step {index + 1} · {JOURNEY_STEPS[index]}
+              {t('Step')} {index + 1} · {t(JOURNEY_STEPS[index])}
             </span>
             {summary && <small>{summary}</small>}
           </span>
           <span className="journey-state">
             {state === 'locked'
-              ? 'Locked'
+              ? t('Locked')
               : state === 'active'
-                ? 'In progress'
+                ? t('In progress')
                 : shown
-                  ? 'Hide'
+                  ? t('Hide')
                   : editable
-                    ? 'Edit'
-                    : 'View'}
+                    ? t('Edit')
+                    : t('View')}
           </span>
         </button>
       </h2>
@@ -1172,24 +1212,25 @@ function StatusBoard({ detail: d }: { detail: CaseDetail }) {
     <section className="panel status-board" aria-labelledby="status-board-title">
       <h2 id="status-board-title">
         <ShieldCheck size={19} />
-        Where each part stands
+        {t('Where each part stands')}
       </h2>
       <p className="muted">
-        Each part has its own status and source. Only the selected insurer can confirm a real
-        policy.
+        {t(
+          'Each part has its own status and source. Only the selected insurer can confirm a real policy.',
+        )}
       </p>
       <dl>
         {rows.map((row) => (
           <div className="status-row" key={row.name}>
-            <dt>{row.name}</dt>
+            <dt>{t(row.name)}</dt>
             <dd>
               <Badge value={row.status} />
               <small>
-                {row.source}
+                {t(row.source)}
                 {row.at ? ` · updated ${when(row.at)}` : ''}
               </small>
               <span className="status-next">
-                <strong>Next:</strong> {row.next}
+                <strong>{t('Next:')}</strong> {t(row.next)}
               </span>
             </dd>
           </div>
@@ -1204,7 +1245,8 @@ export function TourDetail({ detail: d, me, busy, act }: ActionProps & { detail:
   if (d.kind !== 'group') {
     return (
       <div className="panel" role="status">
-        TeleTour is available only for group trips. <a href={`#case/${d.id}`}>Open insurance</a>.
+        {t('TeleTour is available only for group trips.')}{' '}
+        <a href={`#case/${d.id}`}>{t('Open insurance')}</a>.
       </div>
     );
   }
@@ -1218,33 +1260,34 @@ export function TourDetail({ detail: d, me, busy, act }: ActionProps & { detail:
   return (
     <>
       <a href="#tele-tour" className="back-link">
-        <ArrowLeft size={17} /> TeleTour cases
+        <ArrowLeft size={17} /> {t('TeleTour cases')}
       </a>
       <PageHeading
         eyebrow={`${d.reference} · GROUP TRIP`}
-        title="TeleTour Contract"
+        title={t('TeleTour Contract')}
         subtitle={`${destinationLabel(d.destination)} · ${date(d.startDate)} – ${date(d.endDate)}`}
         action={<Badge value={d.tour?.status ?? 'NOT_SUBMITTED'} />}
       />
       <div className="panel">
-        <h2>Shared trip and traveller roster</h2>
+        <h2>{t('Shared trip and traveller roster')}</h2>
         <p>
           {destinationLabel(d.destination)} · {date(d.startDate)} – {date(d.endDate)} ·{' '}
-          {d.travellerCount} traveller
+          {d.travellerCount} {t('traveller')}
           {d.travellerCount === 1 ? '' : 's'}
         </p>
         <p className="muted">
-          These case details are reused by insurance and TeleTour. Each submission freezes its own
-          workflow snapshot; neither snapshot is an issued policy or permit.
+          {t(
+            'These case details are reused by insurance and TeleTour. Each submission freezes its own workflow snapshot; neither snapshot is an issued policy or permit.',
+          )}
         </p>
         <p>
-          Insurance: <Badge value={d.status} />{' '}
-          <a href={`#case/${d.id}`}>Open insurance workflow</a>
+          {t('Insurance:')} <Badge value={d.status} />{' '}
+          <a href={`#case/${d.id}`}>{t('Open insurance workflow')}</a>
         </p>
       </div>
       {sharedEditable && (
         <details className="shared-editor-details" open={d.travellerCount === 0}>
-          <summary>Edit shared trip and travellers</summary>
+          <summary>{t('Edit shared trip and travellers')}</summary>
           <DraftEditor
             key={`${d.id}-${d.version}`}
             detail={d}
@@ -1261,13 +1304,13 @@ export function TourDetail({ detail: d, me, busy, act }: ActionProps & { detail:
       )}
       {d.travellerCount === 0 ? (
         <div className="panel" role="status">
-          Save at least one traveller in the shared roster before submitting TeleTour.
+          {t('Save at least one traveller in the shared roster before submitting TeleTour.')}
         </div>
       ) : tourLocked ? (
         <div className="panel" role="status">
-          This paid or bound group needs reconciliation before another TeleTour version can be
-          submitted. Payment cancellation or refund requires separate assessment. No coverage or
-          permit is established by this demonstration.
+          {t(
+            'This paid or bound group needs reconciliation before another TeleTour version can be submitted. Payment cancellation or refund requires separate assessment. No coverage or permit is established by this demonstration.',
+          )}
         </div>
       ) : !['TOURISM_REVIEW', 'SECURITY_REVIEW', 'CORRECTION_REQUIRED', 'REJECTED'].includes(
           d.status,
@@ -1281,7 +1324,9 @@ export function TourDetail({ detail: d, me, busy, act }: ActionProps & { detail:
         />
       ) : (
         <div className="panel" role="status">
-          This legacy review version must finish or be revised before a new TeleTour submission.
+          {t(
+            'This legacy review version must finish or be revised before a new TeleTour submission.',
+          )}
         </div>
       )}
       <GroupVerification detail={d} me={me} busy={busy} act={act} />
@@ -1305,14 +1350,15 @@ function GroupVerification({ detail: d, me, busy, act }: ActionProps & { detail:
   const names = new Map(d.payload.travellers.map((row) => [row.membershipId, row.name]));
   return (
     <div className="panel" id="verification">
-      <h2>Traveller verification QR</h2>
+      <h2>{t('Traveller verification QR')}</h2>
       <p className="muted">
-        Each traveller has one QR showing separate insurance and TeleTour demonstration statuses.
-        Share only with an authorised person. No real coverage or permit is created.
+        {t(
+          'Each traveller has one QR showing separate insurance and TeleTour demonstration statuses. Share only with an authorised person. No real coverage or permit is created.',
+        )}
       </p>
       <p className="fineprint">
-        Case reference {d.reference}. An insurer policy number appears only after authoritative
-        issuance.
+        {t('Case reference')} {d.reference}
+        {t('. An insurer policy number appears only after authoritative issuance.')}
       </p>
       {d.verification.length < d.travellerCount &&
         (me.role === 'submitter' ? (
@@ -1323,10 +1369,10 @@ function GroupVerification({ detail: d, me, busy, act }: ActionProps & { detail:
               void act(() => api(`/cases/${d.id}/verification-handles`, me, 'POST', {}))
             }
           >
-            Prepare traveller QR
+            {t('Prepare traveller QR')}
           </button>
         ) : (
-          <p>Ask a submitter in this workspace to prepare the traveller QR.</p>
+          <p>{t('Ask a submitter in this workspace to prepare the traveller QR.')}</p>
         ))}
       <div className="verification-grid">
         {d.verification
@@ -1340,19 +1386,19 @@ function GroupVerification({ detail: d, me, busy, act }: ActionProps & { detail:
           ))}
       </div>
       {pages > 1 && (
-        <nav className="page-controls traveller-pages" aria-label="Traveller QR pages">
+        <nav className="page-controls traveller-pages" aria-label={t('Traveller QR pages')}>
           <span className="list-count">
-            Travellers {first + 1}–{Math.min(first + pageSize, d.verification.length)} of{' '}
-            {d.verification.length}
+            {t('Travellers')} {first + 1}–{Math.min(first + pageSize, d.verification.length)}{' '}
+            {t('of')} {d.verification.length}
           </span>
           <select
-            aria-label="Traveller QR page"
+            aria-label={t('Traveller QR page')}
             value={currentPage}
             onChange={(event) => setPage(Number(event.target.value))}
           >
             {Array.from({ length: pages }, (_, index) => (
               <option key={index} value={index}>
-                Page {index + 1} of {pages}
+                {t('Page')} {index + 1} {t('of')} {pages}
               </option>
             ))}
           </select>
@@ -1362,7 +1408,7 @@ function GroupVerification({ detail: d, me, busy, act }: ActionProps & { detail:
             disabled={currentPage === 0}
             onClick={() => setPage(currentPage - 1)}
           >
-            Previous travellers
+            {t('Previous travellers')}
           </button>
           <button
             type="button"
@@ -1370,7 +1416,7 @@ function GroupVerification({ detail: d, me, busy, act }: ActionProps & { detail:
             disabled={currentPage >= pages - 1}
             onClick={() => setPage(currentPage + 1)}
           >
-            Next travellers
+            {t('Next travellers')}
           </button>
         </nav>
       )}
@@ -1394,7 +1440,7 @@ function TravellerQR({ token, name }: { token: string; name: string }) {
     <div className="verification-card">
       <strong>{name}</strong>
       {image && <img src={image} width={208} height={208} alt={`Verification QR for ${name}`} />}
-      <a href={`#verify/${token}`}>Open dual-status verification</a>
+      <a href={`#verify/${token}`}>{t('Open dual-status verification')}</a>
     </div>
   );
 }
@@ -1426,7 +1472,7 @@ function CoverChoice({
       <div className="coverage-inputs">
         {children}
         <fieldset className="insurer-choices">
-          <legend>Choose one insurer · demonstration</legend>
+          <legend>{t('Choose one insurer · demonstration')}</legend>
           {insurers.map((insurer) => (
             <label key={insurer.id}>
               <input
@@ -1439,19 +1485,20 @@ function CoverChoice({
               <span className="insurer-mark" aria-hidden="true">
                 {insurer.mark}
               </span>
-              <span>{insurer.name}</span>
+              <span>{insurerName(insurer.name)}</span>
             </label>
           ))}
         </fieldset>
         <p className="fineprint">
-          A–E are placeholders with the same proposed price and benefits; no insurer offer or logo
-          is approved.
+          {t(
+            'A–E are placeholders with the same proposed price and benefits; no insurer offer or logo is approved.',
+          )}
         </p>
       </div>
       <fieldset className="package-selection">
-        <legend>Choose one package</legend>
+        <legend>{t('Choose one package')}</legend>
         <p className="fineprint">
-          Gold is selected by default. Dates highlight the matching price band.
+          {t('Gold is selected by default. Dates highlight the matching price band.')}
         </p>
         {products.map((product) => {
           const priceBand = bandFor(product.id, startDate, endDate);
@@ -1469,8 +1516,8 @@ function CoverChoice({
                 <strong>{product.name}</strong>
                 <small>
                   {priceBand
-                    ? `${priceBand.minDays}–${priceBand.maxDays} day band · ${money(priceBand.amountMinor, product.currency)} per person`
-                    : 'Unavailable for these dates'}
+                    ? `${priceBand.minDays}–${priceBand.maxDays} ${t('day band ·')} ${money(priceBand.amountMinor, product.currency)} ${t('per person')}`
+                    : t('Unavailable for these dates')}
                 </small>
               </span>
             </label>
@@ -1478,28 +1525,30 @@ function CoverChoice({
         })}
         <p role="status" className="fineprint">
           {days
-            ? `${days} inclusive travel day${days === 1 ? '' : 's'}`
-            : 'Check the entry and exit dates'}
+            ? `${days} ${t(days === 1 ? 'inclusive travel day' : 'inclusive travel days')}`
+            : t('Check the entry and exit dates')}
           {band && travellerCount > 0
             ? ` · Estimated total ${money(band.amountMinor * travellerCount, selectedProduct!.currency)}`
             : ''}
         </p>
       </fieldset>
-      <section className="coverage-detail" aria-label="Proposed package coverage details">
+      <section className="coverage-detail" aria-label={t('Proposed package coverage details')}>
         <div className="coverage-band">
-          <h3>{selectedProduct?.name ?? 'Package'} · proposed coverage details</h3>
+          <h3>
+            {selectedProduct?.name ?? 'Package'} {t('· proposed coverage details')}
+          </h3>
           {band ? (
             <>
-              <span className="coverage-eyeline">{selectedProduct!.description}</span>
+              <span className="coverage-eyeline">{t(selectedProduct!.description)}</span>
               <span className="coverage-eyeline coverage-headline-label">
-                {selectedProduct!.features[0]?.split(': ')[0]}
+                {t(selectedProduct!.features[0] ?? '').split(': ')[0]}
               </span>
-              <strong>{selectedProduct!.features[0]?.split(': ')[1] ?? ''}</strong>
-              <span className="coverage-tag">Proposed · not coverage</span>
+              <strong>{t(selectedProduct!.features[0] ?? '').split(': ')[1] ?? ''}</strong>
+              <span className="coverage-tag">{t('Proposed · not coverage')}</span>
             </>
           ) : (
             <span className="coverage-eyeline">
-              No proposed demonstration package covers the selected dates.
+              {t('No proposed demonstration package covers the selected dates.')}
             </span>
           )}
         </div>
@@ -1507,7 +1556,7 @@ function CoverChoice({
           <>
             <dl className="coverage-list">
               {selectedProduct!.features.slice(1).map((feature) => {
-                const [term, ...rest] = feature.split(': ');
+                const [term, ...rest] = t(feature).split(': ');
                 return (
                   <div key={feature}>
                     <dt>{term}</dt>
@@ -1517,8 +1566,9 @@ function CoverChoice({
               })}
             </dl>
             <p className="coverage-terms">
-              <strong>Terms and exclusions:</strong> {selectedProduct!.exclusions} Proposal version{' '}
-              {selectedProduct!.termsVersion}. Requested dates are not confirmed cover dates.
+              <strong>{t('Terms and exclusions:')}</strong> {t(selectedProduct!.exclusions)}{' '}
+              {t('Proposal version')} {selectedProduct!.termsVersion}
+              {t('. Requested dates are not confirmed cover dates.')}
             </p>
           </>
         )}
@@ -1685,7 +1735,9 @@ function DraftEditor({
     setImportSelection(null);
     setP({
       ...p,
-      travellers: p.travellers.map((t, i) => (i === index ? { ...t, [key]: value } : t)),
+      travellers: p.travellers.map((person, i) =>
+        i === index ? { ...person, [key]: value } : person,
+      ),
     });
   };
   const firstTraveller = travellerPage * travellerPageSize,
@@ -1710,7 +1762,7 @@ function DraftEditor({
     <>
       {workflow === 'insurance' && (
         <BorderPicker
-          title="Planned entry"
+          title={t('Planned entry')}
           catalog={catalog}
           value={p.entryBorder}
           text={p.entryPoint ?? ''}
@@ -1721,7 +1773,10 @@ function DraftEditor({
         />
       )}
       {referenceError ? (
-        <Field label="Destination" hint="The place list is unavailable; enter the destination.">
+        <Field
+          label={t('Destination')}
+          hint={t('The place list is unavailable; enter the destination.')}
+        >
           <input
             required
             minLength={2}
@@ -1736,7 +1791,7 @@ function DraftEditor({
         <PlacePicker
           key={detail.version}
           level="district"
-          title="Destination"
+          title={t('Destination')}
           catalog={catalog}
           error={referenceError}
           value={p.destinationPlace}
@@ -1751,16 +1806,16 @@ function DraftEditor({
       )}
       {referenceError && (
         <p className="muted" role="status">
-          Place{workflow === 'insurance' ? ' and border' : ''} references are unavailable. Enter
-          details manually.
+          Place{workflow === 'insurance' ? ' and border' : ''}{' '}
+          {t('references are unavailable. Enter details manually.')}
         </p>
       )}
       <div className="form-grid">
         <Field
           label={
             workflow === 'tour'
-              ? 'Planned entry date'
-              : 'Planned entry date / requested cover start'
+              ? t('Planned entry date')
+              : t('Planned entry date / requested cover start')
           }
         >
           <input
@@ -1772,7 +1827,9 @@ function DraftEditor({
         </Field>
         <Field
           label={
-            workflow === 'tour' ? 'Planned exit date' : 'Planned exit date / requested cover end'
+            workflow === 'tour'
+              ? t('Planned exit date')
+              : t('Planned exit date / requested cover end')
           }
         >
           <input
@@ -1786,8 +1843,9 @@ function DraftEditor({
       </div>
       {workflow === 'insurance' && (
         <p className="fineprint">
-          Requested dates are not confirmed cover dates. The insurer determines the actual policy
-          period.
+          {t(
+            'Requested dates are not confirmed cover dates. The insurer determines the actual policy period.',
+          )}
         </p>
       )}
     </>
@@ -1837,7 +1895,7 @@ function DraftEditor({
             </div>
             <div className="form-actions">
               <button className="button primary" disabled={busy}>
-                {busy ? 'Saving…' : 'Save trip details'} <Check size={17} />
+                {busy ? t('Saving…') : t('Save trip details')} <Check size={17} />
               </button>
             </div>
           </form>,
@@ -1845,7 +1903,7 @@ function DraftEditor({
         )}
       <form className="draft-editor" onSubmit={save}>
         <div className="panel">
-          <h3 id="trip-and-cover">{tripInStepOne ? 'Cover' : 'Trip and cover'}</h3>
+          <h3 id="trip-and-cover">{tripInStepOne ? t('Cover') : t('Trip and cover')}</h3>
           {workflow === 'insurance' ? (
             <CoverChoice
               startDate={p.startDate}
@@ -1858,8 +1916,9 @@ function DraftEditor({
             >
               {tripInStepOne ? (
                 <p className="muted">
-                  Trip: {destinationLabel(p.destination)} · {date(p.startDate)} – {date(p.endDate)}.
-                  Change it in step 1.
+                  {t('Trip:')} {destinationLabel(p.destination)} · {date(p.startDate)} –{' '}
+                  {date(p.endDate)}
+                  {t('. Change it in step 1.')}
                 </p>
               ) : (
                 tripInputs
@@ -1872,14 +1931,14 @@ function DraftEditor({
         <div className="panel">
           <div className="section-title">
             <div>
-              <h3>Traveller details</h3>
-              <p className="muted">Enter names as they appear on the travel document.</p>
+              <h3>{t('Traveller details')}</h3>
+              <p className="muted">{t('Enter names as they appear on the travel document.')}</p>
             </div>
             <span className="count-pill">{p.travellers.length}</span>
           </div>
           {invalidTraveller && (
             <p id="traveller-error" className="error" role="alert">
-              Traveller {invalidTraveller.index + 1} ·{' '}
+              {t('Traveller')} {invalidTraveller.index + 1} ·{' '}
               {
                 {
                   name: 'Full name',
@@ -1894,21 +1953,21 @@ function DraftEditor({
           {p.travellers.length === 0 && (
             <div className="roster-example">
               <p>
-                <strong>Example only · not saved</strong>
+                <strong>{t('Example only · not saved')}</strong>
               </p>
               <div
                 className="table-scroll"
                 role="region"
-                aria-label="Example traveller table"
+                aria-label={t('Example traveller table')}
                 tabIndex={0}
               >
                 <table>
                   <thead>
                     <tr>
-                      <th>Full name</th>
-                      <th>Nationality</th>
-                      <th>Date of birth</th>
-                      <th>Travel document number</th>
+                      <th>{t('Full name')}</th>
+                      <th>{t('Nationality')}</th>
+                      <th>{t('Date of birth')}</th>
+                      <th>{t('Travel document number')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1925,13 +1984,17 @@ function DraftEditor({
           )}
           {p.travellers
             .slice(firstTraveller, firstTraveller + travellerPageSize)
-            .map((t, offset) => {
+            .map((person, offset) => {
               const i = firstTraveller + offset;
               return (
                 <fieldset className="traveller-form" key={i}>
-                  <legend>Traveller {i + 1}</legend>
+                  <legend>
+                    {t('Traveller')} {i + 1}
+                  </legend>
                   <div className="traveller-heading">
-                    <span className="eyebrow">PERSON {String(i + 1).padStart(2, '0')}</span>
+                    <span className="eyebrow">
+                      {t('PERSON')} {String(i + 1).padStart(2, '0')}
+                    </span>
                     <button
                       type="button"
                       className="icon-button"
@@ -1956,7 +2019,7 @@ function DraftEditor({
                     </button>
                   </div>
                   <div className="form-grid">
-                    <Field label="Full name">
+                    <Field label={t('Full name')}>
                       <input
                         id={`traveller-${i}-name`}
                         aria-describedby={
@@ -1967,11 +2030,11 @@ function DraftEditor({
                         required
                         minLength={2}
                         maxLength={160}
-                        value={t.name}
+                        value={person.name}
                         onChange={(e) => updateTraveller(i, 'name', e.target.value)}
                       />
                     </Field>
-                    <Field label="Nationality">
+                    <Field label={t('Nationality')}>
                       <CountrySelect
                         id={`traveller-${i}-nationality`}
                         aria-describedby={
@@ -1980,11 +2043,11 @@ function DraftEditor({
                             : undefined
                         }
                         required
-                        value={t.nationality.toUpperCase()}
+                        value={person.nationality.toUpperCase()}
                         onChange={(code) => updateTraveller(i, 'nationality', code)}
                       />
                     </Field>
-                    <Field label="Date of birth">
+                    <Field label={t('Date of birth')}>
                       <input
                         id={`traveller-${i}-birthDate`}
                         aria-describedby={
@@ -1994,15 +2057,15 @@ function DraftEditor({
                         }
                         required
                         type="date"
-                        value={t.birthDate}
+                        value={person.birthDate}
                         onChange={(e) => updateTraveller(i, 'birthDate', e.target.value)}
                       />
                     </Field>
                     <Field
-                      label="Travel document number"
+                      label={t('Travel document number')}
                       hint={
                         me.mode === 'demonstration'
-                          ? 'Use a synthetic value such as TEST-001.'
+                          ? t('Use a synthetic value such as TEST-001.')
                           : undefined
                       }
                     >
@@ -2018,7 +2081,7 @@ function DraftEditor({
                         minLength={3}
                         maxLength={40}
                         autoComplete="off"
-                        value={t.documentNumber}
+                        value={person.documentNumber}
                         onChange={(e) => updateTraveller(i, 'documentNumber', e.target.value)}
                       />
                     </Field>
@@ -2027,20 +2090,20 @@ function DraftEditor({
               );
             })}
           {travellerPages > 1 && (
-            <nav className="page-controls traveller-pages" aria-label="Traveller pages">
+            <nav className="page-controls traveller-pages" aria-label={t('Traveller pages')}>
               <span className="list-count">
-                Travellers {firstTraveller + 1}–
-                {Math.min(firstTraveller + travellerPageSize, p.travellers.length)} of{' '}
+                {t('Travellers')} {firstTraveller + 1}–
+                {Math.min(firstTraveller + travellerPageSize, p.travellers.length)} {t('of')}{' '}
                 {p.travellers.length}
               </span>
               <select
-                aria-label="Traveller page"
+                aria-label={t('Traveller page')}
                 value={travellerPage}
                 onChange={(e) => setTravellerPage(Number(e.target.value))}
               >
                 {Array.from({ length: travellerPages }, (_, page) => (
                   <option value={page} key={page}>
-                    Page {page + 1} of {travellerPages}
+                    {t('Page')} {page + 1} {t('of')} {travellerPages}
                   </option>
                 ))}
               </select>
@@ -2050,7 +2113,7 @@ function DraftEditor({
                 disabled={travellerPage === 0}
                 onClick={() => setTravellerPage(travellerPage - 1)}
               >
-                Previous travellers
+                {t('Previous travellers')}
               </button>
               <button
                 type="button"
@@ -2058,7 +2121,7 @@ function DraftEditor({
                 disabled={travellerPage >= travellerPages - 1}
                 onClick={() => setTravellerPage(travellerPage + 1)}
               >
-                Next travellers
+                {t('Next travellers')}
               </button>
             </nav>
           )}
@@ -2076,29 +2139,30 @@ function DraftEditor({
               }}
             >
               <Plus size={17} />
-              Add traveller
+              {t('Add traveller')}
             </button>
             <button type="button" className="text-link" onClick={template}>
-              Download CSV template <Download size={14} />
+              {t('Download CSV template')} <Download size={14} />
             </button>
           </div>
           {(p.kind === 'group' || p.kind === 'individual') && (
             <>
               {preview?.errors.length ? (
                 <p className="error-copy" role="alert">
-                  Manifest preview: {preview.errors[0].message}
+                  {t('Manifest preview:')} {preview.errors[0].message}
                 </p>
               ) : null}
               <details className="import-panel">
                 <summary>
                   <Upload size={16} />
-                  Import a CSV or XLSX manifest
+                  {t('Import a CSV or XLSX manifest')}
                 </summary>
                 <p>
-                  Preview up to 1,000 rows before replacing your draft manifest. Nothing is saved
-                  until you choose Save draft.
+                  {t(
+                    'Preview up to 1,000 rows before replacing your draft manifest. Nothing is saved until you choose Save draft.',
+                  )}
                 </p>
-                <Field label="CSV or XLSX file">
+                <Field label={t('CSV or XLSX file')}>
                   <input
                     type="file"
                     accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -2108,7 +2172,7 @@ function DraftEditor({
                     }}
                   />
                 </Field>
-                <Field label="Or paste CSV">
+                <Field label={t('Or paste CSV')}>
                   <textarea
                     rows={4}
                     value={csv}
@@ -2149,12 +2213,13 @@ function DraftEditor({
                     }, false);
                   }}
                 >
-                  Preview manifest
+                  {t('Preview manifest')}
                 </button>
                 {preview && (
                   <div role="status">
                     <p>
-                      {preview.rows.length} valid rows · {preview.errors.length} errors
+                      {preview.rows.length} {t('valid rows ·')} {preview.errors.length}{' '}
+                      {t('errors')}
                     </p>
                     {preview.errors
                       .slice(errorPage * errorPageSize, (errorPage + 1) * errorPageSize)
@@ -2164,11 +2229,11 @@ function DraftEditor({
                         </p>
                       ))}
                     {preview.errors.length > errorPageSize && (
-                      <nav className="page-controls" aria-label="Manifest error pages">
+                      <nav className="page-controls" aria-label={t('Manifest error pages')}>
                         <span className="list-count">
-                          Errors {errorPage * errorPageSize + 1}–
-                          {Math.min((errorPage + 1) * errorPageSize, preview.errors.length)} of{' '}
-                          {preview.errors.length}
+                          {t('Errors')} {errorPage * errorPageSize + 1}–
+                          {Math.min((errorPage + 1) * errorPageSize, preview.errors.length)}{' '}
+                          {t('of')} {preview.errors.length}
                         </span>
                         <button
                           type="button"
@@ -2176,7 +2241,7 @@ function DraftEditor({
                           disabled={errorPage === 0}
                           onClick={() => setErrorPage(errorPage - 1)}
                         >
-                          Previous errors
+                          {t('Previous errors')}
                         </button>
                         <button
                           type="button"
@@ -2184,7 +2249,7 @@ function DraftEditor({
                           disabled={(errorPage + 1) * errorPageSize >= preview.errors.length}
                           onClick={() => setErrorPage(errorPage + 1)}
                         >
-                          Next errors
+                          {t('Next errors')}
                         </button>
                       </nav>
                     )}
@@ -2206,7 +2271,7 @@ function DraftEditor({
                           )
                         }
                       >
-                        Download error report
+                        {t('Download error report')}
                       </button>
                     )}
                     {preview.rows.length > 0 && preview.errors.length === 0 && (
@@ -2222,7 +2287,7 @@ function DraftEditor({
                           setPreview(null);
                         }}
                       >
-                        Replace draft manifest with these rows
+                        {t('Replace draft manifest with these rows')}
                       </button>
                     )}
                     {preview.rows.length > 0 &&
@@ -2231,10 +2296,11 @@ function DraftEditor({
                       preview.rowProofs?.length === preview.rows.length &&
                       preview.sourceRows?.length === preview.rows.length && (
                         <fieldset className="valid-row-choices">
-                          <legend>Valid rows to apply</legend>
+                          <legend>{t('Valid rows to apply')}</legend>
                           <p>
-                            Choose the valid rows that will replace the draft manifest. Invalid and
-                            unselected rows will stay out.
+                            {t(
+                              'Choose the valid rows that will replace the draft manifest. Invalid and unselected rows will stay out.',
+                            )}
                           </p>
                           {preview.rows
                             .slice(
@@ -2258,18 +2324,21 @@ function DraftEditor({
                                     }
                                   />
                                   <span>
-                                    Source row {preview.sourceRows![index]}: {row.name} ·{' '}
+                                    {t('Source row')} {preview.sourceRows![index]}: {row.name} ·{' '}
                                     {row.nationality}
                                   </span>
                                 </label>
                               );
                             })}
                           {preview.rows.length > travellerPageSize && (
-                            <nav className="page-controls" aria-label="Valid manifest row pages">
+                            <nav
+                              className="page-controls"
+                              aria-label={t('Valid manifest row pages')}
+                            >
                               <span className="list-count">
-                                Valid rows {validPage * travellerPageSize + 1}–
+                                {t('Valid rows')} {validPage * travellerPageSize + 1}–
                                 {Math.min((validPage + 1) * travellerPageSize, preview.rows.length)}{' '}
-                                of {preview.rows.length}
+                                {t('of')} {preview.rows.length}
                               </span>
                               <button
                                 type="button"
@@ -2277,7 +2346,7 @@ function DraftEditor({
                                 disabled={validPage === 0}
                                 onClick={() => setValidPage(validPage - 1)}
                               >
-                                Previous valid rows
+                                {t('Previous valid rows')}
                               </button>
                               <button
                                 type="button"
@@ -2287,7 +2356,7 @@ function DraftEditor({
                                 }
                                 onClick={() => setValidPage(validPage + 1)}
                               >
-                                Next valid rows
+                                {t('Next valid rows')}
                               </button>
                             </nav>
                           )}
@@ -2296,13 +2365,13 @@ function DraftEditor({
                             className="button secondary"
                             onClick={() => setChosenRows(preview.rows.map((_, index) => index))}
                           >
-                            Select all valid rows
+                            {t('Select all valid rows')}
                           </button>
                           <p className="selected-row-summary">
                             Selected source rows ({chosenRows.length}):{' '}
                             {chosenRows.length
                               ? chosenRows.map((index) => preview.sourceRows![index]).join(', ')
-                              : 'None'}
+                              : t('None')}
                           </p>
                           <button
                             type="button"
@@ -2326,7 +2395,8 @@ function DraftEditor({
                               setPreview(null);
                             }}
                           >
-                            Confirm and replace draft with {chosenRows.length} selected valid rows
+                            {t('Confirm and replace draft with')} {chosenRows.length}{' '}
+                            {t('selected valid rows')}
                           </button>
                         </fieldset>
                       )}
@@ -2339,10 +2409,10 @@ function DraftEditor({
         <div className="save-bar">
           <span>
             <LockKeyhole size={14} />
-            Your draft is private to this workspace.
+            {t('Your draft is private to this workspace.')}
           </span>
           <button className="button primary" disabled={busy}>
-            {busy ? 'Saving…' : 'Save draft'} <Check size={17} />
+            {busy ? t('Saving…') : t('Save draft')} <Check size={17} />
           </button>
         </div>
       </form>
@@ -2424,20 +2494,20 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
     vehicleSeats >= p.travellers.length;
   const assignmentPager =
     assignmentPages > 1 ? (
-      <nav className="page-controls traveller-pages" aria-label="Vehicle assignment pages">
+      <nav className="page-controls traveller-pages" aria-label={t('Vehicle assignment pages')}>
         <span className="list-count">
-          Travellers {firstAssignment + 1}–
-          {Math.min(firstAssignment + assignmentPageSize, p.travellers.length)} of{' '}
+          {t('Travellers')} {firstAssignment + 1}–
+          {Math.min(firstAssignment + assignmentPageSize, p.travellers.length)} {t('of')}{' '}
           {p.travellers.length}
         </span>
         <select
-          aria-label="Vehicle assignment page"
+          aria-label={t('Vehicle assignment page')}
           value={assignmentPage}
           onChange={(event) => setAssignmentPage(Number(event.target.value))}
         >
           {Array.from({ length: assignmentPages }, (_, page) => (
             <option key={page} value={page}>
-              Page {page + 1} of {assignmentPages}
+              {t('Page')} {page + 1} {t('of')} {assignmentPages}
             </option>
           ))}
         </select>
@@ -2447,7 +2517,7 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
           disabled={assignmentPage === 0}
           onClick={() => setAssignmentPage(assignmentPage - 1)}
         >
-          Previous travellers
+          {t('Previous travellers')}
         </button>
         <button
           type="button"
@@ -2455,7 +2525,7 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
           disabled={assignmentPage >= assignmentPages - 1}
           onClick={() => setAssignmentPage(assignmentPage + 1)}
         >
-          Next travellers
+          {t('Next travellers')}
         </button>
       </nav>
     ) : null;
@@ -2491,20 +2561,22 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
     <section className="panel" id="teletour">
       <div className="section-title">
         <div>
-          <span className="eyebrow">SEPARATE GROUP WORKFLOW</span>
-          <h2>Plan and evidence</h2>
+          <span className="eyebrow">{t('SEPARATE GROUP WORKFLOW')}</span>
+          <h2>{t('Plan and evidence')}</h2>
         </div>
         <Badge value={tour?.status ?? 'NOT_SUBMITTED'} />
       </div>
       <p className="muted">
-        The shared trip and {p.travellers.length} traveller
-        {p.travellers.length === 1 ? '' : 's'} are reused. Each TeleTour submission creates a
-        separate immutable version. Local reviewer decisions are demonstrations, not government
-        permits.
+        {t('The shared trip and')} {p.travellers.length} {t('traveller')}
+        {p.travellers.length === 1 ? '' : 's'}{' '}
+        {t(
+          'are reused. Each TeleTour submission creates a separate immutable version. Local reviewer decisions are demonstrations, not government permits.',
+        )}
       </p>
       {tour && (
         <p>
-          TeleTour version {tour.version} · snapshot <code>{tour.snapshotHash.slice(0, 16)}…</code>
+          {t('TeleTour version')} {tour.version} {t('· snapshot')}{' '}
+          <code>{tour.snapshotHash.slice(0, 16)}…</code>
         </p>
       )}
       {tour &&
@@ -2512,19 +2584,19 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
           const decision = tour.decisions.find((item) => item.stage === stage);
           return (
             <p key={stage}>
-              {stage === 'tourism' ? 'Tourism' : 'Public security'}:{' '}
+              {stage === 'tourism' ? t('Tourism') : t('Public security')}:{' '}
               {decision ? (
                 <>
                   <Badge value={decision.outcome} /> {decision.reason}
                 </>
               ) : (
-                'Awaiting assigned reviewer'
+                t('Awaiting assigned reviewer')
               )}
             </p>
           );
         })}
       {me.role === 'preparer' && (
-        <p>Only a submitter in this workspace can submit a TeleTour version.</p>
+        <p>{t('Only a submitter in this workspace can submit a TeleTour version.')}</p>
       )}
       {editable && !reviewing && (
         <form
@@ -2535,12 +2607,12 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
         >
           <div className="form-grid">
             {detail.insuranceEntry ? (
-              <Field label="Entry checkpoint · frozen with insurance">
+              <Field label={t('Entry checkpoint · frozen with insurance')}>
                 <input ref={entryInput} readOnly value={p.entryPoint ?? ''} />
               </Field>
             ) : (
               <BorderPicker
-                title="Entry"
+                title={t('Entry')}
                 catalog={catalog}
                 value={p.entryBorder}
                 text={p.entryPoint ?? ''}
@@ -2549,7 +2621,7 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
               />
             )}
             <BorderPicker
-              title="Exit"
+              title={t('Exit')}
               catalog={catalog}
               value={p.exitBorder}
               text={p.exitPoint ?? ''}
@@ -2558,21 +2630,24 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
           </div>
           {referenceError && (
             <p className="muted" role="status">
-              Border references are unavailable. Enter checkpoint details manually.
+              {t('Border references are unavailable. Enter checkpoint details manually.')}
             </p>
           )}
           <div className="notice">
-            <strong>Licence declarations · unverified</strong>
+            <strong>{t('Licence declarations · unverified')}</strong>
             <span>
-              References are checked locally for completeness and dates only. They are not authority
-              verified.
+              {t(
+                'References are checked locally for completeness and dates only. They are not authority verified.',
+              )}
             </span>
           </div>
           {(['companyLicence', 'guideLicence'] as const).map((key) => (
             <fieldset className="licence-form" key={key}>
-              <legend>{key === 'companyLicence' ? 'Company' : 'Guide'} licence</legend>
+              <legend>
+                {key === 'companyLicence' ? t('Company') : t('Guide')} {t('licence')}
+              </legend>
               <div className="form-grid">
-                <Field label="Licence reference">
+                <Field label={t('Licence reference')}>
                   <input
                     required
                     minLength={2}
@@ -2590,7 +2665,7 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
                     }
                   />
                 </Field>
-                <Field label="Valid until">
+                <Field label={t('Valid until')}>
                   <input
                     required
                     type="date"
@@ -2612,13 +2687,14 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
           ))}
           {legacyRoster ? (
             <fieldset className="licence-form">
-              <legend>Legacy vehicle licence</legend>
+              <legend>{t('Legacy vehicle licence')}</legend>
               <p className="muted">
-                This historical roster has no stable traveller IDs. Its single vehicle declaration
-                remains available for an amendment.
+                {t(
+                  'This historical roster has no stable traveller IDs. Its single vehicle declaration remains available for an amendment.',
+                )}
               </p>
               <div className="form-grid">
-                <Field label="Licence reference">
+                <Field label={t('Licence reference')}>
                   <input
                     required
                     minLength={2}
@@ -2636,7 +2712,7 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
                     }
                   />
                 </Field>
-                <Field label="Valid until">
+                <Field label={t('Valid until')}>
                   <input
                     required
                     type="date"
@@ -2653,7 +2729,7 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
                     }
                   />
                 </Field>
-                <Field label="Passenger capacity">
+                <Field label={t('Passenger capacity')}>
                   <input
                     required
                     type="number"
@@ -2678,10 +2754,12 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
             <>
               <div className="section-title">
                 <div>
-                  <h3>Vehicles and traveller assignments</h3>
+                  <h3>{t('Vehicles and traveller assignments')}</h3>
                   <p className="muted">
-                    {assignedCount} of {p.travellers.length} travellers assigned. Each traveller
-                    must have one vehicle; capacity is checked per vehicle.
+                    {assignedCount} {t('of')} {p.travellers.length}{' '}
+                    {t(
+                      'travellers assigned. Each traveller must have one vehicle; capacity is checked per vehicle.',
+                    )}
                   </p>
                 </div>
                 <button
@@ -2697,16 +2775,16 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
                     })
                   }
                 >
-                  Add vehicle
+                  {t('Add vehicle')}
                 </button>
               </div>
               {p.vehicles?.map((vehicle, index) => (
                 <fieldset className="licence-form" key={index}>
                   <legend>
-                    Vehicle {index + 1} · {vehicle.travellerIds.length} assigned
+                    {t('Vehicle')} {index + 1} · {vehicle.travellerIds.length} {t('assigned')}
                   </legend>
                   <div className="form-grid">
-                    <Field label="Licence reference">
+                    <Field label={t('Licence reference')}>
                       <input
                         required
                         minLength={2}
@@ -2722,7 +2800,7 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
                         }
                       />
                     </Field>
-                    <Field label="Valid until">
+                    <Field label={t('Valid until')}>
                       <input
                         required
                         type="date"
@@ -2737,7 +2815,7 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
                         }
                       />
                     </Field>
-                    <Field label="Passenger capacity">
+                    <Field label={t('Passenger capacity')}>
                       <input
                         required
                         type="number"
@@ -2764,7 +2842,7 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
                         setP({ ...p, vehicles: p.vehicles?.filter((_, i) => i !== index) })
                       }
                     >
-                      Remove empty vehicle
+                      {t('Remove empty vehicle')}
                     </button>
                   )}
                 </fieldset>
@@ -2794,12 +2872,13 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
                       );
                     }}
                   >
-                    Redistribute roster and remove unused vehicles
+                    {t('Redistribute roster and remove unused vehicles')}
                   </button>
                   <span className="muted">
-                    {vehicleSeats} seats for {p.travellers.length} travellers. Replaces draft
-                    assignments in roster order and removes vehicles left empty. Review before
-                    submission.
+                    {vehicleSeats} {t('seats for')} {p.travellers.length}{' '}
+                    {t(
+                      'travellers. Replaces draft assignments in roster order and removes vehicles left empty. Review before submission.',
+                    )}
                   </span>
                   <span role="status">{vehicleResult}</span>
                 </div>
@@ -2812,7 +2891,8 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
                     return (
                       <div key={traveller.membershipId ?? index} role="listitem">
                         <span>
-                          {traveller.name} · document ending {traveller.documentNumber.slice(-3)}
+                          {traveller.name} {t('· document ending')}{' '}
+                          {traveller.documentNumber.slice(-3)}
                         </span>
                         <Field label={`Vehicle for traveller ${index + 1}`}>
                           <select
@@ -2838,10 +2918,10 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
                               });
                             }}
                           >
-                            <option value={-1}>Select vehicle</option>
+                            <option value={-1}>{t('Select vehicle')}</option>
                             {p.vehicles?.map((_, i) => (
                               <option key={i} value={i}>
-                                Vehicle {i + 1}
+                                {t('Vehicle')} {i + 1}
                               </option>
                             ))}
                           </select>
@@ -2855,11 +2935,11 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
           )}
           <div className="section-title">
             <div>
-              <h3>Daily travel plan</h3>
-              <p className="muted">Route, meals, stay and shopping for every travel day.</p>
+              <h3>{t('Daily travel plan')}</h3>
+              <p className="muted">{t('Route, meals, stay and shopping for every travel day.')}</p>
             </div>
             <button type="button" className="button secondary" onClick={generateDays}>
-              <CalendarDays size={16} /> Generate days
+              <CalendarDays size={16} /> {t('Generate days')}
             </button>
           </div>
           {p.itinerary.map((day, i) => (
@@ -2869,7 +2949,9 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
                 {(['route', 'meals', 'stay', 'shopping'] as const).map((key) => (
                   <Field
                     key={key}
-                    label={key === 'stay' ? 'Accommodation' : key[0].toUpperCase() + key.slice(1)}
+                    label={
+                      key === 'stay' ? t('Accommodation') : key[0].toUpperCase() + key.slice(1)
+                    }
                   >
                     <input
                       required
@@ -2895,7 +2977,7 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
               </div>
               <PlacePicker
                 key={`${day.date}:${day.stay}`}
-                title="Accommodation location"
+                title={t('Accommodation location')}
                 catalog={catalog}
                 error={referenceError}
                 value={day.stayPlace}
@@ -2919,22 +3001,23 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
             className="button primary"
             disabled={busy || p.itinerary.length !== travelDays(p.startDate, p.endDate)}
           >
-            Review TeleTour version <ArrowUpRight size={16} />
+            {t('Review TeleTour version')} <ArrowUpRight size={16} />
           </button>
         </form>
       )}
       {editable && reviewing && (
         <div role="region" aria-labelledby="tour-review-title">
           <h3 id="tour-review-title" ref={reviewHeading} tabIndex={-1}>
-            Review TeleTour version {(tour?.version ?? 0) + 1}
+            {t('Review TeleTour version')} {(tour?.version ?? 0) + 1}
           </h3>
           <p className="muted">
-            Confirm the shared trip, roster and declared evidence. Submission freezes this version
-            for separate Tourism and Public Security demonstration review.
+            {t(
+              'Confirm the shared trip, roster and declared evidence. Submission freezes this version for separate Tourism and Public Security demonstration review.',
+            )}
           </p>
           <dl className="summary-grid">
             <div>
-              <dt>Trip and dates</dt>
+              <dt>{t('Trip and dates')}</dt>
               <dd>
                 {destinationLabel(p.destination)} · {date(p.startDate)} – {date(p.endDate)}
                 {p.destinationPlace && (
@@ -2947,24 +3030,27 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
               </dd>
             </div>
             <div>
-              <dt>Border of Access · planned entry and exit</dt>
+              <dt>{t('Border of Access · planned entry and exit')}</dt>
               <dd>
                 {p.entryPoint} → {p.exitPoint}
                 {(p.entryBorder || p.exitBorder) && (
                   <small>
                     {' '}
-                    · reference IDs {p.entryBorder?.id ?? 'manual'} → {p.exitBorder?.id ?? 'manual'}
-                    ; catalog only
+                    {t('· reference IDs')} {p.entryBorder?.id ?? 'manual'} →{' '}
+                    {p.exitBorder?.id ?? 'manual'}
+                    {t('; catalog only')}
                   </small>
                 )}
               </dd>
             </div>
           </dl>
-          <h4>Traveller roster · {p.travellers.length}</h4>
+          <h4>
+            {t('Traveller roster ·')} {p.travellers.length}
+          </h4>
           {p.vehicles && (
             <p className="muted">
-              {assignedCount} of {p.travellers.length} travellers assigned across{' '}
-              {p.vehicles.length} vehicles.
+              {assignedCount} {t('of')} {p.travellers.length} {t('travellers assigned across')}{' '}
+              {p.vehicles.length} {t('vehicles.')}
             </p>
           )}
           <div className="traveller-summary" role="list">
@@ -2977,8 +3063,10 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
                     <span className="mini-avatar">{index + 1}</span>
                     <strong>{traveller.name}</strong>
                     <span>
-                      {traveller.nationality} · document ending {traveller.documentNumber.slice(-3)}
-                      {' · '}Vehicle{' '}
+                      {traveller.nationality} {t('· document ending')}{' '}
+                      {traveller.documentNumber.slice(-3)}
+                      {' · '}
+                      {t('Vehicle')}{' '}
                       {(p.vehicles?.findIndex((vehicle) =>
                         vehicle.travellerIds.includes(traveller.membershipId ?? ''),
                       ) ?? -1) + 1 || 'unassigned'}
@@ -2988,60 +3076,71 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
               })}
           </div>
           {assignmentPager}
-          <h4>Licence declarations · unverified</h4>
+          <h4>{t('Licence declarations · unverified')}</h4>
           <dl className="summary-grid">
             {(['companyLicence', 'guideLicence'] as const).map((key) => (
               <div key={key}>
-                <dt>{key === 'companyLicence' ? 'Company' : 'Guide'}</dt>
+                <dt>{key === 'companyLicence' ? t('Company') : t('Guide')}</dt>
                 <dd>
-                  {p[key]?.number} · valid until {p[key]?.expiresOn}
+                  {p[key]?.number} {t('· valid until')} {p[key]?.expiresOn}
                 </dd>
               </div>
             ))}
             {p.vehicles?.map((vehicle, index) => (
               <div key={index}>
-                <dt>Vehicle {index + 1}</dt>
+                <dt>
+                  {t('Vehicle')} {index + 1}
+                </dt>
                 <dd>
-                  {vehicle.number} · valid until {vehicle.expiresOn} · {vehicle.capacity} seats ·{' '}
-                  {vehicle.travellerIds.length} assigned
+                  {vehicle.number} {t('· valid until')} {vehicle.expiresOn} · {vehicle.capacity}{' '}
+                  {t('seats ·')} {vehicle.travellerIds.length} {t('assigned')}
                 </dd>
               </div>
             ))}
             {p.vehicleLicence && (
               <div>
-                <dt>Legacy vehicle</dt>
+                <dt>{t('Legacy vehicle')}</dt>
                 <dd>
-                  {p.vehicleLicence.number} · valid until {p.vehicleLicence.expiresOn} ·{' '}
-                  {p.vehicleLicence.capacity} seats
+                  {p.vehicleLicence.number} {t('· valid until')} {p.vehicleLicence.expiresOn} ·{' '}
+                  {p.vehicleLicence.capacity} {t('seats')}
                 </dd>
               </div>
             )}
           </dl>
-          <h4>Daily travel plan</h4>
+          <h4>{t('Daily travel plan')}</h4>
           <div role="list">
             {p.itinerary.map((day) => (
               <div className="itinerary-day" key={day.date} role="listitem">
                 <strong>{date(day.date)}</strong>
-                <p>Route: {day.route}</p>
-                <p>Meals: {day.meals}</p>
-                <p>Accommodation: {day.stay}</p>
+                <p>
+                  {t('Route:')} {day.route}
+                </p>
+                <p>
+                  {t('Meals:')} {day.meals}
+                </p>
+                <p>
+                  {t('Accommodation:')} {day.stay}
+                </p>
                 {day.stayPlace && (
                   <p>
-                    Location: {day.stayPlace.province.en} / {day.stayPlace.district.en} /{' '}
-                    {day.stayPlace.village.en} · reference {day.stayPlace.village.id}
+                    {t('Location:')} {day.stayPlace.province.en} / {day.stayPlace.district.en} /{' '}
+                    {day.stayPlace.village.en} {t('· reference')} {day.stayPlace.village.id}
                   </p>
                 )}
-                <p>Shopping: {day.shopping}</p>
+                <p>
+                  {t('Shopping:')} {day.shopping}
+                </p>
               </div>
             ))}
           </div>
           <div className="notice" role="note">
-            This is a local demonstration submission. Licence declarations and reviewer decisions
-            are not government verification or a permit.
+            {t(
+              'This is a local demonstration submission. Licence declarations and reviewer decisions are not government verification or a permit.',
+            )}
           </div>
           <div className="form-actions">
             <button className="button secondary" type="button" onClick={() => setReviewing(false)}>
-              Edit details
+              {t('Edit details')}
             </button>
             <button
               className="button primary"
@@ -3058,7 +3157,7 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
                 )
               }
             >
-              Confirm and submit version <ArrowUpRight size={16} />
+              {t('Confirm and submit version')} <ArrowUpRight size={16} />
             </button>
           </div>
         </div>

@@ -942,7 +942,7 @@ test('workspace choice and partial Lao language stay explicit, with sign-out on 
   await page.goto('/');
   await page.getByLabel('Demonstration account').selectOption({ label: 'Mali · traveller' });
   await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
-  const languageToggle = page.getByRole('button', { name: 'Toggle Lao navigation preview' });
+  const languageToggle = page.getByRole('button', { name: /Switch language/ });
   await expect
     .soft(languageToggle)
     .toHaveAccessibleName(/\u0e9e\u0eb2\u0eaa\u0eb2\u0ea5\u0eb2\u0ea7/);

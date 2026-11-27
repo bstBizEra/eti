@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ListChecks, ChevronRight, Check, ArrowLeft, FileCheck2 } from 'lucide-react';
 import { api, date, type ReviewPage, type ActionProps } from './lib';
 import { Field, Badge, PageHeading } from './components';
+import { t } from './i18n';
 type Outcome = 'DEMO_APPROVED' | 'RETURNED' | 'REJECTED';
 const outcomeOptions = (role: string): { value: Outcome; title: string; consequence: string }[] => [
   {
@@ -70,9 +71,9 @@ export function ReviewWorkspace({
   return (
     <>
       <PageHeading
-        eyebrow="ASSIGNED CASES ONLY"
-        title={me.role === 'tourism' ? 'Tourism review desk' : 'Security review desk'}
-        subtitle={`${page.total} assigned versions · page ${pageNumber}, ${reviews.length} shown. Each decision applies to one frozen version.`}
+        eyebrow={t('ASSIGNED CASES ONLY')}
+        title={me.role === 'tourism' ? t('Tourism review desk') : t('Security review desk')}
+        subtitle={`${page.total} ${t('assigned versions · page')} ${pageNumber}, ${reviews.length} ${t('shown. Each decision applies to one frozen version.')}`}
       />
       <form
         className="panel list-filters"
@@ -82,7 +83,7 @@ export function ReviewWorkspace({
         }}
       >
         <label>
-          Review status{' '}
+          {t('Review status')}{' '}
           <select
             value={page.status}
             onChange={(event) =>
@@ -92,13 +93,13 @@ export function ReviewWorkspace({
               )
             }
           >
-            <option value="all">All assigned</option>
-            <option value="pending">Pending this stage</option>
-            <option value="decided">Decided this stage</option>
+            <option value="all">{t('All assigned')}</option>
+            <option value="pending">{t('Pending this stage')}</option>
+            <option value="decided">{t('Decided this stage')}</option>
           </select>
         </label>
         <label>
-          Case reference{' '}
+          {t('Case reference')}{' '}
           <input
             value={draftReference}
             maxLength={40}
@@ -107,11 +108,11 @@ export function ReviewWorkspace({
           />
         </label>
         <button className="button secondary" type="submit">
-          Find assigned case
+          {t('Find assigned case')}
         </button>
         {page.reference && (
           <button className="button secondary" type="button" onClick={() => onReference('')}>
-            Clear reference
+            {t('Clear reference')}
           </button>
         )}
       </form>
@@ -119,24 +120,24 @@ export function ReviewWorkspace({
         <>
           <button className="back-link" onClick={() => setSelected(null)}>
             <ArrowLeft size={17} />
-            Back to assigned queue
+            {t('Back to assigned queue')}
           </button>
           <div className="detail-layout">
             <div className="panel">
               <span className="eyebrow">
-                {review.reference} · VERSION {review.version}
+                {review.reference} · {t('VERSION')} {review.version}
               </span>
               <h2 ref={detailHeading} tabIndex={-1}>
                 {review.payload.destination}
               </h2>
               {review.payload.destinationPlace && (
                 <p>
-                  Destination: {review.payload.destinationPlace.province.en} /{' '}
+                  {t('Destination:')} {review.payload.destinationPlace.province.en} /{' '}
                   {review.payload.destinationPlace.district.en}
                   {review.payload.destinationPlace.village
                     ? ` / ${review.payload.destinationPlace.village.en}`
                     : ''}{' '}
-                  · reference {review.payload.destinationPlace.catalogVersion}
+                  {t('· reference')} {review.payload.destinationPlace.catalogVersion}
                 </p>
               )}
               <p>
@@ -144,34 +145,34 @@ export function ReviewWorkspace({
               </p>
               {review.payload.entryPoint && (
                 <p>
-                  Planned entry Border of Access: {review.payload.entryPoint}
+                  {t('Planned entry Border of Access:')} {review.payload.entryPoint}
                   {review.payload.entryBorder &&
                     ` · ${review.payload.entryBorder.crossingType}, ${review.payload.entryBorder.province} · reference ${review.payload.entryBorder.catalogVersion}`}
                 </p>
               )}
               {review.payload.exitPoint && (
                 <p>
-                  Planned exit Border of Access: {review.payload.exitPoint}
+                  {t('Planned exit Border of Access:')} {review.payload.exitPoint}
                   {review.payload.exitBorder &&
                     ` · ${review.payload.exitBorder.crossingType}, ${review.payload.exitBorder.province} · reference ${review.payload.exitBorder.catalogVersion}`}
                 </p>
               )}
-              <h3>Travellers · permitted fields</h3>
+              <h3>{t('Travellers · permitted fields')}</h3>
               <div className="review-travellers">
-                {review.payload.travellers.map((t, i) => (
+                {review.payload.travellers.map((person, i) => (
                   <div key={i}>
                     <span>{i + 1}</span>
-                    <strong>{t.name}</strong>
-                    <small>{t.nationality}</small>
+                    <strong>{person.name}</strong>
+                    <small>{person.nationality}</small>
                   </div>
                 ))}
               </div>
-              <h3>Licence declarations</h3>
+              <h3>{t('Licence declarations')}</h3>
               {(['companyLicence', 'guideLicence'] as const).map((k) => (
                 <p key={k} className="licence-status">
                   <span>
-                    {k.replace('Licence', '')} · valid until{' '}
-                    {review.payload[k]?.expiresOn ?? 'Missing'}
+                    {t(k === 'companyLicence' ? 'Company' : 'Guide')} {t('· valid until')}{' '}
+                    {review.payload[k]?.expiresOn ?? t('Missing')}
                   </span>
                   <Badge value="UNVERIFIED" />
                 </p>
@@ -179,8 +180,8 @@ export function ReviewWorkspace({
               {review.payload.vehicleLicence && (
                 <p className="licence-status">
                   <span>
-                    Vehicle · valid until {review.payload.vehicleLicence.expiresOn} ·{' '}
-                    {review.payload.vehicleLicence.capacity} seats
+                    {t('Vehicle · valid until')} {review.payload.vehicleLicence.expiresOn} ·{' '}
+                    {review.payload.vehicleLicence.capacity} {t('seats')}
                   </span>
                   <Badge value="UNVERIFIED" />
                 </p>
@@ -188,47 +189,52 @@ export function ReviewWorkspace({
               {review.payload.vehicles?.map((vehicle, index) => (
                 <p className="licence-status" key={index}>
                   <span>
-                    Vehicle {index + 1} · valid until {vehicle.expiresOn} · {vehicle.capacity} seats
-                    · travellers {vehicle.travellerIndexes.map((i) => i + 1).join(', ')}
+                    {t('Vehicle')} {index + 1} {t('· valid until')} {vehicle.expiresOn} ·{' '}
+                    {vehicle.capacity} {t('seats · travellers')}{' '}
+                    {vehicle.travellerIndexes.map((i) => i + 1).join(', ')}
                   </span>
                   <Badge value="UNVERIFIED" />
                 </p>
               ))}
-              <h3>Itinerary</h3>
+              <h3>{t('Itinerary')}</h3>
               {review.payload.itinerary.map((d) => (
                 <div className="review-day" key={d.date}>
                   <strong>{date(d.date)}</strong>
                   <p>{d.route}</p>
                   <small>
-                    Meals: {d.meals} · Stay: {d.stay} · Shopping: {d.shopping}
+                    {t('Meals:')} {d.meals} {t('· Stay:')} {d.stay} {t('· Shopping:')} {d.shopping}
                   </small>
                   {d.stayPlace && (
                     <small>
                       {' '}
-                      · Location: {d.stayPlace.province.en} / {d.stayPlace.district.en} /{' '}
-                      {d.stayPlace.village.en} · village {d.stayPlace.village.id} · reference{' '}
-                      {d.stayPlace.catalogVersion}
+                      {t('· Location:')} {d.stayPlace.province.en} / {d.stayPlace.district.en} /{' '}
+                      {d.stayPlace.village.en} {t('· village')} {d.stayPlace.village.id}{' '}
+                      {t('· reference')} {d.stayPlace.catalogVersion}
                     </small>
                   )}
                 </div>
               ))}
               <p className="fineprint">
-                Snapshot: <code>{review.snapshotHash}</code>
+                {t('Snapshot:')} <code>{review.snapshotHash}</code>
               </p>
             </div>
             <aside className="panel decision-panel">
-              <h2>Your stage decision</h2>
+              <h2>{t('Your stage decision')}</h2>
               <div className="notice">
-                <strong>Demonstration review</strong>
-                <span>This action does not record an official ministry approval.</span>
+                <strong>{t('Demonstration review')}</strong>
+                <span>{t('This action does not record an official ministry approval.')}</span>
               </div>
               {decided ? (
                 <p className="success-copy">
                   <Check size={17} />
-                  An immutable decision has been recorded for this stage.
+                  {t('An immutable decision has been recorded for this stage.')}
                 </p>
               ) : !stageReady ? (
-                <p>Waiting for the tourism stage to complete. You cannot decide this stage yet.</p>
+                <p>
+                  {t(
+                    'Waiting for the tourism stage to complete. You cannot decide this stage yet.',
+                  )}
+                </p>
               ) : (
                 <form
                   onSubmit={(e) => {
@@ -252,28 +258,28 @@ export function ReviewWorkspace({
                   {confirming && chosen ? (
                     <div className="decision-confirm">
                       <h3 ref={confirmHeading} tabIndex={-1}>
-                        Check before recording
+                        {t('Check before recording')}
                       </h3>
                       <dl>
                         <div>
-                          <dt>Outcome</dt>
+                          <dt>{t('Outcome')}</dt>
                           <dd>{chosen.title}</dd>
                         </div>
                         <div>
-                          <dt>What happens</dt>
+                          <dt>{t('What happens')}</dt>
                           <dd>{chosen.consequence}</dd>
                         </div>
                         <div>
-                          <dt>Reason</dt>
+                          <dt>{t('Reason')}</dt>
                           <dd>{reason}</dd>
                         </div>
                       </dl>
                       <p className="fineprint">
-                        The decision is permanent for version {review.version}. It cannot be edited
-                        after you record it.
+                        {t('The decision is permanent for version')} {review.version}
+                        {t('. It cannot be edited after you record it.')}
                       </p>
                       <button className="button primary full" disabled={busy}>
-                        Record decision for version {review.version} <Check size={16} />
+                        {t('Record decision for version')} {review.version} <Check size={16} />
                       </button>
                       <button
                         className="button secondary full"
@@ -281,13 +287,13 @@ export function ReviewWorkspace({
                         disabled={busy}
                         onClick={() => setConfirming(false)}
                       >
-                        Change decision
+                        {t('Change decision')}
                       </button>
                     </div>
                   ) : (
                     <>
                       <fieldset className="decision-options">
-                        <legend>Outcome</legend>
+                        <legend>{t('Outcome')}</legend>
                         {options.map((o) => (
                           <label className="package-option" key={o.value}>
                             <input
@@ -306,8 +312,8 @@ export function ReviewWorkspace({
                         ))}
                       </fieldset>
                       <Field
-                        label="Reason"
-                        hint="Record a clear reason. Do not include raw identity numbers."
+                        label={t('Reason')}
+                        hint={t('Record a clear reason. Do not include raw identity numbers.')}
                       >
                         <textarea
                           required
@@ -319,7 +325,7 @@ export function ReviewWorkspace({
                         />
                       </Field>
                       <button className="button primary full" disabled={busy}>
-                        Review decision
+                        {t('Review decision')}
                       </button>
                     </>
                   )}
@@ -332,7 +338,7 @@ export function ReviewWorkspace({
         <div className="panel">
           {decisionRecorded && (
             <p className="success-copy" role="status">
-              Decision recorded. Find this version under Decided this stage.
+              {t('Decision recorded. Find this version under Decided this stage.')}
             </p>
           )}
           {reviews.length ? (
@@ -352,7 +358,7 @@ export function ReviewWorkspace({
                   <div>
                     <strong>{r.payload.destination}</strong>
                     <small>
-                      {r.reference} · v{r.version} · {r.payload.travellers.length} travellers
+                      {r.reference} · v{r.version} · {r.payload.travellers.length} {t('travellers')}
                     </small>
                   </div>
                   <Badge
@@ -371,17 +377,19 @@ export function ReviewWorkspace({
               </span>
               <h3>
                 {page.total
-                  ? 'No versions on this page'
+                  ? t('No versions on this page')
                   : page.reference
-                    ? 'No assigned case matches this reference'
-                    : 'You’re all caught up'}
+                    ? t('No assigned case matches this reference')
+                    : t('You’re all caught up')}
               </h3>
               <p>
                 {page.total
-                  ? 'Use Previous to return to assigned versions.'
+                  ? t('Use Previous to return to assigned versions.')
                   : page.reference
-                    ? 'Check the reference or clear the filter. Unassigned cases remain private.'
-                    : 'Assigned submitted snapshots will appear here. Unassigned cases remain private.'}
+                    ? t('Check the reference or clear the filter. Unassigned cases remain private.')
+                    : t(
+                        'Assigned submitted snapshots will appear here. Unassigned cases remain private.',
+                      )}
               </p>
             </div>
           )}
@@ -391,14 +399,14 @@ export function ReviewWorkspace({
               disabled={pageNumber === 1}
               onClick={() => onPage(null)}
             >
-              Previous
+              {t('Previous')}
             </button>
             <button
               className="button secondary"
               disabled={page.nextCursor === null}
               onClick={() => onPage(page.nextCursor)}
             >
-              Next
+              {t('Next')}
             </button>
           </div>
         </div>

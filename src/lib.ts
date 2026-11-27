@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import type {
   Application,
   CaseDetail,
@@ -94,35 +95,37 @@ export async function api<T>(
   return (await response.json()) as T;
 }
 // A group draft can exist before its destination is entered.
-export const destinationLabel = (destination: string) => destination || 'Destination not set';
+export const destinationLabel = (destination: string) => destination || t('Destination not set');
 export const label = (value: string) =>
-  ({
-    DRAFT: 'Draft',
-    TOURISM_REVIEW: 'Tourism review',
-    SECURITY_REVIEW: 'Security review',
-    CORRECTION_REQUIRED: 'Needs correction',
-    READY_FOR_QUOTE: 'Ready for a quote',
-    DEMO_COMPLETE: 'Demo complete',
-    DEMO_DECLINED: 'Demo declined',
-    BIND_UNKNOWN: 'Bind outcome unknown',
-    REJECTED: 'Rejected',
-    DEMO_APPROVED: 'Demo approved',
-    RETURNED: 'Correction requested',
-    SIMULATED_SUCCEEDED: 'Payment simulated',
-    SIMULATED_FAILED: 'Payment failed (demo)',
-    PENDING: 'Payment pending',
-    NOT_STARTED: 'Not started',
-    NOT_SUBMITTED: 'Not submitted',
-    PAYMENT_PENDING: 'Payment pending',
-    PAYMENT_FAILED: 'Payment failed (demo)',
-    ISSUANCE_PENDING: 'Insurance issuance pending',
-    ISSUANCE_BLOCKED_PERMIT: 'Insurance issuance blocked by TeleTour decision',
-    PRE_REVIEW_DEMO: 'Pre-review (demo)',
-    SIMULATED_CONFIRMED: 'Insurer confirmed (demo)',
-    SIMULATED_DECLINED: 'Insurer declined (demo)',
-    SIMULATED_UNKNOWN: 'Insurer outcome unknown',
-    AWAITING_DECISION: 'Awaiting your decision',
-  })[value] ?? value.replaceAll('_', ' ').toLowerCase();
+  t(
+    {
+      DRAFT: 'Draft',
+      TOURISM_REVIEW: 'Tourism review',
+      SECURITY_REVIEW: 'Security review',
+      CORRECTION_REQUIRED: 'Needs correction',
+      READY_FOR_QUOTE: 'Ready for a quote',
+      DEMO_COMPLETE: 'Demo complete',
+      DEMO_DECLINED: 'Demo declined',
+      BIND_UNKNOWN: 'Bind outcome unknown',
+      REJECTED: 'Rejected',
+      DEMO_APPROVED: 'Demo approved',
+      RETURNED: 'Correction requested',
+      SIMULATED_SUCCEEDED: 'Payment simulated',
+      SIMULATED_FAILED: 'Payment failed (demo)',
+      PENDING: 'Payment pending',
+      NOT_STARTED: 'Not started',
+      NOT_SUBMITTED: 'Not submitted',
+      PAYMENT_PENDING: 'Payment pending',
+      PAYMENT_FAILED: 'Payment failed (demo)',
+      ISSUANCE_PENDING: 'Insurance issuance pending',
+      ISSUANCE_BLOCKED_PERMIT: 'Insurance issuance blocked by TeleTour decision',
+      PRE_REVIEW_DEMO: 'Pre-review (demo)',
+      SIMULATED_CONFIRMED: 'Insurer confirmed (demo)',
+      SIMULATED_DECLINED: 'Insurer declined (demo)',
+      SIMULATED_UNKNOWN: 'Insurer outcome unknown',
+      AWAITING_DECISION: 'Awaiting your decision',
+    }[value] ?? value.replaceAll('_', ' ').toLowerCase(),
+  );
 export const money = (amount: number, currency: string) =>
   new Intl.NumberFormat('en', { style: 'currency', currency, maximumFractionDigits: 0 }).format(
     amount / 100,

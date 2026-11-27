@@ -13,16 +13,17 @@ import {
 import type { CaseSummary } from '../shared/contracts';
 import { date, destinationLabel, type Me } from './lib';
 import { Badge, PageHeading } from './components';
+import { t } from './i18n';
 export function Overview({ me, cases, lao }: { me: Me; cases: CaseSummary[]; lao: boolean }) {
   const counts = [
-    { label: 'Applications', value: cases.length, icon: BriefcaseBusiness },
+    { label: t('Applications'), value: cases.length, icon: BriefcaseBusiness },
     {
-      label: 'Drafts to finish',
+      label: t('Drafts to finish'),
       value: cases.filter((c) => c.status === 'DRAFT').length,
       icon: FileCheck2,
     },
     {
-      label: 'In review',
+      label: t('In review'),
       value: cases.filter((c) => c.status.includes('REVIEW')).length,
       icon: ListChecks,
     },
@@ -31,24 +32,25 @@ export function Overview({ me, cases, lao }: { me: Me; cases: CaseSummary[]; lao
     <>
       <PageHeading
         headingLanguage={lao ? 'lo' : 'en'}
-        eyebrow={lao ? 'ຍິນດີຕ້ອນຮັບ' : 'A LITTLE MORE PEACE OF MIND'}
-        title={lao ? 'ການເດີນທາງຂອງທ່ານ, ເບິ່ງແຍງໄດ້' : 'Your journeys, in view.'}
-        subtitle={`Welcome back, ${me.name.split(' · ')[0]}. Let’s get your next trip moving.`}
+        eyebrow={lao ? 'ຍິນດີຕ້ອນຮັບ' : t('A LITTLE MORE PEACE OF MIND')}
+        title={lao ? 'ການເດີນທາງຂອງທ່ານ, ເບິ່ງແຍງໄດ້' : t('Your journeys, in view.')}
+        subtitle={`${t('Welcome back,')} ${me.name.split(' · ')[0]}${t('. Let’s get your next trip moving.')}`}
       />
       <section className="journey-hero">
         <div className="hero-copy">
-          <span className="pill">A NEW JOURNEY AWAITS</span>
+          <span className="pill">{t('A NEW JOURNEY AWAITS')}</span>
           <h2>
-            Less paperwork.
+            {t('Less paperwork.')}
             <br />
-            More possibility.
+            {t('More possibility.')}
           </h2>
           <p>
-            Start an individual application or bring your tour group together. We’ll keep every next
-            step clear.
+            {t(
+              'Start an individual application or bring your tour group together. We’ll keep every next step clear.',
+            )}
           </p>
           <a className="button light" href="#new">
-            Start an application <ArrowUpRight size={18} />
+            {t('Start an application')} <ArrowUpRight size={18} />
           </a>
         </div>
         <div className="landscape" aria-hidden="true">
@@ -58,7 +60,7 @@ export function Overview({ me, cases, lao }: { me: Me; cases: CaseSummary[]; lao
           <div className="river" />
           <div className="landscape-caption">
             <PlaneTakeoff size={18} />
-            <span>Where will your next journey take you?</span>
+            <span>{t('Where will your next journey take you?')}</span>
           </div>
         </div>
       </section>
@@ -73,18 +75,18 @@ export function Overview({ me, cases, lao }: { me: Me; cases: CaseSummary[]; lao
               <strong>{c.value.toString().padStart(2, '0')}</strong>
             </div>
             <span className="stat-caption">
-              {cases.length >= 100 ? 'Most recent 100' : 'Your workspace'}
+              {cases.length >= 100 ? t('Most recent 100') : t('Your workspace')}
             </span>
           </div>
         ))}
       </div>
       <div className="section-title">
         <div>
-          <span className="eyebrow">PICK UP WHERE YOU LEFT OFF</span>
-          <h2>Recent applications</h2>
+          <span className="eyebrow">{t('PICK UP WHERE YOU LEFT OFF')}</span>
+          <h2>{t('Recent applications')}</h2>
         </div>
         <a className="text-link" href="#applications">
-          View all <ArrowUpRight size={16} />
+          {t('View all')} <ArrowUpRight size={16} />
         </a>
       </div>
       <ApplicationList cases={cases.slice(0, 5)} />
@@ -92,20 +94,22 @@ export function Overview({ me, cases, lao }: { me: Me; cases: CaseSummary[]; lao
         <div className="guidance">
           <ShieldCheck />
           <div>
-            <h3>Know where you stand</h3>
+            <h3>{t('Know where you stand')}</h3>
             <p>
-              Payment, review, and insurer confirmation each have their own status. Coverage begins
-              only after authoritative insurer confirmation.
+              {t(
+                'Payment, review, and insurer confirmation each have their own status. Coverage begins only after authoritative insurer confirmation.',
+              )}
             </p>
           </div>
         </div>
         <div className="guidance">
           <UsersRound />
           <div>
-            <h3>Travelling as a group?</h3>
+            <h3>{t('Travelling as a group?')}</h3>
             <p>
-              Prepare your manifest, licence details, and daily itinerary together before submitting
-              a frozen tour version.
+              {t(
+                'Prepare your manifest, licence details, and daily itinerary together before submitting a frozen tour version.',
+              )}
             </p>
           </div>
         </div>
@@ -127,10 +131,10 @@ export function ApplicationList({
       {cases.length ? (
         <>
           <div className="list-header">
-            <span>{workflow === 'tour' ? 'Group trip' : 'Application'}</span>
-            <span>Travel dates</span>
-            <span>Travellers</span>
-            <span>{workflow === 'tour' ? 'Action' : 'Status'}</span>
+            <span>{workflow === 'tour' ? t('Group trip') : t('Application')}</span>
+            <span>{t('Travel dates')}</span>
+            <span>{t('Travellers')}</span>
+            <span>{workflow === 'tour' ? t('Action') : t('Status')}</span>
             <span />
           </div>
           {cases.map((c) => (
@@ -146,18 +150,24 @@ export function ApplicationList({
                 <div>
                   <strong>{destinationLabel(c.destination)}</strong>
                   <small>
-                    {c.reference} · {c.kind === 'group' ? 'Group tour' : 'Individual trip'}
+                    {c.reference} · {c.kind === 'group' ? t('Group tour') : t('Individual trip')}
                   </small>
                 </div>
               </div>
               <span className="row-dates">
                 {date(c.startDate)}
-                <small>to {date(c.endDate)}</small>
+                <small>
+                  {t('to')} {date(c.endDate)}
+                </small>
               </span>
               <span className="row-travellers">
-                {c.travellerCount} <span>traveller{c.travellerCount === 1 ? '' : 's'}</span>
+                {c.travellerCount}{' '}
+                <span>
+                  {t('traveller')}
+                  {c.travellerCount === 1 ? '' : 's'}
+                </span>
               </span>
-              {workflow === 'tour' ? <span>Open TeleTour</span> : <Badge value={c.status} />}
+              {workflow === 'tour' ? <span>{t('Open TeleTour')}</span> : <Badge value={c.status} />}
               <ChevronRight size={18} />
             </a>
           ))}
@@ -167,16 +177,16 @@ export function ApplicationList({
           <span className="empty-icon">
             <Compass size={30} />
           </span>
-          <h3>{filtered ? 'No matching applications' : 'Your next chapter starts here'}</h3>
+          <h3>{filtered ? t('No matching applications') : t('Your next chapter starts here')}</h3>
           <p>
             {filtered
-              ? 'Try another reference or filter.'
-              : 'When you start an application, your trip and its progress will appear here.'}
+              ? t('Try another reference or filter.')
+              : t('When you start an application, your trip and its progress will appear here.')}
           </p>
           {!filtered && (
             <a className="button secondary" href="#new">
               <Plus size={17} />
-              Create your first application
+              {t('Create your first application')}
             </a>
           )}
         </div>

@@ -49,4 +49,4 @@ Signed ministry instruments, approved central package/rate versions, insurer par
 
 ## Accessibility & Inclusion
 
-Target WCAG 2.2 AA with labelled controls, keyboard access, visible focus, responsive reflow and text alongside color. Preserve Lao-capable typography. Current Lao navigation is a partial preview; forms remain English and linguistic/legal review is pending. Detector output alone is not accessibility acceptance; apply the sized checks in AGENTS.md when UI changes.
+Target WCAG 2.2 AA with labelled controls, keyboard access, visible focus, responsive reflow and text alongside color. Preserve Lao-capable typography. The header toggle switches the whole interface between English and Lao, one language at a time (27 November 2026); the Lao wording in `src/i18n.ts` is a draft and linguistic/legal review by a Lao speaker is pending. Server error messages, stored trip data and audit entries remain English. Detector output alone is not accessibility acceptance; apply the sized checks in AGENTS.md when UI changes.

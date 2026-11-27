@@ -2,6 +2,7 @@ import { useEffect, useState, type Ref } from 'react';
 import type { BorderReference, DestinationPlace, PlaceReference } from '../shared/contracts';
 import { Field, useLanguage } from './components';
 
+import { t } from './i18n';
 type PlaceRow = { pid: number; name_lo: string; name_en: string; iso: string };
 type DistrictRow = { did: number; pid: number; name_lo: string; name_en: string };
 type VillageRow = { vid: number; did: number; name_lo: string; name_en: string };
@@ -97,8 +98,8 @@ export function PlacePicker({
   if (!catalog)
     return (
       <p className="muted">
-        {title}: {error ? 'place list unavailable' : 'place list loading'}
-        {districtLevel ? '.' : '; manual text remains available.'}
+        {title}: {error ? t('place list unavailable') : t('place list loading')}
+        {districtLevel ? '.' : t('; manual text remains available.')}
       </p>
     );
   const provinces = catalog.places.provinces;
@@ -120,7 +121,7 @@ export function PlacePicker({
             }}
           >
             <option value="">
-              {districtLevel ? (lo ? 'ເລືອກແຂວງ' : 'Select province') : 'Manual / unknown'}
+              {districtLevel ? (lo ? 'ເລືອກແຂວງ' : 'Select province') : t('Manual / unknown')}
             </option>
             {provinces.map((row) => (
               <option key={row.pid} value={row.pid}>
@@ -192,7 +193,7 @@ export function PlacePicker({
         )}
       </div>
       <p className="fineprint">
-        Reference only. This selection does not confirm an official address or permit.
+        {t('Reference only. This selection does not confirm an official address or permit.')}
       </p>
     </fieldset>
   );
@@ -242,7 +243,7 @@ export function BorderPicker({
               );
             }}
           >
-            <option value="">Manual / unknown checkpoint</option>
+            <option value="">{t('Manual / unknown checkpoint')}</option>
             {catalog.borders.checkpoints.map((row) => (
               <option key={row.id} value={row.id}>
                 {lang === 'lo' ? row.name_lo : `${row.name_en} · ${row.province_en}`}
@@ -253,7 +254,7 @@ export function BorderPicker({
       )}
       <Field
         label={`${title} checkpoint detail`}
-        hint="Planned access point only; not an actual border crossing or visa decision."
+        hint={t('Planned access point only; not an actual border crossing or visa decision.')}
       >
         <input
           ref={inputRef}

@@ -256,7 +256,7 @@ Danger (`danger`) is the blocking-error accent. Badges use their neutral, pendin
 
 ## Typography
 
-The shared stack is Inter Variable with Noto Sans Lao and system fallbacks. Headline, title, body and label tokens above describe the reused scale; smaller metadata and hero-specific variants remain in CSS. Body paragraphs use a more open line height (1.75). **The One Language Rule (27 November 2026, user decision).** Text shows in the language picked with the header toggle, never Lao and English side by side; place and border pickers follow it today, and other form text is still English in Lao mode. Keep Lao glyphs, diacritics and wrapping intact; do not impose Latin tracking or casing on Lao text.
+The shared stack is Inter Variable with Noto Sans Lao and system fallbacks. Headline, title, body and label tokens above describe the reused scale; smaller metadata and hero-specific variants remain in CSS. Body paragraphs use a more open line height (1.75). **The One Language Rule (27 November 2026, user decision).** Text shows in the language picked with the header toggle, never Lao and English side by side; the whole interface follows it, using the draft Lao wording in `src/i18n.ts` (pending review by a Lao speaker). Keep Lao glyphs, diacritics and wrapping intact; do not impose Latin tracking or casing on Lao text.
 
 **The 12px Floor Rule (26 November 2026).** No text outside the journey hero and welcome hero is smaller than 12px; the earlier 10px and 11px metadata, hints, badges, eyebrows, buttons and navigation now use 12px. Lao text in eyebrows, navigation and the language toggle is at least 13px with no letter-spacing or forced casing. The two heroes keep their original sizes at the user's request (26 November 2026); that remaining sub-12px hero text is a known open item. The `observed-10px` and `observed-11px` entries above now describe the heroes only.
 
@@ -315,5 +315,5 @@ Verified hardening: the original checkout now names the brand `eTravel Insurance
 
 - Don't substitute proposed document colors for current CSS without an approved visual change.
 - Don't use color alone to imply approval, coverage or payment settlement.
-- Don't describe the partial Lao navigation preview as a fully translated product.
+- Don't describe the draft Lao translation as reviewed or final until a Lao speaker has approved it.
 - Don't treat detector output as a substitute for the project's rendered accessibility checks.
