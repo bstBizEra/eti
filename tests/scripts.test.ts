@@ -214,3 +214,15 @@ test('delayed and interrupted disposable restores remove their databases and arc
     await admin.end();
   }
 });
+test('bundle budget counts only what index.html loads before lazy portals', async () => {
+  const { initialAssets } = await import('../scripts/bundle-budget.js');
+  const html = `<script type="module" crossorigin src="/assets/index-a.js"></script>
+    <link rel="modulepreload" crossorigin href="/assets/vendor-b.js">
+    <link rel="stylesheet" crossorigin href="/assets/index-c.css">
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />`;
+  assert.deepEqual(initialAssets(html), {
+    scripts: ['/assets/index-a.js', '/assets/vendor-b.js'],
+    styles: ['/assets/index-c.css'],
+  });
+});
