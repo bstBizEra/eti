@@ -79,6 +79,9 @@ export class LocalObjectStorage implements ObjectStorage {
     const cipher = createCipheriv('aes-256-gcm', this.key, iv) as CipherGCM;
     cipher.setAAD(Buffer.from(key));
     const file = createWriteStream(temporary, { flags: 'wx', mode: 0o600 });
+    // Wait for the file to exist before reading the source: otherwise a source that fails
+    // first lets the cleanup below run before the stream creates the file, leaving it behind.
+    await once(file, 'open');
     const write = async (chunk: Buffer) => {
       if (chunk.length && !file.write(chunk)) await once(file, 'drain');
     };
@@ -91,7 +94,10 @@ export class LocalObjectStorage implements ObjectStorage {
       await finished(file);
       await rename(temporary, target);
     } catch (error) {
+      // Writes still in flight fail once the stream is destroyed; the original error wins.
+      file.on('error', () => {});
       file.destroy();
+      if (!file.closed) await new Promise((resolve) => file.once('close', resolve));
       await rm(temporary, { force: true });
       throw error;
     }
