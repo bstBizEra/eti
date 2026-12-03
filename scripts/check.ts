@@ -6,8 +6,8 @@ import { readdirSync } from 'node:fs';
 import { loadConfig } from '../server/config.js';
 
 const mode = process.argv[2];
-if (!['api', 'browser', 'bench', 'restore'].includes(mode))
-  throw new Error('Choose api, browser, bench or restore checks.');
+if (!['api', 'browser', 'bench', 'restore', 'lighthouse'].includes(mode))
+  throw new Error('Choose api, browser, bench, restore or lighthouse checks.');
 if (
   mode === 'bench' &&
   (process.argv.length !== 5 ||
@@ -38,6 +38,7 @@ const env = {
   NODE_ENV: 'test',
   DEV_LOGIN: 'true',
   ...(mode === 'browser' ? { PORT: '4182', APP_ORIGIN: 'http://127.0.0.1:5182' } : {}),
+  ...(mode === 'lighthouse' ? { PORT: '4183', APP_ORIGIN: 'http://127.0.0.1:4174' } : {}),
 };
 let activeChild: ChildProcess | undefined,
   interrupted = 0;
@@ -88,16 +89,18 @@ try {
       await import('./restore-drill.js');
     } else
       process.exitCode = await run(
-        mode === 'api'
-          ? [
-              '--import',
-              'tsx',
-              '--test',
-              ...readdirSync('tests')
-                .filter((file) => file.endsWith('.test.ts'))
-                .map((file) => 'tests/' + file),
-            ]
-          : ['node_modules/@playwright/test/cli.js', 'test', ...process.argv.slice(3)],
+        mode === 'lighthouse'
+          ? ['--import', 'tsx', 'scripts/lighthouse.ts']
+          : mode === 'api'
+            ? [
+                '--import',
+                'tsx',
+                '--test',
+                ...readdirSync('tests')
+                  .filter((file) => file.endsWith('.test.ts'))
+                  .map((file) => 'tests/' + file),
+              ]
+            : ['node_modules/@playwright/test/cli.js', 'test', ...process.argv.slice(3)],
       );
   }
 } finally {

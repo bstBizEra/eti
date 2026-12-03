@@ -11,7 +11,7 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     services:
       postgres:
         image: postgres:17-alpine
@@ -76,7 +76,10 @@ jobs:
       - run: npm run db:restore-drill:synthetic
       - run: npm audit --omit=dev --audit-level=high
       - run: npx playwright install --with-deps chromium
+      # Desktop/phone journeys with axe, plus the Lao rendering gate (tests/browser/lao.spec.ts).
       - run: npm run test:browser
+      # Lighthouse budgets on the production build that `npm run verify` produced.
+      - run: npm run lighthouse
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:
@@ -84,4 +87,5 @@ jobs:
           path: |
             playwright-report/
             test-results/
+            lighthouse-report/
           retention-days: 14
