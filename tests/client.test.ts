@@ -35,3 +35,40 @@ test('audit labels read as words in both languages and every filter group is nam
   const prefixes = Object.values(auditGroups).flat();
   assert.equal(new Set(prefixes).size, prefixes.length, 'an action belongs to one group');
 });
+
+test('ADR-027 payment polling backs off, is bounded and stops on terminal states', async () => {
+  const { pollDelay, shouldPoll, secondsLeft, countdown, poll } =
+    await import('../src/applications/paymentState.js');
+  assert.deepEqual([0, 1, 2, 3].map(pollDelay), [2000, 3000, 4500, 6750]);
+  assert.equal(pollDelay(20), poll.capMs);
+  assert.ok(shouldPoll({ status: 'PENDING' }, 0));
+  assert.ok(!shouldPoll({ status: 'PENDING' }, poll.maxPolls));
+  for (const status of ['EXPIRED', 'FAILED', 'SUCCEEDED'] as const)
+    assert.ok(!shouldPoll({ status }, 0), status);
+  assert.ok(!shouldPoll(null, 0));
+  // The countdown follows the server clock, not a skewed phone clock.
+  const expiresAt = '2026-12-03T10:05:00.000Z',
+    phone = Date.parse('2026-12-03T10:00:00.000Z');
+  assert.equal(secondsLeft(expiresAt, phone, 0), 300);
+  assert.equal(secondsLeft(expiresAt, phone, 60_000), 240);
+  assert.equal(secondsLeft(expiresAt, phone + 400_000, 0), 0);
+  assert.equal(countdown(299), '4:59');
+  assert.equal(countdown(5), '0:05');
+});
+
+test('ADR-027 package suggestion names the trip-length band from shared products', async () => {
+  const { suggestedProduct } = await import('../shared/products.js');
+  const short = suggestedProduct('2026-12-01', '2026-12-03');
+  assert.equal(short?.productId, 'gold-demo');
+  assert.equal(short?.days, 3);
+  assert.deepEqual([short?.band.minDays, short?.band.maxDays], [2, 3]);
+  assert.equal(short?.platinumAvailable, false);
+  assert.equal(short?.platinumMinDays, 4);
+  const long = suggestedProduct('2026-12-01', '2026-12-10');
+  assert.deepEqual(
+    [long?.band.minDays, long?.band.maxDays, long?.platinumAvailable],
+    [8, 14, true],
+  );
+  assert.equal(suggestedProduct('2026-12-01', '2027-03-01'), null);
+  assert.equal(suggestedProduct('bad', '2026-12-01'), null);
+});

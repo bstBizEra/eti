@@ -542,6 +542,23 @@ class Api {
   ) {
     return this.platform.simulatePayment(await this.auth.context(req, true), id, body);
   }
+  @Post('payments/:id/attempts') async startAttempt(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.platform.startPaymentAttempt(await this.auth.context(req, true), id, body);
+  }
+  @Get('payment-attempts/:id') async attempt(@Req() req: Request, @Param('id') id: string) {
+    return this.platform.paymentAttempt(await this.auth.context(req), id);
+  }
+  @Post('payment-attempts/:id/simulate') async simulateAttempt(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.platform.simulatePaymentAttempt(await this.auth.context(req, true), id, body);
+  }
   @Post('cases/:id/simulate-bind') async bind(
     @Req() req: Request,
     @Param('id') id: string,
