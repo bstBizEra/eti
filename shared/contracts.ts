@@ -161,6 +161,8 @@ export type CaseSummary = {
   updatedAt: string;
   /** Insurance progress of the current version; status alone stays READY_FOR_QUOTE until bind. */
   insuranceStage: InsuranceStage;
+  /** Place-catalog province id of the destination, when one was chosen (hospital finder default). */
+  destinationProvinceId?: string;
 };
 export type CaseDetail = CaseSummary & {
   payload: Application;
@@ -361,3 +363,65 @@ export type SavedPeoplePage = { items: SavedPerson[]; limit: number };
 export type PersonClaimLink = { token: string; expiresAt: string };
 /** Redemption records intent only: no policy or case access is granted (ADR-012 PENDING). */
 export type PersonClaimResult = { status: 'CLAIM_RECORDED'; accessGranted: false };
+/**
+ * Hospital finder directory (ADR-029, migration 021). Reference data, not tenant data.
+ * `insurerNetworks` is a placeholder with no verified meaning: a listing never says a
+ * facility is covered or in a network. `verifiedOn` null means the row is unverified.
+ */
+export const facilityKinds = ['hospital', 'clinic'] as const;
+export type FacilityKind = (typeof facilityKinds)[number];
+export const facilityInput = z
+  .object({
+    nameEn: z.string().trim().min(1).max(160),
+    nameLo: z.string().trim().min(1).max(160),
+    kind: z.enum(facilityKinds),
+    provinceId: z.string().regex(/^\d{1,4}$/),
+    districtId: z.string().regex(/^\d{1,6}$/),
+    address: z.string().trim().max(300).default(''),
+    phone: z
+      .string()
+      .trim()
+      .regex(/^\+?[0-9][0-9 ()-]{2,23}$/, 'Use digits, spaces and + - ( ) only.')
+      .nullable()
+      .default(null),
+    openingHours: z.string().trim().max(200).default(''),
+    emergency24h: z.boolean().default(false),
+    latitude: z.number().min(-90).max(90).nullable().default(null),
+    longitude: z.number().min(-180).max(180).nullable().default(null),
+    insurerNetworks: z.array(z.string().trim().min(1).max(80)).max(20).default([]),
+    source: z.string().trim().min(1).max(200),
+    verifiedOn: z.iso.date().nullable().default(null),
+    active: z.boolean().default(true),
+  })
+  .strict()
+  .refine((v) => (v.latitude === null) === (v.longitude === null), {
+    path: ['latitude'],
+    message: 'Give both latitude and longitude, or neither.',
+  });
+export type FacilityInput = z.input<typeof facilityInput>;
+export type FacilityPlace = { id: string; en: string; lo: string };
+export type Facility = {
+  id: string;
+  nameEn: string;
+  nameLo: string;
+  kind: FacilityKind;
+  province: FacilityPlace;
+  district: FacilityPlace;
+  address: string;
+  phone: string | null;
+  openingHours: string;
+  emergency24h: boolean;
+  latitude: number | null;
+  longitude: number | null;
+  insurerNetworks: string[];
+  source: string;
+  verifiedOn: string | null;
+  active: boolean;
+  updatedAt: string;
+};
+export type FacilityDirectory = {
+  catalogVersion: string;
+  provinces: FacilityPlace[];
+  province: string | null;
+  items: Facility[];
+};
