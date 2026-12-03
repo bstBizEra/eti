@@ -97,3 +97,21 @@ export function referenceErrors(p: Application, tour: boolean): FieldError[] {
   }
   return errors;
 }
+
+/** Current place-catalog version, kept on directory rows chosen from it (ADR-029). */
+export const placeCatalogVersion = places.version;
+
+/** Every province in catalog order, for the hospital finder filter. */
+export const provinceOptions = () =>
+  places.provinces.map((row) => ({ id: String(row.pid), en: row.name_en, lo: row.name_lo }));
+
+/** The province and district labels when the district belongs to the province, else null. */
+export function provinceDistrict(provinceId: string, districtId: string) {
+  const province = places.provinces.find((row) => String(row.pid) === provinceId);
+  const district = places.districts.find((row) => String(row.did) === districtId);
+  if (!province || !district || district.pid !== province.pid) return null;
+  return {
+    province: { id: String(province.pid), en: province.name_en, lo: province.name_lo },
+    district: { id: String(district.did), en: district.name_en, lo: district.name_lo },
+  };
+}

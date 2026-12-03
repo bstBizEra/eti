@@ -222,6 +222,180 @@ try {
         [randomUUID(), user, tenant, scope, code, label, version],
       );
     }
+    // eTravel operations accounts (roles from migration 014): the only roles that may write
+    // the hospital directory (ADR-029). They hold no case access.
+    for (const [user, role, display] of [
+      ['00000000-0000-4000-8000-000000002901', 'admin', 'Anousone · eTravel admin'],
+      ['00000000-0000-4000-8000-000000002902', 'staff', 'Souk · eTravel staff'],
+    ]) {
+      await client.query(
+        "INSERT INTO users(id,issuer,subject,name) VALUES($1,'local-development',$2,$3) ON CONFLICT DO NOTHING",
+        [user, user, display],
+      );
+      await client.query(
+        "INSERT INTO organisations(id,name,kind) VALUES('00000000-0000-4000-8000-000000002900','eTravel operations','operations') ON CONFLICT DO NOTHING",
+      );
+      await client.query(
+        "INSERT INTO memberships(user_id,tenant_id,role) VALUES($1,'00000000-0000-4000-8000-000000002900',$2) ON CONFLICT DO NOTHING",
+        [user, role],
+      );
+    }
+    // Hospital finder sample rows (ADR-029). Clearly synthetic: invented names marked
+    // "(sample)", phone numbers with the unassigned 00 area code, rough positions near
+    // province centres. They are not real facility, opening-hours or network claims.
+    const catalog = 'lao-datamaps-6e9a38a-2026-06-05';
+    const facilities: [
+      string,
+      string,
+      string,
+      string,
+      number,
+      number,
+      string,
+      string | null,
+      string,
+      boolean,
+      number | null,
+      number | null,
+      string | null,
+      boolean,
+    ][] = [
+      [
+        '1',
+        'Synthetic Capital Hospital (sample)',
+        'ໂຮງໝໍນະຄອນຫຼວງ ຈຳລອງ (ຕົວຢ່າງ)',
+        'hospital',
+        1,
+        101,
+        'Sample Road 1, Chanthabuly',
+        '+856 00 000 0101',
+        'Open every day, 24 hours',
+        true,
+        17.966,
+        102.613,
+        '2026-11-20',
+        true,
+      ],
+      [
+        '2',
+        'Synthetic Riverside Clinic (sample)',
+        'ຄລີນິກແຄມນ້ຳ ຈຳລອງ (ຕົວຢ່າງ)',
+        'clinic',
+        1,
+        102,
+        'Sample Lane 2, Sikhottabong',
+        '+856 00 000 0102',
+        'Mon–Sat 08:00–17:00',
+        false,
+        17.975,
+        102.57,
+        null,
+        true,
+      ],
+      [
+        '3',
+        'Synthetic Provincial Hospital (sample)',
+        'ໂຮງໝໍແຂວງ ຈຳລອງ (ຕົວຢ່າງ)',
+        'hospital',
+        6,
+        601,
+        'Sample Street 3, Luangprabang',
+        '+856 00 000 0601',
+        'Open every day, 24 hours',
+        true,
+        19.886,
+        102.135,
+        '2026-11-28',
+        true,
+      ],
+      [
+        '4',
+        'Synthetic Old Town Clinic (sample)',
+        'ຄລີນິກເມືອງເກົ່າ ຈຳລອງ (ຕົວຢ່າງ)',
+        'clinic',
+        6,
+        601,
+        'Sample Street 4, Luangprabang',
+        null,
+        'Daily 09:00–20:00',
+        false,
+        null,
+        null,
+        '2026-10-02',
+        true,
+      ],
+      [
+        '5',
+        'Synthetic Southern Hospital (sample)',
+        'ໂຮງໝໍພາກໃຕ້ ຈຳລອງ (ຕົວຢ່າງ)',
+        'hospital',
+        16,
+        1601,
+        'Sample Avenue 5, Pakse',
+        '+856 00 000 1601',
+        'Open every day, 24 hours',
+        true,
+        15.12,
+        105.8,
+        null,
+        true,
+      ],
+      [
+        '6',
+        'Synthetic Retired Clinic (sample)',
+        'ຄລີນິກປິດແລ້ວ ຈຳລອງ (ຕົວຢ່າງ)',
+        'clinic',
+        6,
+        602,
+        'Sample Street 6, Xiengngeun',
+        null,
+        '',
+        false,
+        null,
+        null,
+        null,
+        false,
+      ],
+    ];
+    for (const [
+      n,
+      en,
+      lo,
+      kind,
+      province,
+      district,
+      address,
+      phone,
+      hours,
+      emergency,
+      lat,
+      lng,
+      verified,
+      active,
+    ] of facilities)
+      await client.query(
+        `INSERT INTO facilities(id,name_en,name_lo,kind,province_id,district_id,catalog_version,address,phone,
+          opening_hours,emergency_24h,latitude,longitude,insurer_networks,source,verified_on,active)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'{}','Synthetic sample data (development seed)',$14,$15)
+         ON CONFLICT DO NOTHING`,
+        [
+          `00000000-0000-4000-8000-0000000021${n.padStart(2, '0')}`,
+          en,
+          lo,
+          kind,
+          province,
+          district,
+          catalog,
+          address,
+          phone,
+          hours,
+          emergency,
+          lat,
+          lng,
+          verified,
+          active,
+        ],
+      );
     await client.query('COMMIT');
     console.log(
       'Synthetic local accounts are ready. No real policies or payment records were created.',
