@@ -141,6 +141,125 @@
     border-radius: var(--radius-md) var(--radius-md) 0 0;
   }
 }
+
+/* My people (ADR-026): saved insured candidates. Cards wrap; actions stack on narrow phones. */
+.people-screen .back-link {
+  margin-bottom: var(--space-sm);
+  font-size: 14px;
+}
+.people-list {
+  display: grid;
+  gap: var(--space-md);
+  margin: var(--space-lg) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.people-card {
+  display: grid;
+  gap: var(--space-md);
+  padding: var(--space-lg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+.people-card-main h2 {
+  margin: 0 0 var(--space-xs);
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+.people-card-main p {
+  margin: 0 0 var(--space-xs);
+  font-size: 15px;
+  line-height: 1.5;
+}
+.people-claim {
+  color: var(--status-success-fg);
+  font-weight: 600;
+}
+.people-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+.people-card-actions .button {
+  flex: 1 1 auto;
+}
+.button.secondary.danger {
+  color: var(--status-danger-fg);
+}
+.button.primary.danger {
+  background: var(--danger);
+}
+.people-empty {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-sm);
+  margin-top: var(--space-lg);
+}
+.people-empty h2,
+.people-empty p {
+  margin: 0;
+}
+.people-empty svg {
+  color: var(--accent);
+}
+.people-form {
+  display: grid;
+  gap: var(--space-md);
+}
+.people-form input,
+.people-form select {
+  width: 100%;
+  font-size: 16px;
+}
+.people-notice {
+  margin: var(--space-md) 0 0;
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-md);
+  background: var(--status-success-bg);
+  color: var(--status-success-fg);
+  font-size: 15px;
+}
+.people-qr {
+  display: block;
+  margin: var(--space-md) auto;
+  max-width: 100%;
+  height: auto;
+}
+.people-access-note {
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-md);
+  background: var(--status-demo-bg);
+  color: var(--status-demo-fg);
+  font-size: 15px;
+  line-height: 1.5;
+}
+.bottom-sheet input[readonly] {
+  width: 100%;
+  font-size: 14px;
+}
+.people-picker {
+  display: grid;
+  gap: var(--space-sm);
+  margin: 0 0 var(--space-md);
+  padding: 0;
+  border: 0;
+}
+.people-picker label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  min-height: var(--control-min);
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  font-size: 15px;
+}
+.people-picker input {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
 /* Phase 1 pilot exit criterion (ADR-032): Lao running text is at least 15px, because Lao
    stacked vowels and tone marks become hard to read below that on a phone. Interface chrome
    (tab labels, badges, buttons) keeps its own size, never under 12px.
