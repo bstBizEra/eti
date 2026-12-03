@@ -326,6 +326,8 @@ Kit (`src/ui/kit.tsx`, styles in `src/ui/kit.css`), for the Phase 1 traveller PW
 
 **Notifications (ADR-022, behind `ui.notifications`, off by default).** A bell icon button in the header, before sign-out, at the 44px floor. Its accessible name carries the count ("Notifications, 3 unread"); the small red count badge is decorative and capped at 99+. It opens the inbox in the BottomSheet: an informational note first (updates never approve, pay or confirm cover), then an unread summary with "Mark all as read", then one row per update with its title, case reference, time, an "Unread" info badge (text, not colour alone), "Open application" and "Mark as read". Loading, empty and error-with-retry states are explicit. Escape or Close returns focus to the bell. The panel is a lazy chunk, so it adds nothing to the first download. Notification text comes from fixed i18n keys and shows only the case reference, never names or document numbers.
 
+**Traveller app shell (ADR-024, behind `traveller.app`, off by default).** Phone-first: a slim sticky header (brand, short language toggle `ລາວ`/`EN`, sign-out), a one-line demonstration strip, one centred column at most 560px wide, and the BottomTabBar Home · Trips · SOS · Claims · Me, which the traveller app keeps visible from 720px because it is its only navigation. Home follows the trip in focus: before (days to go), during (travel safely) or after (welcome back), each with the trip's dates, reference, status badge and one primary action; with no trips it offers **Insure a trip**. Quick actions sit in a two-column grid of 88px tiles. Home always says the app is not a monitored emergency service. Styles live in `src/traveller/traveller.css`, loaded with the traveller chunk only.
+
 ## Do's and Don'ts
 
 ### Do:
