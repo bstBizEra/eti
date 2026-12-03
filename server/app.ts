@@ -51,19 +51,6 @@ class Errors implements ExceptionFilter {
       return;
     }
     const code = (error as { code?: string })?.code;
-    const bodyError = error as { type?: string };
-    if (bodyError?.type === 'entity.too.large') {
-      res
-        .status(413)
-        .json({ error: { code: 'BODY_TOO_LARGE', message: 'Request exceeds the allowed size.' } });
-      return;
-    }
-    if (bodyError?.type === 'entity.parse.failed') {
-      res
-        .status(400)
-        .json({ error: { code: 'INVALID_JSON', message: 'Send a valid JSON request.' } });
-      return;
-    }
     if (code === '23505') {
       res.status(409).json({
         error: {
@@ -367,6 +354,16 @@ export async function createApp(config: Config = loadConfig()) {
   });
   app.use(cookieParser());
   app.use(express.json({ limit: '1mb' }));
+  // Nest wraps body-parser errors in HttpExceptions before filters run, so answer them here.
+  const bodyErrors: Record<string, [number, string, string]> = {
+    'entity.parse.failed': [400, 'INVALID_JSON', 'Send a valid JSON request.'],
+    'entity.too.large': [413, 'BODY_TOO_LARGE', 'Request exceeds the allowed size.'],
+  };
+  app.use((error: { type?: string }, _req: Request, res: Response, next: (e: unknown) => void) => {
+    const known = error?.type ? bodyErrors[error.type] : undefined;
+    if (!known) return next(error);
+    res.status(known[0]).json({ error: { code: known[1], message: known[2] } });
+  });
   if (config.production) {
     app.use(express.static(resolve('dist/web'), { index: false }));
     app.use((req: Request, res: Response, next: () => void) => {
