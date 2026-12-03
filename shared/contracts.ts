@@ -313,3 +313,82 @@ export type UploadItem = {
   uploadedByMe: boolean;
   createdAt: string;
 };
+/**
+ * Family and friends profiles, "My people" (ADR-026, migration 020). A saved person is an
+ * insured candidate kept by the signed-in purchaser; the purchaser is always the signed-in
+ * account. Copying a person into a draft copies the details: the draft stays the source of
+ * truth for the case. Age is derived from the birth date, never stored.
+ */
+export const personRelationships = [
+  'self',
+  'spouse_partner',
+  'child',
+  'parent',
+  'sibling',
+  'friend',
+  'other',
+] as const;
+export type PersonRelationship = (typeof personRelationships)[number];
+/** Saved people per purchaser and workspace. */
+export const savedPeopleLimit = 50;
+/** Claim links: adults only, single use, short lived. */
+export const adultAge = 18;
+export const claimLinkHours = 72;
+/** Whole years on `today` (both YYYY-MM-DD), or null for an invalid date. */
+export function ageOn(birthDate: string, today: string): number | null {
+  const b = /^(\d{4})-(\d{2})-(\d{2})$/.exec(birthDate),
+    n = /^(\d{4})-(\d{2})-(\d{2})$/.exec(today);
+  if (!b || !n) return null;
+  const [by, bm, bd] = b.slice(1).map(Number),
+    [ny, nm, nd] = n.slice(1).map(Number);
+  const age = ny - by - (nm < bm || (nm === bm && nd < bd) ? 1 : 0);
+  return age >= 0 ? age : null;
+}
+export const personDetailsSchema = z
+  .object({
+    relationship: z.enum(personRelationships),
+    name: travellerSchema.shape.name,
+    nationality: travellerSchema.shape.nationality,
+    birthDate: date.refine(
+      (value) => value >= '1900-01-01' && value <= new Date().toISOString().slice(0, 10),
+      'Use a birth date that is not in the future',
+    ),
+    documentNumber: travellerSchema.shape.documentNumber,
+  })
+  .strict();
+export const personCreateSchema = personDetailsSchema;
+/** An edit leaves the stored document number unchanged when `documentNumber` is omitted. */
+export const personUpdateSchema = personDetailsSchema
+  .extend({
+    documentNumber: travellerSchema.shape.documentNumber.optional(),
+    expectedVersion: z.number().int().positive(),
+  })
+  .strict();
+export const personCopySchema = z
+  .object({ ids: z.array(z.uuid()).min(1).max(savedPeopleLimit) })
+  .strict();
+export const personClaimSchema = z
+  .object({ token: z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'Use the full claim link') })
+  .strict();
+export type PersonClaimState =
+  | { status: 'none' }
+  | { status: 'link_active'; expiresAt: string }
+  | { status: 'claimed'; claimedAt: string };
+/** What the list and edit screens need. The document number is masked to its last 3 characters. */
+export type SavedPerson = {
+  id: string;
+  relationship: PersonRelationship;
+  name: string;
+  nationality: string;
+  birthDate: string;
+  age: number | null;
+  documentHint: string;
+  version: number;
+  updatedAt: string;
+  claim: PersonClaimState;
+};
+export type SavedPeoplePage = { items: SavedPerson[]; limit: number };
+/** Shown once to the purchaser; only the token's hash is stored. */
+export type PersonClaimLink = { token: string; expiresAt: string };
+/** Redemption records intent only: no policy or case access is granted (ADR-012 PENDING). */
+export type PersonClaimResult = { status: 'CLAIM_RECORDED'; accessGranted: false };

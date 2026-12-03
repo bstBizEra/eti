@@ -11,6 +11,7 @@ import { isEnabled } from '../flags';
 import { PassportScan } from '../PassportScan';
 import { destinationText, RateCard, sharedDraftPayload } from './shared';
 import { CoverChoice } from './CoverChoice';
+import { PeoplePicker } from '../traveller/PeoplePicker';
 export function DraftEditor({
   detail,
   me,
@@ -573,6 +574,34 @@ export function DraftEditor({
               <Plus size={17} />
               {t('Add traveller')}
             </button>
+            {workflow === 'insurance' &&
+              me.role === 'customer' &&
+              isEnabled(me, 'traveller.app') && (
+                <PeoplePicker
+                  me={me}
+                  busy={busy}
+                  act={act}
+                  disabled={p.travellers.length >= 1000}
+                  onAdd={(people) => {
+                    setInvalidTraveller(null);
+                    setImportBatchId(null);
+                    setImportSelection(null);
+                    // Copies only: blank rows give way, and a document already listed is skipped.
+                    const kept = p.travellers.filter(
+                      (row) => row.name.trim() || row.documentNumber.trim(),
+                    );
+                    const listed = new Set(kept.map((row) => row.documentNumber.trim()));
+                    const travellers = [
+                      ...kept,
+                      ...people.filter((row) => !listed.has(row.documentNumber)),
+                    ].slice(0, 1000);
+                    setP({ ...p, travellers });
+                    setTravellerPage(
+                      Math.floor(Math.max(0, travellers.length - 1) / travellerPageSize),
+                    );
+                  }}
+                />
+              )}
             <button type="button" className="text-link" onClick={template}>
               {t('Download CSV template')} <Download size={14} />
             </button>
