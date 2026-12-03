@@ -1,6 +1,8 @@
 // eTravel app-shell service worker (Phase 0, ADR-020).
 // Caches only public static files: the HTML shell, hashed build assets, icons and the
-// offline page. API responses carry personal data and are never cached or intercepted.
+// offline page. Phase 1 offline wallet (ADR-028): the page also reports the build assets it
+// already loaded before this worker took control (including lazy traveller chunks), so a
+// second start works offline after one online visit. API responses carry personal data and are never cached or intercepted.
 const SHELL = 'etravel-shell-v1';
 const ASSETS = 'etravel-assets-v1';
 const KEEP = [SHELL, ASSETS];
@@ -85,4 +87,37 @@ self.addEventListener('fetch', (event) => {
   else if (url.pathname.startsWith('/assets/')) event.respondWith(asset(request));
   else if (PRECACHE.includes(url.pathname) || url.pathname.startsWith('/icons/'))
     event.respondWith(shellFile(request));
+});
+
+// The page posts { type: 'CACHE_ASSETS', urls } with the build assets it has loaded. Only
+// same-origin /assets/ paths are accepted; anything else (API, other origins) is ignored.
+self.addEventListener('message', (event) => {
+  const data = event.data;
+  if (!data || data.type !== 'CACHE_ASSETS' || !Array.isArray(data.urls)) return;
+  const paths = [];
+  for (const value of data.urls.slice(0, MAX_ASSETS)) {
+    if (typeof value !== 'string') continue;
+    let url;
+    try {
+      url = new URL(value, self.location.origin);
+    } catch {
+      continue;
+    }
+    if (url.origin === self.location.origin && url.pathname.startsWith('/assets/'))
+      paths.push(url.pathname);
+  }
+  event.waitUntil?.(
+    caches.open(ASSETS).then(async (cache) => {
+      for (const path of paths) {
+        if (await cache.match(path)) continue;
+        try {
+          const response = await fetch(path);
+          if (response.ok) await cache.put(path, response);
+        } catch {
+          // Offline or gone: the next online visit tries again.
+        }
+      }
+      await trim(cache);
+    }),
+  );
 });

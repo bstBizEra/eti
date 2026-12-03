@@ -18,6 +18,8 @@ import {
   type Profile,
   type Traveller,
   type InsurerTask,
+  type WalletCard,
+  type WalletPayload,
 } from '../shared/contracts.js';
 import { Database } from './database.js';
 import { fail } from './auth.js';
@@ -476,6 +478,72 @@ export class Platform {
       return result;
     });
   }
+  /**
+   * Offline policy wallet (ADR-028): one minimal card per case in the selected tenant that has
+   * a successful demonstration payment or a demonstration insurer outcome on its current
+   * version. Only names, references, dates, package and statuses leave the server; document
+   * numbers and birth dates never do, because the client keeps this payload on the phone.
+   */
+  async wallet(ctx: Context): Promise<WalletPayload> {
+    roles(ctx, ['customer']);
+    return this.db.tx(ctx, async (db) => {
+      const rows = (
+        await db.query(
+          "SELECT * FROM cases WHERE status<>'DRAFT' AND current_snapshot IS NOT NULL ORDER BY updated_at DESC LIMIT 50",
+        )
+      ).rows as CaseRow[];
+      const cards: WalletCard[] = [];
+      for (const row of rows) {
+        const money = (
+          await db.query(
+            'SELECT p.status AS payment,q.product_name,q.insurer_id,(SELECT b.status FROM bind_attempts b WHERE b.quote_id=q.id) AS bind FROM payments p JOIN quotes q ON q.id=p.quote_id WHERE p.snapshot_id=$1',
+            [row.current_snapshot],
+          )
+        ).rows[0];
+        if (!money || (money.payment !== 'SIMULATED_SUCCEEDED' && !money.bind)) continue;
+        const p = this.payload(row);
+        const handles = (
+          await db.query(
+            'SELECT h.id,h.traveller_index,h.token_cipher,h.membership_id,m.source,m.legacy_anchor_id FROM verification_handles h JOIN trip_memberships m ON m.id=h.membership_id WHERE h.case_id=$1',
+            [row.id],
+          )
+        ).rows;
+        const tokenFor = (traveller: Traveller, index: number) => {
+          const handle = handles.find((h) =>
+            h.source === 'case'
+              ? h.membership_id === traveller.membershipId
+              : h.legacy_anchor_id === row.current_snapshot && Number(h.traveller_index) === index,
+          );
+          return handle
+            ? decrypt<string>(
+                handle.token_cipher,
+                `${ctx.tenantId}:${handle.id}`,
+                this.db.config.key,
+              )
+            : null;
+        };
+        cards.push({
+          caseId: row.id,
+          reference: row.reference,
+          destination: p.destination,
+          startDate: p.startDate,
+          endDate: p.endDate,
+          travellers: p.travellers.map((traveller, index) => ({
+            name: traveller.name,
+            verificationToken: tokenFor(traveller, index),
+          })),
+          packageName: money.product_name ?? null,
+          insurerName: insurers.find((i) => i.id === money.insurer_id)?.name ?? null,
+          paymentStatus: money.payment ?? null,
+          insurerStatus: money.bind ?? null,
+          ePolicyStatus: 'NOT_ISSUED',
+          insurerHotline: null,
+          synthetic: true,
+        });
+      }
+      return { generatedAt: new Date().toISOString(), cards };
+    });
+  }
   async page(ctx: Context, input: unknown) {
     roles(ctx, ['customer', 'preparer', 'submitter']);
     const params = z
@@ -686,32 +754,28 @@ export class Platform {
               decisions: tourDecisions,
             }
           : null;
-      const verification =
-        row.kind === 'group'
-          ? (
-              await db.query(
-                'SELECT h.id,h.traveller_index,h.token_cipher,h.membership_id,m.source,m.legacy_anchor_id FROM verification_handles h JOIN trip_memberships m ON m.id=h.membership_id WHERE h.case_id=$1 ORDER BY h.traveller_index',
-                [id],
-              )
-            ).rows
-              .filter((handle) =>
-                handle.source === 'case'
-                  ? p.travellers.some(
-                      (traveller) => traveller.membershipId === handle.membership_id,
-                    )
-                  : handle.legacy_anchor_id === row.current_snapshot ||
-                    handle.legacy_anchor_id === tourRow?.id,
-              )
-              .map((handle) => ({
-                token: decrypt<string>(
-                  handle.token_cipher,
-                  `${ctx.tenantId}:${handle.id}`,
-                  this.db.config.key,
-                ),
-                travellerIndex: Number(handle.traveller_index),
-                membershipId: handle.membership_id as string,
-              }))
-          : [];
+      // Group and individual trips both carry traveller QR handles (wallet, ADR-028).
+      const verification = (
+        await db.query(
+          'SELECT h.id,h.traveller_index,h.token_cipher,h.membership_id,m.source,m.legacy_anchor_id FROM verification_handles h JOIN trip_memberships m ON m.id=h.membership_id WHERE h.case_id=$1 ORDER BY h.traveller_index',
+          [id],
+        )
+      ).rows
+        .filter((handle) =>
+          handle.source === 'case'
+            ? p.travellers.some((traveller) => traveller.membershipId === handle.membership_id)
+            : handle.legacy_anchor_id === row.current_snapshot ||
+              handle.legacy_anchor_id === tourRow?.id,
+        )
+        .map((handle) => ({
+          token: decrypt<string>(
+            handle.token_cipher,
+            `${ctx.tenantId}:${handle.id}`,
+            this.db.config.key,
+          ),
+          travellerIndex: Number(handle.traveller_index),
+          membershipId: handle.membership_id as string,
+        }));
       const audit = await this.auditPage(db, id);
       const importPage = await this.importHistoryPage(db, id);
       return {
@@ -1874,7 +1938,9 @@ export class Platform {
             'INSERT INTO bind_attempts(id,case_id,tenant_id,quote_id,status) VALUES($1,$2,$3,$4,$5)',
             [bid, id, ctx.tenantId, q.id, status],
           );
-          if (row.kind === 'group' && status === 'SIMULATED_CONFIRMED')
+          // Individual trips get their traveller QR (wallet, ADR-028) with any demonstration
+          // insurer outcome, since payment already succeeded; groups keep their own rule.
+          if (row.kind === 'individual' || status === 'SIMULATED_CONFIRMED')
             await this.ensureVerificationHandles(
               db,
               ctx,
@@ -2067,7 +2133,6 @@ export class Platform {
       ).rows[0];
       if (!handle) fail(404, 'NOT_FOUND', 'Verification reference not found.');
       const row = await this.row(db, handle.case_id);
-      if (row.kind !== 'group') fail(404, 'NOT_FOUND', 'Verification reference not found.');
       const snapshot = row.current_snapshot
         ? (
             await db.query(
@@ -2143,7 +2208,9 @@ export class Platform {
             ? currentSource(tourRow) && memberMatches(tourRow)
               ? this.tourStatus(tourDecisions)
               : 'CANNOT_CONFIRM'
-            : 'NOT_SUBMITTED',
+            : row.kind === 'individual'
+              ? 'NOT_APPLICABLE'
+              : 'NOT_SUBMITTED',
           source: 'local synthetic TeleTour',
           lastCheckedAt,
         },
