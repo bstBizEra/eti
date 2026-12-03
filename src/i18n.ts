@@ -110,6 +110,12 @@ const LO: Record<string, string> = {
   'Your assigned area': 'ພື້ນທີ່ທີ່ໄດ້ຮັບມອບໝາຍ',
   'No area is assigned to this account.': 'ບັນຊີນີ້ຍັງບໍ່ໄດ້ຮັບມອບໝາຍພື້ນທີ່.',
   'Loading…': 'ກຳລັງໂຫຼດ…',
+  // Design system kit (draft Lao, pending review)
+  'No change': 'ບໍ່ມີການປ່ຽນແປງ',
+  Updated: 'ອັບເດດ',
+  'Overdue by': 'ເກີນກຳນົດ',
+  'Due soon:': 'ໃກ້ຮອດກຳນົດ:',
+  'Due in': 'ຮອດກຳນົດໃນ',
   Application: 'ໃບສະໝັກ',
   'Travel dates': 'ວັນທີເດີນທາງ',
   Action: 'ການດຳເນີນການ',
