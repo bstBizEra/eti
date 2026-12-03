@@ -28,6 +28,23 @@ import { Auth, fail } from './auth.js';
 import { Platform } from './platform.js';
 import { loadFlags } from './flags.js';
 import { listNotifications, markAllRead, markRead, unreadCount } from './notifications.js';
+import { LocalObjectStorage, type ObjectStorage } from './storage.js';
+import {
+  UploadRejected,
+  assertCaseVisible,
+  declaredMediaType,
+  deleteUpload,
+  downloadName,
+  downloadable,
+  receive,
+  recordUpload,
+  tooLarge,
+  uploadFlag,
+  uploadMetadata,
+  uploadQuery,
+} from './uploads.js';
+import { uploadMaxBytes } from '../shared/contracts.js';
+import { createHash } from 'node:crypto';
 import { products } from '../shared/products.js';
 import { loadConfig, type Config } from './config.js';
 
@@ -80,13 +97,30 @@ class Errors implements ExceptionFilter {
   }
 }
 
+/** Holds the object storage adapter; none in production until a provider exists (ADR-023). */
+class UploadStore {
+  constructor(readonly objects?: ObjectStorage) {}
+}
 @Controller()
 class Api {
   constructor(
     @Inject(Database) private db: Database,
     @Inject(Auth) private auth: Auth,
     @Inject(Platform) private platform: Platform,
+    @Inject(UploadStore) private storage: UploadStore,
   ) {}
+  /**
+   * Upload routes answer 404 while `platform.uploads` is off for the actor (ADR-021): a
+   * rollout switch only. Access still comes from the session, RLS and the scan state.
+   */
+  private async uploadContext(req: Request, write = false) {
+    const ctx = await this.auth.context(req, write);
+    const flags = await this.db.tx(ctx, (db) => loadFlags(db, ctx));
+    if (!flags[uploadFlag]) fail(404, 'NOT_FOUND', 'Not found.');
+    if (!this.storage.objects)
+      fail(503, 'UPLOADS_UNCONFIGURED', 'File storage is not configured for this environment.');
+    return { ctx, objects: this.storage.objects! };
+  }
   @Get('health/live') live() {
     return {
       status: 'ok',
@@ -199,6 +233,70 @@ class Api {
   @Post('notifications/:id/read') async read(@Req() req: Request, @Param('id') id: string) {
     const ctx = await this.auth.context(req, true);
     return this.db.tx(ctx, (db) => markRead(db, id));
+  }
+  // Upload storage boundary (ADR-023). The body is the raw file; the declared Content-Type
+  // must be allow-listed and match the file signature, and the size cap is enforced while
+  // streaming. Metadata comes from the query string; the client's file name is ignored.
+  @Post('uploads') async upload(@Req() req: Request) {
+    const { ctx, objects } = await this.uploadContext(req, true);
+    const query = uploadQuery.parse(req.query);
+    const mediaType = declaredMediaType(req.headers['content-type']);
+    if (!mediaType) fail(415, 'UPLOAD_TYPE_NOT_ALLOWED', 'Upload a PDF, JPEG or PNG file.');
+    const declared = Number(req.headers['content-length']);
+    if (Number.isFinite(declared) && declared > uploadMaxBytes) {
+      const e = tooLarge();
+      fail(e.status, e.code, e.message);
+    }
+    if (query.caseId) await this.db.tx(ctx, (db) => assertCaseVisible(db, query.caseId!));
+    let stored: Awaited<ReturnType<typeof receive>>;
+    try {
+      stored = await receive(req, mediaType!, objects);
+    } catch (error) {
+      if (error instanceof UploadRejected) fail(error.status, error.code, error.message);
+      throw error;
+    }
+    try {
+      return await this.db.tx(ctx, (db) =>
+        recordUpload(db, ctx, { ...query, mediaType: mediaType!, ...stored }),
+      );
+    } catch (error) {
+      // No row, no object: remove the bytes that were stored for this request.
+      await objects.delete(stored.key).catch(() => undefined);
+      throw error;
+    }
+  }
+  @Get('uploads/:id') async uploadInfo(@Req() req: Request, @Param('id') id: string) {
+    const { ctx } = await this.uploadContext(req);
+    return this.db.tx(ctx, (db) => uploadMetadata(db, ctx, id));
+  }
+  @Get('uploads/:id/content') async uploadContent(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Res() res: Response,
+  ) {
+    const { ctx, objects } = await this.uploadContext(req);
+    const file = await this.db.tx(ctx, (db) => downloadable(db, id));
+    const body = await objects.get(file.key);
+    // The row's checksum is the integrity contract; a mismatch never reaches the client.
+    if (
+      body.length !== file.byteSize ||
+      createHash('sha256').update(body).digest('hex') !== file.sha256
+    )
+      fail(500, 'UPLOAD_INTEGRITY', 'The file could not be read. Contact support.');
+    res.setHeader('Content-Type', file.mediaType);
+    res.setHeader('Content-Length', String(body.length));
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="${downloadName(id, file.mediaType)}"`,
+    );
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+    res.end(body);
+  }
+  @Delete('uploads/:id') async removeUpload(@Req() req: Request, @Param('id') id: string) {
+    const { ctx } = await this.uploadContext(req, true);
+    return this.db.tx(ctx, (db) => deleteUpload(db, ctx, id));
   }
   @Get('cases') async list(@Req() req: Request) {
     return this.platform.list(await this.auth.context(req));
@@ -331,7 +429,10 @@ export async function createApp(config: Config = loadConfig()) {
   const database = new Database(config);
   await database.verifyRole();
   const auth = new Auth(database),
-    platform = new Platform(database);
+    platform = new Platform(database),
+    storage = new UploadStore(
+      config.production ? undefined : new LocalObjectStorage(config.uploadDir, config.key),
+    );
   const app = await NestFactory.create(
     {
       module: Root,
@@ -340,6 +441,7 @@ export async function createApp(config: Config = loadConfig()) {
         { provide: Database, useValue: database },
         { provide: Auth, useValue: auth },
         { provide: Platform, useValue: platform },
+        { provide: UploadStore, useValue: storage },
       ],
     },
     { logger: false, bodyParser: false },

@@ -256,3 +256,26 @@ export type NotificationPage = {
   nextCursor: string | null;
   unread: number;
 };
+/**
+ * Upload storage boundary (ADR-023). Files are private: the API stores them under a random
+ * key, never under the client's file name, and serves them only to actors that row-level
+ * security lets see the row, only after the scanner marks them CLEAN.
+ */
+export const uploadPurposes = ['licence', 'supporting_document'] as const;
+export type UploadPurpose = (typeof uploadPurposes)[number];
+export const uploadMediaTypes = ['application/pdf', 'image/jpeg', 'image/png'] as const;
+export type UploadMediaType = (typeof uploadMediaTypes)[number];
+/** 10 MiB. Repeated by a CHECK in migration 017. */
+export const uploadMaxBytes = 10 * 1024 * 1024;
+export type UploadScanStatus = 'PENDING' | 'CLEAN' | 'REJECTED';
+export type UploadItem = {
+  id: string;
+  purpose: UploadPurpose;
+  mediaType: UploadMediaType;
+  byteSize: number;
+  sha256: string;
+  scanStatus: UploadScanStatus;
+  caseId: string | null;
+  uploadedByMe: boolean;
+  createdAt: string;
+};
