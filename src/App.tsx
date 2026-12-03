@@ -56,6 +56,10 @@ const TravellerShell = lazy(() => traveller().then((m) => ({ default: m.Travelle
 const TravellerHome = lazy(() => traveller().then((m) => ({ default: m.TravellerHome })));
 const TravellerTrips = lazy(() => traveller().then((m) => ({ default: m.TravellerTrips })));
 const TravellerNotice = lazy(() => traveller().then((m) => ({ default: m.TravellerNotice })));
+// My people (ADR-026): saved insured candidates and claim links, inside the traveller app.
+const people = () => import('./traveller/People');
+const PeopleScreen = lazy(() => people().then((m) => ({ default: m.PeopleScreen })));
+const ClaimPolicy = lazy(() => people().then((m) => ({ default: m.ClaimPolicy })));
 const NotificationsPanel = lazy(() =>
   import('./Notifications').then((m) => ({ default: m.NotificationsPanel })),
 );
@@ -266,7 +270,9 @@ export function App() {
   }
   async function login(id: string) {
     await act(async () => {
-      const verificationRoute = location.hash.startsWith('#verify/');
+      // A shared verify or claim link survives signing in.
+      const verificationRoute =
+        location.hash.startsWith('#verify/') || location.hash.startsWith('#claim-policy/');
       await api('/auth/dev', null, 'POST', { userId: id });
       const user = await api<Me>('/me', null);
       setCases([]);
@@ -470,8 +476,22 @@ export function App() {
       );
     else if (tabRoute === 'claims' || tabRoute === 'claim' || tabRoute === 'refund')
       screen = <TravellerNotice title={t('Claims')} message={t(servicePages.claim.message)} />;
+    else if (tabRoute === 'people')
+      screen = <PeopleScreen key={me.tenantId} me={me} busy={busy} act={act} />;
+    else if (route.startsWith('claim-policy/'))
+      screen = <ClaimPolicy key={route} me={me} busy={busy} act={act} token={route.slice(13)} />;
     else if (tabRoute === 'me' || tabRoute === 'profile' || tabRoute === 'settings')
-      screen = <ProfileEditor key={me.tenantId} me={me} busy={busy} act={act} />;
+      screen = (
+        <>
+          <nav className="quick-actions me-links" aria-label={t('Your account')}>
+            <a href="#people">
+              <UsersRound size={22} aria-hidden="true" />
+              <span>{t('My people')}</span>
+            </a>
+          </nav>
+          <ProfileEditor key={me.tenantId} me={me} busy={busy} act={act} />
+        </>
+      );
     else screen = <TravellerHome me={me} cases={cases} />;
     return (
       <LanguageContext.Provider value={lao ? 'lo' : 'en'}>
