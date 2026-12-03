@@ -11,6 +11,7 @@ import {
   Req,
   Res,
   Inject,
+  HttpCode,
   Catch,
   HttpException,
   type ArgumentsHost,
@@ -26,6 +27,7 @@ import { ZodError, z } from 'zod';
 import { Database } from './database.js';
 import { Auth, fail } from './auth.js';
 import { Platform } from './platform.js';
+import { DevelopmentOtpSender, Otp } from './otp.js';
 import { loadFlags } from './flags.js';
 import { listNotifications, markAllRead, markRead, unreadCount } from './notifications.js';
 import { LocalObjectStorage, type ObjectStorage } from './storage.js';
@@ -109,6 +111,7 @@ class Api {
     @Inject(Auth) private auth: Auth,
     @Inject(Platform) private platform: Platform,
     @Inject(UploadStore) private storage: UploadStore,
+    @Inject(Otp) private otp: Otp,
   ) {}
   /**
    * Upload routes answer 404 while `platform.uploads` is off for the actor (ADR-021): a
@@ -174,6 +177,21 @@ class Api {
     );
     if (!user) fail(401, 'DEV_IDENTITY', 'Development identity not found.');
     return this.auth.session(userId, res);
+  }
+  // Traveller one-time-code sign-in (ADR-025). 503 in production until a gateway is
+  // accepted (ADR-016); 404 while the `traveller.signin` flag's global default is off.
+  @Get('auth/methods') methods() {
+    return this.otp.methods();
+  }
+  @Post('auth/otp/start') @HttpCode(202) otpStart(@Req() req: Request, @Body() body: unknown) {
+    return this.otp.start(req, body);
+  }
+  @Post('auth/otp/verify') otpVerify(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+    @Body() body: unknown,
+  ) {
+    return this.otp.verify(req, res, body);
   }
   @Get('auth/login') login(@Req() req: Request, @Res() res: Response) {
     return this.auth.login(req, res);
@@ -458,6 +476,7 @@ export async function createApp(config: Config = loadConfig()) {
   await database.verifyRole();
   const auth = new Auth(database),
     platform = new Platform(database),
+    otp = new Otp(database, auth, config.production ? undefined : new DevelopmentOtpSender(config)),
     storage = new UploadStore(
       config.production ? undefined : new LocalObjectStorage(config.uploadDir, config.key),
     );
@@ -470,6 +489,7 @@ export async function createApp(config: Config = loadConfig()) {
         { provide: Auth, useValue: auth },
         { provide: Platform, useValue: platform },
         { provide: UploadStore, useValue: storage },
+        { provide: Otp, useValue: otp },
       ],
     },
     { logger: false, bodyParser: false },

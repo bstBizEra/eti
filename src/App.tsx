@@ -57,6 +57,8 @@ const TravellerShell = lazy(() => traveller().then((m) => ({ default: m.Travelle
 const TravellerHome = lazy(() => traveller().then((m) => ({ default: m.TravellerHome })));
 const TravellerTrips = lazy(() => traveller().then((m) => ({ default: m.TravellerTrips })));
 const TravellerNotice = lazy(() => traveller().then((m) => ({ default: m.TravellerNotice })));
+// One-time-code sign-in (ADR-025) loads only when the server offers it.
+const OtpSignIn = lazy(() => import('./OtpSignIn').then((m) => ({ default: m.OtpSignIn })));
 // Help centre and contact form (ADR-031), inside the traveller bundle's chunk graph.
 const help = () => import('./traveller/Help');
 const HelpCentre = lazy(() => help().then((m) => ({ default: m.HelpCentre })));
@@ -84,6 +86,7 @@ export function App() {
   const route = useRoute(),
     [me, setMe] = useState<Me | null>(null),
     [actors, setActors] = useState<Actor[]>([]),
+    [otpOffered, setOtpOffered] = useState(false),
     [loading, setLoading] = useState(true),
     [error, setError] = useState<ApiError | null>(null),
     [busy, setBusy] = useState(false),
@@ -179,6 +182,10 @@ export function App() {
       .finally(() => setLoading(false));
     api<Actor[]>('/auth/actors', null, 'GET', undefined, abort.signal)
       .then(setActors)
+      .catch(() => {});
+    // `traveller.signin` global default (ADR-025): read before any session exists.
+    api<{ otp: boolean }>('/auth/methods', null, 'GET', undefined, abort.signal)
+      .then((methods) => setOtpOffered(methods.otp === true))
       .catch(() => {});
     return () => abort.abort();
   }, []);
@@ -292,21 +299,25 @@ export function App() {
   }
   async function login(id: string) {
     await act(async () => {
-      const verificationRoute = location.hash.startsWith('#verify/');
       await api('/auth/dev', null, 'POST', { userId: id });
-      const user = await api<Me>('/me', null);
-      setCases([]);
-      setCasePage(null);
-      setTourPage(null);
-      setReviewPage(null);
-      setReviewStatus('all');
-      setReviewReference('');
-      setReviewHistory([null]);
-      setDetail(null);
-      setInsurerQueue(null);
-      setMe(user);
-      if (!verificationRoute) location.hash = 'overview';
+      await enterSession();
     });
+  }
+  /** After any sign-in: load the actor, clear the previous workspace and go home. */
+  async function enterSession() {
+    const verificationRoute = location.hash.startsWith('#verify/');
+    const user = await api<Me>('/me', null);
+    setCases([]);
+    setCasePage(null);
+    setTourPage(null);
+    setReviewPage(null);
+    setReviewStatus('all');
+    setReviewReference('');
+    setReviewHistory([null]);
+    setDetail(null);
+    setInsurerQueue(null);
+    setMe(user);
+    if (!verificationRoute) location.hash = 'overview';
   }
   async function logout() {
     await act(async () => {
@@ -399,6 +410,22 @@ export function App() {
                 {t('Sign out')}
               </button>
             )}
+            {otpOffered && (
+              <Suspense
+                fallback={
+                  <p role="status" className="otp-loading">
+                    {t('Loading…')}
+                  </p>
+                }
+              >
+                <OtpSignIn onSignedIn={enterSession} />
+              </Suspense>
+            )}
+            {otpOffered && actors.length > 0 && (
+              <p className="sign-in-divider">
+                <span>{t('Or use a demonstration account')}</span>
+              </p>
+            )}
             {actors.length ? (
               <>
                 <div className="notice">
@@ -428,7 +455,7 @@ export function App() {
                   </select>
                 </label>
               </>
-            ) : (
+            ) : otpOffered ? null : (
               <a className="button primary full" href="/api/v1/auth/login">
                 {t('Continue with secure sign-in')} <ArrowUpRight size={18} />
               </a>
