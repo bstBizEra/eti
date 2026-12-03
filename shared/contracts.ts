@@ -161,6 +161,8 @@ export type CaseSummary = {
   updatedAt: string;
   /** Insurance progress of the current version; status alone stays READY_FOR_QUOTE until bind. */
   insuranceStage: InsuranceStage;
+  /** Place-catalog province id of the destination, when one was chosen (hospital finder default). */
+  destinationProvinceId?: string;
 };
 export type CaseDetail = CaseSummary & {
   payload: Application;
@@ -281,4 +283,145 @@ export type UploadItem = {
   caseId: string | null;
   uploadedByMe: boolean;
   createdAt: string;
+};
+/**
+ * Family and friends profiles, "My people" (ADR-026, migration 020). A saved person is an
+ * insured candidate kept by the signed-in purchaser; the purchaser is always the signed-in
+ * account. Copying a person into a draft copies the details: the draft stays the source of
+ * truth for the case. Age is derived from the birth date, never stored.
+ */
+export const personRelationships = [
+  'self',
+  'spouse_partner',
+  'child',
+  'parent',
+  'sibling',
+  'friend',
+  'other',
+] as const;
+export type PersonRelationship = (typeof personRelationships)[number];
+/** Saved people per purchaser and workspace. */
+export const savedPeopleLimit = 50;
+/** Claim links: adults only, single use, short lived. */
+export const adultAge = 18;
+export const claimLinkHours = 72;
+/** Whole years on `today` (both YYYY-MM-DD), or null for an invalid date. */
+export function ageOn(birthDate: string, today: string): number | null {
+  const b = /^(\d{4})-(\d{2})-(\d{2})$/.exec(birthDate),
+    n = /^(\d{4})-(\d{2})-(\d{2})$/.exec(today);
+  if (!b || !n) return null;
+  const [by, bm, bd] = b.slice(1).map(Number),
+    [ny, nm, nd] = n.slice(1).map(Number);
+  const age = ny - by - (nm < bm || (nm === bm && nd < bd) ? 1 : 0);
+  return age >= 0 ? age : null;
+}
+export const personDetailsSchema = z
+  .object({
+    relationship: z.enum(personRelationships),
+    name: travellerSchema.shape.name,
+    nationality: travellerSchema.shape.nationality,
+    birthDate: date.refine(
+      (value) => value >= '1900-01-01' && value <= new Date().toISOString().slice(0, 10),
+      'Use a birth date that is not in the future',
+    ),
+    documentNumber: travellerSchema.shape.documentNumber,
+  })
+  .strict();
+export const personCreateSchema = personDetailsSchema;
+/** An edit leaves the stored document number unchanged when `documentNumber` is omitted. */
+export const personUpdateSchema = personDetailsSchema
+  .extend({
+    documentNumber: travellerSchema.shape.documentNumber.optional(),
+    expectedVersion: z.number().int().positive(),
+  })
+  .strict();
+export const personCopySchema = z
+  .object({ ids: z.array(z.uuid()).min(1).max(savedPeopleLimit) })
+  .strict();
+export const personClaimSchema = z
+  .object({ token: z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'Use the full claim link') })
+  .strict();
+export type PersonClaimState =
+  | { status: 'none' }
+  | { status: 'link_active'; expiresAt: string }
+  | { status: 'claimed'; claimedAt: string };
+/** What the list and edit screens need. The document number is masked to its last 3 characters. */
+export type SavedPerson = {
+  id: string;
+  relationship: PersonRelationship;
+  name: string;
+  nationality: string;
+  birthDate: string;
+  age: number | null;
+  documentHint: string;
+  version: number;
+  updatedAt: string;
+  claim: PersonClaimState;
+};
+export type SavedPeoplePage = { items: SavedPerson[]; limit: number };
+/** Shown once to the purchaser; only the token's hash is stored. */
+export type PersonClaimLink = { token: string; expiresAt: string };
+/** Redemption records intent only: no policy or case access is granted (ADR-012 PENDING). */
+export type PersonClaimResult = { status: 'CLAIM_RECORDED'; accessGranted: false };
+/**
+ * Hospital finder directory (ADR-029, migration 021). Reference data, not tenant data.
+ * `insurerNetworks` is a placeholder with no verified meaning: a listing never says a
+ * facility is covered or in a network. `verifiedOn` null means the row is unverified.
+ */
+export const facilityKinds = ['hospital', 'clinic'] as const;
+export type FacilityKind = (typeof facilityKinds)[number];
+export const facilityInput = z
+  .object({
+    nameEn: z.string().trim().min(1).max(160),
+    nameLo: z.string().trim().min(1).max(160),
+    kind: z.enum(facilityKinds),
+    provinceId: z.string().regex(/^\d{1,4}$/),
+    districtId: z.string().regex(/^\d{1,6}$/),
+    address: z.string().trim().max(300).default(''),
+    phone: z
+      .string()
+      .trim()
+      .regex(/^\+?[0-9][0-9 ()-]{2,23}$/, 'Use digits, spaces and + - ( ) only.')
+      .nullable()
+      .default(null),
+    openingHours: z.string().trim().max(200).default(''),
+    emergency24h: z.boolean().default(false),
+    latitude: z.number().min(-90).max(90).nullable().default(null),
+    longitude: z.number().min(-180).max(180).nullable().default(null),
+    insurerNetworks: z.array(z.string().trim().min(1).max(80)).max(20).default([]),
+    source: z.string().trim().min(1).max(200),
+    verifiedOn: z.iso.date().nullable().default(null),
+    active: z.boolean().default(true),
+  })
+  .strict()
+  .refine((v) => (v.latitude === null) === (v.longitude === null), {
+    path: ['latitude'],
+    message: 'Give both latitude and longitude, or neither.',
+  });
+export type FacilityInput = z.input<typeof facilityInput>;
+export type FacilityPlace = { id: string; en: string; lo: string };
+export type Facility = {
+  id: string;
+  nameEn: string;
+  nameLo: string;
+  kind: FacilityKind;
+  province: FacilityPlace;
+  district: FacilityPlace;
+  address: string;
+  phone: string | null;
+  openingHours: string;
+  emergency24h: boolean;
+  latitude: number | null;
+  longitude: number | null;
+  insurerNetworks: string[];
+  source: string;
+  verifiedOn: string | null;
+  active: boolean;
+  updatedAt: string;
+};
+export type FacilityDirectory = {
+  catalogVersion: string;
+  provinces: FacilityPlace[];
+  province: string | null;
+  items: Facility[];
 };

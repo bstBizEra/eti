@@ -32,9 +32,9 @@ test('traveller app shell: trip-phase home, five tabs, accessible and 320px-safe
     await expect(page.getByRole('heading', { name: 'Trips', level: 1 })).toBeVisible();
     await expect(nav.getByRole('link', { name: 'Trips' })).toHaveAttribute('aria-current', 'page');
 
-    // SOS stays an information page until SOS v1: it never implies a monitored service.
+    // SOS v1 (ADR-030, tests/browser/sos.spec.ts) never implies a monitored service.
     await nav.getByRole('link', { name: 'SOS', exact: true }).click();
-    await expect(page.getByText('not connected to emergency services')).toBeVisible();
+    await expect(page.getByText('This is not a monitored emergency service.')).toBeVisible();
 
     await nav.getByRole('link', { name: 'Me', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible();

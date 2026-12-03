@@ -28,6 +28,7 @@ import { setLang, t } from './i18n';
 import { enterPortal, leavePortal, portalForRole, workspaceReady } from './portals';
 import { PlannedPortal } from './PlannedPortal';
 import { isEnabled } from './flags';
+import { clearAllMedicalIds } from './traveller/sosDevice';
 
 // Each portal's screens load as their own bundle, so a role downloads only what it uses.
 const NewApplication = lazy(() =>
@@ -58,6 +59,16 @@ const TravellerTrips = lazy(() => traveller().then((m) => ({ default: m.Travelle
 const TravellerNotice = lazy(() => traveller().then((m) => ({ default: m.TravellerNotice })));
 // One-time-code sign-in (ADR-025) loads only when the server offers it.
 const OtpSignIn = lazy(() => import('./OtpSignIn').then((m) => ({ default: m.OtpSignIn })));
+// My people (ADR-026): saved insured candidates and claim links, inside the traveller app.
+const people = () => import('./traveller/People');
+const PeopleScreen = lazy(() => people().then((m) => ({ default: m.PeopleScreen })));
+const ClaimPolicy = lazy(() => people().then((m) => ({ default: m.ClaimPolicy })));
+const TravellerSos = lazy(() =>
+  import('./traveller/Sos').then((m) => ({ default: m.TravellerSos })),
+);
+const Hospitals = lazy(() =>
+  import('./traveller/Hospitals').then((m) => ({ default: m.Hospitals })),
+);
 const NotificationsPanel = lazy(() =>
   import('./Notifications').then((m) => ({ default: m.NotificationsPanel })),
 );
@@ -116,6 +127,11 @@ export function App() {
       // Private windows may block storage; the choice then lasts for this visit.
     }
   }, [lao]);
+  // A network failure from another screen does not follow the traveller into the hospital
+  // finder, which opens offline from its saved list (ADR-029).
+  useEffect(() => {
+    if (route === 'hospitals') setError((e) => (e instanceof ApiError ? e : null));
+  }, [route]);
   useEffect(() => {
     if (loading) return;
     if (me) enterPortal(me.role);
@@ -208,7 +224,10 @@ export function App() {
           }
         }
       } catch (e) {
-        if (active) {
+        // The hospital finder opens offline from its saved list (ADR-029), so a failed trip
+        // refresh there is not an error worth interrupting it for.
+        const offlineFinder = route === 'hospitals' && !(e instanceof ApiError);
+        if (active && !offlineFinder) {
           if (me.role === 'insurer') setInsurerQueue({ key: queueKey, tasks: [], failed: true });
           setError(e as ApiError);
         }
@@ -279,7 +298,9 @@ export function App() {
   }
   /** After any sign-in: load the actor, clear the previous workspace and go home. */
   async function enterSession() {
-    const verificationRoute = location.hash.startsWith('#verify/');
+    // A shared verify or claim link survives signing in.
+    const verificationRoute =
+      location.hash.startsWith('#verify/') || location.hash.startsWith('#claim-policy/');
     const user = await api<Me>('/me', null);
     setCases([]);
     setCasePage(null);
@@ -303,6 +324,8 @@ export function App() {
         if (!(error instanceof ApiError) || error.status !== 401) throw error;
       }
       await api('/auth/session', credentials, 'DELETE');
+      // SOS medical IDs live only on this device; signing out removes them (ADR-030).
+      clearAllMedicalIds();
       setCases([]);
       setCasePage(null);
       setTourPage(null);
@@ -486,19 +509,26 @@ export function App() {
       ) : (
         loadingPanel
       );
-    else if (tabRoute === 'sos')
-      screen = <TravellerNotice title="SOS" message={t(servicePages.sos.message)} />;
-    else if (tabRoute === 'hospitals')
-      screen = (
-        <TravellerNotice
-          title={t('Hospital Directory')}
-          message={t(servicePages.hospitals.message)}
-        />
-      );
+    else if (tabRoute === 'sos') screen = <TravellerSos me={me} cases={cases} />;
+    else if (tabRoute === 'hospitals') screen = <Hospitals me={me} cases={cases} />;
     else if (tabRoute === 'claims' || tabRoute === 'claim' || tabRoute === 'refund')
       screen = <TravellerNotice title={t('Claims')} message={t(servicePages.claim.message)} />;
+    else if (tabRoute === 'people')
+      screen = <PeopleScreen key={me.tenantId} me={me} busy={busy} act={act} />;
+    else if (route.startsWith('claim-policy/'))
+      screen = <ClaimPolicy key={route} me={me} busy={busy} act={act} token={route.slice(13)} />;
     else if (tabRoute === 'me' || tabRoute === 'profile' || tabRoute === 'settings')
-      screen = <ProfileEditor key={me.tenantId} me={me} busy={busy} act={act} />;
+      screen = (
+        <>
+          <nav className="quick-actions me-links" aria-label={t('Your account')}>
+            <a href="#people">
+              <UsersRound size={22} aria-hidden="true" />
+              <span>{t('My people')}</span>
+            </a>
+          </nav>
+          <ProfileEditor key={me.tenantId} me={me} busy={busy} act={act} />
+        </>
+      );
     else screen = <TravellerHome me={me} cases={cases} />;
     return (
       <LanguageContext.Provider value={lao ? 'lo' : 'en'}>
