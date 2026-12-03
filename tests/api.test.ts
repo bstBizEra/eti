@@ -7,6 +7,7 @@ import { createApp } from '../server/app.js';
 import { Auth } from '../server/auth.js';
 import { loadConfig } from '../server/config.js';
 import { Database } from '../server/database.js';
+import { Platform } from '../server/platform.js';
 import type { Application } from '../shared/contracts.js';
 import { decrypt, encrypt, contentHash, insuredHash, hash } from '../server/domain.js';
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
@@ -3760,4 +3761,236 @@ test('offline wallet (ADR-028): paid trips only, minimal fields, own tenant only
   // The wallet is a traveller view only.
   await operator.agent.get('/api/v1/wallet').expect(403);
   await request(app.getHttpServer()).get('/api/v1/wallet').expect(401);
+});
+
+// Phase 1 step 8 (ADR-031): contact requests and the public QR verify view.
+async function withFlagRule<T>(flag: string, tenantId: string, run: () => Promise<T>) {
+  const id = randomUUID();
+  await db.pool.query(
+    'INSERT INTO feature_flag_rules(id,flag_key,tenant_id,enabled) VALUES($1,$2,$3,true)',
+    [id, flag, tenantId],
+  );
+  try {
+    return await run();
+  } finally {
+    await db.pool.query('DELETE FROM feature_flag_rules WHERE id=$1', [id]);
+  }
+}
+test('help contact: own requests only, encrypted, validated, rate-limited, traveller app only', async () => {
+  const mali = await actor(1),
+    dao = await actor(6),
+    operator = await actor(2);
+  const body = {
+    topic: 'payment',
+    message: 'Synthetic question about a demonstration payment state.',
+    caseReference: 'et-2026-abcd1234',
+    replyChannel: 'email',
+  };
+  // Flag off for the actor: the route does not exist for them.
+  await send(mali, 'post', '/support/requests', body).expect(404);
+  await mali.agent.get('/api/v1/support/requests').expect(404);
+  await withFlagRule('traveller.app', mali.tenant, () =>
+    withFlagRule('traveller.app', dao.tenant, () =>
+      withFlagRule('traveller.app', operator.tenant, async () => {
+        const created = (await send(mali, 'post', '/support/requests', body).expect(201)).body;
+        assert.equal(created.status, 'RECEIVED');
+        assert.equal(created.caseReference, 'ET-2026-ABCD1234');
+        assert.equal(created.message, body.message);
+        // Stored sealed: the plain message is not in the row.
+        const stored = (
+          await db.pool.query('SELECT * FROM support_requests WHERE id=$1', [created.id])
+        ).rows[0];
+        assert.equal(stored.user_id, user(1));
+        assert.ok(!stored.message_cipher.includes('Synthetic question'));
+        const own = (await mali.agent.get('/api/v1/support/requests').expect(200)).body.items;
+        assert.deepEqual(
+          own.map((r: { id: string }) => r.id),
+          [created.id],
+        );
+        // Cross-user and cross-tenant negatives at the API and the RLS layer.
+        const other = (await dao.agent.get('/api/v1/support/requests').expect(200)).body.items;
+        assert.ok(!other.some((r: { id: string }) => r.id === created.id));
+        await db.tx({ userId: user(6), tenantId: dao.tenant }, async (client) => {
+          assert.equal(
+            (await client.query('SELECT 1 FROM support_requests WHERE id=$1', [created.id]))
+              .rowCount,
+            0,
+          );
+          await assert.rejects(
+            client.query(
+              "INSERT INTO support_requests(id,tenant_id,user_id,topic,message_cipher,reply_channel) VALUES($1,$2,$3,'other',repeat('x',40),'email')",
+              [randomUUID(), mali.tenant, user(1)],
+            ),
+            /row-level security/,
+          );
+        });
+        // Same user in another tenant (preparer membership): not a traveller, and their own
+        // rows from the customer tenant are not visible there.
+        await mali.agent
+          .get('/api/v1/support/requests')
+          .set('X-Tenant-ID', operator.tenant)
+          .expect(403);
+        await db.tx({ userId: user(1), tenantId: operator.tenant }, async (client) => {
+          assert.equal(
+            (await client.query('SELECT 1 FROM support_requests WHERE id=$1', [created.id]))
+              .rowCount,
+            0,
+          );
+        });
+        await send(operator, 'post', '/support/requests', body).expect(403);
+        // The runtime role cannot change or delete a request.
+        await db.tx({ userId: user(1), tenantId: mali.tenant }, async (client) => {
+          await assert.rejects(
+            client.query("UPDATE support_requests SET topic='other' WHERE id=$1", [created.id]),
+            /permission denied/,
+          );
+        });
+        // Validation: unknown fields (attachments), lengths, topic, channel, reference.
+        for (const bad of [
+          { ...body, attachment: 'data:application/pdf;base64,AAAA' },
+          { ...body, message: 'short' },
+          { ...body, message: 'x'.repeat(2001) },
+          { ...body, topic: 'refund' },
+          { ...body, replyChannel: 'whatsapp' },
+          { ...body, caseReference: 'P1234567' },
+        ])
+          await send(mali, 'post', '/support/requests', bad)
+            .expect(400)
+            .expect(({ body: res }) => assert.equal(res.error.code, 'VALIDATION_ERROR'));
+        // CSRF still applies.
+        await mali.agent
+          .post('/api/v1/support/requests')
+          .set('Origin', origin)
+          .send(body)
+          .expect(403);
+        // Five per rolling hour per sender; Dao's own budget is separate.
+        for (let i = 0; i < 4; i++)
+          await send(mali, 'post', '/support/requests', { ...body, caseReference: '' }).expect(201);
+        await send(mali, 'post', '/support/requests', body)
+          .expect(429)
+          .expect(({ body: res }) => assert.equal(res.error.code, 'SUPPORT_RATE_LIMIT'));
+        await send(dao, 'post', '/support/requests', { ...body, replyChannel: 'either' }).expect(
+          201,
+        );
+        assert.equal(
+          (await mali.agent.get('/api/v1/support/requests').expect(200)).body.items.length,
+          5,
+        );
+      }),
+    ),
+  );
+});
+test('public QR verify: masked, flag-gated per handle tenant, unknown and expired handles', async () => {
+  const operator = await actor(2),
+    group = await submit(operator, await create(operator, 'group'));
+  const quote = (
+    await send(operator, 'post', `/cases/${group.id}/quotes`, {
+      productId: 'gold-demo',
+      insurerId: 'demo-a',
+    }).expect(201)
+  ).body.quotes[0];
+  await send(operator, 'post', `/quotes/${quote.id}/accept`, {
+    termsVersion: quote.termsVersion,
+    accepted: true,
+  }).expect(201);
+  const payment = (
+    await send(operator, 'post', `/quotes/${quote.id}/payment`, {
+      idempotencyKey: randomUUID(),
+      method: 'card',
+    }).expect(201)
+  ).body;
+  await send(operator, 'post', `/payments/${payment.id}/simulate`, { outcome: 'success' }).expect(
+    201,
+  );
+  const token = (
+    await send(operator, 'post', `/cases/${group.id}/verification-handles`, {}).expect(201)
+  ).body.verification[0].token as string;
+  const traveller = group.payload.travellers[0];
+  const anonymous = () =>
+    request(app.getHttpServer()).post('/api/v1/public/verification').set('Origin', origin);
+  const platform = app.get(Platform);
+  // Flag off for the holder's tenant: the same answer as an unknown reference.
+  const off = await anonymous().send({ token }).expect(404);
+  const unknown = await anonymous()
+    .send({ token: 'A'.repeat(43) })
+    .expect(404);
+  assert.deepEqual(off.body, unknown.body);
+  await anonymous().send({ token: 'not-a-token' }).expect(404);
+  await anonymous().send({}).expect(404);
+  await withFlagRule('traveller.public-verify', operator.tenant, async () => {
+    const realNow = platform.now;
+    try {
+      platform.now = () => new Date('2026-11-30T12:00:00Z');
+      const res = await anonymous().send({ token }).expect(201);
+      assert.equal(res.headers['cache-control'], 'no-store');
+      const view = res.body;
+      assert.equal(view.validity, 'VALID');
+      assert.equal(view.traveller.maskedName, 'S*** T***');
+      assert.deepEqual(view.trip, { startDate: '2026-12-01', endDate: '2026-12-01' });
+      assert.equal(view.insurance.status, 'ISSUANCE_PENDING');
+      assert.equal(view.teletour.status, 'NOT_SUBMITTED');
+      assert.equal(view.noCoverage, true);
+      assert.equal(view.demonstration, true);
+      const text = JSON.stringify(view);
+      for (const secret of [
+        traveller.name,
+        'Synthetic',
+        traveller.documentNumber,
+        traveller.birthDate,
+        group.reference,
+        group.id,
+        'Luang Prabang',
+        traveller.membershipId,
+      ])
+        assert.ok(!text.includes(secret), `public view leaks ${secret}`);
+      assert.deepEqual(Object.keys(view).sort(), [
+        'checkedAt',
+        'demonstration',
+        'insurance',
+        'noCoverage',
+        'noPermit',
+        'teletour',
+        'traveller',
+        'trip',
+        'validity',
+      ]);
+      // After the trip's last day (Asia/Vientiane), the handle reads as expired.
+      platform.now = () => new Date('2026-12-02T00:30:00Z');
+      assert.equal((await anonymous().send({ token }).expect(201)).body.validity, 'EXPIRED');
+      // Unknown handles stay 404 while the flag is on.
+      await anonymous()
+        .send({ token: 'B'.repeat(43) })
+        .expect(404);
+    } finally {
+      platform.now = realNow;
+    }
+  });
+  // Another tenant's flag rule does not open this tenant's handles.
+  await withFlagRule(
+    'traveller.public-verify',
+    '00000000-0000-4000-8000-000000000106',
+    async () => {
+      await anonymous().send({ token }).expect(404);
+    },
+  );
+  // Signed-in verification is unchanged and still returns statuses only.
+  const signedIn = (await send(operator, 'post', '/verification/check', { token }).expect(201))
+    .body;
+  assert.equal(signedIn.insurance.status, 'ISSUANCE_PENDING');
+  assert.equal(signedIn.traveller, undefined);
+  // The public endpoint has its own per-address limit.
+  const limit = platform.publicVerifyLimiter.limit;
+  platform.publicVerifyLimiter.reset();
+  platform.publicVerifyLimiter.limit = 2;
+  try {
+    await anonymous().send({ token }).expect(404);
+    await anonymous().send({ token }).expect(404);
+    await anonymous()
+      .send({ token })
+      .expect(429)
+      .expect(({ body }) => assert.equal(body.error.code, 'RATE_LIMIT'));
+  } finally {
+    platform.publicVerifyLimiter.limit = limit;
+    platform.publicVerifyLimiter.reset();
+  }
 });

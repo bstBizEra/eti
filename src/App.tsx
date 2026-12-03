@@ -19,6 +19,7 @@ import {
   Hospital,
   Settings,
   Bell,
+  CircleHelp,
 } from 'lucide-react';
 import type {
   CaseDetail,
@@ -89,6 +90,17 @@ const Hospitals = lazy(() =>
 const walletModule = () => import('./traveller/Wallet');
 const TravellerWallet = lazy(() => walletModule().then((m) => ({ default: m.TravellerWallet })));
 const OfflineWallet = lazy(() => walletModule().then((m) => ({ default: m.OfflineWallet })));
+// Help centre and contact form (ADR-031), inside the traveller bundle's chunk graph.
+const help = () => import('./traveller/Help');
+const HelpCentre = lazy(() => help().then((m) => ({ default: m.HelpCentre })));
+const ContactForm = lazy(() => help().then((m) => ({ default: m.ContactForm })));
+const OfflineMessage = lazy(() =>
+  import('./traveller/StateMessage').then((m) => ({ default: m.OfflineMessage })),
+);
+// Signed-out QR verify page with masked data (ADR-031).
+const PublicVerification = lazy(() =>
+  import('./PublicVerification').then((m) => ({ default: m.PublicVerification })),
+);
 const NotificationsPanel = lazy(() =>
   import('./Notifications').then((m) => ({ default: m.NotificationsPanel })),
 );
@@ -135,6 +147,7 @@ export function App() {
     [offlineWallet, setOfflineWallet] = useState<WalletSnapshot | null>(null),
     [wallet, setWallet] = useState<WalletSnapshot | null>(null),
     [walletOffline, setWalletOffline] = useState(false),
+    [publicSignIn, setPublicSignIn] = useState(false),
     [lao, setLao] = useState(() => {
       try {
         return localStorage.getItem('etravel.lang') === 'lo';
@@ -179,6 +192,19 @@ export function App() {
       .catch(() => {});
     return () => abort.abort();
   }, [me, notificationsOn, revision]);
+  const errorRef = useRef(error);
+  errorRef.current = error;
+  useEffect(() => {
+    // Back online after a failed fetch: clear the offline state and load again.
+    const reconnect = () => {
+      if (errorRef.current && !(errorRef.current instanceof ApiError)) {
+        setError(null);
+        setRevision((n) => n + 1);
+      }
+    };
+    addEventListener('online', reconnect);
+    return () => removeEventListener('online', reconnect);
+  }, []);
   const closeNotes = () => {
     setNotesOpen(false);
     requestAnimationFrame(() => bellRef.current?.focus());
@@ -427,6 +453,23 @@ export function App() {
         </Suspense>
       </LanguageContext.Provider>
     );
+  if (!me && route.startsWith('verify/') && !publicSignIn)
+    return (
+      <Suspense
+        fallback={
+          <div className="initial-loading" role="status">
+            {t('Checking this reference…')}
+          </div>
+        }
+      >
+        <PublicVerification
+          token={route.slice(7)}
+          lao={lao}
+          onToggleLanguage={() => setLao(!lao)}
+          onSignIn={() => setPublicSignIn(true)}
+        />
+      </Suspense>
+    );
   if (!me)
     return (
       <div className="welcome">
@@ -578,6 +621,8 @@ export function App() {
       </div>
     );
     const tabRoute = route === 'overview' ? 'home' : route;
+    // A rejected fetch (no connection) gets a designed offline state, not "Failed to fetch".
+    const offlineError = !!error && (!(error instanceof ApiError) || !navigator.onLine);
     let screen;
     if (route.startsWith('verify/')) screen = <Verification token={route.slice(7)} me={me} />;
     else if (tabRoute === 'trips' || tabRoute === 'applications')
@@ -620,6 +665,8 @@ export function App() {
       screen = <PeopleScreen key={me.tenantId} me={me} busy={busy} act={act} />;
     else if (route.startsWith('claim-policy/'))
       screen = <ClaimPolicy key={route} me={me} busy={busy} act={act} token={route.slice(13)} />;
+    else if (tabRoute === 'help') screen = <HelpCentre />;
+    else if (tabRoute === 'help/contact') screen = <ContactForm me={me} />;
     else if (tabRoute === 'me' || tabRoute === 'profile' || tabRoute === 'settings')
       screen = (
         <>
@@ -630,6 +677,13 @@ export function App() {
             </a>
           </nav>
           <ProfileEditor key={me.tenantId} me={me} busy={busy} act={act} />
+          <a className="traveller-link-card" href="#help">
+            <CircleHelp size={22} aria-hidden="true" />
+            <span>
+              <strong>{t('Help and support')}</strong>
+              <span>{t('Answers about the pilot app and a way to contact the pilot team.')}</span>
+            </span>
+          </a>
         </>
       );
     else screen = <TravellerHome me={me} cases={cases} />;
@@ -644,8 +698,28 @@ export function App() {
             onToggleLanguage={() => setLao(!lao)}
             onSignOut={() => void logout()}
           >
-            <ErrorBox error={error} clear={() => setError(null)} />
-            <Suspense fallback={loadingPanel}>{screen}</Suspense>
+            {offlineError ? (
+              <Suspense fallback={loadingPanel}>
+                <OfflineMessage
+                  context={t(
+                    tabRoute === 'trips' || tabRoute === 'applications'
+                      ? 'Your trips could not be loaded.'
+                      : 'This page could not be loaded or saved.',
+                  )}
+                  onRetry={() => {
+                    setError(null);
+                    setRevision((n) => n + 1);
+                  }}
+                />
+                {/* Home keeps its quick actions: the hospital finder opens offline (ADR-029). */}
+                {tabRoute === 'home' && screen}
+              </Suspense>
+            ) : (
+              <>
+                <ErrorBox error={error} clear={() => setError(null)} />
+                <Suspense fallback={loadingPanel}>{screen}</Suspense>
+              </>
+            )}
           </TravellerShell>
         </Suspense>
       </LanguageContext.Provider>
