@@ -24,7 +24,8 @@ import { api, ApiError, type Me, type Actor, type ReviewPage, type CasePage } fr
 import { Brand, ErrorBox, PageHeading, LanguageContext } from './components';
 import { Overview, ApplicationList } from './Overview';
 import { setLang, t } from './i18n';
-import { enterPortal, leavePortal } from './portals';
+import { enterPortal, leavePortal, portalForRole, workspaceReady } from './portals';
+import { PlannedPortal } from './PlannedPortal';
 
 // Each portal's screens load as their own bundle, so a role downloads only what it uses.
 const NewApplication = lazy(() =>
@@ -120,7 +121,7 @@ export function App() {
     return () => abort.abort();
   }, []);
   useEffect(() => {
-    if (!me) return;
+    if (!me || !workspaceReady(me.role)) return;
     const abort = new AbortController();
     let active = true;
     setDetail(null);
@@ -177,7 +178,8 @@ export function App() {
     };
   }, [me, route, revision, reviewStatus, reviewReference, reviewHistory]);
   useEffect(() => {
-    if (!me || me.role === 'insurer' || route !== 'applications') return;
+    if (!me || !workspaceReady(me.role) || me.role === 'insurer' || route !== 'applications')
+      return;
     const abort = new AbortController();
     const query = new URLSearchParams({
       q: search,
@@ -362,6 +364,19 @@ export function App() {
           eTravel Insurance <span>{t('Thoughtful travel starts with clear information.')}</span>
         </footer>
       </div>
+    );
+  if (!workspaceReady(me.role))
+    return (
+      <LanguageContext.Provider value={lao ? 'lo' : 'en'}>
+        <PlannedPortal
+          me={me}
+          portal={portalForRole(me.role)}
+          busy={busy}
+          error={error}
+          clearError={() => setError(null)}
+          onSignOut={() => void logout()}
+        />
+      </LanguageContext.Provider>
     );
   const groupOperator = me.role === 'preparer' || me.role === 'submitter';
   const servicePages: Record<string, { title: string; message: string }> = {

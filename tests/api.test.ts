@@ -2520,3 +2520,92 @@ test('proposed quote rejects an ineligible duration and persists the exact band 
   assert.equal(quoted.quotes[0].amountMinor, 6950000);
   assert.equal(quoted.quotes[0].synthetic, true);
 });
+test('Phase 0 portal roles hold only their own jurisdiction and get no case access', async () => {
+  const operator = await actor(2),
+    groupCase = await create(operator, 'group'),
+    province = await actor(13),
+    border = await actor(14);
+  const provinceMe = (await province.agent.get('/api/v1/me').expect(200)).body;
+  assert.equal(provinceMe.role, 'gov_province');
+  assert.deepEqual(
+    provinceMe.jurisdictions.map((j: { scope: string; code: string }) => [j.scope, j.code]),
+    [['province', '6']],
+  );
+  const borderMe = (await border.agent.get('/api/v1/me').expect(200)).body;
+  assert.deepEqual(
+    borderMe.jurisdictions.map((j: { scope: string; code: string }) => [j.scope, j.code]),
+    [['checkpoint', '20']],
+  );
+  // Every case, review and insurer action names its roles, so the new roles are refused.
+  for (const officer of [province, border]) {
+    for (const path of ['/cases', '/cases/page', '/reviews', '/reviews/page', '/insurer/tasks'])
+      await officer.agent.get('/api/v1' + path).expect(403);
+    await officer.agent.get(`/api/v1/cases/${groupCase.id}`).expect(403);
+    await send(officer, 'post', '/cases', draft()).expect(403);
+  }
+  // A new-role membership inside the operator's own tenant still reads no cases (RLS).
+  await db.pool.query(
+    "INSERT INTO memberships(user_id,tenant_id,role) VALUES($1,$2,'gov_province')",
+    [user(13), operator.tenant],
+  );
+  try {
+    await db.tx({ userId: user(13), tenantId: operator.tenant }, async (client) => {
+      assert.equal((await client.query('SELECT 1 FROM cases')).rowCount, 0);
+      assert.equal((await client.query('SELECT 1 FROM jurisdiction_assignments')).rowCount, 0);
+    });
+    await province.agent
+      .get(`/api/v1/cases/${groupCase.id}`)
+      .set('X-Tenant-ID', operator.tenant)
+      .expect(403);
+  } finally {
+    await db.pool.query('DELETE FROM memberships WHERE user_id=$1 AND tenant_id=$2', [
+      user(13),
+      operator.tenant,
+    ]);
+  }
+  // Each officer reads only their own assignment, and only in the selected tenant.
+  await db.tx({ userId: user(13), tenantId: province.tenant }, async (client) => {
+    const rows = (await client.query('SELECT user_id,code FROM jurisdiction_assignments')).rows;
+    assert.deepEqual(rows, [{ user_id: user(13), code: '6' }]);
+    const codes = await client.query("SELECT actor_jurisdiction_codes('province') AS code");
+    assert.deepEqual(codes.rows, [{ code: '6' }]);
+    const none = await client.query("SELECT actor_jurisdiction_codes('checkpoint') AS code");
+    assert.equal(none.rowCount, 0);
+    await assert.rejects(
+      client.query(
+        "INSERT INTO jurisdiction_assignments(id,user_id,tenant_id,scope,code,label,catalog_version) VALUES($1,$2,$3,'province','1','Vientiane capital','test')",
+        [randomUUID(), user(13), province.tenant],
+      ),
+      /permission denied/,
+    );
+  });
+  await db.tx({ userId: user(13), tenantId: border.tenant }, async (client) =>
+    assert.equal((await client.query('SELECT 1 FROM jurisdiction_assignments')).rowCount, 0),
+  );
+  await db.tx({ userId: user(14), tenantId: border.tenant }, async (client) => {
+    const rows = (await client.query('SELECT user_id,code FROM jurisdiction_assignments')).rows;
+    assert.deepEqual(rows, [{ user_id: user(14), code: '20' }]);
+  });
+  // A role holds only its matching scope, and a role change cannot strand an assignment.
+  await assert.rejects(
+    db.pool.query(
+      "INSERT INTO jurisdiction_assignments(id,user_id,tenant_id,scope,code,label,catalog_version) VALUES($1,$2,$3,'province','6','Louang Phabang','test')",
+      [randomUUID(), user(14), border.tenant],
+    ),
+    /cannot hold a province jurisdiction/,
+  );
+  await assert.rejects(
+    db.pool.query(
+      "INSERT INTO jurisdiction_assignments(id,user_id,tenant_id,scope,code,label,catalog_version) VALUES($1,$2,$3,'checkpoint','20','Boten','test')",
+      [randomUUID(), user(2), operator.tenant],
+    ),
+    /cannot hold a checkpoint jurisdiction/,
+  );
+  await assert.rejects(
+    db.pool.query("UPDATE memberships SET role='border' WHERE user_id=$1 AND tenant_id=$2", [
+      user(13),
+      province.tenant,
+    ]),
+    /Deactivate jurisdiction assignments/,
+  );
+});

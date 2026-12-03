@@ -1497,3 +1497,31 @@ test('a failed payment keeps step 3 open with a retry, and the list shows the in
   await page.getByRole('button', { name: 'Try again with a revision' }).click();
   await expect(page.getByRole('button', { name: 'Save draft' })).toBeVisible();
 });
+
+test('a planned-portal officer sees their area and no case data, then signs out', async ({
+  page,
+}) => {
+  const caseRequests: string[] = [];
+  page.on('request', (r) => {
+    if (/\/api\/v1\/(cases|reviews|insurer)/.test(r.url())) caseRequests.push(r.url());
+  });
+  await page.goto('/');
+  await page
+    .getByLabel('Demonstration account')
+    .selectOption({ label: 'Bounmy · province officer' });
+  await expect(page.getByRole('heading', { name: 'This workspace is not open yet' })).toBeVisible();
+  await expect(page).toHaveURL(/\/gov#overview$/);
+  await expect(page.getByText('Province: Louang Phabang')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(
+    (
+      await new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+        .analyze()
+    ).violations,
+  ).toEqual([]);
+  expect(caseRequests).toEqual([]);
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.getByRole('heading', { name: 'Welcome to eTravel' })).toBeVisible();
+  await expect.poll(() => new URL(page.url()).pathname).toBe('/');
+});

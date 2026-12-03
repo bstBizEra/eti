@@ -46,7 +46,28 @@ const homes: Record<Role, PortalId> = {
   insurer: 'insurer',
   tourism: 'gov',
   security: 'gov',
+  admin: 'admin',
+  staff: 'admin',
+  finance: 'admin',
+  hospital: 'hospital',
+  gov_ministry: 'gov',
+  gov_department: 'gov',
+  gov_province: 'gov',
+  gov_district: 'gov',
+  border: 'border',
 };
+
+// Roles the current workspace serves. Every other role sees a placeholder for its
+// portal and makes no case requests (the API also refuses them).
+const workspaceRoles: ReadonlySet<Role> = new Set<Role>([
+  'customer',
+  'preparer',
+  'submitter',
+  'insurer',
+  'tourism',
+  'security',
+]);
+export const workspaceReady = (role: Role) => workspaceRoles.has(role);
 
 export const portalForRole = (role: Role): Portal => portals[homes[role]];
 

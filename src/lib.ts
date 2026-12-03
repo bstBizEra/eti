@@ -6,6 +6,7 @@ import type {
   Traveller,
   FieldError,
   Role,
+  Jurisdiction,
 } from '../shared/contracts';
 import type { InsuranceStage } from '../shared/insuranceStage';
 export type Me = {
@@ -16,6 +17,7 @@ export type Me = {
   csrf: string;
   mode: string;
   memberships: { id: string; name: string; role: string }[];
+  jurisdictions: Jurisdiction[];
 };
 export type Review = {
   id: string;
