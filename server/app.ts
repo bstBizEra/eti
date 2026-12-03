@@ -206,6 +206,9 @@ class Api {
   @Get('cases/:id') async detail(@Req() req: Request, @Param('id') id: string) {
     return this.platform.detail(await this.auth.context(req), id);
   }
+  @Get('cases/:id/audit') async auditTrail(@Req() req: Request, @Param('id') id: string) {
+    return this.platform.auditTrail(await this.auth.context(req), id, req.query);
+  }
   @Get('cases/:id/imports') async importsPage(@Req() req: Request, @Param('id') id: string) {
     return this.platform.importsPage(await this.auth.context(req), id, req.query);
   }
