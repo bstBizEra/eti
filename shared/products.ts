@@ -103,3 +103,23 @@ export function priceFor(
     ? band.amountMinor * travellers
     : null;
 }
+
+/**
+ * The package to suggest for a trip, with the facts behind its one-line reason (ADR-027).
+ * Gold is the default whenever it is eligible (ADR-011 clarification, 18 October 2026); the
+ * reason names the trip-length band and what Platinum would change. Not advice and not an
+ * eligibility decision: insurer terms remain unverified.
+ */
+export function suggestedProduct(startDate: string, endDate: string) {
+  const days = travelDays(startDate, endDate);
+  const band = bandFor('gold-demo', startDate, endDate);
+  if (days === null || !band) return null;
+  const platinum = products.find((p) => p.id === 'platinum-demo')!;
+  return {
+    productId: 'gold-demo',
+    days,
+    band,
+    platinumAvailable: !!bandFor(platinum.id, startDate, endDate),
+    platinumMinDays: Math.min(...platinum.bands.map((b) => b.minDays)),
+  };
+}
