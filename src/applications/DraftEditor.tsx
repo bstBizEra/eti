@@ -7,10 +7,11 @@ import { api, ApiError, date, destinationLabel, emptyTraveller, type ActionProps
 import { Field, CountrySelect } from '../components';
 import { BorderPicker, PlacePicker, useLaoReferences } from '../references';
 import { t } from '../i18n';
+import { isEnabled } from '../flags';
+import { PassportScan } from '../PassportScan';
 import { destinationText, RateCard, sharedDraftPayload } from './shared';
 import { CoverChoice } from './CoverChoice';
 import { PeoplePicker } from '../traveller/PeoplePicker';
-import { isEnabled } from '../flags';
 export function DraftEditor({
   detail,
   me,
@@ -429,6 +430,23 @@ export function DraftEditor({
                       <Trash2 size={16} />
                     </button>
                   </div>
+                  {isEnabled(me, 'traveller.signin') && (
+                    <PassportScan
+                      label={t('Scan passport')}
+                      fields={['name', 'nationality', 'birthDate', 'documentNumber']}
+                      onApply={(fill) => {
+                        setInvalidTraveller(null);
+                        setImportBatchId(null);
+                        setImportSelection(null);
+                        setP((current) => ({
+                          ...current,
+                          travellers: current.travellers.map((row, n) =>
+                            n === i ? { ...row, ...fill } : row,
+                          ),
+                        }));
+                      }}
+                    />
+                  )}
                   <div className="form-grid">
                     <Field label={t('Full name')}>
                       <input

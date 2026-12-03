@@ -2952,3 +2952,145 @@ main#main-content {
 .notification-actions .text-link {
   min-height: var(--control-min);
 }
+/* Traveller one-time-code sign-in and passport MRZ fill (ADR-025). */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+.otp-sign-in {
+  margin-top: var(--space-20);
+}
+.otp-sign-in h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  font-size: 17px;
+  margin: 0 0 var(--space-md);
+}
+.otp-sign-in .error-copy,
+.otp-sent {
+  font-size: 15px;
+  line-height: 1.6;
+}
+.otp-channel {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm) var(--space-lg);
+}
+.otp-channel legend {
+  font-size: 12px;
+  font-weight: 600;
+  color: #3e5750;
+  margin-bottom: var(--space-sm);
+}
+.otp-channel label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-height: var(--control-min, 44px);
+  font-size: 15px;
+}
+.otp-channel input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--brand);
+}
+.otp-sign-in .field input,
+.passport-scan .field input {
+  font-size: 16px;
+}
+.otp-dev code {
+  font-size: 20px;
+  letter-spacing: 3px;
+  color: var(--ink);
+}
+.otp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  margin-top: var(--space-sm);
+}
+.otp-actions .text-link {
+  min-height: var(--control-min, 44px);
+}
+.sign-in-divider {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  margin: var(--space-20) 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.sign-in-divider::before,
+.sign-in-divider::after {
+  content: '';
+  flex: 1;
+  border-top: 1px solid var(--line);
+}
+.passport-scan-open {
+  margin-bottom: var(--space-lg);
+}
+.passport-scan {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: var(--space-lg);
+  margin: 0 0 var(--space-lg);
+  background: var(--canvas);
+}
+.passport-scan h3 {
+  font-size: 17px;
+  margin: 0 0 var(--space-sm);
+}
+.passport-scan p,
+.passport-scan li,
+.passport-scan dd,
+.passport-scan dt {
+  font-size: 15px;
+  line-height: 1.6;
+}
+.passport-camera {
+  cursor: pointer;
+  margin: var(--space-sm) 0 var(--space-md);
+}
+.passport-camera:focus-within {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.passport-scan .mrz-input {
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+.passport-errors {
+  padding-left: var(--space-lg);
+}
+.passport-found dl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  margin: var(--space-md) 0;
+}
+.passport-found dt {
+  color: var(--muted);
+}
+.passport-found dd {
+  margin: 0 0 var(--space-sm);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.passport-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
