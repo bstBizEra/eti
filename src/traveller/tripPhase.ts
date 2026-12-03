@@ -63,5 +63,7 @@ export function tabForRoute(route: string): TravellerTab {
     route.startsWith('claim-policy/')
   )
     return 'me';
+  if (route === 'me' || route === 'profile' || route === 'settings') return 'me';
+  if (route === 'help' || route.startsWith('help/')) return 'me';
   return 'home';
 }
