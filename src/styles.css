@@ -2877,3 +2877,78 @@ main#main-content {
   grid-template-columns: minmax(0, 560px);
   justify-content: center;
 }
+/* In-app notifications (ADR-022): header bell and inbox sheet. */
+.bell-button {
+  position: relative;
+  min-width: var(--control-min);
+  min-height: var(--control-min);
+}
+.bell-count {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 var(--space-xs);
+  border-radius: 9px;
+  background: var(--danger);
+  color: var(--surface);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+.notification-note {
+  margin: 0 0 var(--space-md);
+  font-size: 13px;
+  color: var(--muted);
+}
+.notification-state {
+  margin: var(--space-lg) 0;
+}
+.notification-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-sm);
+  font-size: 13px;
+}
+.notification-error {
+  color: var(--danger);
+  font-size: 13px;
+}
+.notification-list {
+  list-style: none;
+  margin: 0 0 var(--space-md);
+  padding: 0;
+}
+.notification-list li {
+  display: grid;
+  gap: var(--space-xs);
+  padding: var(--space-md) 0;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.notification-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+}
+.notification-list li:not(.unread) strong {
+  font-weight: 550;
+}
+.notification-meta {
+  font-size: 13px;
+  color: var(--muted);
+}
+.notification-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-lg);
+}
+.notification-actions .text-link {
+  min-height: var(--control-min);
+}

@@ -18,14 +18,16 @@ import {
   Siren,
   Hospital,
   Settings,
+  Bell,
 } from 'lucide-react';
-import type { CaseDetail, CaseSummary, InsurerTask } from '../shared/contracts';
+import type { CaseDetail, CaseSummary, InsurerTask, NotificationPage } from '../shared/contracts';
 import { api, ApiError, type Me, type Actor, type ReviewPage, type CasePage } from './lib';
 import { Brand, ErrorBox, PageHeading, LanguageContext } from './components';
 import { Overview, ApplicationList } from './Overview';
 import { setLang, t } from './i18n';
 import { enterPortal, leavePortal, portalForRole, workspaceReady } from './portals';
 import { PlannedPortal } from './PlannedPortal';
+import { isEnabled } from './flags';
 
 // Each portal's screens load as their own bundle, so a role downloads only what it uses.
 const NewApplication = lazy(() =>
@@ -44,6 +46,10 @@ const Verification = lazy(() =>
 );
 const InsurerWorkspace = lazy(() =>
   import('./Insurer').then((m) => ({ default: m.InsurerWorkspace })),
+);
+// The inbox panel loads on first open; only the bell lives in the entry bundle.
+const NotificationsPanel = lazy(() =>
+  import('./Notifications').then((m) => ({ default: m.NotificationsPanel })),
 );
 function useRoute() {
   const [route, setRoute] = useState(location.hash.slice(1) || 'overview');
@@ -104,6 +110,28 @@ export function App() {
     if (me) enterPortal(me.role);
     else leavePortal();
   }, [loading, me]);
+  // In-app notifications (ADR-022), shown only while `ui.notifications` is on (ADR-021).
+  const notificationsOn = isEnabled(me, 'ui.notifications');
+  const [unread, setUnread] = useState(0),
+    [notesOpen, setNotesOpen] = useState(false);
+  const bellRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    setUnread(me?.unreadNotifications ?? 0);
+    setNotesOpen(false);
+  }, [me]);
+  useEffect(() => {
+    // An action may have created a notification; refresh the count, not the list.
+    if (!me || !notificationsOn || revision === 0) return;
+    const abort = new AbortController();
+    api<NotificationPage>('/notifications?limit=1', me, 'GET', undefined, abort.signal)
+      .then((page) => setUnread(page.unread))
+      .catch(() => {});
+    return () => abort.abort();
+  }, [me, notificationsOn, revision]);
+  const closeNotes = () => {
+    setNotesOpen(false);
+    requestAnimationFrame(() => bellRef.current?.focus());
+  };
   const workspaceKey = me ? `${me.userId}:${me.tenantId}:${me.role}` : '';
   const casePage = casePageState?.key === workspaceKey ? casePageState : null;
   const tourPage = tourPageState?.key === workspaceKey ? tourPageState : null;
@@ -489,6 +517,35 @@ export function App() {
               </strong>
             </div>
             <div className="top-actions">
+              {notificationsOn && (
+                <button
+                  ref={bellRef}
+                  type="button"
+                  className="icon-button bell-button"
+                  aria-haspopup="dialog"
+                  aria-label={
+                    unread
+                      ? t('Notifications, {count} unread').replace(
+                          '{count}',
+                          unread > 99 ? '99+' : String(unread),
+                        )
+                      : t('Notifications')
+                  }
+                  onClick={() => setNotesOpen(true)}
+                >
+                  <Bell size={18} />
+                  {unread > 0 && (
+                    <span className="bell-count" aria-hidden="true">
+                      {unread > 99 ? '99+' : unread}
+                    </span>
+                  )}
+                </button>
+              )}
+              {notificationsOn && notesOpen && (
+                <Suspense fallback={null}>
+                  <NotificationsPanel me={me} onClose={closeNotes} onUnread={setUnread} />
+                </Suspense>
+              )}
               <button
                 className="icon-button"
                 aria-label={t('Sign out')}

@@ -761,4 +761,24 @@ const LO: Record<string, string> = {
   'No verified insurer hospital network is connected. Confirm a facility and its coverage directly with your insurer.':
     'ບໍ່ມີເຄືອຂ່າຍໂຮງໝໍຂອງບໍລິສັດປະກັນໄພທີ່ຢັ້ງຢືນແລ້ວເຊື່ອມຕໍ່. ກະລຸນາຢືນຢັນສະຖານທີ່ ແລະ ຄວາມຄຸ້ມຄອງກັບບໍລິສັດປະກັນໄພຂອງທ່ານໂດຍກົງ.',
   'Add at least one traveller.': 'ເພີ່ມຜູ້ເດີນທາງຢ່າງໜ້ອຍໜຶ່ງຄົນ.',
+  // In-app notifications (ADR-022)
+  Notifications: 'ການແຈ້ງເຕືອນ',
+  'Notifications, {count} unread': 'ການແຈ້ງເຕືອນ, ຍັງບໍ່ໄດ້ອ່ານ {count}',
+  '{count} unread': 'ຍັງບໍ່ໄດ້ອ່ານ {count}',
+  'All caught up': 'ອ່ານໝົດແລ້ວ',
+  'Mark all as read': 'ໝາຍວ່າອ່ານແລ້ວທັງໝົດ',
+  'Mark as read': 'ໝາຍວ່າອ່ານແລ້ວ',
+  Unread: 'ຍັງບໍ່ໄດ້ອ່ານ',
+  'Open application': 'ເປີດໃບສະໝັກ',
+  'Show older notifications': 'ສະແດງການແຈ້ງເຕືອນທີ່ເກົ່າກວ່າ',
+  'No notifications yet.': 'ຍັງບໍ່ມີການແຈ້ງເຕືອນ.',
+  'Notifications could not be loaded.': 'ບໍ່ສາມາດໂຫຼດການແຈ້ງເຕືອນໄດ້.',
+  'Try again': 'ລອງໃໝ່',
+  'That did not work. Try again.': 'ບໍ່ສຳເລັດ. ກະລຸນາລອງໃໝ່.',
+  'Updates are for your information only. They do not approve a trip, take a payment or confirm insurance cover.':
+    'ການແຈ້ງເຕືອນເປັນຂໍ້ມູນເທົ່ານັ້ນ. ບໍ່ໄດ້ອະນຸມັດການເດີນທາງ, ບໍ່ໄດ້ຮັບການຊຳລະເງິນ ແລະ ບໍ່ໄດ້ຢືນຢັນຄວາມຄຸ້ມຄອງປະກັນໄພ.',
+  'Application submitted': 'ຍື່ນໃບສະໝັກແລ້ວ',
+  'Demonstration quote ready': 'ໃບສະເໜີລາຄາສາທິດພ້ອມແລ້ວ',
+  'Sent for demonstration insurer pre-review': 'ສົ່ງໃຫ້ບໍລິສັດປະກັນໄພກວດກາເບື້ອງຕົ້ນ (ສາທິດ)',
+  Update: 'ອັບເດດ',
 };

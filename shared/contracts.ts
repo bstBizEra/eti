@@ -231,3 +231,28 @@ export type InsurerTask = {
   status: 'PRE_REVIEW_DEMO';
   createdAt: string;
 };
+/**
+ * In-app notifications (ADR-022). Informational only: a notification never approves,
+ * pays for, binds or confirms anything. Text is chosen by `titleKey` on the client;
+ * `params` carries display values only (the case reference), never personal data.
+ */
+export const notificationKinds = [
+  'application.submitted',
+  'quote.offered',
+  'insurer.prereview.queued',
+] as const;
+export type NotificationKind = (typeof notificationKinds)[number];
+export type NotificationItem = {
+  id: string;
+  kind: NotificationKind;
+  titleKey: `notifications.${NotificationKind}`;
+  params: { reference?: string };
+  caseId: string | null;
+  createdAt: string;
+  readAt: string | null;
+};
+export type NotificationPage = {
+  items: NotificationItem[];
+  nextCursor: string | null;
+  unread: number;
+};
