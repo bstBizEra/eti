@@ -21,7 +21,13 @@ import {
   Bell,
   CircleHelp,
 } from 'lucide-react';
-import type { CaseDetail, CaseSummary, InsurerTask, NotificationPage } from '../shared/contracts';
+import type {
+  CaseDetail,
+  CaseSummary,
+  InsurerTask,
+  NotificationPage,
+  WalletPayload,
+} from '../shared/contracts';
 import { api, ApiError, type Me, type Actor, type ReviewPage, type CasePage } from './lib';
 import { Brand, ErrorBox, PageHeading, LanguageContext } from './components';
 import { Overview, ApplicationList } from './Overview';
@@ -30,6 +36,16 @@ import { enterPortal, leavePortal, portalForRole, workspaceReady } from './porta
 import { PlannedPortal } from './PlannedPortal';
 import { isEnabled } from './flags';
 import { clearAllMedicalIds } from './traveller/sosDevice';
+import {
+  buildWalletSnapshot,
+  clearWalletSnapshots,
+  forgetOtherWallets,
+  isNetworkFailure,
+  readLastWalletSnapshot,
+  readWalletSnapshot,
+  saveWalletSnapshot,
+  type WalletSnapshot,
+} from './traveller/walletSnapshot';
 
 // Each portal's screens load as their own bundle, so a role downloads only what it uses.
 const NewApplication = lazy(() =>
@@ -70,6 +86,10 @@ const TravellerSos = lazy(() =>
 const Hospitals = lazy(() =>
   import('./traveller/Hospitals').then((m) => ({ default: m.Hospitals })),
 );
+// Offline policy wallet (ADR-028); prefetched while online so it also opens offline.
+const walletModule = () => import('./traveller/Wallet');
+const TravellerWallet = lazy(() => walletModule().then((m) => ({ default: m.TravellerWallet })));
+const OfflineWallet = lazy(() => walletModule().then((m) => ({ default: m.OfflineWallet })));
 // Help centre and contact form (ADR-031), inside the traveller bundle's chunk graph.
 const help = () => import('./traveller/Help');
 const HelpCentre = lazy(() => help().then((m) => ({ default: m.HelpCentre })));
@@ -123,6 +143,10 @@ export function App() {
       failed?: boolean;
     } | null>(null),
     [revision, setRevision] = useState(0),
+    // Offline wallet (ADR-028): a saved copy shown when /me cannot be reached; grants no access.
+    [offlineWallet, setOfflineWallet] = useState<WalletSnapshot | null>(null),
+    [wallet, setWallet] = useState<WalletSnapshot | null>(null),
+    [walletOffline, setWalletOffline] = useState(false),
     [publicSignIn, setPublicSignIn] = useState(false),
     [lao, setLao] = useState(() => {
       try {
@@ -194,6 +218,10 @@ export function App() {
       .then(setMe)
       .catch((e) => {
         if (e instanceof ApiError && e.status !== 401) setError(e);
+        // The server could not be reached at all: show this device's saved wallet, if any,
+        // in offline mode. No session or API access comes with it (ADR-028).
+        else if (!abort.signal.aborted && isNetworkFailure(e))
+          setOfflineWallet(readLastWalletSnapshot());
       })
       .finally(() => setLoading(false));
     api<Actor[]>('/auth/actors', null, 'GET', undefined, abort.signal)
@@ -205,6 +233,34 @@ export function App() {
       .catch(() => {});
     return () => abort.abort();
   }, []);
+  const travellerApp = me?.role === 'customer' && isEnabled(me, 'traveller.app');
+  // Opening the wallet refreshes it (and its offline copy) while online.
+  const walletRoute = route === 'wallet' || route.startsWith('wallet/');
+  useEffect(() => {
+    // One account's wallet per device: signing in as anyone else removes the others.
+    if (me) forgetOtherWallets(me.userId);
+    if (me) setOfflineWallet(null);
+    setWallet(me ? readWalletSnapshot(me.userId) : null);
+    setWalletOffline(false);
+  }, [me]);
+  useEffect(() => {
+    if (!me || !travellerApp) return;
+    void walletModule();
+    const abort = new AbortController();
+    api<WalletPayload>('/wallet', me, 'GET', undefined, abort.signal)
+      .then((payload) => {
+        const snapshot = buildWalletSnapshot(me, payload);
+        saveWalletSnapshot(snapshot);
+        setWallet(snapshot);
+        setWalletOffline(false);
+      })
+      .catch((e) => {
+        if (abort.signal.aborted) return;
+        if (isNetworkFailure(e)) setWalletOffline(true);
+        else setError(e as ApiError);
+      });
+    return () => abort.abort();
+  }, [me, travellerApp, revision, walletRoute]);
   useEffect(() => {
     if (!me || !workspaceReady(me.role)) return;
     const abort = new AbortController();
@@ -341,6 +397,9 @@ export function App() {
     if (!verificationRoute) location.hash = 'overview';
   }
   async function logout() {
+    // Signing out leaves no wallet on this device, even if the server cannot be reached.
+    clearWalletSnapshots();
+    setWallet(null);
     await act(async () => {
       let credentials: Pick<Me, 'csrf' | 'tenantId'> | null = null;
       try {
@@ -371,6 +430,28 @@ export function App() {
       <div className="initial-loading" role="status">
         {t('Opening your travel workspace…')}
       </div>
+    );
+  if (!me && offlineWallet)
+    return (
+      <LanguageContext.Provider value={lao ? 'lo' : 'en'}>
+        <Suspense
+          fallback={
+            <div className="initial-loading" role="status">
+              {t('Loading…')}
+            </div>
+          }
+        >
+          <OfflineWallet
+            snapshot={offlineWallet}
+            lao={lao}
+            onToggleLanguage={() => setLao(!lao)}
+            onForget={() => {
+              clearWalletSnapshots();
+              setOfflineWallet(null);
+            }}
+          />
+        </Suspense>
+      </LanguageContext.Provider>
     );
   if (!me && route.startsWith('verify/') && !publicSignIn)
     return (
@@ -533,7 +614,7 @@ export function App() {
   const servicePage = Object.hasOwn(servicePages, route) ? servicePages[route] : null;
   // Phase 1 traveller app (ADR-024): customers whose tenant or role has `traveller.app` on
   // get the phone-first shell. Everyone else keeps the travel desk below.
-  if (me.role === 'customer' && isEnabled(me, 'traveller.app')) {
+  if (travellerApp) {
     const loadingPanel = (
       <div className="panel loading" role="status">
         {t('Loading…')}
@@ -548,16 +629,31 @@ export function App() {
       screen = <TravellerTrips cases={cases} />;
     else if (tabRoute === 'new')
       screen = <NewApplication me={me} busy={busy} act={act} next="insurance" />;
+    else if (tabRoute === 'wallet' || tabRoute.startsWith('wallet/'))
+      screen = (
+        <TravellerWallet
+          snapshot={wallet}
+          offline={walletOffline}
+          focusCaseId={tabRoute.slice(7) || undefined}
+        />
+      );
     else if (route.startsWith('case/'))
       screen = detail ? (
-        <ApplicationDetail
-          key={detail.id}
-          detail={detail}
-          me={me}
-          busy={busy}
-          act={act}
-          traveller
-        />
+        <>
+          {wallet?.cards.some((card) => card.caseId === detail.id) && (
+            <a className="back-link" href={`#wallet/${detail.id}`}>
+              {t('Open in My policies')}
+            </a>
+          )}
+          <ApplicationDetail
+            key={detail.id}
+            detail={detail}
+            me={me}
+            busy={busy}
+            act={act}
+            traveller
+          />
+        </>
       ) : (
         loadingPanel
       );

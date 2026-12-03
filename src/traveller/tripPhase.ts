@@ -44,7 +44,14 @@ export type TravellerTab = (typeof travellerTabs)[number];
 /** Which tab a hash route belongs to, so screens opened from a tab keep it highlighted. */
 export function tabForRoute(route: string): TravellerTab {
   if (route === 'overview' || route === 'home' || route === '') return 'home';
-  if (route === 'trips' || route === 'applications' || route === 'new' || route.startsWith('case/'))
+  if (
+    route === 'trips' ||
+    route === 'applications' ||
+    route === 'new' ||
+    route.startsWith('case/') ||
+    route === 'wallet' ||
+    route.startsWith('wallet/')
+  )
     return 'trips';
   if (route === 'sos' || route === 'hospitals') return 'sos';
   if (route === 'claims' || route === 'claim' || route === 'refund') return 'claims';

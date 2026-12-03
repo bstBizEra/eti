@@ -201,7 +201,7 @@ export function TravellerHome({
           <Hospital size={22} aria-hidden="true" />
           <span>{t('Hospitals')}</span>
         </a>
-        <a href="#trips">
+        <a href="#wallet">
           <ShieldCheck size={22} aria-hidden="true" />
           <span>{t('My policies')}</span>
         </a>
