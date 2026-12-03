@@ -826,4 +826,59 @@ const LO: Record<string, string> = {
     'ກໍລະນີສຸກເສີນ, ໃຫ້ໂທຫາບໍລິການສຸກເສີນທ້ອງຖິ່ນກ່ອນ. ແອັບນີ້ບໍ່ແມ່ນບໍລິການສຸກເສີນທີ່ມີຄົນຕິດຕາມ.',
   'No trips yet. Insure a trip to see it here.':
     'ຍັງບໍ່ມີການເດີນທາງ. ປະກັນການເດີນທາງເພື່ອເບິ່ງຢູ່ນີ້.',
+  // SOS v1 (Phase 1 step 7, ADR-030). DRAFT Lao, pending review by a Lao speaker.
+  'This is not a monitored emergency service.': 'ນີ້ບໍ່ແມ່ນບໍລິການສຸກເສີນທີ່ມີຄົນຕິດຕາມ.',
+  'Call emergency services first.': 'ໃຫ້ໂທຫາບໍລິການສຸກເສີນກ່ອນ.',
+  'Emergency numbers in Laos': 'ເບີໂທສຸກເສີນໃນລາວ',
+  'Pending Ministry confirmation': 'ລໍຖ້າກະຊວງຢືນຢັນ',
+  'These numbers are commonly published. The Ministry of Public Security has not confirmed them for this app yet.':
+    'ເບີເຫຼົ່ານີ້ແມ່ນເບີທີ່ເຜີຍແຜ່ທົ່ວໄປ. ກະຊວງປ້ອງກັນຄວາມສະຫງົບຍັງບໍ່ທັນຢືນຢັນສຳລັບແອັບນີ້.',
+  'Call your tour operator': 'ໂທຫາບໍລິສັດນຳທ່ຽວຂອງທ່ານ',
+  'You are on group trip {reference}. Call your tour operator or guide on the number they gave you.':
+    'ທ່ານຢູ່ໃນການເດີນທາງເປັນກຸ່ມ {reference}. ໃຫ້ໂທຫາບໍລິສັດນຳທ່ຽວ ຫຼື ໄກດ໌ ຕາມເບີທີ່ເຂົາເຈົ້າໃຫ້ທ່ານ.',
+  'Your agency is not notified automatically. Tell them yourself after you have called emergency services.':
+    'ບໍລິສັດຂອງທ່ານບໍ່ໄດ້ຮັບແຈ້ງໂດຍອັດຕະໂນມັດ. ໃຫ້ແຈ້ງເຂົາເຈົ້າເອງຫຼັງຈາກໂທຫາບໍລິການສຸກເສີນແລ້ວ.',
+  'Share my location by SMS': 'ແບ່ງປັນທີ່ຢູ່ຂອງຂ້ອຍທາງ SMS',
+  'Your phone reads your location once and writes a text message. You choose who to send it to in your messages app. eTravel does not send or receive it.':
+    'ໂທລະສັບຂອງທ່ານອ່ານທີ່ຢູ່ຄັ້ງດຽວ ແລະ ຂຽນຂໍ້ຄວາມ. ທ່ານເລືອກຜູ້ຮັບເອງໃນແອັບຂໍ້ຄວາມ. eTravel ບໍ່ໄດ້ສົ່ງ ຫຼື ຮັບຂໍ້ຄວາມນີ້.',
+  'Hold to share': 'ກົດຄ້າງໄວ້ເພື່ອແບ່ງປັນ',
+  'Press and hold for about 2 seconds.': 'ກົດຄ້າງໄວ້ປະມານ 2 ວິນາທີ.',
+  'Keep holding for about 2 seconds, or use “Share without holding”.':
+    'ກົດຄ້າງໄວ້ປະມານ 2 ວິນາທີ, ຫຼື ໃຊ້ “ແບ່ງປັນໂດຍບໍ່ຕ້ອງກົດຄ້າງ”.',
+  'Share without holding': 'ແບ່ງປັນໂດຍບໍ່ຕ້ອງກົດຄ້າງ',
+  'Read your location now and prepare a text message? Nothing is sent yet.':
+    'ອ່ານທີ່ຢູ່ຂອງທ່ານດຽວນີ້ ແລະ ກຽມຂໍ້ຄວາມບໍ? ຍັງບໍ່ມີຫຍັງຖືກສົ່ງ.',
+  'Get my location': 'ຫາທີ່ຢູ່ຂອງຂ້ອຍ',
+  'Finding your location…': 'ກຳລັງຫາທີ່ຢູ່ຂອງທ່ານ…',
+  'Location found. Check the message, then open it.': 'ພົບທີ່ຢູ່ແລ້ວ. ກວດຂໍ້ຄວາມ, ແລ້ວເປີດມັນ.',
+  'Location permission was denied.': 'ການອະນຸຍາດທີ່ຢູ່ຖືກປະຕິເສດ.',
+  'Finding your location took too long.': 'ການຫາທີ່ຢູ່ຂອງທ່ານໃຊ້ເວລາດົນເກີນໄປ.',
+  'Your location is not available right now.': 'ຕອນນີ້ບໍ່ສາມາດຫາທີ່ຢູ່ຂອງທ່ານໄດ້.',
+  'This phone or browser cannot share a location.':
+    'ໂທລະສັບ ຫຼື ບຣາວເຊີນີ້ບໍ່ສາມາດແບ່ງປັນທີ່ຢູ່ໄດ້.',
+  'You can still send a message without your location.':
+    'ທ່ານຍັງສາມາດສົ່ງຂໍ້ຄວາມໂດຍບໍ່ມີທີ່ຢູ່ໄດ້.',
+  'Message preview': 'ຕົວຢ່າງຂໍ້ຄວາມ',
+  'Open messages app': 'ເປີດແອັບຂໍ້ຄວາມ',
+  'Try location again': 'ລອງຫາທີ່ຢູ່ອີກຄັ້ງ',
+  'Start again': 'ເລີ່ມໃໝ່',
+  'Find a hospital': 'ຊອກຫາໂຮງໝໍ',
+  'Medical ID': 'ຂໍ້ມູນທາງການແພດ',
+  'Optional. Stored only in this browser on this phone and never sent to eTravel. Anyone who can open this app on this phone can read it. It is deleted when you sign out.':
+    'ບໍ່ບັງຄັບ. ເກັບໄວ້ໃນບຣາວເຊີຂອງໂທລະສັບນີ້ເທົ່ານັ້ນ ແລະ ບໍ່ສົ່ງໄປຫາ eTravel. ຜູ້ທີ່ເປີດແອັບນີ້ໃນໂທລະສັບນີ້ໄດ້ສາມາດອ່ານມັນໄດ້. ມັນຈະຖືກລຶບເມື່ອທ່ານອອກຈາກລະບົບ.',
+  'Blood type': 'ກຸ່ມເລືອດ',
+  'Not known': 'ບໍ່ຮູ້',
+  Allergies: 'ການແພ້',
+  'Medical conditions': 'ພະຍາດປະຈຳຕົວ',
+  Medications: 'ຢາທີ່ໃຊ້',
+  'Emergency contact name': 'ຊື່ຜູ້ຕິດຕໍ່ສຸກເສີນ',
+  'Emergency contact phone': 'ເບີໂທຜູ້ຕິດຕໍ່ສຸກເສີນ',
+  'Save on this device': 'ບັນທຶກໃນອຸປະກອນນີ້',
+  'Add medical ID': 'ເພີ່ມຂໍ້ມູນທາງການແພດ',
+  'Edit medical ID': 'ແກ້ໄຂຂໍ້ມູນທາງການແພດ',
+  'Delete medical ID': 'ລຶບຂໍ້ມູນທາງການແພດ',
+  'Medical ID saved on this device only.': 'ບັນທຶກຂໍ້ມູນທາງການແພດໃນອຸປະກອນນີ້ເທົ່ານັ້ນ.',
+  'Medical ID deleted from this device.': 'ລຶບຂໍ້ມູນທາງການແພດອອກຈາກອຸປະກອນນີ້ແລ້ວ.',
+  'This browser would not save it. Private browsing can block storage.':
+    'ບຣາວເຊີນີ້ບໍ່ຍອມບັນທຶກ. ການທ່ອງເວັບແບບສ່ວນຕົວອາດປິດກັ້ນການເກັບຂໍ້ມູນ.',
 };

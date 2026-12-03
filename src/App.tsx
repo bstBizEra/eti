@@ -28,6 +28,7 @@ import { setLang, t } from './i18n';
 import { enterPortal, leavePortal, portalForRole, workspaceReady } from './portals';
 import { PlannedPortal } from './PlannedPortal';
 import { isEnabled } from './flags';
+import { clearAllMedicalIds } from './traveller/sosDevice';
 
 // Each portal's screens load as their own bundle, so a role downloads only what it uses.
 const NewApplication = lazy(() =>
@@ -56,6 +57,9 @@ const TravellerShell = lazy(() => traveller().then((m) => ({ default: m.Travelle
 const TravellerHome = lazy(() => traveller().then((m) => ({ default: m.TravellerHome })));
 const TravellerTrips = lazy(() => traveller().then((m) => ({ default: m.TravellerTrips })));
 const TravellerNotice = lazy(() => traveller().then((m) => ({ default: m.TravellerNotice })));
+const TravellerSos = lazy(() =>
+  import('./traveller/Sos').then((m) => ({ default: m.TravellerSos })),
+);
 const NotificationsPanel = lazy(() =>
   import('./Notifications').then((m) => ({ default: m.NotificationsPanel })),
 );
@@ -292,6 +296,8 @@ export function App() {
         if (!(error instanceof ApiError) || error.status !== 401) throw error;
       }
       await api('/auth/session', credentials, 'DELETE');
+      // SOS medical IDs live only on this device; signing out removes them (ADR-030).
+      clearAllMedicalIds();
       setCases([]);
       setCasePage(null);
       setTourPage(null);
@@ -459,8 +465,7 @@ export function App() {
       ) : (
         loadingPanel
       );
-    else if (tabRoute === 'sos')
-      screen = <TravellerNotice title="SOS" message={t(servicePages.sos.message)} />;
+    else if (tabRoute === 'sos') screen = <TravellerSos me={me} cases={cases} />;
     else if (tabRoute === 'hospitals')
       screen = (
         <TravellerNotice
