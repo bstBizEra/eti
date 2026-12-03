@@ -28,6 +28,7 @@ import { setLang, t } from './i18n';
 import { enterPortal, leavePortal, portalForRole, workspaceReady } from './portals';
 import { PlannedPortal } from './PlannedPortal';
 import { isEnabled } from './flags';
+import { clearAllMedicalIds } from './traveller/sosDevice';
 import { configureTracking, eventForRoute, track, viewportClass } from './pilot';
 import { tabForRoute } from './traveller/tripPhase';
 
@@ -64,7 +65,9 @@ const OtpSignIn = lazy(() => import('./OtpSignIn').then((m) => ({ default: m.Otp
 const people = () => import('./traveller/People');
 const PeopleScreen = lazy(() => people().then((m) => ({ default: m.PeopleScreen })));
 const ClaimPolicy = lazy(() => people().then((m) => ({ default: m.ClaimPolicy })));
-const TravellerSos = lazy(() => traveller().then((m) => ({ default: m.TravellerSos })));
+const TravellerSos = lazy(() =>
+  import('./traveller/Sos').then((m) => ({ default: m.TravellerSos })),
+);
 const Hospitals = lazy(() =>
   import('./traveller/Hospitals').then((m) => ({ default: m.Hospitals })),
 );
@@ -341,6 +344,8 @@ export function App() {
         if (!(error instanceof ApiError) || error.status !== 401) throw error;
       }
       await api('/auth/session', credentials, 'DELETE');
+      // SOS medical IDs live only on this device; signing out removes them (ADR-030).
+      clearAllMedicalIds();
       setCases([]);
       setCasePage(null);
       setTourPage(null);
@@ -524,7 +529,7 @@ export function App() {
       ) : (
         loadingPanel
       );
-    else if (tabRoute === 'sos') screen = <TravellerSos message={t(servicePages.sos.message)} />;
+    else if (tabRoute === 'sos') screen = <TravellerSos me={me} cases={cases} />;
     else if (tabRoute === 'hospitals') screen = <Hospitals me={me} cases={cases} />;
     else if (tabRoute === 'claims' || tabRoute === 'claim' || tabRoute === 'refund')
       screen = <TravellerNotice title={t('Claims')} message={t(servicePages.claim.message)} />;
