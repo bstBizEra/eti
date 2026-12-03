@@ -11,7 +11,7 @@ import {
   Compass,
 } from 'lucide-react';
 import type { CaseSummary } from '../shared/contracts';
-import { date, destinationLabel, type Me } from './lib';
+import { date, destinationLabel, shownStatus, type Me } from './lib';
 import { Badge, PageHeading } from './components';
 import { t } from './i18n';
 export function Overview({ me, cases, lao }: { me: Me; cases: CaseSummary[]; lao: boolean }) {
@@ -167,7 +167,11 @@ export function ApplicationList({
                   {c.travellerCount === 1 ? '' : 's'}
                 </span>
               </span>
-              {workflow === 'tour' ? <span>{t('Open TeleTour')}</span> : <Badge value={c.status} />}
+              {workflow === 'tour' ? (
+                <span>{t('Open TeleTour')}</span>
+              ) : (
+                <Badge value={shownStatus(c)} />
+              )}
               <ChevronRight size={18} />
             </a>
           ))}

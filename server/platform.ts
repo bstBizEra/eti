@@ -368,8 +368,29 @@ export class Platform {
       )
     ).rows[0];
   }
-  private summary(row: CaseRow, p: Application, status: string): CaseSummary {
+  private async financial(db: PoolClient, snapshotId: string | null) {
+    return (
+      await db.query(
+        "SELECT EXISTS(SELECT 1 FROM payments p JOIN quotes q ON q.id=p.quote_id WHERE q.snapshot_id=$1 AND p.status='SIMULATED_SUCCEEDED') AS paid, EXISTS(SELECT 1 FROM bind_attempts b JOIN quotes q ON q.id=b.quote_id WHERE q.snapshot_id=$1 AND b.status='SIMULATED_CONFIRMED') AS bound, EXISTS(SELECT 1 FROM quotes q WHERE q.snapshot_id=$1 AND q.accepted_at IS NOT NULL) AS quote_accepted",
+        [snapshotId],
+      )
+    ).rows[0] as {
+      paid: boolean;
+      bound: boolean;
+      quote_accepted: boolean;
+    };
+  }
+  private stage(f: { paid: boolean; bound: boolean; quote_accepted: boolean }) {
+    return insuranceStage({ quoteAccepted: f.quote_accepted, paid: f.paid, bound: f.bound });
+  }
+  private async summary(
+    db: PoolClient,
+    row: CaseRow,
+    p: Application,
+    status: string,
+  ): Promise<CaseSummary> {
     return {
+      insuranceStage: this.stage(await this.financial(db, row.current_snapshot)),
       id: row.id,
       reference: row.reference,
       kind: row.kind,
@@ -397,7 +418,12 @@ export class Platform {
           )
         ).rows[0];
         result.push(
-          this.summary(row, this.payload(row), await this.status(db, row, decisions, bind?.status)),
+          await this.summary(
+            db,
+            row,
+            this.payload(row),
+            await this.status(db, row, decisions, bind?.status),
+          ),
         );
       }
       return result;
@@ -437,7 +463,12 @@ export class Platform {
           )
         ).rows[0];
         items.push(
-          this.summary(row, this.payload(row), await this.status(db, row, decisions, bind?.status)),
+          await this.summary(
+            db,
+            row,
+            this.payload(row),
+            await this.status(db, row, decisions, bind?.status),
+          ),
         );
       }
       return {
@@ -600,7 +631,7 @@ export class Platform {
       ).rows;
       const importPage = await this.importHistoryPage(db, id);
       return {
-        ...this.summary(row, p, await this.status(db, row, decisions, bind?.status)),
+        ...(await this.summary(db, row, p, await this.status(db, row, decisions, bind?.status))),
         payload: p,
         rosterVersion: Number(row.roster_version),
         snapshotId: row.current_snapshot,
@@ -974,12 +1005,7 @@ export class Platform {
           if (!['RETURNED', 'REJECTED'].includes(this.tourStatus(decisions)))
             fail(409, 'TOUR_FROZEN', 'Current TeleTour version is under review or approved.');
         }
-        const financial = (
-          await db.query(
-            "SELECT EXISTS(SELECT 1 FROM payments p JOIN quotes q ON q.id=p.quote_id WHERE q.snapshot_id=$1 AND p.status='SIMULATED_SUCCEEDED') AS paid, EXISTS(SELECT 1 FROM bind_attempts b JOIN quotes q ON q.id=b.quote_id WHERE q.snapshot_id=$1 AND b.status='SIMULATED_CONFIRMED') AS bound, EXISTS(SELECT 1 FROM quotes q WHERE q.snapshot_id=$1 AND q.accepted_at IS NOT NULL) AS quote_accepted",
-            [row.current_snapshot],
-          )
-        ).rows[0];
+        const financial = await this.financial(db, row.current_snapshot);
         if (financial.bound || (prior && financial.paid))
           fail(
             409,
@@ -997,11 +1023,7 @@ export class Platform {
             application: body.payload,
             reference: row.reference,
             version,
-            insuranceAtSubmission: insuranceStage({
-              quoteAccepted: financial.quote_accepted,
-              paid: financial.paid,
-              bound: financial.bound,
-            }),
+            insuranceAtSubmission: this.stage(financial),
             profile: insurance?.profile ?? {
               tenantId: row.tenant_id,
               kind: 'company',

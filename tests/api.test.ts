@@ -349,6 +349,16 @@ test('QA-11/13/16/17/18/22 scoped group review and demonstration fulfilment pres
     409,
   );
   await send(operator, 'post', `/cases/${c.id}/simulate-bind`, bind).expect(409);
+  // The list and the detail report the same derived stage while status waits for the insurer.
+  const listed = (await operator.agent.get('/api/v1/cases').expect(200)).body.find(
+    (item: { id: string }) => item.id === c.id,
+  );
+  assert.equal(listed.status, 'READY_FOR_QUOTE');
+  assert.equal(listed.insuranceStage, 'PAID_AWAITING_INSURER');
+  assert.equal(
+    (await operator.agent.get(`/api/v1/cases/${c.id}`).expect(200)).body.insuranceStage,
+    'PAID_AWAITING_INSURER',
+  );
   await send(operator, 'post', `/cases/${c.id}/teletour`, {
     expectedVersion: 0,
     idempotencyKey: randomUUID(),

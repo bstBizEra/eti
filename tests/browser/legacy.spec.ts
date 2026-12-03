@@ -64,6 +64,7 @@ test('upgraded legacy group can complete the browser demonstration bind', async 
   await expect(
     page.getByRole('heading', { name: `Legacy upgrade ${testInfo.project.name}` }),
   ).toBeVisible();
+  await page.getByRole('radio', { name: 'Placeholder insurer A' }).check();
   await page.getByRole('button', { name: 'Get demonstration quote' }).first().click();
   await page.getByLabel('I confirm the listed travellers').check();
   await page.getByRole('button', { name: 'Accept demonstration terms' }).click();

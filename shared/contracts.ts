@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { InsuranceStage } from './insuranceStage.js';
 
 export const date = z
   .string()
@@ -132,6 +133,8 @@ export type CaseSummary = {
   endDate: string;
   travellerCount: number;
   updatedAt: string;
+  /** Insurance progress of the current version; status alone stays READY_FOR_QUOTE until bind. */
+  insuranceStage: InsuranceStage;
 };
 export type CaseDetail = CaseSummary & {
   payload: Application;
