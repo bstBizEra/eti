@@ -826,4 +826,29 @@ const LO: Record<string, string> = {
     'ກໍລະນີສຸກເສີນ, ໃຫ້ໂທຫາບໍລິການສຸກເສີນທ້ອງຖິ່ນກ່ອນ. ແອັບນີ້ບໍ່ແມ່ນບໍລິການສຸກເສີນທີ່ມີຄົນຕິດຕາມ.',
   'No trips yet. Insure a trip to see it here.':
     'ຍັງບໍ່ມີການເດີນທາງ. ປະກັນການເດີນທາງເພື່ອເບິ່ງຢູ່ນີ້.',
+  // Offline policy wallet (ADR-028, Phase 1 step 5). DRAFT Lao, pending native review.
+  'Offline · saved {time}': 'ອອບລາຍ · ບັນທຶກເມື່ອ {time}',
+  'Offline · nothing saved on this phone yet': 'ອອບລາຍ · ຍັງບໍ່ມີຂໍ້ມູນບັນທຶກໃນໂທລະສັບນີ້',
+  'No policies yet. A trip appears here after its demonstration payment or insurer response.':
+    'ຍັງບໍ່ມີກົມທຳ. ການເດີນທາງຈະສະແດງຢູ່ນີ້ຫຼັງຈາກການຈ່າຍເງິນສາທິດ ຫຼື ຄຳຕອບຂອງບໍລິສັດປະກັນໄພ.',
+  'Demonstration · no coverage': 'ສາທິດ · ບໍ່ມີການຄຸ້ມຄອງ',
+  'This is not an insurance policy. No insurer covers this trip.':
+    'ນີ້ບໍ່ແມ່ນກົມທຳປະກັນໄພ. ບໍ່ມີບໍລິສັດປະກັນໄພໃດຄຸ້ມຄອງການເດີນທາງນີ້.',
+  'Package not recorded': 'ບໍ່ໄດ້ບັນທຶກແພັກເກດ',
+  '{count} travellers': 'ຜູ້ເດີນທາງ {count} ຄົນ',
+  '1 traveller': 'ຜູ້ເດີນທາງ 1 ຄົນ',
+  'Show QR for': 'ສະແດງ QR ຂອງ',
+  'The traveller QR appears after the demonstration insurer response.':
+    'QR ຂອງຜູ້ເດີນທາງຈະສະແດງຫຼັງຈາກຄຳຕອບສາທິດຂອງບໍລິສັດປະກັນໄພ.',
+  'Insurer hotline: {number}': 'ສາຍດ່ວນບໍລິສັດປະກັນໄພ: {number}',
+  'Insurer hotline: not yet provided': 'ສາຍດ່ວນບໍລິສັດປະກັນໄພ: ຍັງບໍ່ໄດ້ສະໜອງ',
+  'Demonstration verification QR for {name}': 'QR ກວດສອບສາທິດຂອງ {name}',
+  'Demonstration QR · not proof of insurance': 'QR ສາທິດ · ບໍ່ແມ່ນຫຼັກຖານການປະກັນໄພ',
+  'Emergency numbers in Laos': 'ເບີໂທສຸກເສີນໃນລາວ',
+  'Pending Ministry confirmation': 'ລໍຖ້າການຢືນຢັນຈາກກະຊວງ',
+  'Try again online': 'ລອງໃໝ່ແບບອອນລາຍ',
+  'Remove from this phone': 'ລຶບອອກຈາກໂທລະສັບນີ້',
+  'Open in My policies': 'ເປີດໃນກົມທຳຂອງຂ້ອຍ',
+  'Not applicable': 'ບໍ່ກ່ຽວຂ້ອງ',
+  'Not issued': 'ຍັງບໍ່ໄດ້ອອກ',
 };

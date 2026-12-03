@@ -3477,3 +3477,71 @@ test('case audit trail pages newest first, filters by group and never crosses te
     ),
   );
 });
+
+test('offline wallet (ADR-028): paid trips only, minimal fields, own tenant only, individual QR', async () => {
+  const a = await actor(1),
+    other = await actor(6),
+    operator = await actor(2);
+  const wallet = async (who = a) => (await who.agent.get('/api/v1/wallet').expect(200)).body;
+  const draftCase = await create(a);
+  const c = await submit(a, await create(a));
+  const q = (
+    await send(a, 'post', `/cases/${c.id}/quotes`, {
+      productId: 'gold-demo',
+      insurerId: 'demo-b',
+    }).expect(201)
+  ).body.quotes[0];
+  await send(a, 'post', `/quotes/${q.id}/accept`, {
+    termsVersion: q.termsVersion,
+    accepted: true,
+  }).expect(201);
+  const p = (
+    await send(a, 'post', `/quotes/${q.id}/payment`, {
+      idempotencyKey: randomUUID(),
+      method: 'card',
+    }).expect(201)
+  ).body;
+  // Quoted and accepted, not yet paid: no card.
+  assert.ok(!(await wallet()).cards.some((x: { caseId: string }) => x.caseId === c.id));
+  await send(a, 'post', `/payments/${p.id}/simulate`, { outcome: 'success' }).expect(201);
+  let card = (await wallet()).cards.find((x: { caseId: string }) => x.caseId === c.id);
+  assert.equal(card.paymentStatus, 'SIMULATED_SUCCEEDED');
+  assert.equal(card.insurerStatus, null);
+  assert.equal(card.ePolicyStatus, 'NOT_ISSUED');
+  assert.equal(card.insurerHotline, null);
+  assert.equal(card.synthetic, true);
+  assert.equal(card.packageName, 'Gold');
+  assert.equal(card.insurerName, 'Placeholder insurer B');
+  assert.deepEqual(card.travellers, [{ name: 'Synthetic Traveller', verificationToken: null }]);
+  await send(a, 'post', `/cases/${c.id}/simulate-bind`, {
+    quoteId: q.id,
+    idempotencyKey: randomUUID(),
+    outcome: 'confirm',
+  }).expect(201);
+  const body = await wallet();
+  card = body.cards.find((x: { caseId: string }) => x.caseId === c.id);
+  assert.equal(card.insurerStatus, 'SIMULATED_CONFIRMED');
+  const token = card.travellers[0].verificationToken;
+  assert.match(token, /^[A-Za-z0-9_-]{43}$/);
+  assert.ok(!body.cards.some((x: { caseId: string }) => x.caseId === draftCase.id));
+  // Never document numbers or birth dates: the client stores this payload on the phone.
+  const text = JSON.stringify(body);
+  assert.ok(!text.includes(c.payload.travellers[0].documentNumber));
+  assert.ok(!text.includes('birthDate') && !text.includes('1990-01-01'));
+  // The QR reuses the existing verification handle: detail and verify agree.
+  const detail = (await a.agent.get(`/api/v1/cases/${c.id}`).expect(200)).body;
+  assert.deepEqual(
+    detail.verification.map((h: { token: string }) => h.token),
+    [token],
+  );
+  const verified = (await send(a, 'post', '/verification/check', { token }).expect(201)).body;
+  assert.equal(verified.insurance.status, 'DEMO_CONFIRMED');
+  assert.equal(verified.teletour.status, 'NOT_APPLICABLE');
+  assert.equal(verified.noCoverage, true);
+  // Another traveller's tenant sees neither the card nor the QR status.
+  assert.ok(!(await wallet(other)).cards.some((x: { caseId: string }) => x.caseId === c.id));
+  await send(other, 'post', '/verification/check', { token }).expect(404);
+  // The wallet is a traveller view only.
+  await operator.agent.get('/api/v1/wallet').expect(403);
+  await request(app.getHttpServer()).get('/api/v1/wallet').expect(401);
+});

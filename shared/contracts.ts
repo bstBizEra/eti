@@ -282,3 +282,30 @@ export type UploadItem = {
   uploadedByMe: boolean;
   createdAt: string;
 };
+/**
+ * Offline policy wallet (ADR-028). One card per case that reached a demonstration payment or
+ * insurer outcome. Deliberately minimal: traveller names only, never document numbers or
+ * birth dates, so the client can keep a copy on the phone for offline use.
+ */
+export type WalletCard = {
+  caseId: string;
+  reference: string;
+  destination: string;
+  startDate: string;
+  endDate: string;
+  /** Traveller names with their verification QR token (existing verification handle), if prepared. */
+  travellers: { name: string; verificationToken: string | null }[];
+  packageName: string | null;
+  insurerName: string | null;
+  /** Payment status as recorded (e.g. SIMULATED_SUCCEEDED), or null when none. */
+  paymentStatus: string | null;
+  /** Demonstration insurer outcome (bind status), or null while awaiting it. */
+  insurerStatus: string | null;
+  /** eTravel ePolicy status. Always NOT_ISSUED in the synthetic runtime (ADR-011). */
+  ePolicyStatus: 'NOT_ISSUED';
+  /** Insurer emergency hotline; null until an insurer contract provides one. */
+  insurerHotline: string | null;
+  /** True for every card while the runtime is synthetic: no coverage exists. */
+  synthetic: true;
+};
+export type WalletPayload = { generatedAt: string; cards: WalletCard[] };

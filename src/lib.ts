@@ -124,6 +124,8 @@ export const label = (value: string) =>
       PENDING: 'Payment pending',
       NOT_STARTED: 'Not started',
       NOT_SUBMITTED: 'Not submitted',
+      NOT_APPLICABLE: 'Not applicable',
+      NOT_ISSUED: 'Not issued',
       PAYMENT_PENDING: 'Payment pending',
       PAYMENT_FAILED: 'Payment failed (demo)',
       ISSUANCE_PENDING: 'Insurance issuance pending',
