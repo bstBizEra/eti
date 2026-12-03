@@ -103,6 +103,7 @@ const LO: Record<string, string> = {
   Submitted: 'ຍື່ນແລ້ວ',
   'matching applications · showing': 'ໃບສະໝັກທີ່ກົງກັນ · ສະແດງ',
   'Loading applications…': 'ກຳລັງໂຫຼດໃບສະໝັກ…',
+  'Loading…': 'ກຳລັງໂຫຼດ…',
   Application: 'ໃບສະໝັກ',
   'Travel dates': 'ວັນທີເດີນທາງ',
   Action: 'ການດຳເນີນການ',

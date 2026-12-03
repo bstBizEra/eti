@@ -1504,7 +1504,7 @@ function GroupVerification({ detail: d, me, busy, act }: ActionProps & { detail:
 
 function TravellerQR({ token, name }: { token: string; name: string }) {
   const [image, setImage] = useState('');
-  const href = `${location.origin}${location.pathname}#verify/${token}`;
+  const href = `${location.origin}/#verify/${token}`;
   useEffect(() => {
     let active = true;
     void QRCode.toDataURL(href, { width: 208, margin: 2 }).then((url) => {

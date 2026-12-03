@@ -956,6 +956,7 @@ test('workspace choice and partial Lao language stay explicit, with sign-out on 
   await page.goto('/');
   await page.getByLabel('Demonstration account').selectOption({ label: 'Mali · traveller' });
   await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
+  await expect(page).toHaveURL(/\/app#overview$/);
   const languageToggle = page.getByRole('button', { name: /Switch language/ });
   await expect
     .soft(languageToggle)
@@ -988,6 +989,7 @@ test('workspace choice and partial Lao language stay explicit, with sign-out on 
     .getByLabel('Workspace', { exact: true })
     .selectOption('00000000-0000-4000-8000-000000000102');
   expect((await (await selected).json()).role).toBe('preparer');
+  await expect(page).toHaveURL(/\/agency#overview$/);
   await expect(page.getByLabel('Workspace', { exact: true })).toHaveValue(
     '00000000-0000-4000-8000-000000000102',
   );
@@ -1003,6 +1005,7 @@ test('workspace choice and partial Lao language stay explicit, with sign-out on 
   await page.context().clearCookies();
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Welcome to eTravel' })).toBeVisible();
+  await expect.poll(() => new URL(page.url()).pathname).toBe('/');
 });
 
 test('switching tenant never renders the previous paged application list', async ({ page }) => {
@@ -1114,7 +1117,8 @@ test('insurance and TeleTour form controls reflow with user text spacing at 320p
     content:
       '* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; } p { margin-bottom: 2em !important; }',
   });
-  await page.goto('/#new');
+  // The operator's portal path keeps this a same-document hash change, so the style stays.
+  await page.goto('/agency#new');
   await expect(page.getByRole('heading', { name: 'Create a group trip' })).toBeVisible();
   expect(await spacingApplied()).toBe(true);
   // One trip form: the group entry asks the destination and border like every other entry.
@@ -1134,7 +1138,7 @@ test('insurance and TeleTour form controls reflow with user text spacing at 320p
   await withinViewport(page.getByLabel('Travel document number'));
   await withinViewport(page.getByRole('button', { name: 'Save draft' }));
   const caseId = page.url().split('#case/')[1];
-  await page.goto('/#tour/' + caseId);
+  await page.goto('/agency#tour/' + caseId);
   await expect(page.getByRole('heading', { name: 'Plan and evidence' })).toBeVisible();
   expect(await spacingApplied()).toBe(true);
   await expect(page.getByLabel('Entry · Border of Access')).toBeVisible();
