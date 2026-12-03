@@ -423,7 +423,7 @@ export function TravellerSos({
 
       <a className="sos-link" href="#hospitals">
         <Hospital size={22} aria-hidden="true" />
-        <span>{t('Find a hospital')}</span>
+        <span>{t('Find a hospital or clinic')}</span>
         <ChevronRight size={20} aria-hidden="true" />
       </a>
 

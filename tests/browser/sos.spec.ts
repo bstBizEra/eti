@@ -65,7 +65,7 @@ test('SOS v1: non-monitored wording, pending numbers, tel: links, location SMS, 
       await expect(call).toHaveAttribute('href', `tel:${number}`);
       await expect(call.locator('xpath=..')).toContainText('Pending Ministry confirmation');
     }
-    await expect(page.getByRole('link', { name: 'Find a hospital' })).toHaveAttribute(
+    await expect(page.getByRole('link', { name: 'Find a hospital or clinic' })).toHaveAttribute(
       'href',
       '#hospitals',
     );

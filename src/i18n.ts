@@ -1028,7 +1028,6 @@ const LO: Record<string, string> = {
   'Open messages app': 'ເປີດແອັບຂໍ້ຄວາມ',
   'Try location again': 'ລອງຫາທີ່ຢູ່ອີກຄັ້ງ',
   'Start again': 'ເລີ່ມໃໝ່',
-  'Find a hospital': 'ຊອກຫາໂຮງໝໍ',
   'Medical ID': 'ຂໍ້ມູນທາງການແພດ',
   'Optional. Stored only in this browser on this phone and never sent to eTravel. Anyone who can open this app on this phone can read it. It is deleted when you sign out.':
     'ບໍ່ບັງຄັບ. ເກັບໄວ້ໃນບຣາວເຊີຂອງໂທລະສັບນີ້ເທົ່ານັ້ນ ແລະ ບໍ່ສົ່ງໄປຫາ eTravel. ຜູ້ທີ່ເປີດແອັບນີ້ໃນໂທລະສັບນີ້ໄດ້ສາມາດອ່ານມັນໄດ້. ມັນຈະຖືກລຶບເມື່ອທ່ານອອກຈາກລະບົບ.',
