@@ -1,0 +1,197 @@
+/* Design system v2 kit. Tokens only (src/tokens.css), so the dark palette applies. */
+.kpi-tile {
+  display: grid;
+  gap: var(--space-xs);
+  padding: var(--space-lg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--ink);
+  min-width: 0;
+}
+.kpi-label {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.kpi-value {
+  font-size: 26px;
+  font-weight: 650;
+  letter-spacing: -0.5px;
+  font-variant-numeric: tabular-nums;
+}
+.kpi-change {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--status-neutral-fg);
+}
+.kpi-change.up {
+  color: var(--status-success-fg);
+}
+.kpi-change.down {
+  color: var(--status-danger-fg);
+}
+.kpi-source {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.ranked-bars {
+  margin: 0;
+  color: var(--ink);
+}
+.ranked-bars figcaption {
+  font-weight: 650;
+  margin-bottom: var(--space-sm);
+}
+.ranked-bars ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-sm);
+}
+.ranked-bars li {
+  display: grid;
+  grid-template-columns: minmax(6em, 1fr) 2fr auto;
+  align-items: center;
+  gap: var(--space-md);
+}
+.ranked-name {
+  overflow-wrap: anywhere;
+}
+.ranked-track {
+  height: 10px;
+  border-radius: 5px;
+  background: var(--status-neutral-bg);
+  overflow: hidden;
+}
+.ranked-track > span {
+  display: block;
+  height: 100%;
+  background: var(--viz-1);
+}
+.ranked-value {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.sla-timer {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 6px;
+  padding: var(--space-xs) var(--space-sm);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.sla-timer.on-track {
+  color: var(--status-neutral-fg);
+  background: var(--status-neutral-bg);
+}
+.sla-timer.due-soon {
+  color: var(--status-pending-fg);
+  background: var(--status-pending-bg);
+}
+.sla-timer.breached {
+  color: var(--status-danger-fg);
+  background: var(--status-danger-bg);
+}
+
+/* Exception table: one row per item that needs a person, worst first. */
+.exception-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--surface);
+  color: var(--ink);
+}
+.exception-table th,
+.exception-table td {
+  text-align: left;
+  padding: var(--space-md) var(--space-sm);
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+.exception-table th {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.bottom-tab-bar {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 20;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  min-height: var(--tab-bar-height);
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+}
+.bottom-tab-bar a {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: var(--space-2xs);
+  min-height: var(--control-min);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.bottom-tab-bar a.active {
+  color: var(--brand);
+}
+.bottom-tab-bar a:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -4px;
+}
+
+.bottom-sheet {
+  margin: auto 0 0;
+  width: 100%;
+  max-width: 100%;
+  max-height: 85dvh;
+  border: 0;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  padding: var(--space-lg) var(--space-lg) calc(var(--space-lg) + env(safe-area-inset-bottom));
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-sheet);
+}
+.bottom-sheet::backdrop {
+  background: rgb(7 62 59 / 35%);
+}
+.bottom-sheet > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+  margin-bottom: var(--space-md);
+}
+.bottom-sheet h2 {
+  margin: 0;
+  font-size: 18px;
+}
+@media (min-width: 720px) {
+  .bottom-tab-bar {
+    display: none;
+  }
+  .bottom-sheet {
+    margin: auto;
+    max-width: 480px;
+    border-radius: var(--radius-lg);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bottom-sheet[open] {
+    animation: sheet-rise var(--motion-settle) var(--ease-out);
+  }
+}
+@keyframes sheet-rise {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+}
