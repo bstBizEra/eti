@@ -121,7 +121,9 @@ test('funnel events: the traveller shell emits route events only while pilot.ana
         .getByRole('navigation', { name: 'Quick actions' })
         .getByRole('link', { name: 'Hospitals' })
         .click();
-      await expect(page.getByRole('heading', { name: 'Hospital Directory' })).toBeVisible();
+      await expect(
+        page.getByRole('heading', { name: 'Hospitals and clinics', level: 1 }),
+      ).toBeVisible();
       await page.evaluate(() => (location.hash = 'wallet'));
       // Hiding the page flushes the queue with sendBeacon.
       await page.evaluate(() => {
