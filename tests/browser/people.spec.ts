@@ -46,6 +46,9 @@ test('my people: add two people, share a claim link, add both to a draft', async
     await page.getByLabel('Date of birth').fill(yearsAgo(34));
     await page.getByLabel('Nationality', { exact: true }).selectOption('LA');
     await page.getByLabel('Travel document number').fill('L898902C3');
+    // Typing scrolls the phone viewport so the back button sits under the sticky header;
+    // audit the filled form from the top, as a person returning to it would see it.
+    await page.evaluate(() => window.scrollTo(0, 0));
     expect(await axe(page)).toEqual([]);
     await page.getByRole('button', { name: 'Add person' }).click();
     await expect(
