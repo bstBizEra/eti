@@ -11,6 +11,8 @@ import {
   encrypt,
   decrypt,
   parseManifest,
+  encodeCursor,
+  decodeCursor,
 } from '../server/domain.js';
 import { referenceErrors } from '../server/references.js';
 
@@ -333,4 +335,26 @@ test('group insurance stage reports the furthest verified step', () => {
     insuranceStage({ quoteAccepted: true, paid: true, bound: true }),
     'INSURER_CONFIRMED_DEMO',
   );
+});
+test('audit cursor round-trips an opaque keyset position and rejects anything else', () => {
+  const at = '2026-11-02T03:04:05.123456Z',
+    id = '00000000-0000-4000-8000-000000000123';
+  const token = encodeCursor(at, id);
+  assert.match(token, /^[A-Za-z0-9_-]+$/);
+  assert.ok(!token.includes(id), 'the token does not expose the raw position');
+  assert.deepEqual(decodeCursor(token), { at, id });
+  const encode = (text: string) => Buffer.from(text).toString('base64url');
+  for (const bad of [
+    '',
+    'not a cursor',
+    `${at}|${id}`,
+    encode(`${at}|not-a-uuid`),
+    encode(`2026-02-30T00:00:00.000000Z|${id}`),
+    encode(`0000-01-01T00:00:00.000000Z|${id}`),
+    encode(`2026-11-02T03:04:05.123Z|${id}`),
+    encode(`${at}|${id}|extra`),
+    'A'.repeat(201),
+  ])
+    assert.equal(decodeCursor(bad), null, bad);
+  assert.throws(() => encodeCursor('yesterday', id));
 });

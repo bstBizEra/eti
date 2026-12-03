@@ -1635,3 +1635,70 @@ test('notification bell shows unread updates, marks them read and stays accessib
     await pool.end();
   }
 });
+
+test('case audit trail filters, loads older events and reflows at 320px', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel('Demonstration account').selectOption({ label: 'Mali · traveller' });
+  await expect(page.getByRole('link', { name: 'Start an application', exact: true })).toBeVisible();
+  const me = await (await page.request.get('/api/v1/me')).json();
+  const headers = { Origin: 'http://127.0.0.1:5182', 'X-CSRF-Token': me.csrf };
+  const payload = {
+    kind: 'individual',
+    destination: 'Synthetic audit trip',
+    startDate: '2026-12-01',
+    endDate: '2026-12-02',
+    travellers: [
+      {
+        name: 'Synthetic Audit Traveller',
+        nationality: 'LA',
+        birthDate: '1990-01-01',
+        documentNumber: 'TEST-AUDIT',
+      },
+    ],
+    itinerary: [],
+  };
+  const created = await page.request.post('/api/v1/cases', { headers, data: payload });
+  expect(created.ok(), await created.text()).toBe(true);
+  const c = await created.json();
+  // 1 creation + 26 saves = 27 events: one more than the first page of 25 and its +1 probe.
+  let version = c.version;
+  for (let i = 0; i < 26; i++) {
+    const saved = await page.request.put('/api/v1/cases/' + c.id, {
+      headers,
+      data: { expectedVersion: version, payload },
+    });
+    expect(saved.ok(), await saved.text()).toBe(true);
+    version = (await saved.json()).version;
+  }
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto('/#case/' + c.id);
+  const trail = page.getByRole('region', { name: 'Audit trail' });
+  const events = trail.getByRole('listitem');
+  await expect(events).toHaveCount(25);
+  await expect(events.first()).toContainText('Draft · updated');
+  await expect(events.first().locator('time')).toHaveAttribute('datetime', /^\d{4}-\d\d-\d\dT/);
+  const older = trail.getByRole('button', { name: 'Load older activity' });
+  await older.focus();
+  await page.keyboard.press('Enter');
+  await expect(events).toHaveCount(27);
+  await expect(events.nth(26)).toContainText('Application · created');
+  await expect(older).toHaveCount(0);
+  await expect(events.nth(25)).toBeFocused();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await trail.getByLabel('Show').selectOption({ label: 'Submissions' });
+  await expect(trail.getByText('No activity recorded for this filter yet.')).toBeVisible();
+  await expect(events).toHaveCount(0);
+  await trail.getByLabel('Show').selectOption({ label: 'All activity' });
+  await expect(events).toHaveCount(25);
+  const audit = await new AxeBuilder({ page })
+    .include('.audit-trail')
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  expect(
+    audit.violations.map((v) => ({
+      id: v.id,
+      nodes: v.nodes.map((n) => ({ target: n.target, summary: n.failureSummary })),
+    })),
+  ).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});

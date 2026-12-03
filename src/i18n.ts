@@ -315,6 +315,22 @@ const LO: Record<string, string> = {
   'Could not load older import previews. Try again.':
     'ບໍ່ສາມາດໂຫຼດຕົວຢ່າງການນຳເຂົ້າເກົ່າໄດ້. ລອງໃໝ່.',
 
+  // Audit trail (src/ui/AuditTrail.tsx)
+  'Audit trail': 'ປະຫວັດການດຳເນີນງານ',
+  Show: 'ສະແດງ',
+  'All activity': 'ກິດຈະກຳທັງໝົດ',
+  'Application changes': 'ການປ່ຽນແປງໃບສະໝັກ',
+  Submissions: 'ການຍື່ນ',
+  'Officer reviews': 'ການກວດສອບຂອງເຈົ້າໜ້າທີ່',
+  'Quotes, payment and insurer': 'ໃບສະເໜີລາຄາ, ການຊຳລະເງິນ ແລະ ບໍລິສັດປະກັນໄພ',
+  'Loading activity…': 'ກຳລັງໂຫຼດກິດຈະກຳ…',
+  'No activity recorded for this filter yet.': 'ຍັງບໍ່ມີກິດຈະກຳທີ່ບັນທຶກໄວ້ສຳລັບຕົວກອງນີ້.',
+  'Could not load activity. Try again.': 'ບໍ່ສາມາດໂຫຼດກິດຈະກຳໄດ້. ລອງໃໝ່.',
+  'Try again': 'ລອງໃໝ່',
+  'Load older activity': 'ໂຫຼດກິດຈະກຳເກົ່າ',
+  'Loading older activity…': 'ກຳລັງໂຫຼດກິດຈະກຳເກົ່າ…',
+  'Could not load older activity. Try again.': 'ບໍ່ສາມາດໂຫຼດກິດຈະກຳເກົ່າໄດ້. ລອງໃໝ່.',
+
   // Rate card, cover and coverage
   'Proposed packages by cover days': 'ແພັກເກດທີ່ສະເໜີຕາມຈຳນວນມື້ຄຸ້ມຄອງ',
   'The end date must be on or after the start date.':
@@ -773,7 +789,6 @@ const LO: Record<string, string> = {
   'Show older notifications': 'ສະແດງການແຈ້ງເຕືອນທີ່ເກົ່າກວ່າ',
   'No notifications yet.': 'ຍັງບໍ່ມີການແຈ້ງເຕືອນ.',
   'Notifications could not be loaded.': 'ບໍ່ສາມາດໂຫຼດການແຈ້ງເຕືອນໄດ້.',
-  'Try again': 'ລອງໃໝ່',
   'That did not work. Try again.': 'ບໍ່ສຳເລັດ. ກະລຸນາລອງໃໝ່.',
   'Updates are for your information only. They do not approve a trip, take a payment or confirm insurance cover.':
     'ການແຈ້ງເຕືອນເປັນຂໍ້ມູນເທົ່ານັ້ນ. ບໍ່ໄດ້ອະນຸມັດການເດີນທາງ, ບໍ່ໄດ້ຮັບການຊຳລະເງິນ ແລະ ບໍ່ໄດ້ຢືນຢັນຄວາມຄຸ້ມຄອງປະກັນໄພ.',

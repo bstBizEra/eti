@@ -31,10 +31,20 @@ import {
   parseManifest,
   validateInsuranceSubmission,
   hash,
+  encodeCursor,
+  decodeCursor,
 } from './domain.js';
 import { notify } from './notifications.js';
+import { auditGroups, auditGroupIds, auditPageSize, type AuditPage } from '../shared/audit.js';
 
 const uuid = z.string().uuid();
+const auditQuery = z
+  .object({
+    cursor: z.string().max(200).optional(),
+    limit: z.coerce.number().int().min(1).max(auditPageSize.max).default(auditPageSize.default),
+    group: z.enum(auditGroupIds as [string, ...string[]]).optional(),
+  })
+  .strict();
 const expected = z.number().int().positive();
 type CaseRow = {
   id: string;
@@ -516,6 +526,43 @@ export class Platform {
       nextCursor: rows.length > 10 ? `${last.cursor_at}|${last.id}` : null,
     };
   }
+  /** Newest-first audit events for a case the caller can already see; RLS decides visibility. */
+  private async auditPage(db: PoolClient, id: string, input: unknown = {}): Promise<AuditPage> {
+    const { cursor, limit, group } = auditQuery.parse(input);
+    const position = cursor === undefined ? null : decodeCursor(cursor);
+    if (cursor !== undefined && !position)
+      fail(400, 'INVALID_CURSOR', 'Audit page cursor is invalid.');
+    const values: unknown[] = [id];
+    let where = 'a.case_id=$1';
+    if (group) {
+      values.push(auditGroups[group as keyof typeof auditGroups]);
+      where += ` AND split_part(a.action,'.',1)=ANY($${values.length}::text[])`;
+    }
+    if (position) {
+      values.push(position.at, position.id);
+      where += ` AND (a.created_at,a.id)<($${values.length - 1}::timestamptz,$${values.length}::uuid)`;
+    }
+    values.push(limit + 1);
+    const rows = (
+      await db.query(
+        `SELECT a.id,a.action,a.created_at AS "createdAt",u.name AS actor,to_char(a.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_at FROM audit_events a JOIN users u ON u.id=a.actor_id WHERE ${where} ORDER BY a.created_at DESC,a.id DESC LIMIT $${values.length}`,
+        values,
+      )
+    ).rows;
+    const last = rows[limit - 1];
+    return {
+      items: rows.slice(0, limit).map(({ cursor_at: _cursorAt, ...item }) => item),
+      nextCursor: rows.length > limit ? encodeCursor(last.cursor_at, last.id) : null,
+    };
+  }
+  async auditTrail(ctx: Context, id: string, input: unknown): Promise<AuditPage> {
+    roles(ctx, ['customer', 'preparer', 'submitter']);
+    return this.db.tx(ctx, async (db) => {
+      // Same 404 as case detail when RLS hides the case, before any audit row is read.
+      await this.row(db, id);
+      return this.auditPage(db, id, input);
+    });
+  }
   async importsPage(ctx: Context, id: string, input: unknown): Promise<ImportPage> {
     roles(ctx, ['customer', 'preparer', 'submitter']);
     return this.db.tx(ctx, async (db) => {
@@ -624,12 +671,7 @@ export class Platform {
                 membershipId: handle.membership_id as string,
               }))
           : [];
-      const audit = (
-        await db.query(
-          'SELECT a.action,a.created_at AS "createdAt",u.name AS actor FROM audit_events a JOIN users u ON u.id=a.actor_id WHERE case_id=$1 ORDER BY a.created_at DESC LIMIT 50',
-          [id],
-        )
-      ).rows;
+      const audit = await this.auditPage(db, id);
       const importPage = await this.importHistoryPage(db, id);
       return {
         ...(await this.summary(db, row, p, await this.status(db, row, decisions, bind?.status))),
@@ -654,7 +696,8 @@ export class Platform {
         bind,
         provisional,
         insurerTask,
-        audit,
+        audit: audit.items,
+        auditNextCursor: audit.nextCursor,
         errors: validateInsuranceSubmission(p),
         imports: importPage.items,
         importsNextCursor: importPage.nextCursor,
