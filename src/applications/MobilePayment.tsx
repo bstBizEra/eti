@@ -1,0 +1,386 @@
+import { useEffect, useRef, useState, type Ref } from 'react';
+import QRCode from 'qrcode';
+import { CreditCard, QrCode, RefreshCw, ReceiptText, CircleAlert, Clock } from 'lucide-react';
+import type { CaseDetail, Payment, PaymentAttempt, Quote } from '../../shared/contracts';
+import { api, money, type ActionProps } from '../lib';
+import { t } from '../i18n';
+import { countdown, isTerminal, pollDelay, secondsLeft, shouldPoll } from './paymentState';
+
+type Method = 'card' | 'lao_qr';
+const methodName = (method: Payment['method']) =>
+  method === 'lao_qr' ? 'LaoQR' : method === 'card' ? t('Card') : t('Legacy demonstration');
+const stamp = (iso: string) =>
+  new Date(iso).toLocaleString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+
+/**
+ * Phone purchase in the traveller app (ADR-027): LaoQR first, card second, then one
+ * synthetic attempt at a time with a countdown. Every outcome comes from the demonstration
+ * simulator; no money moves and nothing here settles a payment or issues cover.
+ */
+export function MobilePayment({
+  detail: d,
+  quote: q,
+  payment,
+  me,
+  busy,
+  act,
+}: ActionProps & { detail: CaseDetail; quote: Quote; payment: Payment | undefined }) {
+  const [method, setMethod] = useState<Method>('lao_qr');
+  const [attempt, setAttempt] = useState<PaymentAttempt | null>(payment?.attempts[0] ?? null);
+  const [skew, setSkew] = useState(0);
+  const latest = payment?.attempts[0] ?? null;
+  // Adopt the attempt from a refreshed case whenever it changes.
+  useEffect(() => {
+    if (latest && (latest.id !== attempt?.id || latest.status !== attempt?.status)) adopt(latest);
+  }, [latest?.id, latest?.status]);
+  function adopt(next: PaymentAttempt) {
+    setAttempt(next);
+    setSkew(Date.parse(next.serverTime) - Date.now());
+  }
+
+  // Bounded polling with backoff while the attempt is open; stops on a terminal state.
+  const [polls, setPolls] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
+  const left = attempt ? secondsLeft(attempt.expiresAt, now, skew) : 0;
+  const open = !!attempt && !isTerminal(attempt.status);
+  useEffect(() => setPolls(0), [attempt?.id]);
+  useEffect(() => {
+    if (!shouldPoll(attempt, polls)) return;
+    const abort = new AbortController();
+    // At expiry, ask at once so the screen does not wait out a long backoff step.
+    const delay = left === 0 ? 300 : Math.min(pollDelay(polls), left * 1000 + 300);
+    const timer = setTimeout(() => {
+      api<PaymentAttempt>(`/payment-attempts/${attempt!.id}`, me, 'GET', undefined, abort.signal)
+        .then((next) => {
+          if (!abort.signal.aborted) adopt(next);
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          if (!abort.signal.aborted) setPolls((n) => n + 1);
+        });
+    }, delay);
+    return () => {
+      clearTimeout(timer);
+      abort.abort();
+    };
+  }, [attempt?.id, attempt?.status, polls, left === 0]);
+  useEffect(() => {
+    if (!open) return;
+    const tick = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(tick);
+  }, [open]);
+
+  const [qr, setQr] = useState('');
+  useEffect(() => {
+    let live = true;
+    setQr('');
+    if (attempt?.qrPayload && attempt.status === 'PENDING')
+      void QRCode.toDataURL(attempt.qrPayload, { width: 232, margin: 2 }).then((url) => {
+        if (live) setQr(url);
+      });
+    return () => {
+      live = false;
+    };
+  }, [attempt?.qrPayload, attempt?.status]);
+
+  const heading = useRef<HTMLHeadingElement>(null);
+  const shownStatus = attempt?.status;
+  useEffect(() => {
+    if (shownStatus && shownStatus !== 'PENDING') heading.current?.focus({ preventScroll: false });
+  }, [shownStatus]);
+
+  const start = () =>
+    void act(async () => {
+      const intent =
+        payment ??
+        (await api<Payment>(`/quotes/${q.id}/payment`, me, 'POST', {
+          idempotencyKey: crypto.randomUUID(),
+          method,
+        }));
+      adopt(
+        await api<PaymentAttempt>(`/payments/${intent.id}/attempts`, me, 'POST', {
+          idempotencyKey: crypto.randomUUID(),
+        }),
+      );
+    }, !payment);
+  const simulate = (outcome: 'success' | 'failure' | 'expire') =>
+    void act(async () => {
+      adopt(
+        await api<PaymentAttempt>(`/payment-attempts/${attempt!.id}/simulate`, me, 'POST', {
+          outcome,
+        }),
+      );
+    }, false);
+  const continueToResult = () => void act(async () => undefined, true);
+
+  const demoLabel = (
+    <p className="demo-pay-label">
+      <span className="demo-dot" aria-hidden="true" />
+      {t('Demonstration payment · no money moves')}
+    </p>
+  );
+  const amount = money(q.amountMinor, q.currency);
+
+  // 1. Choose a method: LaoQR first, card second.
+  if (!payment || !attempt)
+    return (
+      <div className="mobile-pay">
+        {demoLabel}
+        <div className="quote-total">
+          <span>{t('Total illustrative premium')}</span>
+          <strong>{amount}</strong>
+        </div>
+        {!payment ? (
+          <fieldset className="payment-methods">
+            <legend>{t('How would you like to pay?')}</legend>
+            <label>
+              <input
+                type="radio"
+                name="paymentMethod"
+                value="lao_qr"
+                checked={method === 'lao_qr'}
+                onChange={() => setMethod('lao_qr')}
+              />
+              <span>
+                <strong>
+                  <QrCode size={18} aria-hidden="true" /> LaoQR
+                </strong>
+                <small>
+                  {t('Scan with your banking app. This demonstration QR cannot be paid.')}
+                </small>
+              </span>
+            </label>
+            <label>
+              <input
+                type="radio"
+                name="paymentMethod"
+                value="card"
+                checked={method === 'card'}
+                onChange={() => setMethod('card')}
+              />
+              <span>
+                <strong>
+                  <CreditCard size={18} aria-hidden="true" /> {t('Card')}
+                </strong>
+                <small>{t('No card details are collected here.')}</small>
+              </span>
+            </label>
+          </fieldset>
+        ) : (
+          <p className="muted">
+            {t('Method:')} {methodName(payment.method)}
+          </p>
+        )}
+        <div className="sticky-action">
+          <button type="button" className="button primary" disabled={busy} onClick={start}>
+            {(payment?.method ?? method) === 'lao_qr'
+              ? t('Show LaoQR code')
+              : t('Continue to card payment')}
+          </button>
+        </div>
+      </div>
+    );
+
+  const isQr = attempt.method === 'lao_qr';
+  const facts = (
+    <dl className="pay-facts">
+      <div>
+        <dt>{t('Amount')}</dt>
+        <dd>{money(attempt.amountMinor, attempt.currency)}</dd>
+      </div>
+      <div>
+        <dt>{t('Reference')}</dt>
+        <dd>
+          <code>{attempt.reference}</code>
+        </dd>
+      </div>
+    </dl>
+  );
+
+  // 4. Succeeded: a synthetic receipt, then on to the three separate statuses.
+  if (attempt.status === 'SUCCEEDED')
+    return (
+      <div className="mobile-pay">
+        <PaymentReceipt attempt={attempt} headingRef={heading} />
+        <div className="sticky-action">
+          <button
+            type="button"
+            className="button primary"
+            disabled={busy}
+            onClick={continueToResult}
+          >
+            {t('See policy status')}
+          </button>
+        </div>
+      </div>
+    );
+
+  // 2/3. Expired or failed: say plainly that no money moved and offer the next attempt.
+  if (attempt.status === 'EXPIRED' || attempt.status === 'FAILED') {
+    const expired = attempt.status === 'EXPIRED';
+    return (
+      <div className="mobile-pay">
+        {demoLabel}
+        <div className={`pay-state ${expired ? 'expired' : 'failed'}`} role="status">
+          <h3 ref={heading} tabIndex={-1}>
+            {expired ? (
+              <Clock size={20} aria-hidden="true" />
+            ) : (
+              <CircleAlert size={20} aria-hidden="true" />
+            )}
+            {expired
+              ? isQr
+                ? t('QR code expired · no money moved')
+                : t('Payment window expired · no money moved')
+              : t('Payment failed · no money moved')}
+          </h3>
+          <p>
+            {expired
+              ? isQr
+                ? t('This QR code can no longer be paid. Get a new code to try again.')
+                : t('This card attempt can no longer be completed. Start a new attempt.')
+              : t(
+                  'The payment did not go through. You were not charged. You can try again; only one payment can ever succeed.',
+                )}
+          </p>
+        </div>
+        {facts}
+        <div className="sticky-action">
+          <button type="button" className="button primary" disabled={busy} onClick={start}>
+            <RefreshCw size={17} aria-hidden="true" />
+            {expired ? (isQr ? t('Get a new QR code') : t('Start again')) : t('Try again')}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // 1b. Pending: QR (or card hand-off) with amount, reference and a countdown.
+  return (
+    <div className="mobile-pay">
+      {demoLabel}
+      <div className="pay-state pending" role="status">
+        <h3 ref={heading} tabIndex={-1}>
+          {t('Waiting for payment')}
+        </h3>
+        <p>
+          {isQr
+            ? t('Scan this code with your banking app. The page updates on its own.')
+            : t('Approve the payment with your card issuer. The page updates on its own.')}
+        </p>
+      </div>
+      {isQr && (
+        <figure className="laoqr">
+          {qr ? (
+            <img
+              src={qr}
+              width={232}
+              height={232}
+              alt={t('Demonstration LaoQR code. It cannot be paid.')}
+            />
+          ) : (
+            <span className="laoqr-placeholder" aria-hidden="true" />
+          )}
+          <figcaption>{t('Demonstration QR · not payable')}</figcaption>
+        </figure>
+      )}
+      {facts}
+      <p className="pay-countdown">
+        <Clock size={16} aria-hidden="true" />
+        {left > 0 ? (
+          <>
+            {t('Expires in')}{' '}
+            <span role="timer" aria-live="off" aria-label={`${Math.ceil(left / 60)} min`}>
+              {countdown(left)}
+            </span>
+          </>
+        ) : (
+          t('Checking…')
+        )}
+      </p>
+      <p className="fineprint">
+        {t('Attempt')} {attempt.attemptNo} · {methodName(attempt.method)}
+      </p>
+      <section className="simulation-controls" aria-labelledby="pay-sim-title">
+        <h4 id="pay-sim-title">{t('Demonstration simulator')}</h4>
+        <p>{t('No bank is connected. Choose what the payer’s bank does.')}</p>
+        <button
+          type="button"
+          className="button secondary"
+          disabled={busy}
+          onClick={() => simulate('success')}
+        >
+          {t('Simulate: payer approves')}
+        </button>
+        <button
+          type="button"
+          className="button secondary"
+          disabled={busy}
+          onClick={() => simulate('failure')}
+        >
+          {t('Simulate: payment fails')}
+        </button>
+        <button
+          type="button"
+          className="button secondary"
+          disabled={busy}
+          onClick={() => simulate('expire')}
+        >
+          {isQr ? t('Simulate: QR code expires') : t('Simulate: time runs out')}
+        </button>
+      </section>
+      <p className="fineprint">
+        {d.reference} · {t('Only one payment for this version can ever succeed.')}
+      </p>
+    </div>
+  );
+}
+
+/** Synthetic receipt for a succeeded attempt. Never a tax receipt or proof of settlement. */
+export function PaymentReceipt({
+  attempt,
+  headingRef,
+}: {
+  attempt: PaymentAttempt;
+  headingRef?: Ref<HTMLHeadingElement>;
+}) {
+  return (
+    <section className="pay-receipt" aria-labelledby={`receipt-${attempt.id}`}>
+      <h3 id={`receipt-${attempt.id}`} ref={headingRef} tabIndex={-1}>
+        <ReceiptText size={20} aria-hidden="true" />
+        {t('Demonstration receipt · not a tax receipt')}
+      </h3>
+      <p className="muted">
+        {t(
+          'Demonstration payment recorded. No money moved and no cover is issued by this receipt.',
+        )}
+      </p>
+      <dl className="pay-facts">
+        <div>
+          <dt>{t('Reference')}</dt>
+          <dd>
+            <code>{attempt.reference}</code>
+          </dd>
+        </div>
+        <div>
+          <dt>{t('Amount')}</dt>
+          <dd>{money(attempt.amountMinor, attempt.currency)}</dd>
+        </div>
+        <div>
+          <dt>{t('Method')}</dt>
+          <dd>{methodName(attempt.method)}</dd>
+        </div>
+        <div>
+          <dt>{t('Time')}</dt>
+          <dd>{stamp(attempt.completedAt ?? attempt.createdAt)}</dd>
+        </div>
+      </dl>
+    </section>
+  );
+}

@@ -646,6 +646,256 @@
 .traveller-app:lang(lo) .sos-medical dt {
   font-size: 15px;
 }
+
+/* Phone insurance form and LaoQR payment (ADR-027). */
+.traveller-app .detail-layout {
+  display: block;
+}
+/* The step's primary action stays in thumb reach above the tab bar and the home indicator. */
+.traveller-app .sticky-action,
+.traveller-app .journey .save-bar,
+.traveller-app .journey .trip-step-form .form-actions {
+  position: sticky;
+  bottom: calc(var(--tab-bar-height) + env(safe-area-inset-bottom) + var(--space-sm));
+  z-index: 10;
+  margin: var(--space-md) calc(-1 * var(--space-sm)) 0;
+  padding: var(--space-sm);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-sheet);
+}
+.traveller-app .journey .trip-step-form .form-actions {
+  border-top: 0;
+}
+.traveller-app .sticky-action .button,
+.traveller-app .journey .save-bar .button,
+.traveller-app .journey .trip-step-form .form-actions .button {
+  width: 100%;
+  justify-content: center;
+}
+.traveller-app .journey .save-bar {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-xs);
+}
+.traveller-app .journey .save-bar > span {
+  justify-content: center;
+}
+.traveller-app :lang(lo) .journey p,
+.traveller-app:lang(lo) .journey p {
+  font-size: 15px;
+  line-height: 1.6;
+}
+.package-suggestion {
+  display: flex;
+  gap: var(--space-sm);
+  align-items: flex-start;
+  margin: var(--space-sm) 0;
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-sm);
+  background: var(--status-info-bg);
+  color: var(--status-info-fg);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.package-suggestion svg {
+  flex-shrink: 0;
+  margin-top: 3px;
+}
+.mobile-pay {
+  display: grid;
+  gap: var(--space-md);
+}
+.mobile-pay > * {
+  margin: 0;
+}
+.demo-pay-label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  border: 1px dashed var(--status-demo-outline);
+  border-radius: var(--radius-sm);
+  background: var(--status-demo-bg);
+  color: var(--status-demo-fg);
+  font-size: 14px;
+  font-weight: 600;
+}
+.mobile-pay .payment-methods strong {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+.pay-state {
+  padding: var(--space-md) var(--space-lg);
+  border-radius: var(--radius-md);
+  border-left: 4px solid currentColor;
+}
+.pay-state h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin: 0 0 var(--space-xs);
+  font-size: 17px;
+}
+.pay-state h3:focus {
+  outline: none;
+}
+.pay-state p {
+  margin: 0;
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 1.5;
+}
+.pay-state.pending {
+  background: var(--status-pending-bg);
+  color: var(--status-pending-fg);
+}
+.pay-state.expired {
+  background: var(--status-neutral-bg);
+  color: var(--status-neutral-fg);
+}
+.pay-state.failed {
+  background: var(--status-danger-bg);
+  color: var(--status-danger-fg);
+}
+.laoqr {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-xs);
+  margin: 0;
+  padding: var(--space-md);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: #fff;
+}
+.laoqr img,
+.laoqr-placeholder {
+  display: block;
+  width: min(232px, 100%);
+  height: auto;
+  aspect-ratio: 1;
+}
+.laoqr-placeholder {
+  background: var(--status-neutral-bg);
+}
+.laoqr figcaption {
+  color: #455a50;
+  font-size: 13px;
+  font-weight: 600;
+}
+.pay-facts {
+  display: grid;
+  gap: var(--space-sm);
+  margin: 0;
+}
+.pay-facts > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-xs) var(--space-md);
+  padding-bottom: var(--space-sm);
+  border-bottom: 1px solid var(--line);
+}
+.pay-facts dt {
+  color: var(--muted);
+}
+.pay-facts dd {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.pay-countdown {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  font-size: 16px;
+  font-weight: 600;
+}
+.pay-countdown [role='timer'] {
+  font-variant-numeric: tabular-nums;
+}
+.mobile-pay .simulation-controls {
+  display: grid;
+  gap: var(--space-sm);
+}
+.mobile-pay .simulation-controls h4 {
+  margin: 0;
+  font-size: 15px;
+}
+.mobile-pay .simulation-controls p {
+  margin: 0;
+}
+.pay-receipt {
+  padding: var(--space-lg);
+  border: 1px solid var(--line);
+  border-top: 4px solid var(--status-success-fg);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+.pay-receipt h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin: 0 0 var(--space-sm);
+  font-size: 17px;
+}
+.pay-receipt h3:focus {
+  outline: none;
+}
+.pay-receipt > p {
+  margin: 0 0 var(--space-md);
+}
+.result-status {
+  margin: var(--space-md) 0 var(--space-lg);
+}
+.result-status h3 {
+  margin: 0 0 var(--space-xs);
+  font-size: 18px;
+}
+.result-status > p {
+  margin: 0 0 var(--space-md);
+}
+.result-status ul {
+  display: grid;
+  gap: var(--space-md);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.result-row {
+  display: flex;
+  gap: var(--space-md);
+  padding: var(--space-md) var(--space-lg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+.result-row > div {
+  display: grid;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+.result-row h4 {
+  margin: 0;
+  font-size: 16px;
+}
+.result-row p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.result-row .badge {
+  justify-self: start;
+}
+.result-icon {
+  flex-shrink: 0;
+  color: var(--accent);
+  padding-top: 2px;
+}
+.result-next {
+  color: var(--muted);
+}
 /* Help centre, contact form, designed states and the public QR page (ADR-031). */
 .visually-hidden {
   position: absolute;

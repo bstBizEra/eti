@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { bandFor, insurers, products } from '../../shared/products';
 import { ArrowUpRight, Check, ArrowLeft, AlertCircle, Download, LockKeyhole } from 'lucide-react';
 import type { CaseDetail, ImportPage } from '../../shared/contracts';
@@ -10,12 +10,19 @@ import { GroupVerification } from './GroupVerification';
 import { CoverChoice } from './CoverChoice';
 import { DraftEditor } from './DraftEditor';
 import { AuditTrail } from '../ui/AuditTrail';
+import { MobilePayment } from './MobilePayment';
+import { ResultStatus } from './ResultStatus';
 export function ApplicationDetail({
   detail: d,
   me,
   busy,
   act,
-}: ActionProps & { detail: CaseDetail }) {
+  traveller = false,
+}: ActionProps & {
+  detail: CaseDetail;
+  /** Inside the phone traveller app (ADR-024/027): sticky actions, LaoQR flow, three statuses. */
+  traveller?: boolean;
+}) {
   // shortcut: draft plan choice is local until quoted; persist it when approved product terms exist.
   const [attested, setAttested] = useState(false),
     [accepted, setAccepted] = useState(false),
@@ -134,6 +141,14 @@ export function ApplicationDetail({
   const canRevise = canSubmit && d.status !== 'DRAFT' && !paid;
   const revise = () =>
     void act(() => api(`/cases/${d.id}/revise`, me, 'POST', { expectedVersion: d.version }));
+  // In the traveller app the step's primary action sticks above the bottom tab bar.
+  const primary = (node: ReactNode) =>
+    traveller ? <div className="sticky-action">{node}</div> : node;
+  const mobilePay =
+    traveller &&
+    !!q?.acceptedAt &&
+    !(quoteExpired && !payment) &&
+    (!payment || (payment.method !== 'legacy_demo' && payment.status !== 'SIMULATED_FAILED'));
   // A draft edits trip details inside step 1; DraftEditor renders its trip fields into this slot.
   const [tripSlot, setTripSlot] = useState<HTMLDivElement | null>(null);
   const travellers = `${d.travellerCount} ${t(d.travellerCount === 1 ? 'traveller' : 'travellers')}`;
@@ -251,6 +266,7 @@ export function ApplicationDetail({
                     productId={productId}
                     onProductChange={setProductId}
                     tripSlot={tripSlot}
+                    traveller={traveller}
                   />
                 )}
                 <div className="journey-checks">
@@ -285,21 +301,23 @@ export function ApplicationDetail({
                           'I have checked the traveller details and attest to this synthetic submission.',
                         )}
                       </label>
-                      <button
-                        className="button primary"
-                        disabled={busy || !attested || d.errors.length > 0}
-                        onClick={() =>
-                          void act(() =>
-                            api(`/cases/${d.id}/submit`, me, 'POST', {
-                              expectedVersion: d.version,
-                              idempotencyKey: crypto.randomUUID(),
-                              attested: true,
-                            }),
-                          )
-                        }
-                      >
-                        {t('Submit frozen version')} <ArrowUpRight size={16} />
-                      </button>
+                      {primary(
+                        <button
+                          className="button primary"
+                          disabled={busy || !attested || d.errors.length > 0}
+                          onClick={() =>
+                            void act(() =>
+                              api(`/cases/${d.id}/submit`, me, 'POST', {
+                                expectedVersion: d.version,
+                                idempotencyKey: crypto.randomUUID(),
+                                attested: true,
+                              }),
+                            )
+                          }
+                        >
+                          {t('Submit frozen version')} <ArrowUpRight size={16} />
+                        </button>,
+                      )}
                     </>
                   )}
                 </div>
@@ -425,6 +443,7 @@ export function ApplicationDetail({
                       }}
                       productId={productId}
                       onProductChange={setProductId}
+                      suggest={traveller}
                     >
                       <p>
                         {t('Planned entry:')} {entryText ?? 'Not recorded'}
@@ -438,21 +457,26 @@ export function ApplicationDetail({
                     </CoverChoice>
                   )}
                   {!insurerId && <p role="status">{t('Choose an insurer to get a quote.')}</p>}
-                  <button
-                    className="button primary"
-                    disabled={
-                      busy || !!payment || !insurerId || !bandFor(productId, d.startDate, d.endDate)
-                    }
-                    onClick={() =>
-                      void act(() =>
-                        api(`/cases/${d.id}/quotes`, me, 'POST', { productId, insurerId }),
-                      )
-                    }
-                  >
-                    {quoteExpired
-                      ? t('Request a fresh demonstration quote')
-                      : t('Get demonstration quote')}
-                  </button>
+                  {primary(
+                    <button
+                      className="button primary"
+                      disabled={
+                        busy ||
+                        !!payment ||
+                        !insurerId ||
+                        !bandFor(productId, d.startDate, d.endDate)
+                      }
+                      onClick={() =>
+                        void act(() =>
+                          api(`/cases/${d.id}/quotes`, me, 'POST', { productId, insurerId }),
+                        )
+                      }
+                    >
+                      {quoteExpired
+                        ? t('Request a fresh demonstration quote')
+                        : t('Get demonstration quote')}
+                    </button>,
+                  )}
                 </div>
               )}
             {q && (
@@ -496,21 +520,32 @@ export function ApplicationDetail({
                         'I confirm the listed travellers, selected insurer and package, total, and sample terms. I understand this is a demonstration without coverage.',
                       )}
                     </label>
-                    <button
-                      className="button primary"
-                      disabled={busy || !accepted}
-                      onClick={() =>
-                        void act(() =>
-                          api(`/quotes/${q.id}/accept`, me, 'POST', {
-                            termsVersion: q.termsVersion,
-                            accepted: true,
-                          }),
-                        )
-                      }
-                    >
-                      {t('Accept demonstration terms')}
-                    </button>
+                    {primary(
+                      <button
+                        className="button primary"
+                        disabled={busy || !accepted}
+                        onClick={() =>
+                          void act(() =>
+                            api(`/quotes/${q.id}/accept`, me, 'POST', {
+                              termsVersion: q.termsVersion,
+                              accepted: true,
+                            }),
+                          )
+                        }
+                      >
+                        {t('Accept demonstration terms')}
+                      </button>,
+                    )}
                   </>
+                ) : mobilePay ? (
+                  <MobilePayment
+                    detail={d}
+                    quote={q}
+                    payment={payment}
+                    me={me}
+                    busy={busy}
+                    act={act}
+                  />
                 ) : !payment ? (
                   <>
                     <fieldset className="payment-methods">
@@ -628,6 +663,7 @@ export function ApplicationDetail({
             )}
           </JourneyStep>
           <JourneyStep {...stepProps(3)} summary={summaries[3]}>
+            {traveller && <ResultStatus detail={d} />}
             {q && paid && !d.bind && d.demoBindReady && (
               <div className="journey-block simulation-controls">
                 <p>
@@ -659,7 +695,7 @@ export function ApplicationDetail({
                 </button>
               </div>
             )}
-            {d.bind && (
+            {d.bind && !traveller && (
               <div className="notice">
                 <strong>{label(d.bind.status)}</strong>
                 <span>
@@ -690,7 +726,7 @@ export function ApplicationDetail({
                 </span>
               </div>
             )}
-            {d.kind === 'individual' && paid && !d.bind && (
+            {d.kind === 'individual' && paid && !d.bind && !traveller && (
               <div className="notice" role="status">
                 <strong>{t('Payment simulated · ePolicy issuance pending')}</strong>
                 <span>
@@ -750,7 +786,7 @@ export function ApplicationDetail({
           <GroupVerification detail={d} me={me} busy={busy} act={act} />
         </section>
         <aside className="case-aside">
-          {d.status !== 'DRAFT' && <StatusBoard detail={d} />}
+          {d.status !== 'DRAFT' && !traveller && <StatusBoard detail={d} />}
           <div className="panel activity">
             <h3>{t('Activity')}</h3>
             {imports.length > 0 && (

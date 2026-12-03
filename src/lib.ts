@@ -137,6 +137,9 @@ export const label = (value: string) =>
       PAID_AWAITING_INSURER: 'Paid · awaiting insurer',
       INSURER_CONFIRMED_DEMO: 'Insurer confirmed (demo)',
       NOT_RECORDED: 'Not recorded (older version)',
+      AWAITING_INSURER: 'Awaiting insurer',
+      DEMO_RECORD_ONLY: 'Demonstration record only',
+      EPOLICY_NOT_ISSUED: 'Not issued',
     }[value] ?? value.replaceAll('_', ' ').toLowerCase(),
   );
 export const money = (amount: number, currency: string) =>

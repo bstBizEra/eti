@@ -550,7 +550,14 @@ export function App() {
       screen = <NewApplication me={me} busy={busy} act={act} next="insurance" />;
     else if (route.startsWith('case/'))
       screen = detail ? (
-        <ApplicationDetail key={detail.id} detail={detail} me={me} busy={busy} act={act} />
+        <ApplicationDetail
+          key={detail.id}
+          detail={detail}
+          me={me}
+          busy={busy}
+          act={act}
+          traveller
+        />
       ) : (
         loadingPanel
       );

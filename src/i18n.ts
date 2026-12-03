@@ -1044,6 +1044,90 @@ const LO: Record<string, string> = {
   'Medical ID deleted from this device.': 'ລຶບຂໍ້ມູນທາງການແພດອອກຈາກອຸປະກອນນີ້ແລ້ວ.',
   'This browser would not save it. Private browsing can block storage.':
     'ບຣາວເຊີນີ້ບໍ່ຍອມບັນທຶກ. ການທ່ອງເວັບແບບສ່ວນຕົວອາດປິດກັ້ນການເກັບຂໍ້ມູນ.',
+  // Phase 1 step 4: mobile ePolicy purchase, LaoQR payment states (ADR-027). DRAFT wording.
+  'Gold suggested: your {days}-day trip is in the {band} day band.':
+    'ແນະນຳ Gold: ການເດີນທາງ {days} ມື້ຂອງທ່ານຢູ່ໃນຊ່ວງ {band} ມື້.',
+  'Platinum adds higher accident and medical limits.':
+    'Platinum ເພີ່ມວົງເງິນອຸບັດຕິເຫດ ແລະ ການແພດທີ່ສູງກວ່າ.',
+  'Platinum starts at {days} days.': 'Platinum ເລີ່ມແຕ່ {days} ມື້.',
+  'Demonstration payment · no money moves': 'ການຈ່າຍເງິນສາທິດ · ບໍ່ມີເງິນເຄື່ອນຍ້າຍ',
+  'How would you like to pay?': 'ທ່ານຕ້ອງການຈ່າຍແນວໃດ?',
+  'Scan with your banking app. This demonstration QR cannot be paid.':
+    'ສະແກນດ້ວຍແອັບທະນາຄານຂອງທ່ານ. QR ສາທິດນີ້ບໍ່ສາມາດຈ່າຍໄດ້.',
+  'Show LaoQR code': 'ສະແດງລະຫັດ LaoQR',
+  'Continue to card payment': 'ສືບຕໍ່ຈ່າຍດ້ວຍບັດ',
+  Amount: 'ຈຳນວນເງິນ',
+  'See policy status': 'ເບິ່ງສະຖານະກົມທຳ',
+  'QR code expired · no money moved': 'ລະຫັດ QR ໝົດອາຍຸ · ບໍ່ມີເງິນເຄື່ອນຍ້າຍ',
+  'Payment window expired · no money moved': 'ໝົດເວລາຈ່າຍເງິນ · ບໍ່ມີເງິນເຄື່ອນຍ້າຍ',
+  'Payment failed · no money moved': 'ການຈ່າຍເງິນລົ້ມເຫຼວ · ບໍ່ມີເງິນເຄື່ອນຍ້າຍ',
+  'This QR code can no longer be paid. Get a new code to try again.':
+    'ລະຫັດ QR ນີ້ບໍ່ສາມາດຈ່າຍໄດ້ອີກ. ຂໍລະຫັດໃໝ່ເພື່ອລອງອີກຄັ້ງ.',
+  'This card attempt can no longer be completed. Start a new attempt.':
+    'ການຈ່າຍດ້ວຍບັດຄັ້ງນີ້ບໍ່ສາມາດສຳເລັດໄດ້ອີກ. ເລີ່ມຄັ້ງໃໝ່.',
+  'The payment did not go through. You were not charged. You can try again; only one payment can ever succeed.':
+    'ການຈ່າຍເງິນບໍ່ສຳເລັດ. ທ່ານບໍ່ໄດ້ຖືກຕັດເງິນ. ທ່ານສາມາດລອງອີກຄັ້ງ; ມີພຽງການຈ່າຍດຽວທີ່ສຳເລັດໄດ້.',
+  'Get a new QR code': 'ຂໍລະຫັດ QR ໃໝ່',
+  'Waiting for payment': 'ກຳລັງລໍຖ້າການຈ່າຍເງິນ',
+  'Scan this code with your banking app. The page updates on its own.':
+    'ສະແກນລະຫັດນີ້ດ້ວຍແອັບທະນາຄານຂອງທ່ານ. ໜ້ານີ້ຈະອັບເດດເອງ.',
+  'Approve the payment with your card issuer. The page updates on its own.':
+    'ອະນຸມັດການຈ່າຍເງິນກັບຜູ້ອອກບັດຂອງທ່ານ. ໜ້ານີ້ຈະອັບເດດເອງ.',
+  'Demonstration LaoQR code. It cannot be paid.': 'ລະຫັດ LaoQR ສາທິດ. ບໍ່ສາມາດຈ່າຍໄດ້.',
+  'Demonstration QR · not payable': 'QR ສາທິດ · ຈ່າຍບໍ່ໄດ້',
+  'Expires in': 'ໝົດອາຍຸໃນ',
+  'Checking…': 'ກຳລັງກວດສອບ…',
+  Attempt: 'ຄັ້ງທີ',
+  'Demonstration simulator': 'ເຄື່ອງຈຳລອງສາທິດ',
+  'No bank is connected. Choose what the payer’s bank does.':
+    'ບໍ່ມີທະນາຄານເຊື່ອມຕໍ່. ເລືອກສິ່ງທີ່ທະນາຄານຂອງຜູ້ຈ່າຍເຮັດ.',
+  'Simulate: payer approves': 'ຈຳລອງ: ຜູ້ຈ່າຍອະນຸມັດ',
+  'Simulate: payment fails': 'ຈຳລອງ: ການຈ່າຍລົ້ມເຫຼວ',
+  'Simulate: QR code expires': 'ຈຳລອງ: ລະຫັດ QR ໝົດອາຍຸ',
+  'Simulate: time runs out': 'ຈຳລອງ: ໝົດເວລາ',
+  'Only one payment for this version can ever succeed.':
+    'ມີພຽງການຈ່າຍເງິນດຽວສຳລັບສະບັບນີ້ທີ່ສຳເລັດໄດ້.',
+  'Demonstration receipt · not a tax receipt': 'ໃບຮັບເງິນສາທິດ · ບໍ່ແມ່ນໃບຮັບເງິນອາກອນ',
+  'Demonstration payment recorded. No money moved and no cover is issued by this receipt.':
+    'ບັນທຶກການຈ່າຍເງິນສາທິດແລ້ວ. ບໍ່ມີເງິນເຄື່ອນຍ້າຍ ແລະ ໃບຮັບນີ້ບໍ່ອອກການຄຸ້ມຄອງ.',
+  Method: 'ວິທີຈ່າຍ',
+  Time: 'ເວລາ',
+  'Your purchase, part by part': 'ການຊື້ຂອງທ່ານ, ແຕ່ລະສ່ວນ',
+  'Payment, insurer and ePolicy each have their own status. One does not imply another.':
+    'ການຈ່າຍເງິນ, ບໍລິສັດປະກັນໄພ ແລະ ePolicy ມີສະຖານະຂອງຕົນເອງ. ອັນໜຶ່ງບໍ່ໄດ້ໝາຍເຖິງອີກອັນໜຶ່ງ.',
+  'Demonstration payment recorded. No money moved.':
+    'ບັນທຶກການຈ່າຍເງິນສາທິດແລ້ວ. ບໍ່ມີເງິນເຄື່ອນຍ້າຍ.',
+  'Nothing to do. Your demonstration receipt is in step 3.':
+    'ບໍ່ຕ້ອງເຮັດຫຍັງ. ໃບຮັບເງິນສາທິດຢູ່ໃນຂັ້ນຕອນທີ 3.',
+  'Payment failed. No money moved.': 'ການຈ່າຍເງິນລົ້ມເຫຼວ. ບໍ່ມີເງິນເຄື່ອນຍ້າຍ.',
+  'Create a revision in step 2 to try again.': 'ສ້າງສະບັບແກ້ໄຂໃນຂັ້ນຕອນທີ 2 ເພື່ອລອງອີກຄັ້ງ.',
+  'Not paid yet.': 'ຍັງບໍ່ໄດ້ຈ່າຍ.',
+  'Pay in step 3.': 'ຈ່າຍໃນຂັ້ນຕອນທີ 3.',
+  'The insurer simulator confirmed. This is not a real insurer decision.':
+    'ເຄື່ອງຈຳລອງບໍລິສັດປະກັນໄພຢືນຢັນແລ້ວ. ນີ້ບໍ່ແມ່ນການຕັດສິນຂອງບໍລິສັດປະກັນໄພແທ້.',
+  'Nothing to do. A real policy needs the selected insurer to confirm.':
+    'ບໍ່ຕ້ອງເຮັດຫຍັງ. ກົມທຳແທ້ຕ້ອງໃຫ້ບໍລິສັດປະກັນໄພທີ່ເລືອກຢືນຢັນ.',
+  'The insurer simulator declined.': 'ເຄື່ອງຈຳລອງບໍລິສັດປະກັນໄພປະຕິເສດ.',
+  'No ePolicy can follow. A refund needs a separate decision.':
+    'ບໍ່ສາມາດອອກ ePolicy ໄດ້. ການຄືນເງິນຕ້ອງມີການຕັດສິນແຍກຕ່າງຫາກ.',
+  'The insurer has not answered.': 'ບໍລິສັດປະກັນໄພຍັງບໍ່ໄດ້ຕອບ.',
+  'Wait for an answer. Do not rely on this trip being covered.':
+    'ລໍຖ້າຄຳຕອບ. ຢ່າເພິ່ງພາວ່າການເດີນທາງນີ້ມີການຄຸ້ມຄອງ.',
+  'Waiting for the selected insurer to answer.': 'ກຳລັງລໍຖ້າບໍລິສັດປະກັນໄພທີ່ເລືອກຕອບ.',
+  'Nothing to do now. We show the answer here.':
+    'ບໍ່ຕ້ອງເຮັດຫຍັງດຽວນີ້. ພວກເຮົາຈະສະແດງຄຳຕອບຢູ່ນີ້.',
+  'Pay first.': 'ຈ່າຍກ່ອນ.',
+  'A demonstration record exists. No ePolicy is issued and there is no cover.':
+    'ມີບັນທຶກສາທິດ. ບໍ່ມີ ePolicy ອອກ ແລະ ບໍ່ມີການຄຸ້ມຄອງ.',
+  'Real issuance needs a confirmed insurer bind and approved eTravel issuing authority.':
+    'ການອອກແທ້ຕ້ອງມີການຢືນຢັນຈາກບໍລິສັດປະກັນໄພ ແລະ ອຳນາດອອກຂອງ eTravel ທີ່ອະນຸມັດແລ້ວ.',
+  'No ePolicy is issued. There is no cover yet.': 'ບໍ່ມີ ePolicy ອອກ. ຍັງບໍ່ມີການຄຸ້ມຄອງ.',
+  'No ePolicy will be issued for this version.': 'ຈະບໍ່ມີ ePolicy ອອກສຳລັບສະບັບນີ້.',
+  'Comes only after payment and an insurer confirmation.':
+    'ມີພຽງຫຼັງການຈ່າຍເງິນ ແລະ ການຢືນຢັນຈາກບໍລິສັດປະກັນໄພ.',
+  'Awaiting insurer': 'ລໍຖ້າບໍລິສັດປະກັນໄພ',
+  'Demonstration record only': 'ບັນທຶກສາທິດເທົ່ານັ້ນ',
+  'Not issued': 'ຍັງບໍ່ອອກ',
   // Help centre, contact form, designed states and public QR verify (Phase 1 step 8, ADR-031).
   // DRAFT Lao, pending native review like the rest of this file.
   Help: 'ຊ່ວຍເຫຼືອ',

@@ -3479,6 +3479,222 @@ test('case audit trail pages newest first, filters by group and never crosses te
   );
 });
 
+async function acceptedPayment(a: Awaited<ReturnType<typeof actor>>, method: 'card' | 'lao_qr') {
+  const c = await submit(a, await create(a));
+  const q = (
+    await send(a, 'post', `/cases/${c.id}/quotes`, {
+      productId: 'gold-demo',
+      insurerId: 'demo-a',
+    }).expect(201)
+  ).body.quotes[0];
+  await send(a, 'post', `/quotes/${q.id}/accept`, {
+    termsVersion: q.termsVersion,
+    accepted: true,
+  }).expect(201);
+  const p = (
+    await send(a, 'post', `/quotes/${q.id}/payment`, {
+      idempotencyKey: randomUUID(),
+      method,
+    }).expect(201)
+  ).body;
+  return { c, q, p };
+}
+
+test('ADR-027 LaoQR attempts: idempotent, expire, retry after failure and never pay twice', async () => {
+  const a = await actor(1);
+  const { c, p } = await acceptedPayment(a, 'lao_qr');
+  assert.deepEqual(p.attempts, []);
+  const key = randomUUID();
+  const first = (
+    await send(a, 'post', `/payments/${p.id}/attempts`, { idempotencyKey: key }).expect(201)
+  ).body;
+  assert.equal(first.status, 'PENDING');
+  assert.equal(first.attemptNo, 1);
+  assert.equal(first.method, 'lao_qr');
+  assert.equal(first.amountMinor, p.amountMinor);
+  assert.equal(first.synthetic, true);
+  assert.match(first.reference, /^DEMO-[0-9A-F]{8}-01$/);
+  assert.ok(first.qrPayload.startsWith('ETRAVEL-DEMO|v0|'), 'placeholder, not an EMVCo payload');
+  assert.ok(first.qrPayload.includes(`amt=${p.amountMinor}`));
+  assert.ok(Date.parse(first.expiresAt) > Date.parse(first.serverTime));
+  // The same key replays the same attempt; the key cannot be reused for another command.
+  const replay = (
+    await send(a, 'post', `/payments/${p.id}/attempts`, { idempotencyKey: key }).expect(201)
+  ).body;
+  assert.equal(replay.id, first.id);
+  const conflict = await send(a, 'post', `/cases/${c.id}/simulate-bind`, {
+    quoteId: p.quoteId,
+    idempotencyKey: key,
+    outcome: 'confirm',
+  }).expect(409);
+  assert.equal(conflict.body.error.code, 'IDEMPOTENCY_CONFLICT');
+  // Only one open attempt per payment.
+  const open = await send(a, 'post', `/payments/${p.id}/attempts`, {
+    idempotencyKey: randomUUID(),
+  }).expect(409);
+  assert.equal(open.body.error.code, 'PAYMENT_ATTEMPT_OPEN');
+
+  // Expiry by the clock: the attempt reads EXPIRED and can no longer be paid.
+  await db.pool.query(
+    "UPDATE payment_attempts SET expires_at=now()-interval '1 second' WHERE id=$1",
+    [first.id],
+  );
+  const expired = (await a.agent.get(`/api/v1/payment-attempts/${first.id}`).expect(200)).body;
+  assert.equal(expired.status, 'EXPIRED');
+  const late = await send(a, 'post', `/payment-attempts/${first.id}/simulate`, {
+    outcome: 'success',
+  }).expect(409);
+  assert.equal(late.body.error.code, 'PAYMENT_ATTEMPT_EXPIRED');
+  await assert.rejects(
+    db.pool.query("UPDATE payment_attempts SET expires_at=now()+interval '1 hour' WHERE id=$1", [
+      first.id,
+    ]),
+    /cannot be extended/,
+  );
+
+  // A new QR after expiry, then a failure: the intent stays PENDING and can be retried.
+  const second = (
+    await send(a, 'post', `/payments/${p.id}/attempts`, { idempotencyKey: randomUUID() }).expect(
+      201,
+    )
+  ).body;
+  assert.equal(second.attemptNo, 2);
+  assert.notEqual(second.reference, first.reference);
+  const failed = (
+    await send(a, 'post', `/payment-attempts/${second.id}/simulate`, { outcome: 'failure' }).expect(
+      201,
+    )
+  ).body;
+  assert.equal(failed.status, 'FAILED');
+  assert.equal(failed.noCoverage, true);
+  await send(a, 'post', `/payment-attempts/${second.id}/simulate`, { outcome: 'failure' }).expect(
+    201,
+  );
+  const terminal = await send(a, 'post', `/payment-attempts/${second.id}/simulate`, {
+    outcome: 'success',
+  }).expect(409);
+  assert.equal(terminal.body.error.code, 'PAYMENT_ATTEMPT_TERMINAL');
+  let detail = (await a.agent.get(`/api/v1/cases/${c.id}`).expect(200)).body;
+  assert.equal(detail.payments[0].status, 'PENDING');
+  assert.deepEqual(
+    detail.payments[0].attempts.map((x: { status: string }) => x.status),
+    ['FAILED', 'EXPIRED'],
+  );
+
+  // Simulated expiry, then a success.
+  const third = (
+    await send(a, 'post', `/payments/${p.id}/attempts`, { idempotencyKey: randomUUID() }).expect(
+      201,
+    )
+  ).body;
+  assert.equal(
+    (
+      await send(a, 'post', `/payment-attempts/${third.id}/simulate`, { outcome: 'expire' }).expect(
+        201,
+      )
+    ).body.status,
+    'EXPIRED',
+  );
+  const fourth = (
+    await send(a, 'post', `/payments/${p.id}/attempts`, { idempotencyKey: randomUUID() }).expect(
+      201,
+    )
+  ).body;
+  // Two racing successes on the same attempt settle the payment exactly once.
+  const racing = await Promise.all([
+    send(a, 'post', `/payment-attempts/${fourth.id}/simulate`, { outcome: 'success' }),
+    send(a, 'post', `/payment-attempts/${fourth.id}/simulate`, { outcome: 'success' }),
+  ]);
+  assert.deepEqual(
+    racing.map((r) => r.status),
+    [201, 201],
+  );
+  assert.equal(racing[0].body.status, 'SUCCEEDED');
+  assert.ok(racing[0].body.completedAt);
+  detail = (await a.agent.get(`/api/v1/cases/${c.id}`).expect(200)).body;
+  assert.equal(detail.payments[0].status, 'SIMULATED_SUCCEEDED');
+  assert.equal(detail.bind, null, 'payment never binds the insurer');
+  assert.equal(detail.insuranceStage, 'PAID_AWAITING_INSURER');
+  // Nothing more can be charged: no new attempt, no other outcome, no desk overwrite.
+  assert.equal(
+    (
+      await send(a, 'post', `/payments/${p.id}/attempts`, { idempotencyKey: randomUUID() }).expect(
+        409,
+      )
+    ).body.error.code,
+    'PAYMENT_TERMINAL',
+  );
+  await send(a, 'post', `/payment-attempts/${fourth.id}/simulate`, { outcome: 'failure' }).expect(
+    409,
+  );
+  await send(a, 'post', `/payments/${p.id}/simulate`, { outcome: 'failure' }).expect(409);
+  const counts = (
+    await db.pool.query(
+      "SELECT (SELECT count(*) FROM payment_attempts WHERE payment_id=$1 AND status='SUCCEEDED')::int AS succeeded, (SELECT count(*) FROM audit_events WHERE case_id=$2 AND action='payment.simulated_succeeded')::int AS settled",
+      [p.id, c.id],
+    )
+  ).rows[0];
+  assert.deepEqual(counts, { succeeded: 1, settled: 1 });
+  await assert.rejects(
+    db.pool.query("UPDATE payment_attempts SET status='SUCCEEDED' WHERE id=$1", [second.id]),
+    /only moves once/,
+  );
+  await assert.rejects(db.pool.query('DELETE FROM payment_attempts WHERE id=$1', [first.id]));
+});
+
+test('ADR-027 card attempts carry no QR and racing new attempts open only one', async () => {
+  const a = await actor(1);
+  const { p } = await acceptedPayment(a, 'card');
+  const results = await Promise.all([
+    send(a, 'post', `/payments/${p.id}/attempts`, { idempotencyKey: randomUUID() }),
+    send(a, 'post', `/payments/${p.id}/attempts`, { idempotencyKey: randomUUID() }),
+  ]);
+  assert.deepEqual(results.map((r) => r.status).sort(), [201, 409]);
+  const card = results.find((r) => r.status === 201)!.body;
+  assert.equal(card.method, 'card');
+  assert.equal(card.qrPayload, null);
+  await send(a, 'post', `/payment-attempts/${card.id}/simulate`, { outcome: 'bogus' }).expect(400);
+});
+
+test('ADR-027 payment attempts stay inside the purchaser tenant and role', async () => {
+  const a = await actor(1),
+    other = await actor(6);
+  const { p } = await acceptedPayment(a, 'lao_qr');
+  const attempt = (
+    await send(a, 'post', `/payments/${p.id}/attempts`, { idempotencyKey: randomUUID() }).expect(
+      201,
+    )
+  ).body;
+  await other.agent.get(`/api/v1/payment-attempts/${attempt.id}`).expect(404);
+  await send(other, 'post', `/payments/${p.id}/attempts`, {
+    idempotencyKey: randomUUID(),
+  }).expect(404);
+  await send(other, 'post', `/payment-attempts/${attempt.id}/simulate`, {
+    outcome: 'success',
+  }).expect(404);
+  await other.agent
+    .get(`/api/v1/payment-attempts/${attempt.id}`)
+    .set('X-Tenant-ID', a.tenant)
+    .expect(403);
+  // Runtime role, other tenant: the row is invisible and cannot be written.
+  await db.tx({ userId: user(6), tenantId: other.tenant }, async (client) => {
+    assert.equal(
+      (await client.query('SELECT 1 FROM payment_attempts WHERE id=$1', [attempt.id])).rowCount,
+      0,
+    );
+    assert.equal(
+      (
+        await client.query("UPDATE payment_attempts SET status='SUCCEEDED' WHERE id=$1", [
+          attempt.id,
+        ])
+      ).rowCount,
+      0,
+    );
+  });
+  const state = (await a.agent.get(`/api/v1/payment-attempts/${attempt.id}`).expect(200)).body;
+  assert.equal(state.status, 'PENDING');
+});
+
 // Phase 1 step 8 (ADR-031): contact requests and the public QR verify view.
 async function withFlagRule<T>(flag: string, tenantId: string, run: () => Promise<T>) {
   const id = randomUUID();
