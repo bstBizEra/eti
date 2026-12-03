@@ -20,6 +20,8 @@ export type Me = {
   memberships: { id: string; name: string; role: string }[];
   jurisdictions: Jurisdiction[];
   flags: FeatureFlags;
+  /** Unread in-app notifications in the selected tenant (ADR-022). */
+  unreadNotifications: number;
 };
 export type Review = {
   id: string;

@@ -9,8 +9,14 @@ import { loadConfig } from '../server/config.js';
 import { Database } from '../server/database.js';
 import type { Application } from '../shared/contracts.js';
 import { decrypt, encrypt, contentHash, insuredHash, hash } from '../server/domain.js';
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createServer, request as httpRequest } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { once } from 'node:events';
 
-let app: INestApplication, db: Database;
+let app: INestApplication, db: Database, uploadDir: string;
 const origin = 'http://127.0.0.1:5180';
 const user = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 before(async () => {
@@ -20,11 +26,13 @@ before(async () => {
     !['localhost', '127.0.0.1'].includes(new URL(config.databaseUrl).hostname)
   )
     throw new Error('Tests require an isolated local synthetic database.');
-  app = await createApp({ ...config, origin, devLogin: true });
+  uploadDir = await mkdtemp(join(tmpdir(), 'etravel-objects-'));
+  app = await createApp({ ...config, origin, devLogin: true, uploadDir });
   db = app.get(Database);
 });
 after(async () => {
   await app?.close();
+  if (uploadDir) await rm(uploadDir, { recursive: true, force: true });
 });
 test('local writes accept the localhost alias of the loopback origin; production stays exact', async () => {
   const signIn = (from: string) =>
@@ -2699,3 +2707,650 @@ test('Phase 0 feature flags default off and tenant rules never cross tenants', a
     await db.pool.query('DELETE FROM feature_flags WHERE key=$1', [key]);
   }
 });
+test('in-app notifications: one per event and recipient, private to the user and tenant', async () => {
+  const preparer = await actor(7),
+    submitter = await actor(2),
+    colleague = await actor(1),
+    unrelated = await actor(5);
+  const operatorTenant = submitter.tenant;
+  // The preparer owns the group case; the submitter submits, quotes and pays for it.
+  const draftCase = await create(preparer, 'group');
+  const submitBody = {
+    expectedVersion: draftCase.version,
+    idempotencyKey: randomUUID(),
+    attested: true,
+  };
+  const submitted = (
+    await send(submitter, 'post', `/cases/${draftCase.id}/submit`, submitBody).expect(201)
+  ).body;
+  // A retried submit with the same key adds nothing.
+  await send(submitter, 'post', `/cases/${draftCase.id}/submit`, submitBody).expect(201);
+  const quote = (
+    await send(submitter, 'post', `/cases/${draftCase.id}/quotes`, {
+      productId: 'gold-demo',
+      insurerId: 'demo-a',
+    }).expect(201)
+  ).body.quotes[0];
+  await send(submitter, 'post', `/quotes/${quote.id}/accept`, {
+    termsVersion: quote.termsVersion,
+    accepted: true,
+  }).expect(201);
+  const payment = (
+    await send(submitter, 'post', `/quotes/${quote.id}/payment`, {
+      idempotencyKey: randomUUID(),
+      method: 'card',
+    }).expect(201)
+  ).body;
+  for (let i = 0; i < 2; i++)
+    await send(submitter, 'post', `/payments/${payment.id}/simulate`, {
+      outcome: 'success',
+    }).expect(201);
+  const rows = (
+    await db.pool.query(
+      'SELECT user_id,kind,source_id,params FROM notifications WHERE case_id=$1 ORDER BY kind,user_id',
+      [draftCase.id],
+    )
+  ).rows;
+  // Exactly one notification per event for each of the case owner and the acting user.
+  const kinds = ['application.submitted', 'insurer.prereview.queued', 'quote.offered'];
+  assert.deepEqual(
+    rows.map((r) => [r.kind, r.user_id]),
+    kinds.flatMap((kind) => [
+      [kind, user(2)],
+      [kind, user(7)],
+    ]),
+  );
+  assert.equal(rows.find((r) => r.kind === 'quote.offered').source_id, quote.id);
+  for (const r of rows) assert.deepEqual(r.params, { reference: submitted.reference });
+  // Each recipient sees only their own rows, newest first, with no personal data.
+  const inbox = async (a: Awaited<ReturnType<typeof actor>>, query = '') =>
+    (await a.agent.get('/api/v1/notifications' + query).expect(200)).body;
+  const own = await inbox(preparer);
+  const forCase = own.items.filter(
+    (n: { params: { reference?: string } }) => n.params.reference === submitted.reference,
+  );
+  assert.deepEqual(forCase.map((n: { kind: string }) => n.kind).sort(), kinds);
+  assert.ok(forCase.every((n: { readAt: string | null }) => n.readAt === null));
+  assert.ok(
+    forCase.every(
+      (n: { titleKey: string; kind: string }) => n.titleKey === `notifications.${n.kind}`,
+    ),
+  );
+  const text = JSON.stringify(own);
+  for (const secret of [
+    draftCase.payload.travellers[0].name,
+    draftCase.payload.travellers[0].documentNumber,
+    draftCase.payload.travellers[0].birthDate,
+    'Phet',
+    'Sone',
+  ])
+    assert.ok(!text.includes(secret), 'notification text must not carry personal data');
+  const me = (await preparer.agent.get('/api/v1/me').expect(200)).body;
+  assert.equal(me.unreadNotifications, own.unread);
+  assert.equal(me.flags['ui.notifications'], false, 'the bell ships dark');
+  // Cross-user, same tenant: a colleague cannot list or mark someone else's notification.
+  const submitterNote = (await inbox(submitter)).items.find(
+    (n: { params: { reference?: string } }) => n.params.reference === submitted.reference,
+  );
+  const colleagueInbox = await inbox(colleague, ''); // own tenant
+  assert.ok(!JSON.stringify(colleagueInbox).includes(submitted.reference));
+  const inOperatorTenant = (
+    await colleague.agent
+      .get('/api/v1/notifications')
+      .set('X-Tenant-ID', operatorTenant)
+      .expect(200)
+  ).body;
+  assert.ok(!JSON.stringify(inOperatorTenant).includes(submitted.reference));
+  await send(preparer, 'post', `/notifications/${submitterNote.id}/read`, {}).expect(404);
+  // Cross-tenant: another operator cannot reach it either.
+  await send(unrelated, 'post', `/notifications/${submitterNote.id}/read`, {}).expect(404);
+  await send(unrelated, 'post', '/notifications/read-all', {}).expect(201);
+  assert.equal(
+    (await db.pool.query('SELECT read_at FROM notifications WHERE id=$1', [submitterNote.id]))
+      .rows[0].read_at,
+    null,
+  );
+  // Runtime role evidence: RLS hides other users' and other tenants' rows.
+  for (const scope of [
+    { userId: user(1), tenantId: operatorTenant },
+    { userId: user(2), tenantId: unrelated.tenant },
+    { userId: user(5), tenantId: unrelated.tenant },
+  ])
+    await db.tx(scope, async (client) => {
+      assert.equal(
+        (await client.query('SELECT 1 FROM notifications WHERE id=$1', [submitterNote.id]))
+          .rowCount,
+        0,
+      );
+      assert.equal(
+        (
+          await client.query('UPDATE notifications SET read_at=now() WHERE id=$1', [
+            submitterNote.id,
+          ])
+        ).rowCount,
+        0,
+      );
+    });
+  await db
+    .tx({ userId: user(2), tenantId: operatorTenant }, async (client) => {
+      const attempt = async (sql: string, params: unknown[], pattern: RegExp) => {
+        await client.query('SAVEPOINT n');
+        await assert.rejects(client.query(sql, params), pattern, sql);
+        await client.query('ROLLBACK TO SAVEPOINT n');
+      };
+      // Only read_at may change, never back to unread, and nothing may be deleted.
+      for (const sql of [
+        "UPDATE notifications SET kind='quote.offered' WHERE id=$1",
+        'UPDATE notifications SET user_id=user_id WHERE id=$1',
+        "UPDATE notifications SET params='{}' WHERE id=$1",
+        'DELETE FROM notifications WHERE id=$1',
+      ])
+        await attempt(sql, [submitterNote.id], /permission denied/);
+      await client.query('UPDATE notifications SET read_at=now() WHERE id=$1', [submitterNote.id]);
+      await attempt(
+        'UPDATE notifications SET read_at=NULL WHERE id=$1',
+        [submitterNote.id],
+        /only moves from unread to read/,
+      );
+      const insert =
+        "INSERT INTO notifications(id,user_id,tenant_id,case_id,kind,title_key,source_id,params) VALUES($1,$2,$3,$4,'quote.offered','notifications.quote.offered',$5,$6)";
+      // Not into another tenant, not for a non-member, not for an arbitrary colleague.
+      await attempt(
+        insert,
+        [randomUUID(), user(5), unrelated.tenant, null, randomUUID(), '{}'],
+        /row-level security/,
+      );
+      await attempt(
+        insert,
+        [randomUUID(), user(5), operatorTenant, null, randomUUID(), '{}'],
+        /row-level security/,
+      );
+      await attempt(
+        insert,
+        [randomUUID(), user(1), operatorTenant, null, randomUUID(), '{}'],
+        /row-level security/,
+      );
+      await attempt(
+        insert,
+        [randomUUID(), user(1), operatorTenant, draftCase.id, randomUUID(), '{}'],
+        /row-level security/,
+      );
+      // Params hold the case reference only.
+      await attempt(
+        insert,
+        [
+          randomUUID(),
+          user(2),
+          operatorTenant,
+          null,
+          randomUUID(),
+          JSON.stringify({ name: 'Synthetic Traveller' }),
+        ],
+        /check constraint/,
+      );
+      await attempt(
+        insert,
+        [
+          randomUUID(),
+          user(2),
+          operatorTenant,
+          null,
+          randomUUID(),
+          JSON.stringify({ reference: 'x' }),
+        ],
+        /check constraint/,
+      );
+      // The owner of a case the actor can see may be notified; a repeat adds nothing.
+      const { notify } = await import('../server/notifications.js');
+      const source = randomUUID();
+      for (let i = 0; i < 2; i++)
+        await notify(
+          client,
+          { tenantId: operatorTenant },
+          {
+            recipients: [user(7), user(7), user(5)],
+            caseId: draftCase.id,
+            kind: 'quote.offered',
+            sourceId: source,
+            reference: 'Synthetic Traveller',
+          },
+        );
+      return source;
+    })
+    .then(async (source) => {
+      // One row for the owner; the non-member is skipped and a non-reference param dropped.
+      const written = (
+        await db.pool.query('SELECT user_id,params FROM notifications WHERE source_id=$1', [source])
+      ).rows;
+      assert.deepEqual(written, [{ user_id: user(7), params: {} }]);
+    });
+  // Marking read: one, repeated (harmless), then all.
+  const first = forCase[0];
+  const before = (await inbox(preparer)).unread;
+  const marked = (await send(preparer, 'post', `/notifications/${first.id}/read`, {}).expect(201))
+    .body;
+  assert.equal(marked.unread, before - 1);
+  const again = (await send(preparer, 'post', `/notifications/${first.id}/read`, {}).expect(201))
+    .body;
+  assert.equal(again.readAt, marked.readAt);
+  assert.equal(
+    (await send(preparer, 'post', '/notifications/read-all', {}).expect(201)).body.unread,
+    0,
+  );
+  assert.equal((await inbox(preparer)).unread, 0);
+  // Input validation.
+  await send(preparer, 'post', '/notifications/not-a-uuid/read', {}).expect(400);
+  for (const query of ['?limit=0', '?limit=51', '?limit=x', '?cursor=abc', '?other=1'])
+    await preparer.agent.get('/api/v1/notifications' + query).expect(400);
+  // Keyset paging: newest first, no overlap, stable cursor.
+  const page1 = await inbox(preparer, '?limit=2');
+  assert.equal(page1.items.length, 2);
+  assert.ok(page1.nextCursor);
+  const page2 = await inbox(preparer, '?limit=2&cursor=' + encodeURIComponent(page1.nextCursor));
+  const ids = new Set(page1.items.map((n: { id: string }) => n.id));
+  assert.ok(page2.items.every((n: { id: string }) => !ids.has(n.id)));
+  assert.ok(Date.parse(page1.items[1].createdAt) >= Date.parse(page2.items[0].createdAt));
+});
+
+test('uploads: allow-listed types, streamed size cap, scan gate and private per-tenant access', async () => {
+  const preparer = await actor(7),
+    submitter = await actor(2),
+    unrelated = await actor(5);
+  const operatorTenant = submitter.tenant;
+  // Tiny synthetic files generated here; no real document is used.
+  const pdf = Buffer.concat([
+    Buffer.from('%PDF-1.7\n'),
+    Buffer.from('synthetic test body\n%%EOF\n'),
+  ]);
+  const png = Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    Buffer.alloc(24, 1),
+  ]);
+  const sha = (b: Buffer) => createHash('sha256').update(b).digest('hex');
+  const post = (
+    a: Awaited<ReturnType<typeof actor>>,
+    query: string,
+    type: string,
+    body: Buffer,
+    tenant?: string,
+  ) => {
+    const req = a.agent
+      .post('/api/v1/uploads' + query)
+      .set('Origin', origin)
+      .set('X-CSRF-Token', a.csrf)
+      .set('Content-Type', type);
+    if (tenant) req.set('X-Tenant-ID', tenant);
+    return req.send(body);
+  };
+  const del = (a: Awaited<ReturnType<typeof actor>>, id: string, tenant?: string) => {
+    const req = a.agent
+      .delete(`/api/v1/uploads/${id}`)
+      .set('Origin', origin)
+      .set('X-CSRF-Token', a.csrf);
+    if (tenant) req.set('X-Tenant-ID', tenant);
+    return req;
+  };
+  const get = (a: Awaited<ReturnType<typeof actor>>, path: string, tenant?: string) => {
+    const req = a.agent.get('/api/v1/uploads' + path);
+    if (tenant) req.set('X-Tenant-ID', tenant);
+    return req.buffer(true).parse((res, done) => {
+      const chunks: Buffer[] = [];
+      res.on('data', (c: Buffer) => chunks.push(c));
+      res.on('end', () => done(null, Buffer.concat(chunks)));
+    });
+  };
+  const json = (b: Buffer) => JSON.parse(b.toString('utf8'));
+  // A second session for the preparer, used for a raw chunked request.
+  let preparerCsrf = '';
+  const sessionCookie = async () => {
+    const res = await request(app.getHttpServer())
+      .post('/api/v1/auth/dev')
+      .set('Origin', origin)
+      .send({ userId: user(7) })
+      .expect(201);
+    preparerCsrf = res.body.csrf;
+    return String(res.headers['set-cookie'][0]).split(';')[0];
+  };
+  const chunkedUpload = async (cookie: string, chunks: Buffer[]) => {
+    const server = createServer(app.getHttpAdapter().getInstance());
+    await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+    try {
+      const { port } = server.address() as AddressInfo;
+      return await new Promise<{ status: number; body: string }>((done, failed) => {
+        const req = httpRequest(
+          {
+            host: '127.0.0.1',
+            port,
+            method: 'POST',
+            path: '/api/v1/uploads?purpose=licence',
+            headers: {
+              Origin: origin,
+              Cookie: cookie,
+              'X-CSRF-Token': preparerCsrf,
+              'Content-Type': 'application/pdf',
+              'Transfer-Encoding': 'chunked',
+            },
+          },
+          (res) => {
+            let body = '';
+            res.setEncoding('utf8');
+            res.on('data', (c: string) => (body += c));
+            res.on('end', () => done({ status: res.statusCode ?? 0, body }));
+          },
+        );
+        req.on('error', failed);
+        (async () => {
+          for (const chunk of chunks) if (!req.write(chunk)) await once(req, 'drain');
+          req.end();
+        })().catch(failed);
+      });
+    } finally {
+      server.closeAllConnections();
+      await new Promise((done) => server.close(done));
+    }
+  };
+  // (a) Ships dark: while platform.uploads is off every route is 404, and nothing is stored.
+  assert.equal(
+    (await submitter.agent.get('/api/v1/me').expect(200)).body.flags['platform.uploads'],
+    false,
+  );
+  const dark = await post(submitter, '?purpose=supporting_document', 'application/pdf', pdf).expect(
+    404,
+  );
+  assert.equal(dark.body.error.code, 'NOT_FOUND');
+  await get(submitter, `/${randomUUID()}`).expect(404);
+  assert.equal((await db.pool.query('SELECT count(*)::int AS n FROM uploads')).rows[0].n, 0);
+  // A same-tenant member without case access (synthetic `staff` membership, ADR-019).
+  await db.pool.query("INSERT INTO memberships(user_id,tenant_id,role) VALUES($1,$2,'staff')", [
+    user(14),
+    operatorTenant,
+  ]);
+  const staff = await actor(14);
+  // Test setup through the migration identity: enable the flag for two operator tenants.
+  const rules = [randomUUID(), randomUUID()];
+  await db.pool.query(
+    "INSERT INTO feature_flag_rules(id,flag_key,tenant_id,enabled) VALUES($1,'platform.uploads',$2,true),($3,'platform.uploads',$4,true)",
+    [rules[0], operatorTenant, rules[1], unrelated.tenant],
+  );
+  try {
+    // (b) Happy path without a case: PENDING, checksum and size from the stream.
+    const own = (
+      await post(preparer, '?purpose=supporting_document', 'application/pdf', pdf).expect(201)
+    ).body;
+    assert.equal(own.scanStatus, 'PENDING');
+    assert.equal(own.sha256, sha(pdf));
+    assert.equal(own.byteSize, pdf.length);
+    assert.equal(own.mediaType, 'application/pdf');
+    assert.equal(own.caseId, null);
+    assert.equal(own.uploadedByMe, true);
+    assert.ok(
+      !('storageKey' in own) && !('storage_key' in own),
+      'the storage key stays server-side',
+    );
+    const stored = (await db.pool.query('SELECT * FROM uploads WHERE id=$1', [own.id])).rows[0];
+    assert.match(stored.storage_key, /^[0-9a-f]{64}$/);
+    assert.equal(stored.uploaded_by, user(7));
+    assert.equal(stored.tenant_id, operatorTenant);
+    // The object is sealed at rest: the stored file is not the plaintext.
+    const objectPath = join(uploadDir, stored.storage_key.slice(0, 2), stored.storage_key);
+    const sealed = await readFile(objectPath);
+    assert.ok(!sealed.includes(Buffer.from('synthetic test body')));
+    // (c) Scan gate: PENDING cannot be downloaded.
+    const pending = await get(preparer, `/${own.id}/content`).expect(409);
+    assert.equal(json(pending.body).error.code, 'UPLOAD_SCAN_PENDING');
+    // Metadata is readable by the uploader.
+    assert.equal(json((await get(preparer, `/${own.id}`).expect(200)).body).id, own.id);
+    // (d) Case-linked upload: visible to everyone who can see the case, with audit evidence.
+    const groupCase = await create(preparer, 'group');
+    const linked = (
+      await post(preparer, `?purpose=licence&caseId=${groupCase.id}`, 'image/png', png).expect(201)
+    ).body;
+    assert.equal(linked.caseId, groupCase.id);
+    const audits = (
+      await db.pool.query(
+        'SELECT action,actor_id FROM audit_events WHERE case_id=$1 ORDER BY created_at',
+        [groupCase.id],
+      )
+    ).rows;
+    assert.ok(audits.some((a) => a.action === 'upload.created' && a.actor_id === user(7)));
+    // TEST-ONLY scanner simulation: no scanner identity exists yet (ADR-023 PENDING), so the
+    // migration identity marks both files CLEAN. Every authorization check below runs as the
+    // runtime role through the API or db.tx.
+    await db.pool.query("UPDATE uploads SET scan_status='CLEAN' WHERE id = ANY($1)", [
+      [own.id, linked.id],
+    ]);
+    // (e) Download: exact bytes, stored type, generic attachment name, no sniffing or caching.
+    const download = await get(preparer, `/${own.id}/content`).expect(200);
+    assert.ok(Buffer.compare(download.body, pdf) === 0);
+    assert.equal(sha(download.body), own.sha256);
+    assert.equal(download.headers['content-type'], 'application/pdf');
+    assert.equal(
+      download.headers['content-disposition'],
+      `attachment; filename="etravel-file-${own.id.slice(0, 8)}.pdf"`,
+    );
+    assert.equal(download.headers['x-content-type-options'], 'nosniff');
+    assert.equal(download.headers['cache-control'], 'no-store');
+    // A case colleague (submitter) reads the case-linked file but not the preparer's own one.
+    const colleague = await get(submitter, `/${linked.id}/content`).expect(200);
+    assert.ok(Buffer.compare(colleague.body, png) === 0);
+    assert.equal(colleague.headers['content-type'], 'image/png');
+    await get(submitter, `/${own.id}`).expect(404);
+    await get(submitter, `/${own.id}/content`).expect(404);
+    // (f) Same tenant, no case access: neither file is visible.
+    for (const id of [own.id, linked.id]) {
+      await get(staff, `/${id}`, operatorTenant).expect(404);
+      await get(staff, `/${id}/content`, operatorTenant).expect(404);
+    }
+    await post(
+      staff,
+      `?purpose=licence&caseId=${groupCase.id}`,
+      'image/png',
+      png,
+      operatorTenant,
+    ).expect(404);
+    // (g) Another tenant: 404 through the API and zero rows as the runtime role.
+    for (const id of [own.id, linked.id]) {
+      await get(unrelated, `/${id}`).expect(404);
+      await get(unrelated, `/${id}/content`).expect(404);
+      await del(unrelated, id).expect(404);
+    }
+    await post(unrelated, `?purpose=licence&caseId=${groupCase.id}`, 'image/png', png).expect(404);
+    for (const scope of [
+      { userId: user(5), tenantId: unrelated.tenant },
+      { userId: user(7), tenantId: unrelated.tenant },
+      { userId: user(14), tenantId: operatorTenant },
+    ])
+      await db.tx(scope, async (client) => {
+        assert.equal(
+          (await client.query('SELECT 1 FROM uploads WHERE id = ANY($1)', [[own.id, linked.id]]))
+            .rowCount,
+          0,
+        );
+        assert.equal(
+          (
+            await client.query('UPDATE uploads SET deleted_at=now() WHERE id = ANY($1)', [
+              [own.id, linked.id],
+            ])
+          ).rowCount,
+          0,
+        );
+      });
+    // (h) Runtime role limits: no scan result, no other column, no DELETE, no foreign rows.
+    await db.tx({ userId: user(7), tenantId: operatorTenant }, async (client) => {
+      const attempt = async (sql: string, params: unknown[], pattern: RegExp) => {
+        await client.query('SAVEPOINT u');
+        await assert.rejects(client.query(sql, params), pattern, sql);
+        await client.query('ROLLBACK TO SAVEPOINT u');
+      };
+      for (const sql of [
+        "UPDATE uploads SET scan_status='CLEAN' WHERE id=$1",
+        "UPDATE uploads SET sha256=repeat('0',64) WHERE id=$1",
+        'UPDATE uploads SET case_id=NULL WHERE id=$1',
+        'DELETE FROM uploads WHERE id=$1',
+      ])
+        await attempt(sql, [own.id], /permission denied/);
+      const insert =
+        "INSERT INTO uploads(id,tenant_id,case_id,uploaded_by,purpose,media_type,byte_size,sha256,storage_key) VALUES($1,$2,$3,$4,'licence','application/pdf',10,repeat('a',64),$5)";
+      const key = () => randomBytesHex();
+      await attempt(
+        "INSERT INTO uploads(id,tenant_id,uploaded_by,purpose,media_type,byte_size,sha256,storage_key,scan_status) VALUES($1,$2,$3,'licence','application/pdf',10,repeat('a',64),$4,'CLEAN')",
+        [randomUUID(), operatorTenant, user(7), key()],
+        /permission denied/,
+      );
+      await attempt(
+        insert,
+        [randomUUID(), unrelated.tenant, null, user(7), key()],
+        /row-level security/,
+      );
+      await attempt(
+        insert,
+        [randomUUID(), operatorTenant, null, user(2), key()],
+        /row-level security/,
+      );
+      // Allow-list, size cap and key shape hold in the database too.
+      await attempt(
+        "INSERT INTO uploads(id,tenant_id,uploaded_by,purpose,media_type,byte_size,sha256,storage_key) VALUES($1,$2,$3,'licence','text/html',10,repeat('a',64),$4)",
+        [randomUUID(), operatorTenant, user(7), key()],
+        /check constraint/,
+      );
+      await attempt(
+        "INSERT INTO uploads(id,tenant_id,uploaded_by,purpose,media_type,byte_size,sha256,storage_key) VALUES($1,$2,$3,'licence','application/pdf',10485761,repeat('a',64),$4)",
+        [randomUUID(), operatorTenant, user(7), key()],
+        /check constraint/,
+      );
+      await attempt(
+        "INSERT INTO uploads(id,tenant_id,uploaded_by,purpose,media_type,byte_size,sha256,storage_key) VALUES($1,$2,$3,'licence','application/pdf',10,repeat('a',64),'../../etc/passwd')",
+        [randomUUID(), operatorTenant, user(7)],
+        /check constraint/,
+      );
+    });
+    // The scan result moves once, even for the migration identity.
+    await assert.rejects(
+      db.pool.query("UPDATE uploads SET scan_status='REJECTED' WHERE id=$1", [own.id]),
+      /only moves once/,
+    );
+    await assert.rejects(
+      db.pool.query("UPDATE uploads SET purpose='licence' WHERE id=$1", [own.id]),
+      /immutable/,
+    );
+    // (i) Type and size enforcement through the API.
+    const notAllowed = await post(
+      preparer,
+      '?purpose=licence',
+      'text/html',
+      Buffer.from('<html>'),
+    ).expect(415);
+    assert.equal(notAllowed.body.error.code, 'UPLOAD_TYPE_NOT_ALLOWED');
+    for (const [type, body] of [
+      ['application/pdf', png],
+      ['image/png', pdf],
+      ['image/jpeg', pdf],
+      ['image/png', png.subarray(0, 4)],
+    ] as const) {
+      const mismatch = await post(preparer, '?purpose=licence', type, body).expect(415);
+      assert.equal(mismatch.body.error.code, 'UPLOAD_TYPE_MISMATCH', type);
+    }
+    const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(16, 2)]);
+    const jpegUpload = (
+      await post(
+        preparer,
+        '?purpose=supporting_document',
+        'image/jpeg; charset=binary',
+        jpeg,
+      ).expect(201)
+    ).body;
+    assert.equal(jpegUpload.mediaType, 'image/jpeg');
+    const empty = await post(
+      preparer,
+      '?purpose=licence',
+      'application/pdf',
+      Buffer.alloc(0),
+    ).expect(400);
+    assert.equal(empty.body.error.code, 'UPLOAD_EMPTY');
+    const over = Buffer.concat([pdf, Buffer.alloc(10 * 1024 * 1024 + 1 - pdf.length, 0x20)]);
+    const tooLarge = await post(preparer, '?purpose=licence', 'application/pdf', over).expect(413);
+    assert.equal(tooLarge.body.error.code, 'UPLOAD_TOO_LARGE');
+    // Without a Content-Length (chunked), the cap is enforced while streaming.
+    const streamed = await chunkedUpload(await sessionCookie(), [
+      pdf,
+      ...Array.from({ length: 11 }, () => Buffer.alloc(1024 * 1024, 0x20)),
+    ]);
+    assert.equal(streamed.status, 413);
+    assert.equal(JSON.parse(streamed.body).error.code, 'UPLOAD_TOO_LARGE');
+    const exact = over.subarray(0, 10 * 1024 * 1024);
+    const atCap = (await post(preparer, '?purpose=licence', 'application/pdf', exact).expect(201))
+      .body;
+    assert.equal(atCap.byteSize, 10 * 1024 * 1024);
+    for (const query of [
+      '',
+      '?purpose=passport',
+      '?purpose=licence&caseId=x',
+      '?purpose=licence&name=a.pdf',
+    ])
+      await post(preparer, query, 'application/pdf', pdf).expect(400);
+    // Writes need the CSRF token.
+    await preparer.agent
+      .post('/api/v1/uploads?purpose=licence')
+      .set('Origin', origin)
+      .set('Content-Type', 'application/pdf')
+      .send(pdf)
+      .expect(403);
+    // Rejected uploads leave no row and no object behind: one object per accepted upload.
+    const accepted = (
+      await db.pool.query('SELECT storage_key FROM uploads ORDER BY storage_key')
+    ).rows.map((r) => r.storage_key);
+    const objects = (
+      await Promise.all(
+        (await readdir(uploadDir)).map(async (dir) =>
+          (await readdir(join(uploadDir, dir))).filter((f) => !f.endsWith('.partial')),
+        ),
+      )
+    )
+      .flat()
+      .sort();
+    assert.deepEqual(objects, accepted);
+    assert.equal(accepted.length, 4);
+    // (j) Soft delete: only the uploader; afterwards nobody sees it, and it is audited.
+    await del(submitter, linked.id).expect(404);
+    assert.deepEqual((await del(preparer, linked.id).expect(200)).body, {
+      id: linked.id,
+      deleted: true,
+    });
+    await get(preparer, `/${linked.id}`).expect(404);
+    await get(submitter, `/${linked.id}/content`).expect(404);
+    await del(preparer, linked.id).expect(404);
+    const deleted = (await db.pool.query('SELECT deleted_at FROM uploads WHERE id=$1', [linked.id]))
+      .rows[0];
+    assert.ok(deleted.deleted_at, 'the row is kept with its deletion time');
+    assert.ok(
+      (
+        await db.pool.query(
+          "SELECT 1 FROM audit_events WHERE case_id=$1 AND action='upload.deleted'",
+          [groupCase.id],
+        )
+      ).rowCount,
+    );
+    await db.tx({ userId: user(7), tenantId: operatorTenant }, async (client) => {
+      await client.query('SAVEPOINT u');
+      await assert.rejects(
+        client.query('UPDATE uploads SET deleted_at=NULL WHERE id=$1', [linked.id]),
+        /cannot be undone/,
+      );
+      await client.query('ROLLBACK TO SAVEPOINT u');
+    });
+  } finally {
+    await db.pool.query('DELETE FROM feature_flag_rules WHERE id = ANY($1)', [rules]);
+    await db.pool.query('DELETE FROM memberships WHERE user_id=$1 AND tenant_id=$2', [
+      user(14),
+      operatorTenant,
+    ]);
+  }
+  // The rule is gone, so the routes are dark again.
+  assert.equal(
+    (await preparer.agent.get('/api/v1/me').expect(200)).body.flags['platform.uploads'],
+    false,
+  );
+});
+function randomBytesHex() {
+  return createHash('sha256').update(randomUUID()).digest('hex');
+}
