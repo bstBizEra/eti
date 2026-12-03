@@ -412,6 +412,240 @@
   background: var(--status-success-bg);
   color: var(--status-success-fg);
 }
+/* SOS v1 (ADR-030): big thumb targets, plain warning first, no promise of a response. */
+.traveller-sos {
+  display: grid;
+  gap: var(--space-lg);
+}
+.traveller-sos h1 {
+  margin-bottom: 0;
+}
+.sos-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-md);
+  padding: var(--space-lg);
+  border-radius: var(--radius-md);
+  background: var(--status-danger-bg);
+  color: var(--status-danger-fg);
+  border: 1px solid currentcolor;
+}
+.sos-warning svg {
+  flex: none;
+  margin-top: 2px;
+}
+.sos-warning p {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.5;
+}
+.sos-section-title,
+.sos-card h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin: 0 0 var(--space-md);
+  font-size: 18px;
+  line-height: 1.4;
+}
+.sos-numbers {
+  display: grid;
+  gap: var(--space-md);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sos-numbers li {
+  display: grid;
+  gap: var(--space-xs);
+}
+.sos-call {
+  display: flex;
+  align-items: center;
+  gap: var(--space-lg);
+  min-height: 72px;
+  padding: var(--space-md) var(--space-lg);
+  border-radius: var(--radius-md);
+  background: var(--status-danger-fg);
+  color: var(--surface);
+  font-weight: 700;
+}
+.sos-call-text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-xs) var(--space-md);
+  flex: 1;
+  min-width: 0;
+}
+.sos-call-label {
+  font-size: 18px;
+}
+.sos-call-number {
+  font-size: 26px;
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+}
+.sos-pending {
+  justify-self: start;
+  padding: var(--space-2xs) var(--space-sm);
+  border-radius: 999px;
+  background: var(--status-pending-bg);
+  color: var(--status-pending-fg);
+  font-size: 13px;
+  font-weight: 600;
+}
+.sos-help {
+  margin: var(--space-sm) 0 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.sos-help:empty {
+  display: none;
+}
+.sos-card {
+  padding: var(--space-lg);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.sos-card > p {
+  margin: 0 0 var(--space-md);
+  font-size: 15px;
+  line-height: 1.5;
+}
+.sos-hold {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 72px;
+  overflow: hidden;
+  border: 2px solid var(--brand);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--brand);
+  font-size: 18px;
+  font-weight: 700;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: none;
+}
+.sos-hold-fill {
+  position: absolute;
+  inset: 0;
+  background: var(--mint);
+  transform: scaleX(var(--hold, 0));
+  transform-origin: left;
+}
+.sos-hold-label {
+  position: relative;
+}
+.sos-hold + .sos-help {
+  margin-bottom: var(--space-md);
+}
+.sos-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  margin-top: var(--space-md);
+}
+.sos-row .button {
+  flex: 1 1 auto;
+}
+.sos-confirm p,
+.sos-ready p {
+  margin: 0 0 var(--space-sm);
+  font-size: 15px;
+  line-height: 1.5;
+}
+.sos-problem {
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-sm);
+  background: var(--status-pending-bg);
+  color: var(--status-pending-fg);
+}
+.sos-message {
+  margin: 0 0 var(--space-md);
+  padding: var(--space-md);
+  border-radius: var(--radius-sm);
+  background: var(--canvas);
+  border: 1px solid var(--line);
+  font-family: inherit;
+  font-size: 15px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.sos-open-sms {
+  min-height: 56px;
+  font-size: 16px;
+}
+.sos-link {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  min-height: 56px;
+  padding: var(--space-md) var(--space-lg);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  font-weight: 600;
+}
+.sos-link span {
+  flex: 1;
+}
+.sos-link svg:first-child {
+  color: var(--accent);
+}
+.sos-medical {
+  display: grid;
+  gap: var(--space-sm);
+  margin: 0;
+}
+.sos-medical div {
+  display: grid;
+  gap: var(--space-2xs);
+}
+.sos-medical dt {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.sos-medical dd {
+  margin: 0;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.sos-medical dd a {
+  color: var(--brand);
+  text-decoration: underline;
+}
+.sos-medical-form .field > span {
+  font-size: 14px;
+}
+.sos-medical-form .field input,
+.sos-medical-form .field select,
+.sos-medical-form .field textarea {
+  font-size: 16px;
+}
+.button.sos-delete {
+  color: var(--danger);
+  border-color: currentcolor;
+}
+.traveller-app:lang(lo) .sos-card > p,
+.traveller-app:lang(lo) .sos-help,
+.traveller-app:lang(lo) .sos-warning p {
+  line-height: 1.7;
+}
+.traveller-app:lang(lo) .sos-help,
+.traveller-app:lang(lo) .sos-medical dt {
+  font-size: 15px;
+}
 /* Help centre, contact form, designed states and the public QR page (ADR-031). */
 .visually-hidden {
   position: absolute;
