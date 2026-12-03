@@ -226,3 +226,27 @@ test('bundle budget counts only what index.html loads before lazy portals', asyn
     styles: ['/assets/index-c.css'],
   });
 });
+test('Lighthouse gate fails a missed budget and tolerates the removed PWA category', async () => {
+  const { check } = await import('../scripts/lighthouse.js');
+  const audits = (lcp: number) => ({
+    'largest-contentful-paint': { numericValue: lcp },
+    'total-blocking-time': { numericValue: 0 },
+    'cumulative-layout-shift': { numericValue: 0.01 },
+  });
+  const categories = (performance: number) => ({
+    performance: { score: performance },
+    accessibility: { score: 1 },
+    'best-practices': { score: 0.96 },
+  });
+  const pass = check({ categories: categories(0.99), audits: audits(2000) });
+  assert.deepEqual(pass.failures, []);
+  assert.equal(pass.scores.pwa, null);
+  assert.deepEqual(check({ categories: categories(0.8), audits: audits(3000) }).failures, [
+    'performance 0.8 < 0.85',
+    'largest-contentful-paint 3000 > 2500',
+  ]);
+  const { accessibility: _missing, ...partial } = categories(0.99);
+  assert.deepEqual(check({ categories: partial, audits: audits(2000) }).failures, [
+    'accessibility missing < 0.95',
+  ]);
+});
