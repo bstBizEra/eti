@@ -603,6 +603,8 @@ export function App() {
                     setRevision((n) => n + 1);
                   }}
                 />
+                {/* Home keeps its quick actions: the hospital finder opens offline (ADR-029). */}
+                {tabRoute === 'home' && screen}
               </Suspense>
             ) : (
               <>
