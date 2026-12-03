@@ -28,6 +28,7 @@ import { Auth, fail } from './auth.js';
 import { Platform } from './platform.js';
 import { loadFlags } from './flags.js';
 import { listNotifications, markAllRead, markRead, unreadCount } from './notifications.js';
+import { createFacility, listFacilities, updateFacility } from './facilities.js';
 import { LocalObjectStorage, type ObjectStorage } from './storage.js';
 import {
   UploadRejected,
@@ -233,6 +234,24 @@ class Api {
   @Post('notifications/:id/read') async read(@Req() req: Request, @Param('id') id: string) {
     const ctx = await this.auth.context(req, true);
     return this.db.tx(ctx, (db) => markRead(db, id));
+  }
+  // Hospital finder directory (ADR-029): any signed-in role reads it; only admin and staff
+  // write it (checked here and again by RLS). Not flag-gated: the flag decides the UI only.
+  @Get('facilities') async facilities(@Req() req: Request) {
+    const ctx = await this.auth.context(req);
+    return this.db.tx(ctx, (db) => listFacilities(db, ctx, req.query));
+  }
+  @Post('facilities') async addFacility(@Req() req: Request, @Body() body: unknown) {
+    const ctx = await this.auth.context(req, true);
+    return this.db.tx(ctx, (db) => createFacility(db, ctx, body));
+  }
+  @Put('facilities/:id') async changeFacility(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    const ctx = await this.auth.context(req, true);
+    return this.db.tx(ctx, (db) => updateFacility(db, ctx, id, body));
   }
   // Upload storage boundary (ADR-023). The body is the raw file; the declared Content-Type
   // must be allow-listed and match the file signature, and the size cap is enforced while
