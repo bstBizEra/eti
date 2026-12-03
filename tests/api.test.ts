@@ -2609,3 +2609,124 @@ test('Phase 0 portal roles hold only their own jurisdiction and get no case acce
     /Deactivate jurisdiction assignments/,
   );
 });
+test('case audit trail pages newest first, filters by group and never crosses tenants', async () => {
+  const a = await actor(1),
+    other = await actor(6),
+    reviewer = await actor(3),
+    c = await create(a);
+  type Page = {
+    items: { id: string; action: string; createdAt: string; actor: string }[];
+    nextCursor: string | null;
+  };
+  const audit = async (query = '', who = a) =>
+    (await who.agent.get(`/api/v1/cases/${c.id}/audit${query}`).expect(200)).body as Page;
+  let version = c.version;
+  for (let i = 0; i < 7; i++)
+    version = (
+      await send(a, 'put', `/cases/${c.id}`, { expectedVersion: version, payload: draft() }).expect(
+        200,
+      )
+    ).body.version;
+  await submit(a, { id: c.id, version });
+  const all = await audit('?limit=100');
+  assert.equal(all.items.length, 9);
+  assert.equal(all.nextCursor, null);
+  assert.deepEqual(
+    all.items.map((e) => e.action),
+    ['snapshot.submitted.demo', ...Array(7).fill('draft.updated'), 'application.created'],
+  );
+  for (let i = 1; i < all.items.length; i++)
+    assert.ok(all.items[i - 1].createdAt >= all.items[i].createdAt, 'newest first');
+  assert.ok(all.items.every((e) => e.actor === 'Mali · traveller' && Object.keys(e).length === 4));
+  // The detail payload carries the same first page and still has no cursor for nine events.
+  const detail = (await a.agent.get(`/api/v1/cases/${c.id}`).expect(200)).body;
+  assert.deepEqual(detail.audit, all.items);
+  assert.equal(detail.auditNextCursor, null);
+
+  // Keyset pages of 4 cover every event exactly once, even when a newer event arrives mid-walk.
+  const first = await audit('?limit=4');
+  assert.equal(first.items.length, 4);
+  assert.ok(first.nextCursor && !first.nextCursor.includes(first.items[3].id));
+  // A newer event written as the runtime role (RLS WITH CHECK pins the actor) must not shift pages.
+  await db.tx({ userId: user(1), tenantId: a.tenant }, (client) =>
+    client.query(
+      "INSERT INTO audit_events(id,tenant_id,case_id,actor_id,action) VALUES($1,$2,$3,$4,'draft.updated')",
+      [randomUUID(), a.tenant, c.id, user(1)],
+    ),
+  );
+  const walked = [...first.items];
+  let cursor = first.nextCursor;
+  while (cursor) {
+    const page = await audit(`?limit=4&cursor=${encodeURIComponent(cursor)}`);
+    walked.push(...page.items);
+    cursor = page.nextCursor;
+  }
+  assert.deepEqual(
+    walked.map((e) => e.id),
+    all.items.map((e) => e.id),
+  );
+  const defaultPage = await audit();
+  assert.equal(defaultPage.items.length, 10);
+  assert.equal(defaultPage.items[1].id, all.items[0].id);
+
+  const application = await audit('?group=application&limit=3');
+  assert.ok(application.nextCursor);
+  assert.equal(application.items.length, 3);
+  assert.ok(application.items.every((e) => e.action === 'draft.updated'));
+  const applicationAll = await audit('?group=application');
+  assert.ok(
+    applicationAll.items.every((e) => /^(application|draft|manifest|revision)\./.test(e.action)),
+  );
+  assert.equal(applicationAll.items.at(-1)!.action, 'application.created');
+  assert.deepEqual(
+    (await audit('?group=submission')).items.map((e) => e.action),
+    ['snapshot.submitted.demo'],
+  );
+  assert.deepEqual(await audit('?group=review'), { items: [], nextCursor: null });
+
+  const forged = Buffer.from(`2026-02-30T00:00:00.000000Z|${all.items[0].id}`).toString(
+    'base64url',
+  );
+  for (const bad of [
+    '?limit=0',
+    '?limit=101',
+    '?limit=ten',
+    '?limit=2.5',
+    '?group=bogus',
+    '?group=application&group=review',
+    '?cursor=not-a-cursor',
+    `?cursor=${forged}`,
+    `?cursor=${encodeURIComponent(`2026-01-01T00:00:00.000000Z|${all.items[0].id}`)}`,
+    '?action=draft',
+  ])
+    await a.agent.get(`/api/v1/cases/${c.id}/audit${bad}`).expect(400);
+  await a.agent.get('/api/v1/cases/not-a-uuid/audit').expect(400);
+
+  // Another tenant gets the same 404 as case detail, with or without a valid cursor.
+  await other.agent.get(`/api/v1/cases/${c.id}/audit`).expect(404);
+  await other.agent
+    .get(`/api/v1/cases/${c.id}/audit?cursor=${encodeURIComponent(first.nextCursor)}`)
+    .expect(404);
+  await other.agent.get(`/api/v1/cases/${c.id}/audit`).set('X-Tenant-ID', a.tenant).expect(403);
+  await reviewer.agent.get(`/api/v1/cases/${c.id}/audit`).expect(403);
+  await request(app.getHttpServer()).get(`/api/v1/cases/${c.id}/audit`).expect(401);
+  // RLS itself hides the rows from the runtime role in another tenant's context.
+  await db.tx({ userId: user(6), tenantId: other.tenant }, async (client) => {
+    const role = (
+      await client.query('SELECT rolsuper,rolbypassrls FROM pg_roles WHERE rolname=current_user')
+    ).rows[0];
+    assert.deepEqual(role, { rolsuper: false, rolbypassrls: false });
+    assert.equal(
+      (await client.query('SELECT 1 FROM audit_events WHERE case_id=$1', [c.id])).rowCount,
+      0,
+    );
+  });
+  await db.tx({ userId: user(1), tenantId: a.tenant }, async (client) =>
+    assert.ok(
+      Number(
+        (await client.query('SELECT count(*) FROM audit_events WHERE case_id=$1', [c.id])).rows[0]
+          .count,
+      ) === 10,
+    ),
+  );
+});

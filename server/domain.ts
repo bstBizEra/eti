@@ -284,3 +284,23 @@ export function reviewerProjection(p: Application) {
       })) ?? null,
   };
 }
+
+// Keyset cursor for (created_at, id) DESC pages. The token is base64url so clients treat it
+// as opaque; it carries only a microsecond UTC timestamp and a row UUID, never personal data.
+const cursorPattern =
+  /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z)\|([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
+export const encodeCursor = (at: string, id: string) => {
+  if (!cursorPattern.test(`${at}|${id}`)) throw new Error('Cursor position is malformed.');
+  return Buffer.from(`${at}|${id}`, 'utf8').toString('base64url');
+};
+/** Returns the position, or null for anything that is not a token from encodeCursor. */
+export function decodeCursor(token: string): { at: string; id: string } | null {
+  if (!/^[A-Za-z0-9_-]{1,200}$/.test(token)) return null;
+  const match = Buffer.from(token, 'base64url').toString('utf8').match(cursorPattern);
+  if (!match || match[1].startsWith('0000-')) return null;
+  const date = new Date(match[1]);
+  // Rejects impossible calendar values such as 30 February, which Date would roll over.
+  if (Number.isNaN(date.valueOf()) || date.toISOString().slice(0, 19) !== match[1].slice(0, 19))
+    return null;
+  return { at: match[1], id: match[2] };
+}

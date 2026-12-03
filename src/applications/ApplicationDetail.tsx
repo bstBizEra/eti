@@ -9,6 +9,7 @@ import { insurerName, type StepState, JourneyStep, StatusBoard } from './shared'
 import { GroupVerification } from './GroupVerification';
 import { CoverChoice } from './CoverChoice';
 import { DraftEditor } from './DraftEditor';
+import { AuditTrail } from '../ui/AuditTrail';
 export function ApplicationDetail({
   detail: d,
   me,
@@ -789,36 +790,14 @@ export function ApplicationDetail({
                 )}
               </>
             )}
-            {d.audit.map((a, i) => (
-              <div key={i}>
-                <span className="activity-dot" />
-                <p>
-                  <strong>{auditLabel(a.action)}</strong>
-                  <small>
-                    {a.actor} · {new Date(a.createdAt).toLocaleDateString('en-GB')}
-                  </small>
-                </p>
-              </div>
-            ))}
+            <AuditTrail
+              caseId={d.id}
+              me={me}
+              initial={{ items: d.audit, nextCursor: d.auditNextCursor }}
+            />
           </div>
         </aside>
       </div>
     </>
   );
 }
-
-const auditLabel = (action: string) => {
-  const text = action
-    .split('.')
-    .map((part) => {
-      const code = part.toUpperCase();
-      const known = label(code);
-      if (known !== code.replaceAll('_', ' ').toLowerCase()) return known;
-      return part
-        .replaceAll('_', ' ')
-        .replace(/\bdemo\b/g, 'demonstration')
-        .replace(/^teletour$/i, 'TeleTour');
-    })
-    .join(' · ');
-  return text.charAt(0).toUpperCase() + text.slice(1);
-};

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { InsuranceStage } from './insuranceStage.js';
+import type { AuditEvent } from './audit.js';
 
 export const date = z
   .string()
@@ -182,7 +183,9 @@ export type CaseDetail = CaseSummary & {
   bind: { status: string } | null;
   provisional: { status: string; createdAt: string } | null;
   insurerTask: { status: string } | null;
-  audit: { action: string; createdAt: string; actor: string }[];
+  /** First page of the audit trail; GET /cases/:id/audit continues from auditNextCursor. */
+  audit: AuditEvent[];
+  auditNextCursor: string | null;
   errors: FieldError[];
   imports: ImportBatch[];
   importsNextCursor: string | null;
