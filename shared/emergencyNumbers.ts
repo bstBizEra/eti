@@ -13,7 +13,7 @@ export type EmergencyNumberStatus = 'unconfirmed' | 'confirmed';
 
 export type EmergencyNumber = {
   /** Stable identifier for screens and tests. */
-  id: 'police' | 'fire' | 'ambulance';
+  id: 'police' | 'fire' | 'ambulance' | 'tourist_police';
   /** The digits to dial, exactly as used in a `tel:` link. */
   number: string;
   label: { en: string; lo: string };
@@ -22,8 +22,7 @@ export type EmergencyNumber = {
   source: string;
 };
 
-const PLACEHOLDER_SOURCE =
-  'Commonly published Lao public numbers; placeholder pending Ministry of Public Security confirmation.';
+const PLACEHOLDER_SOURCE = 'Commonly published; pending MoPS confirmation';
 
 /** DRAFT Lao labels, pending native review like the rest of src/i18n.ts. */
 export const emergencyNumbers: readonly EmergencyNumber[] = Object.freeze([
@@ -44,7 +43,7 @@ export const emergencyNumbers: readonly EmergencyNumber[] = Object.freeze([
   {
     id: 'ambulance',
     number: '1195',
-    label: { en: 'Ambulance', lo: 'ລົດສຸກເສີນ' },
+    label: { en: 'Ambulance', lo: 'ລົດໂຮງໝໍ' },
     status: 'unconfirmed',
     source: PLACEHOLDER_SOURCE,
   },

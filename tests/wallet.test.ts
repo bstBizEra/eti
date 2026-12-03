@@ -168,7 +168,7 @@ test('emergency numbers: one shared list, every Lao number unconfirmed until MoP
     assert.equal(entry.status, 'unconfirmed');
     assert.equal(needsConfirmation(entry), true);
     assert.ok(entry.label.en && entry.label.lo, 'English and Lao labels');
-    assert.match(entry.source, /Ministry of Public Security/);
+    assert.match(entry.source, /MoPS/);
     assert.equal(telHref(entry), 'tel:' + entry.number);
   }
   assert.equal(needsConfirmation({ ...emergencyNumbers[0], status: 'confirmed' }), false);
