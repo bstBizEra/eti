@@ -1,0 +1,165 @@
+import { useState, type FormEvent } from 'react';
+import { KeyRound } from 'lucide-react';
+import { api, ApiError } from './lib';
+import { Field } from './components';
+import { t } from './i18n';
+
+type Channel = 'email' | 'sms';
+type Started = {
+  status: 'CODE_SENT';
+  expiresInSeconds: number;
+  development?: { code: string; synthetic: true; note: string };
+};
+
+/**
+ * Traveller one-time-code sign-in (ADR-025). The same two steps sign in an existing
+ * traveller, recover an account, or create one the first time; the server answers the same
+ * way whether or not an account exists. Delivery is development-only until ADR-016.
+ */
+export function OtpSignIn({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
+  const [channel, setChannel] = useState<Channel>('email'),
+    [destination, setDestination] = useState(''),
+    [code, setCode] = useState(''),
+    [started, setStarted] = useState<Started | null>(null),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState<string | null>(null);
+  async function run(fn: () => Promise<void>) {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await fn();
+    } catch (e) {
+      const fields = e instanceof ApiError ? e.fields : [];
+      setError(
+        fields.some((f) => f.path === 'destination')
+          ? channel === 'email'
+            ? t('Enter a valid email address.')
+            : t('Enter the phone number with + and the country code.')
+          : e instanceof ApiError
+            ? t(e.message)
+            : t('That did not work. Try again.'),
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  const send = (event?: FormEvent) => {
+    event?.preventDefault();
+    void run(async () => {
+      setStarted(await api<Started>('/auth/otp/start', null, 'POST', { channel, destination }));
+      setCode('');
+    });
+  };
+  const verify = (event: FormEvent) => {
+    event.preventDefault();
+    void run(async () => {
+      await api('/auth/otp/verify', null, 'POST', { channel, destination, code });
+      await onSignedIn();
+    });
+  };
+  return (
+    <section className="otp-sign-in" aria-labelledby="otp-title">
+      <h3 id="otp-title">
+        <KeyRound size={18} aria-hidden="true" /> {t('Sign in with a one-time code')}
+      </h3>
+      {error && (
+        <p className="error-copy" role="alert">
+          {error}
+        </p>
+      )}
+      {!started ? (
+        <form onSubmit={send}>
+          <fieldset className="otp-channel">
+            <legend>{t('Send the code by')}</legend>
+            {(['email', 'sms'] as const).map((value) => (
+              <label key={value}>
+                <input
+                  type="radio"
+                  name="otp-channel"
+                  value={value}
+                  checked={channel === value}
+                  onChange={() => {
+                    setChannel(value);
+                    setDestination('');
+                  }}
+                />
+                {value === 'email' ? t('Email') : t('Phone (SMS)')}
+              </label>
+            ))}
+          </fieldset>
+          <Field
+            label={channel === 'email' ? t('Email address') : t('Phone number')}
+            hint={
+              channel === 'sms'
+                ? t('Start with + and the country code, for example +856.')
+                : undefined
+            }
+          >
+            <input
+              type={channel === 'email' ? 'email' : 'tel'}
+              autoComplete={channel === 'email' ? 'email' : 'tel'}
+              inputMode={channel === 'email' ? 'email' : 'tel'}
+              required
+              maxLength={channel === 'email' ? 254 : 40}
+              value={destination}
+              onChange={(e) => setDestination(e.target.value)}
+            />
+          </Field>
+          <button className="button primary full" disabled={busy}>
+            {t('Send code')}
+          </button>
+        </form>
+      ) : (
+        <form onSubmit={verify}>
+          <p className="otp-sent" role="status">
+            {t(
+              'If this can receive messages, a 6-digit code is on its way. It works for 10 minutes.',
+            )}
+          </p>
+          {started.development && (
+            <p className="notice otp-dev">
+              <strong>{t('Development code (synthetic, not sent)')}</strong>
+              <code data-testid="otp-dev-code">{started.development.code}</code>
+            </p>
+          )}
+          <Field label={t('6-digit code')}>
+            <input
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              pattern="[0-9]{6}"
+              required
+              maxLength={6}
+              value={code}
+              onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+            />
+          </Field>
+          <button className="button primary full" disabled={busy || code.length !== 6}>
+            {t('Sign in')}
+          </button>
+          <div className="otp-actions">
+            <button type="button" className="text-link" disabled={busy} onClick={() => send()}>
+              {t('Send a new code')}
+            </button>
+            <button
+              type="button"
+              className="text-link"
+              disabled={busy}
+              onClick={() => {
+                setStarted(null);
+                setError(null);
+              }}
+            >
+              {t('Use a different email or phone')}
+            </button>
+          </div>
+        </form>
+      )}
+      <p className="fineprint">
+        {t(
+          'New here? The same code creates your traveller account. Use it again to recover access.',
+        )}
+      </p>
+    </section>
+  );
+}

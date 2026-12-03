@@ -826,6 +826,70 @@ const LO: Record<string, string> = {
     'ກໍລະນີສຸກເສີນ, ໃຫ້ໂທຫາບໍລິການສຸກເສີນທ້ອງຖິ່ນກ່ອນ. ແອັບນີ້ບໍ່ແມ່ນບໍລິການສຸກເສີນທີ່ມີຄົນຕິດຕາມ.',
   'No trips yet. Insure a trip to see it here.':
     'ຍັງບໍ່ມີການເດີນທາງ. ປະກັນການເດີນທາງເພື່ອເບິ່ງຢູ່ນີ້.',
+  // Traveller sign-in and passport scan (ADR-025). DRAFT Lao, pending native review.
+  'Sign in with a one-time code': 'ເຂົ້າສູ່ລະບົບດ້ວຍລະຫັດຄັ້ງດຽວ',
+  'Send the code by': 'ສົ່ງລະຫັດທາງ',
+  Email: 'ອີເມວ',
+  'Phone (SMS)': 'ໂທລະສັບ (SMS)',
+  'Email address': 'ທີ່ຢູ່ອີເມວ',
+  'Phone number': 'ເບີໂທລະສັບ',
+  'Start with + and the country code, for example +856.':
+    'ເລີ່ມດ້ວຍ + ແລະ ລະຫັດປະເທດ, ຕົວຢ່າງ +856.',
+  'Send code': 'ສົ່ງລະຫັດ',
+  'If this can receive messages, a 6-digit code is on its way. It works for 10 minutes.':
+    'ຖ້າທີ່ຢູ່ນີ້ຮັບຂໍ້ຄວາມໄດ້, ລະຫັດ 6 ຕົວເລກກຳລັງຖືກສົ່ງໄປ. ລະຫັດໃຊ້ໄດ້ 10 ນາທີ.',
+  'Development code (synthetic, not sent)': 'ລະຫັດທົດລອງ (ຈຳລອງ, ບໍ່ໄດ້ສົ່ງແທ້)',
+  '6-digit code': 'ລະຫັດ 6 ຕົວເລກ',
+  'Sign in': 'ເຂົ້າສູ່ລະບົບ',
+  'Send a new code': 'ສົ່ງລະຫັດໃໝ່',
+  'Use a different email or phone': 'ໃຊ້ອີເມວ ຫຼື ເບີໂທອື່ນ',
+  'New here? The same code creates your traveller account. Use it again to recover access.':
+    'ມາໃໝ່ບໍ? ລະຫັດດຽວກັນນີ້ຈະສ້າງບັນຊີນັກທ່ອງທ່ຽວໃຫ້ທ່ານ. ໃຊ້ອີກຄັ້ງເພື່ອກູ້ຄືນການເຂົ້າເຖິງ.',
+  'Enter a valid email address.': 'ກະລຸນາໃສ່ທີ່ຢູ່ອີເມວທີ່ຖືກຕ້ອງ.',
+  'Enter the phone number with + and the country code.':
+    'ກະລຸນາໃສ່ເບີໂທລະສັບພ້ອມ + ແລະ ລະຫັດປະເທດ.',
+  'The code is wrong or has expired. Request a new code.':
+    'ລະຫັດບໍ່ຖືກຕ້ອງ ຫຼື ໝົດອາຍຸແລ້ວ. ກະລຸນາຂໍລະຫັດໃໝ່.',
+  'Too many codes were requested. Wait 15 minutes and try again.':
+    'ຂໍລະຫັດຫຼາຍເກີນໄປ. ກະລຸນາລໍຖ້າ 15 ນາທີ ແລ້ວລອງໃໝ່.',
+  'One-time-code sign-in is not available in this environment yet.':
+    'ການເຂົ້າສູ່ລະບົບດ້ວຍລະຫັດຄັ້ງດຽວຍັງບໍ່ມີໃນລະບົບນີ້.',
+  'Or use a demonstration account': 'ຫຼື ໃຊ້ບັນຊີສາທິດ',
+  'Scan passport': 'ສະແກນໜັງສືຜ່ານແດນ',
+  'The photo and the lines stay on this device. Nothing is uploaded or saved until you save the form.':
+    'ຮູບ ແລະ ແຖວຂໍ້ຄວາມຢູ່ໃນອຸປະກອນນີ້ເທົ່ານັ້ນ. ບໍ່ມີຫຍັງຖືກອັບໂຫຼດ ຫຼື ບັນທຶກຈົນກວ່າທ່ານຈະບັນທຶກແບບຟອມ.',
+  'Take a photo of the photo page': 'ຖ່າຍຮູບໜ້າທີ່ມີຮູບ',
+  'Check the lines below, then read them.': 'ກວດແຖວຂ້າງລຸ່ມ, ແລ້ວກົດອ່ານ.',
+  'Automatic passport reading is not set up yet. Type the two lines from the bottom of the photo page instead. The photo was not kept.':
+    'ການອ່ານໜັງສືຜ່ານແດນອັດຕະໂນມັດຍັງບໍ່ໄດ້ຕັ້ງຄ່າ. ກະລຸນາພິມສອງແຖວລຸ່ມສຸດຂອງໜ້າທີ່ມີຮູບແທນ. ຮູບບໍ່ໄດ້ຖືກເກັບໄວ້.',
+  'The photo could not be read. Type the two lines instead.':
+    'ບໍ່ສາມາດອ່ານຮູບໄດ້. ກະລຸນາພິມສອງແຖວແທນ.',
+  'Enter the two MRZ lines (the lines with < signs at the bottom of the photo page).':
+    'ໃສ່ສອງແຖວ MRZ (ແຖວທີ່ມີເຄື່ອງໝາຍ < ຢູ່ລຸ່ມສຸດຂອງໜ້າທີ່ມີຮູບ).',
+  'MRZ line 1': 'ແຖວ MRZ ທີ 1',
+  'MRZ line 2': 'ແຖວ MRZ ທີ 2',
+  'Read lines': 'ອ່ານແຖວ',
+  'Details from the passport': 'ຂໍ້ມູນຈາກໜັງສືຜ່ານແດນ',
+  'Check these details before you use them.': 'ກວດຂໍ້ມູນເຫຼົ່ານີ້ກ່ອນນຳໃຊ້.',
+  'This passport has expired.': 'ໜັງສືຜ່ານແດນນີ້ໝົດອາຍຸແລ້ວ.',
+  'The passport code {code} is not in the country list. Choose a country.':
+    'ລະຫັດ {code} ໃນໜັງສືຜ່ານແດນບໍ່ມີໃນລາຍຊື່ປະເທດ. ກະລຸນາເລືອກປະເທດ.',
+  'Use these details': 'ໃຊ້ຂໍ້ມູນເຫຼົ່ານີ້',
+  'Each line must have 44 characters. Include every < sign.':
+    'ແຕ່ລະແຖວຕ້ອງມີ 44 ຕົວອັກສອນ. ໃສ່ເຄື່ອງໝາຍ < ທຸກຕົວ.',
+  'Use only the letters, numbers and < signs shown on the passport.':
+    'ໃຊ້ສະເພາະຕົວອັກສອນ, ຕົວເລກ ແລະ ເຄື່ອງໝາຍ < ທີ່ສະແດງໃນໜັງສືຜ່ານແດນ.',
+  'These lines are not from a passport photo page.':
+    'ແຖວເຫຼົ່ານີ້ບໍ່ແມ່ນຈາກໜ້າທີ່ມີຮູບຂອງໜັງສືຜ່ານແດນ.',
+  'The name in line 1 could not be read.': 'ບໍ່ສາມາດອ່ານຊື່ໃນແຖວທີ 1 ໄດ້.',
+  'The document number does not match its check digit.': 'ເລກເອກະສານບໍ່ກົງກັບຕົວເລກກວດສອບ.',
+  'The date of birth is not a valid date.': 'ວັນເດືອນປີເກີດບໍ່ຖືກຕ້ອງ.',
+  'The date of birth does not match its check digit.': 'ວັນເດືອນປີເກີດບໍ່ກົງກັບຕົວເລກກວດສອບ.',
+  'The expiry date is not a valid date.': 'ວັນໝົດອາຍຸບໍ່ຖືກຕ້ອງ.',
+  'The expiry date does not match its check digit.': 'ວັນໝົດອາຍຸບໍ່ກົງກັບຕົວເລກກວດສອບ.',
+  'The personal number does not match its check digit.': 'ເລກສ່ວນຕົວບໍ່ກົງກັບຕົວເລກກວດສອບ.',
+  'Line 2 does not match its final check digit. Check each character.':
+    'ແຖວທີ 2 ບໍ່ກົງກັບຕົວເລກກວດສອບສຸດທ້າຍ. ກະລຸນາກວດທຸກຕົວອັກສອນ.',
   // Phase 1 step 4: mobile ePolicy purchase, LaoQR payment states (ADR-027). DRAFT wording.
   'Gold suggested: your {days}-day trip is in the {band} day band.':
     'ແນະນຳ Gold: ການເດີນທາງ {days} ມື້ຂອງທ່ານຢູ່ໃນຊ່ວງ {band} ມື້.',
