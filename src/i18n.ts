@@ -826,4 +826,87 @@ const LO: Record<string, string> = {
     'ກໍລະນີສຸກເສີນ, ໃຫ້ໂທຫາບໍລິການສຸກເສີນທ້ອງຖິ່ນກ່ອນ. ແອັບນີ້ບໍ່ແມ່ນບໍລິການສຸກເສີນທີ່ມີຄົນຕິດຕາມ.',
   'No trips yet. Insure a trip to see it here.':
     'ຍັງບໍ່ມີການເດີນທາງ. ປະກັນການເດີນທາງເພື່ອເບິ່ງຢູ່ນີ້.',
+  // Help centre, contact form, designed states and public QR verify (Phase 1 step 8, ADR-031).
+  // DRAFT Lao, pending native review like the rest of this file.
+  Help: 'ຊ່ວຍເຫຼືອ',
+  'Answers about the pilot app. Everything here is a demonstration: no real coverage, payment or approval.':
+    'ຄຳຕອບກ່ຽວກັບແອັບທົດລອງ. ທຸກຢ່າງຢູ່ນີ້ແມ່ນການສາທິດ: ບໍ່ມີການຄຸ້ມຄອງ, ການຈ່າຍເງິນ ຫຼື ການອະນຸມັດແທ້.',
+  'Search help': 'ຄົ້ນຫາການຊ່ວຍເຫຼືອ',
+  '{count} answers found': 'ພົບ {count} ຄຳຕອບ',
+  'No answers match your search': 'ບໍ່ມີຄຳຕອບທີ່ກົງກັບການຄົ້ນຫາ',
+  'Try fewer or different words, or send the pilot team a message.':
+    'ລອງໃຊ້ຄຳໜ້ອຍລົງ ຫຼື ຄຳອື່ນ, ຫຼື ສົ່ງຂໍ້ຄວາມຫາທີມທົດລອງ.',
+  'Contact us': 'ຕິດຕໍ່ພວກເຮົາ',
+  'Still need help?': 'ຍັງຕ້ອງການຄວາມຊ່ວຍເຫຼືອບໍ?',
+  'There is no staffed support desk during the pilot; requests are reviewed by the pilot team.':
+    'ບໍ່ມີໂຕະບໍລິການທີ່ມີພະນັກງານໃນໄລຍະທົດລອງ; ຄຳຂໍຖືກກວດເບິ່ງໂດຍທີມທົດລອງ.',
+  'Help content version': 'ສະບັບເນື້ອໃນຊ່ວຍເຫຼືອ',
+  'Lao wording is a draft.': 'ຖ້ອຍຄຳພາສາລາວແມ່ນສະບັບຮ່າງ.',
+  'Back to help': 'ກັບໄປໜ້າຊ່ວຍເຫຼືອ',
+  'Request received': 'ໄດ້ຮັບຄຳຂໍແລ້ວ',
+  Request: 'ຄຳຂໍ',
+  'Send another request': 'ສົ່ງຄຳຂໍອື່ນ',
+  'Pilot support': 'ການຊ່ວຍເຫຼືອໄລຍະທົດລອງ',
+  'This form is not for emergencies. In an emergency, contact local emergency services.':
+    'ແບບຟອມນີ້ບໍ່ແມ່ນສຳລັບກໍລະນີສຸກເສີນ. ໃນກໍລະນີສຸກເສີນ, ໃຫ້ຕິດຕໍ່ບໍລິການສຸກເສີນທ້ອງຖິ່ນ.',
+  'Your message was not sent. It is still in the form below.':
+    'ຂໍ້ຄວາມຂອງທ່ານຍັງບໍ່ໄດ້ສົ່ງ. ມັນຍັງຢູ່ໃນແບບຟອມຂ້າງລຸ່ມ.',
+  Topic: 'ຫົວຂໍ້',
+  'Choose a topic': 'ເລືອກຫົວຂໍ້',
+  Message: 'ຂໍ້ຄວາມ',
+  'Do not include passport numbers, card numbers or medical details.':
+    'ຢ່າໃສ່ເລກໜັງສືຜ່ານແດນ, ເລກບັດ ຫຼື ຂໍ້ມູນທາງການແພດ.',
+  '{used} of {max} characters': '{used} ຈາກ {max} ຕົວອັກສອນ',
+  'Case reference (optional)': 'ເລກອ້າງອີງກໍລະນີ (ບໍ່ບັງຄັບ)',
+  'How should the pilot team reply?': 'ທີມທົດລອງຄວນຕອບກັບແນວໃດ?',
+  'The pilot team uses the contact details saved in your profile under Me.':
+    'ທີມທົດລອງໃຊ້ຂໍ້ມູນຕິດຕໍ່ທີ່ບັນທຶກໄວ້ໃນໂປຣໄຟລ໌ຂອງທ່ານໃນສ່ວນ "ຂ້ອຍ".',
+  'No attachments. Text only.': 'ບໍ່ມີໄຟລ໌ແນບ. ຂໍ້ຄວາມເທົ່ານັ້ນ.',
+  'Sending…': 'ກຳລັງສົ່ງ…',
+  'Send request': 'ສົ່ງຄຳຂໍ',
+  'Phone and chat': 'ໂທລະສັບ ແລະ ແຊັດ',
+  'Phone and chat channels are not set up yet.': 'ຊ່ອງທາງໂທລະສັບ ແລະ ແຊັດຍັງບໍ່ໄດ້ຕັ້ງຄ່າ.',
+  'Your requests': 'ຄຳຂໍຂອງທ່ານ',
+  Received: 'ໄດ້ຮັບແລ້ວ',
+  'No requests yet': 'ຍັງບໍ່ມີຄຳຂໍ',
+  'Requests you send appear here.': 'ຄຳຂໍທີ່ທ່ານສົ່ງຈະສະແດງຢູ່ນີ້.',
+  'Buying insurance': 'ການຊື້ປະກັນໄພ',
+  'Wallet and offline use': 'ກະເປົາ ແລະ ການໃຊ້ແບບອອບລາຍ',
+  'Family and claims': 'ຄອບຄົວ ແລະ ການຮຽກຮ້ອງ',
+  'Privacy and passport data': 'ຄວາມເປັນສ່ວນຕົວ ແລະ ຂໍ້ມູນໜັງສືຜ່ານແດນ',
+  'Something else': 'ເລື່ອງອື່ນ',
+  Email: 'ອີເມວ',
+  'Phone call': 'ໂທລະສັບ',
+  Either: 'ອັນໃດກໍໄດ້',
+  'You are offline': 'ທ່ານກຳລັງອອບລາຍ',
+  'Check your connection, then try again.': 'ກວດເບິ່ງການເຊື່ອມຕໍ່ຂອງທ່ານ, ແລ້ວລອງໃໝ່.',
+  'Your trips could not be loaded.': 'ບໍ່ສາມາດໂຫຼດການເດີນທາງຂອງທ່ານໄດ້.',
+  'This page could not be loaded or saved.': 'ບໍ່ສາມາດໂຫຼດ ຫຼື ບັນທຶກໜ້ານີ້ໄດ້.',
+  'Help and support': 'ຊ່ວຍເຫຼືອ ແລະ ສະໜັບສະໜູນ',
+  'Answers about the pilot app and a way to contact the pilot team.':
+    'ຄຳຕອບກ່ຽວກັບແອັບທົດລອງ ແລະ ວິທີຕິດຕໍ່ທີມທົດລອງ.',
+  'No trips yet': 'ຍັງບໍ່ມີການເດີນທາງ',
+  'Demonstration · not proof of coverage': 'ສາທິດ · ບໍ່ແມ່ນຫຼັກຖານການຄຸ້ມຄອງ',
+  'This page shows synthetic demonstration data. It does not prove insurance coverage, payment or a government permit.':
+    'ໜ້ານີ້ສະແດງຂໍ້ມູນສາທິດທີ່ຈຳລອງ. ມັນບໍ່ໄດ້ພິສູດການຄຸ້ມຄອງປະກັນໄພ, ການຈ່າຍເງິນ ຫຼື ໃບອະນຸຍາດຂອງລັດ.',
+  'Traveller QR check': 'ກວດ QR ນັກທ່ອງທ່ຽວ',
+  'This QR could not be checked.': 'ບໍ່ສາມາດກວດ QR ນີ້ໄດ້.',
+  'Too many checks': 'ກວດຫຼາຍເກີນໄປ',
+  'Wait a minute, then try again.': 'ລໍຖ້າໜຶ່ງນາທີ, ແລ້ວລອງໃໝ່.',
+  'QR reference not found': 'ບໍ່ພົບເລກອ້າງອີງ QR',
+  'This code could not be confirmed. It may be incomplete, replaced by a newer code, or public checks may not be available for this trip.':
+    'ບໍ່ສາມາດຢືນຢັນລະຫັດນີ້ໄດ້. ມັນອາດບໍ່ຄົບຖ້ວນ, ຖືກແທນທີ່ດ້ວຍລະຫັດໃໝ່ກວ່າ, ຫຼື ການກວດສາທາລະນະອາດບໍ່ມີສຳລັບການເດີນທາງນີ້.',
+  'Trip dates': 'ວັນທີເດີນທາງ',
+  'Sign in': 'ເຂົ້າສູ່ລະບົບ',
+  'Names are partly hidden. Document numbers and birth dates are never shown here.':
+    'ຊື່ຖືກເຊື່ອງບາງສ່ວນ. ເລກເອກະສານ ແລະ ວັນເດືອນປີເກີດບໍ່ເຄີຍສະແດງຢູ່ນີ້.',
+  'QR matches the current trip': 'QR ກົງກັບການເດີນທາງປັດຈຸບັນ',
+  'This code belongs to the current version of this trip and the trip has not ended.':
+    'ລະຫັດນີ້ເປັນຂອງສະບັບປັດຈຸບັນຂອງການເດີນທາງນີ້ ແລະ ການເດີນທາງຍັງບໍ່ສິ້ນສຸດ.',
+  'Trip has ended': 'ການເດີນທາງສິ້ນສຸດແລ້ວ',
+  'This code belongs to a trip whose last day has passed.':
+    'ລະຫັດນີ້ເປັນຂອງການເດີນທາງທີ່ມື້ສຸດທ້າຍຜ່ານໄປແລ້ວ.',
+  'Cannot confirm this QR': 'ບໍ່ສາມາດຢືນຢັນ QR ນີ້',
+  'This code no longer matches the current trip, for example after the traveller list changed.':
+    'ລະຫັດນີ້ບໍ່ກົງກັບການເດີນທາງປັດຈຸບັນອີກແລ້ວ, ເຊັ່ນ ຫຼັງຈາກລາຍຊື່ຜູ້ເດີນທາງປ່ຽນ.',
 };

@@ -49,5 +49,6 @@ export function tabForRoute(route: string): TravellerTab {
   if (route === 'sos' || route === 'hospitals') return 'sos';
   if (route === 'claims' || route === 'claim' || route === 'refund') return 'claims';
   if (route === 'me' || route === 'profile' || route === 'settings') return 'me';
+  if (route === 'help' || route.startsWith('help/')) return 'me';
   return 'home';
 }

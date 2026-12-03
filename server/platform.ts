@@ -35,6 +35,14 @@ import {
   decodeCursor,
 } from './domain.js';
 import { notify } from './notifications.js';
+import { loadFlags } from './flags.js';
+import {
+  WindowLimiter,
+  publicVerifyFlag,
+  publicView,
+  vientianeDate,
+  type PublicVerification,
+} from './support.js';
 import { auditGroups, auditGroupIds, auditPageSize, type AuditPage } from '../shared/audit.js';
 
 const uuid = z.string().uuid();
@@ -1805,106 +1813,172 @@ export class Platform {
       bind: detail.bind?.status,
     };
   }
-  async verify(ctx: Context, token: unknown) {
-    roles(ctx, ['customer', 'preparer', 'submitter']);
+  /** Accepts only the 43-character base64url token a QR carries; anything else is unknown. */
+  private tokenHash(token: unknown) {
     const parsed = z
       .string()
       .regex(/^[A-Za-z0-9_-]{43}$/)
       .safeParse(token);
-    const tokenHash = parsed.success ? hash(parsed.data) : null;
+    return parsed.success ? hash(parsed.data) : null;
+  }
+  /**
+   * Dual status for one QR handle, read under the caller's RLS context. Null when the handle is
+   * not visible or not a group traveller. Also returns the matched traveller and trip dates so the
+   * public view can mask them; the signed-in response returns `statuses` only, as before.
+   */
+  private async verificationFor(db: PoolClient, tenantId: string, tokenHash: string) {
+    const handle = (
+      await db.query(
+        'SELECT h.*,m.source,m.legacy_anchor_id FROM verification_handles h JOIN trip_memberships m ON m.id=h.membership_id WHERE h.token_hash=$1',
+        [tokenHash],
+      )
+    ).rows[0];
+    if (!handle) return null;
+    const row = await this.row(db, handle.case_id);
+    if (row.kind !== 'group') return null;
+    const snapshot = row.current_snapshot
+      ? (
+          await db.query(
+            'SELECT id,insured_hash,payload,roster_version FROM snapshots WHERE id=$1 AND purpose=$2',
+            [row.current_snapshot, 'insurance'],
+          )
+        ).rows[0]
+      : null;
+    const bind = row.current_snapshot
+      ? (
+          await db.query(
+            'SELECT b.status FROM bind_attempts b JOIN quotes q ON q.id=b.quote_id WHERE q.snapshot_id=$1 ORDER BY q.expires_at DESC LIMIT 1',
+            [row.current_snapshot],
+          )
+        ).rows[0]
+      : null;
+    const payment = row.current_snapshot
+      ? (await db.query('SELECT status FROM payments WHERE snapshot_id=$1', [row.current_snapshot]))
+          .rows[0]
+      : null;
+    const tourRow = await this.latestTour(db, row.id);
+    const tourDecisions = tourRow ? await this.decisions(db, tourRow.id) : [];
+    const lastCheckedAt = new Date().toISOString();
+    const memberMatches = (source: { id: string; payload: string } | null) =>
+      source &&
+      (handle.source === 'legacy_qr'
+        ? handle.legacy_anchor_id === row.current_snapshot ||
+          handle.legacy_anchor_id === tourRow?.id
+        : decrypt<Snapshot>(
+            source.payload,
+            `${tenantId}:${source.id}`,
+            this.db.config.key,
+          ).application.travellers.some(
+            (traveller) => traveller.membershipId === handle.membership_id,
+          ));
+    const currentSource = (
+      source: { roster_version: number | null; insured_hash: string } | null,
+    ) =>
+      source &&
+      Number(source.roster_version ?? 1) === Number(row.roster_version) &&
+      (handle.source !== 'legacy_qr' || source.insured_hash === handle.insured_hash);
+    const matching = currentSource(snapshot) && memberMatches(snapshot);
+    // The traveller and trip this QR belongs to, from the version it currently matches.
+    const tourMatches = Boolean(currentSource(tourRow) && memberMatches(tourRow));
+    const matchedSource = matching ? snapshot : tourMatches ? tourRow : null;
+    const matchedApplication = matchedSource
+      ? decrypt<Snapshot>(
+          matchedSource.payload,
+          `${tenantId}:${matchedSource.id}`,
+          this.db.config.key,
+        ).application
+      : null;
+    const traveller = matchedApplication
+      ? ((handle.source === 'legacy_qr'
+          ? matchedApplication.travellers[Number(handle.traveller_index)]
+          : matchedApplication.travellers.find(
+              (row) => row.membershipId === handle.membership_id,
+            )) ?? null)
+      : null;
+    const trip = matchedApplication
+      ? { startDate: matchedApplication.startDate, endDate: matchedApplication.endDate }
+      : null;
+    const statuses = {
+      insurance: {
+        status: !snapshot
+          ? currentSource(tourRow) && memberMatches(tourRow)
+            ? 'NOT_STARTED'
+            : 'CANNOT_CONFIRM'
+          : !matching
+            ? 'CANNOT_CONFIRM'
+            : bind?.status === 'SIMULATED_CONFIRMED'
+              ? 'DEMO_CONFIRMED'
+              : bind?.status === 'SIMULATED_DECLINED'
+                ? 'DEMO_DECLINED'
+                : bind?.status === 'SIMULATED_UNKNOWN'
+                  ? 'BIND_UNKNOWN'
+                  : payment?.status === 'SIMULATED_FAILED'
+                    ? 'PAYMENT_FAILED'
+                    : payment?.status === 'SIMULATED_SUCCEEDED'
+                      ? tourRow && ['RETURNED', 'REJECTED'].includes(this.tourStatus(tourDecisions))
+                        ? 'ISSUANCE_BLOCKED_PERMIT'
+                        : 'ISSUANCE_PENDING'
+                      : 'PAYMENT_PENDING',
+        source: 'local synthetic insurance',
+        lastCheckedAt,
+      },
+      teletour: {
+        status: tourRow
+          ? currentSource(tourRow) && memberMatches(tourRow)
+            ? this.tourStatus(tourDecisions)
+            : 'CANNOT_CONFIRM'
+          : 'NOT_SUBMITTED',
+        source: 'local synthetic TeleTour',
+        lastCheckedAt,
+      },
+      noCoverage: true,
+      noPermit: true,
+    };
+    return { statuses, traveller, trip };
+  }
+  async verify(ctx: Context, token: unknown) {
+    roles(ctx, ['customer', 'preparer', 'submitter']);
+    const tokenHash = this.tokenHash(token);
     if (!tokenHash) fail(404, 'NOT_FOUND', 'Verification reference not found.');
     return this.db.tx(ctx, async (db) => {
-      const handle = (
-        await db.query(
-          'SELECT h.*,m.source,m.legacy_anchor_id FROM verification_handles h JOIN trip_memberships m ON m.id=h.membership_id WHERE h.token_hash=$1',
-          [tokenHash],
-        )
-      ).rows[0];
-      if (!handle) fail(404, 'NOT_FOUND', 'Verification reference not found.');
-      const row = await this.row(db, handle.case_id);
-      if (row.kind !== 'group') fail(404, 'NOT_FOUND', 'Verification reference not found.');
-      const snapshot = row.current_snapshot
-        ? (
-            await db.query(
-              'SELECT id,insured_hash,payload,roster_version FROM snapshots WHERE id=$1 AND purpose=$2',
-              [row.current_snapshot, 'insurance'],
-            )
-          ).rows[0]
-        : null;
-      const bind = row.current_snapshot
-        ? (
-            await db.query(
-              'SELECT b.status FROM bind_attempts b JOIN quotes q ON q.id=b.quote_id WHERE q.snapshot_id=$1 ORDER BY q.expires_at DESC LIMIT 1',
-              [row.current_snapshot],
-            )
-          ).rows[0]
-        : null;
-      const payment = row.current_snapshot
-        ? (
-            await db.query('SELECT status FROM payments WHERE snapshot_id=$1', [
-              row.current_snapshot,
-            ])
-          ).rows[0]
-        : null;
-      const tourRow = await this.latestTour(db, row.id);
-      const tourDecisions = tourRow ? await this.decisions(db, tourRow.id) : [];
-      const lastCheckedAt = new Date().toISOString();
-      const memberMatches = (source: { id: string; payload: string } | null) =>
-        source &&
-        (handle.source === 'legacy_qr'
-          ? handle.legacy_anchor_id === row.current_snapshot ||
-            handle.legacy_anchor_id === tourRow?.id
-          : decrypt<Snapshot>(
-              source.payload,
-              `${ctx.tenantId}:${source.id}`,
-              this.db.config.key,
-            ).application.travellers.some(
-              (traveller) => traveller.membershipId === handle.membership_id,
-            ));
-      const currentSource = (
-        source: { roster_version: number | null; insured_hash: string } | null,
-      ) =>
-        source &&
-        Number(source.roster_version ?? 1) === Number(row.roster_version) &&
-        (handle.source !== 'legacy_qr' || source.insured_hash === handle.insured_hash);
-      const matching = currentSource(snapshot) && memberMatches(snapshot);
-      return {
-        insurance: {
-          status: !snapshot
-            ? currentSource(tourRow) && memberMatches(tourRow)
-              ? 'NOT_STARTED'
-              : 'CANNOT_CONFIRM'
-            : !matching
-              ? 'CANNOT_CONFIRM'
-              : bind?.status === 'SIMULATED_CONFIRMED'
-                ? 'DEMO_CONFIRMED'
-                : bind?.status === 'SIMULATED_DECLINED'
-                  ? 'DEMO_DECLINED'
-                  : bind?.status === 'SIMULATED_UNKNOWN'
-                    ? 'BIND_UNKNOWN'
-                    : payment?.status === 'SIMULATED_FAILED'
-                      ? 'PAYMENT_FAILED'
-                      : payment?.status === 'SIMULATED_SUCCEEDED'
-                        ? tourRow &&
-                          ['RETURNED', 'REJECTED'].includes(this.tourStatus(tourDecisions))
-                          ? 'ISSUANCE_BLOCKED_PERMIT'
-                          : 'ISSUANCE_PENDING'
-                        : 'PAYMENT_PENDING',
-          source: 'local synthetic insurance',
-          lastCheckedAt,
-        },
-        teletour: {
-          status: tourRow
-            ? currentSource(tourRow) && memberMatches(tourRow)
-              ? this.tourStatus(tourDecisions)
-              : 'CANNOT_CONFIRM'
-            : 'NOT_SUBMITTED',
-          source: 'local synthetic TeleTour',
-          lastCheckedAt,
-        },
-        noCoverage: true,
-        noPermit: true,
-      };
+      const result = await this.verificationFor(db, ctx.tenantId, tokenHash!);
+      if (!result) fail(404, 'NOT_FOUND', 'Verification reference not found.');
+      return result!.statuses;
+    });
+  }
+  /** Fixed-window limit per client address for the signed-out verify endpoint (ADR-031). */
+  readonly publicVerifyLimiter = new WindowLimiter(30, 60_000);
+  /** Clock for handle expiry; tests may replace it. */
+  now = () => new Date();
+  /**
+   * Signed-out QR verify (ADR-031). Answers the same 404 for a malformed, unknown, non-group or
+   * flag-off reference. Returns validity, a masked name, trip dates and the two independent
+   * statuses; never document numbers, birth dates, nationality, case reference or destination.
+   */
+  async publicVerify(client: string, token: unknown): Promise<PublicVerification> {
+    if (!this.publicVerifyLimiter.take(client))
+      fail(429, 'RATE_LIMIT', 'Too many verification checks. Try again shortly.');
+    const notFound = () => fail(404, 'NOT_FOUND', 'Verification reference not found.');
+    // Hash something even for a malformed token so both paths do the same lookup work.
+    const tokenHash = this.tokenHash(token);
+    const scope = (
+      await this.db.tx(undefined, (db) =>
+        db.query<{ tenant_id: string; owner_id: string }>(
+          'SELECT tenant_id,owner_id FROM public_verification_scope($1)',
+          [tokenHash ?? hash('malformed-verification-token')],
+        ),
+      )
+    ).rows[0];
+    if (!tokenHash || !scope) return notFound();
+    const ctx = { userId: scope.owner_id, tenantId: scope.tenant_id };
+    return this.db.tx(ctx, async (db) => {
+      // The owner's context only makes the one case visible; nothing here may write.
+      await db.query('SET LOCAL transaction_read_only = on');
+      const flags = await loadFlags(db, { tenantId: ctx.tenantId, role: '' as Context['role'] });
+      if (!flags[publicVerifyFlag]) return notFound();
+      const result = await this.verificationFor(db, ctx.tenantId, tokenHash);
+      if (!result) return notFound();
+      return publicView(result, vientianeDate(this.now()));
     });
   }
   async preview(ctx: Context, input: unknown) {

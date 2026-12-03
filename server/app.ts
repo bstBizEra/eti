@@ -47,6 +47,7 @@ import { uploadMaxBytes } from '../shared/contracts.js';
 import { createHash } from 'node:crypto';
 import { products } from '../shared/products.js';
 import { loadConfig, type Config } from './config.js';
+import { createSupportRequest, listSupportRequests, supportFlag } from './support.js';
 
 @Catch()
 class Errors implements ExceptionFilter {
@@ -351,6 +352,30 @@ class Api {
   }
   @Post('verification/check') async verify(@Req() req: Request, @Body() body: unknown) {
     return this.platform.verify(await this.auth.context(req), (body as { token?: unknown })?.token);
+  }
+  // Signed-out QR verify (ADR-031): no session, no cookie use, masked view, own rate limit.
+  @Post('public/verification') async publicVerify(@Req() req: Request, @Body() body: unknown) {
+    return this.platform.publicVerify(
+      req.ip ?? 'unknown',
+      (body as { token?: unknown } | undefined)?.token,
+    );
+  }
+  // Help centre contact requests (ADR-031). Customers in the traveller app only: 404 while
+  // `traveller.app` is off for the actor (rollout switch); RLS keeps rows to their sender.
+  private async supportContext(req: Request, write = false) {
+    const ctx = await this.auth.context(req, write);
+    const flags = await this.db.tx(ctx, (db) => loadFlags(db, ctx));
+    if (!flags[supportFlag]) fail(404, 'NOT_FOUND', 'Not found.');
+    if (ctx.role !== 'customer') fail(403, 'ROLE_DENIED', 'Your role cannot perform this action.');
+    return ctx;
+  }
+  @Get('support/requests') async supportRequests(@Req() req: Request) {
+    const ctx = await this.supportContext(req);
+    return this.db.tx(ctx, (db) => listSupportRequests(db, this.db.config.key));
+  }
+  @Post('support/requests') async createSupport(@Req() req: Request, @Body() body: unknown) {
+    const ctx = await this.supportContext(req, true);
+    return this.db.tx(ctx, (db) => createSupportRequest(db, ctx, body, this.db.config.key));
   }
   @Post('cases/:id/verification-handles') async prepareVerification(
     @Req() req: Request,

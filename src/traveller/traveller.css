@@ -141,3 +141,302 @@
     border-radius: var(--radius-md) var(--radius-md) 0 0;
   }
 }
+
+/* Help centre, contact form, designed states and the public QR page (ADR-031). */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.state-message {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-sm);
+  margin: var(--space-lg) 0;
+  padding: var(--space-xl) var(--space-lg);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.traveller-main .state-message h1,
+.state-message h2 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.35;
+}
+.state-message .state-body p {
+  margin: 0 0 var(--space-xs);
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--ink);
+}
+.state-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--status-info-bg);
+  color: var(--status-info-fg);
+}
+.state-message.tone-success .state-icon {
+  background: var(--status-success-bg);
+  color: var(--status-success-fg);
+}
+.state-message.tone-error .state-icon {
+  background: var(--status-danger-bg);
+  color: var(--status-danger-fg);
+}
+.state-message.tone-offline {
+  border-color: var(--status-demo-outline);
+}
+.state-message.tone-offline .state-icon {
+  background: var(--status-demo-bg);
+  color: var(--status-demo-fg);
+}
+.traveller-link-card {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-md);
+  margin-top: var(--space-lg);
+  padding: var(--space-lg);
+  min-height: 44px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  text-decoration: none;
+}
+.traveller-link-card svg {
+  flex: none;
+  color: var(--accent);
+}
+.traveller-link-card > span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.traveller-link-card strong {
+  font-size: 16px;
+}
+.traveller-link-card > span > span {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.traveller-link-card:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.traveller-app .field > label,
+.traveller-app .field > legend {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.traveller-app .field input,
+.traveller-app .field select,
+.traveller-app .field textarea {
+  font-size: 16px;
+}
+.traveller-app .field small {
+  font-size: 13px;
+  line-height: 1.5;
+}
+.traveller-app:lang(lo) .field small,
+.traveller-app:lang(lo) .traveller-note {
+  font-size: 15px;
+}
+.help-search {
+  margin: var(--space-lg) 0 var(--space-md);
+}
+.faq-topic {
+  margin: var(--space-xl) 0 var(--space-sm);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.traveller-app:lang(lo) .faq-topic {
+  font-size: 15px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.faq-item {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  margin-bottom: var(--space-sm);
+}
+.faq-item h3 {
+  margin: 0;
+  font-size: 16px;
+}
+.faq-item button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+  width: 100%;
+  min-height: 52px;
+  padding: var(--space-md) var(--space-lg);
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  line-height: 1.45;
+  text-align: start;
+  cursor: pointer;
+}
+.faq-item button svg {
+  flex: none;
+  transition: transform var(--motion-fast) ease-out;
+}
+.faq-item.open button svg {
+  transform: rotate(180deg);
+}
+.faq-item button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+  border-radius: var(--radius-md);
+}
+.faq-item [role='region'] {
+  padding: 0 var(--space-lg) var(--space-md);
+}
+.faq-item [role='region'] p {
+  margin: 0 0 var(--space-sm);
+  font-size: 15px;
+  line-height: 1.6;
+}
+.help-contact-card {
+  display: flex;
+  gap: var(--space-md);
+  margin: var(--space-xl) 0 var(--space-md);
+  padding: var(--space-lg);
+  border-radius: var(--radius-lg);
+  background: var(--status-info-bg);
+  color: var(--status-info-fg);
+}
+.help-contact-card svg {
+  flex: none;
+}
+.help-contact-card h2 {
+  margin: 0 0 var(--space-xs);
+  font-size: 17px;
+}
+.help-contact-card p {
+  margin: 0 0 var(--space-md);
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--ink);
+}
+.help-version {
+  color: var(--muted);
+  font-size: 12px;
+}
+.contact-notice {
+  display: grid;
+  gap: var(--space-xs);
+  font-size: 15px;
+  line-height: 1.5;
+}
+.contact-form .traveller-note {
+  margin-bottom: var(--space-md);
+}
+.reply-channel {
+  border: 0;
+  padding: 0;
+}
+.radio-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-height: 44px;
+  font-size: 15px;
+}
+.radio-row input {
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+}
+.contact-history ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.contact-history li {
+  display: grid;
+  gap: 2px;
+  padding: var(--space-md) 0;
+  border-bottom: 1px solid var(--line);
+}
+.contact-history li span {
+  color: var(--muted);
+  font-size: 14px;
+}
+.contact-history h2 {
+  font-size: 18px;
+  margin: var(--space-xl) 0 var(--space-sm);
+}
+.public-demo-banner {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-xs) var(--space-md);
+  align-items: center;
+  margin-bottom: var(--space-lg);
+  padding: var(--space-lg);
+  border-radius: var(--radius-lg);
+  border: 2px solid var(--status-demo-outline);
+  background: var(--status-demo-bg);
+  color: var(--status-demo-fg);
+}
+.public-demo-banner strong {
+  font-size: 20px;
+  line-height: 1.3;
+  color: var(--ink);
+}
+.public-demo-banner span {
+  grid-column: 1 / -1;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+.public-facts {
+  display: grid;
+  gap: var(--space-md);
+  margin: 0 0 var(--space-lg);
+}
+.public-facts div {
+  display: grid;
+  gap: 2px;
+}
+.public-facts dt {
+  color: var(--muted);
+  font-size: 14px;
+}
+.public-facts dd {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.public-statuses {
+  display: grid;
+  gap: var(--space-md);
+  margin-bottom: var(--space-lg);
+}
+.public-statuses h2 {
+  margin: 0 0 var(--space-sm);
+  font-size: 16px;
+}
+.public-verify {
+  padding-bottom: var(--space-xl);
+}
+.public-sign-in {
+  margin-top: var(--space-xl);
+}
