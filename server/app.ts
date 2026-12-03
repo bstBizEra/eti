@@ -58,12 +58,6 @@ class Errors implements ExceptionFilter {
         .json({ error: { code: 'BODY_TOO_LARGE', message: 'Request exceeds the allowed size.' } });
       return;
     }
-    if (bodyError?.type === 'entity.parse.failed') {
-      res
-        .status(400)
-        .json({ error: { code: 'INVALID_JSON', message: 'Send a valid JSON request.' } });
-      return;
-    }
     if (code === '23505') {
       res.status(409).json({
         error: {
@@ -367,6 +361,13 @@ export async function createApp(config: Config = loadConfig()) {
   });
   app.use(cookieParser());
   app.use(express.json({ limit: '1mb' }));
+  // Nest turns body-parser SyntaxErrors into a bare BadRequestException before filters run, so answer here.
+  app.use((error: { type?: string }, _req: Request, res: Response, next: (e: unknown) => void) => {
+    if (error?.type !== 'entity.parse.failed') return next(error);
+    res
+      .status(400)
+      .json({ error: { code: 'INVALID_JSON', message: 'Send a valid JSON request.' } });
+  });
   if (config.production) {
     app.use(express.static(resolve('dist/web'), { index: false }));
     app.use((req: Request, res: Response, next: () => void) => {

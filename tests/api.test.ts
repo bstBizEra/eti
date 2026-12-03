@@ -42,6 +42,19 @@ test('local writes accept the localhost alias of the loopback origin; production
   );
   production.checkOrigin({ headers: { origin } } as never);
 });
+test('malformed and oversized JSON bodies get stable error codes', async () => {
+  const post = () =>
+    request(app.getHttpServer())
+      .post('/api/v1/auth/dev')
+      .set('Origin', origin)
+      .set('Content-Type', 'application/json');
+  const malformed = await post().send('{"userId":').expect(400);
+  assert.equal(malformed.body.error.code, 'INVALID_JSON');
+  const oversized = await post()
+    .send(JSON.stringify({ userId: user(1), padding: 'x'.repeat(1024 * 1024) }))
+    .expect(413);
+  assert.equal(oversized.body.error.code, 'BODY_TOO_LARGE');
+});
 async function actor(n: number) {
   const agent = request.agent(app.getHttpServer());
   await agent
