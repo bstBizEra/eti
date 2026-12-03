@@ -262,16 +262,30 @@ export function App() {
           setOfflineWallet(readLastWalletSnapshot());
       })
       .finally(() => setLoading(false));
+    return () => abort.abort();
+  }, []);
+  const travellerApp = me?.role === 'customer' && isEnabled(me, 'traveller.app');
+  // Sign-in options and the officer account switcher. A signed-in traveller uses neither,
+  // so the traveller app's first paint does not wait behind them (Lighthouse LCP budget).
+  const needsActors = !loading && !travellerApp;
+  const needsMethods = !loading && !me;
+  useEffect(() => {
+    if (!needsActors) return;
+    const abort = new AbortController();
     api<Actor[]>('/auth/actors', null, 'GET', undefined, abort.signal)
       .then(setActors)
       .catch(() => {});
+    return () => abort.abort();
+  }, [needsActors]);
+  useEffect(() => {
+    if (!needsMethods) return;
+    const abort = new AbortController();
     // `traveller.signin` global default (ADR-025): read before any session exists.
     api<{ otp: boolean }>('/auth/methods', null, 'GET', undefined, abort.signal)
       .then((methods) => setOtpOffered(methods.otp === true))
       .catch(() => {});
     return () => abort.abort();
-  }, []);
-  const travellerApp = me?.role === 'customer' && isEnabled(me, 'traveller.app');
+  }, [needsMethods]);
   // Opening the wallet refreshes it (and its offline copy) while online.
   const walletRoute = route === 'wallet' || route.startsWith('wallet/');
   useEffect(() => {

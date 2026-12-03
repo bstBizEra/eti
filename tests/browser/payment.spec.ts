@@ -136,6 +136,15 @@ test('LaoQR purchase on a phone: pending, timeout, new QR, success, receipt and 
     await expect(rows.nth(2)).toContainText('Demonstration record only');
     await expect(rows.nth(2)).toContainText('No ePolicy is issued');
     await expect(result).not.toContainText(/policy issued|cover is active|payment settled/i);
+    // The bound statuses fade in; let finite animations end so axe measures final contrast.
+    await page.evaluate(() =>
+      Promise.all(
+        document
+          .getAnimations()
+          .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
+          .map((a) => a.finished.catch(() => undefined)),
+      ),
+    );
     expect(await axe(page)).toEqual([]);
     await page.screenshot({ path: info.outputPath('result-three-statuses.png'), fullPage: true });
 
