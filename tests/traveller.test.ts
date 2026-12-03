@@ -74,6 +74,8 @@ test('screens opened from a tab keep that tab current', () => {
   assert.equal(tabForRoute('refund'), 'claims');
   assert.equal(tabForRoute('settings'), 'me');
   assert.equal(tabForRoute('verify/abc'), 'home');
+  assert.equal(tabForRoute('people'), 'me');
+  assert.equal(tabForRoute('claim-policy/abc'), 'me');
   assert.equal(tabForRoute('help'), 'me');
   assert.equal(tabForRoute('help/contact'), 'me');
 });

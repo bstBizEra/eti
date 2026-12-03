@@ -59,6 +59,10 @@ const TravellerTrips = lazy(() => traveller().then((m) => ({ default: m.Travelle
 const TravellerNotice = lazy(() => traveller().then((m) => ({ default: m.TravellerNotice })));
 // One-time-code sign-in (ADR-025) loads only when the server offers it.
 const OtpSignIn = lazy(() => import('./OtpSignIn').then((m) => ({ default: m.OtpSignIn })));
+// My people (ADR-026): saved insured candidates and claim links, inside the traveller app.
+const people = () => import('./traveller/People');
+const PeopleScreen = lazy(() => people().then((m) => ({ default: m.PeopleScreen })));
+const ClaimPolicy = lazy(() => people().then((m) => ({ default: m.ClaimPolicy })));
 // Help centre and contact form (ADR-031), inside the traveller bundle's chunk graph.
 const help = () => import('./traveller/Help');
 const HelpCentre = lazy(() => help().then((m) => ({ default: m.HelpCentre })));
@@ -305,7 +309,9 @@ export function App() {
   }
   /** After any sign-in: load the actor, clear the previous workspace and go home. */
   async function enterSession() {
-    const verificationRoute = location.hash.startsWith('#verify/');
+    // A shared verify or claim link survives signing in.
+    const verificationRoute =
+      location.hash.startsWith('#verify/') || location.hash.startsWith('#claim-policy/');
     const user = await api<Me>('/me', null);
     setCases([]);
     setCasePage(null);
@@ -542,11 +548,21 @@ export function App() {
       );
     else if (tabRoute === 'claims' || tabRoute === 'claim' || tabRoute === 'refund')
       screen = <TravellerNotice title={t('Claims')} message={t(servicePages.claim.message)} />;
+    else if (tabRoute === 'people')
+      screen = <PeopleScreen key={me.tenantId} me={me} busy={busy} act={act} />;
+    else if (route.startsWith('claim-policy/'))
+      screen = <ClaimPolicy key={route} me={me} busy={busy} act={act} token={route.slice(13)} />;
     else if (tabRoute === 'help') screen = <HelpCentre />;
     else if (tabRoute === 'help/contact') screen = <ContactForm me={me} />;
     else if (tabRoute === 'me' || tabRoute === 'profile' || tabRoute === 'settings')
       screen = (
         <>
+          <nav className="quick-actions me-links" aria-label={t('Your account')}>
+            <a href="#people">
+              <UsersRound size={22} aria-hidden="true" />
+              <span>{t('My people')}</span>
+            </a>
+          </nav>
           <ProfileEditor key={me.tenantId} me={me} busy={busy} act={act} />
           <a className="traveller-link-card" href="#help">
             <CircleHelp size={22} aria-hidden="true" />
