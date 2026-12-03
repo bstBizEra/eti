@@ -59,7 +59,12 @@ function worker(online: { value: boolean }) {
     listeners.fetch({ request: req, respondWith: (r: Promise<Response>) => (response = r) });
     return response ? await (await response).text() : undefined;
   };
-  return { stores, fetched, lifecycle, request };
+  const message = async (data: unknown) => {
+    let done: Promise<unknown> = Promise.resolve();
+    listeners.message({ data, waitUntil: (p: Promise<unknown>) => (done = p) });
+    await done;
+  };
+  return { stores, fetched, lifecycle, request, message };
 }
 
 test('service worker never touches API calls or other origins', async () => {
@@ -109,4 +114,47 @@ test('the manifest is installable and the worker registers only in production', 
   const nav = { serviceWorker: { register: async () => ({}) } } as unknown as Navigator;
   assert.equal(registerServiceWorker(false, nav), false);
   assert.equal(registerServiceWorker(true, {} as Navigator), false);
+});
+
+test('offline wallet: the page can ask the worker to cache only its own build assets', async () => {
+  const online = { value: true };
+  const sw = worker(online);
+  await sw.lifecycle('install');
+  await sw.lifecycle('activate');
+  await sw.message({
+    type: 'CACHE_ASSETS',
+    urls: [
+      '/assets/TravellerApp-abc.js',
+      'https://etravel.test/assets/Wallet-def.js',
+      '/api/v1/wallet',
+      'https://elsewhere.test/assets/evil.js',
+      '/index.html',
+      42,
+    ],
+  });
+  await sw.message({ type: 'OTHER', urls: ['/assets/ignored.js'] });
+  const assets = [...(sw.stores.get('etravel-assets-v1')?.keys() ?? [])].sort();
+  assert.deepEqual(assets, ['/assets/TravellerApp-abc.js', '/assets/Wallet-def.js']);
+  online.value = false;
+  assert.equal(await sw.request('/assets/Wallet-def.js'), 'asset /assets/Wallet-def.js');
+  for (const store of sw.stores.values())
+    assert.ok(![...store.keys()].some((k) => k.startsWith('/api/')));
+});
+
+test('the page reports only same-origin build assets to the worker', async () => {
+  const { assetMessage } = await import('../src/pwa.js');
+  const message = assetMessage(
+    [
+      { name: 'https://etravel.test/assets/index-1.js' },
+      { name: 'https://etravel.test/assets/index-1.js' },
+      { name: 'https://etravel.test/api/v1/me' },
+      { name: 'https://cdn.test/assets/x.js' },
+      { name: 'https://etravel.test/assets/Wallet-2.css' },
+    ],
+    'https://etravel.test',
+  );
+  assert.deepEqual(message, {
+    type: 'CACHE_ASSETS',
+    urls: ['/assets/index-1.js', '/assets/Wallet-2.css'],
+  });
 });
