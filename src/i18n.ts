@@ -61,7 +61,8 @@ const LO: Record<string, string> = {
   SOS: 'SOS',
   'Hospital Directory': 'ລາຍຊື່ໂຮງໝໍ',
   Settings: 'ການຕັ້ງຄ່າ',
-  'eTravel Insurance home': 'ໜ້າຫຼັກ eTravel Insurance',
+  // Starts with the visible brand text (eTravel + INSURANCE) so the accessible name contains it.
+  'eTravel Insurance home': 'eTravel ປະກັນໄພ ໜ້າຫຼັກ',
   'Dismiss error': 'ປິດຂໍ້ຜິດພາດ',
 
   // Lists and filters

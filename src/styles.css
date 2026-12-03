@@ -310,6 +310,8 @@ code {
   background: var(--surface);
   padding: var(--space-lg);
   font-variant-numeric: tabular-nums;
+  /* Prices stay on one line; with user text spacing the table scrolls here, not the page. */
+  overflow-x: auto;
 }
 .rate-card-status {
   display: grid;

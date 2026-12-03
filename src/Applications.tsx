@@ -1133,7 +1133,8 @@ function JourneyStep({
   const shown = open && state !== 'locked';
   return (
     <section className="journey-step" data-state={state} aria-labelledby={`${id}-title`}>
-      <h2 className="journey-head" id={`${id}-title`}>
+      {/* Name the heading by its step title alone: the summary repeats the page title. */}
+      <h2 className="journey-head" aria-labelledby={`${id}-title`}>
         <button
           type="button"
           ref={headRef}
@@ -1146,7 +1147,7 @@ function JourneyStep({
             {state === 'done' ? <Check size={14} /> : index + 1}
           </span>
           <span className="journey-title">
-            <span>
+            <span id={`${id}-title`}>
               {t('Step')} {index + 1} · {t(JOURNEY_STEPS[index])}
             </span>
             {summary && <small>{summary}</small>}
