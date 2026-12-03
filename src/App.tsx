@@ -427,7 +427,7 @@ export function App() {
         ];
   return (
     <LanguageContext.Provider value={lao ? 'lo' : 'en'}>
-      <div className="shell" lang={lao ? 'lo' : 'en'}>
+      <div className="shell" lang={lao ? 'lo' : 'en'} data-portal={portalForRole(me.role).id}>
         <a className="skip-link" href="#main-content">
           {t('Skip to content')}
         </a>

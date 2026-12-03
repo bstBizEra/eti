@@ -1,39 +1,15 @@
 @import url('@fontsource-variable/inter');
 @import url('@fontsource/noto-sans-lao/400.css');
 @import url('@fontsource/noto-sans-lao/600.css');
+@import './tokens.css';
+@import './ui/kit.css';
 
 :root {
   font-family: 'Inter Variable', 'Noto Sans Lao', system-ui, sans-serif;
-  color: #223a3a;
-  background: #f5f7f6;
+  color: var(--ink);
+  background: var(--canvas);
   font-synthesis: none;
   line-height: 1.55;
-  --brand: #086b58;
-  --dark: #073e3b;
-  --mint: #d7f1e8;
-  --line: #e1e8e4;
-  --muted: #455a50;
-  --canvas: #f5f7f6;
-  --surface: #fff;
-  --danger: #a52b28;
-  /* Spacing scale (4px base). Tight steps group, generous steps separate. */
-  --space-2xs: 2px;
-  --space-xs: 4px;
-  --space-6: 6px;
-  --space-sm: 8px;
-  --space-md: 12px;
-  --space-lg: 16px;
-  --space-20: 20px;
-  --space-xl: 24px;
-  --space-2xl: 32px;
-  --space-40: 40px;
-  --space-3xl: 48px;
-  /* Motion: fast feedback, routine state changes, one settling sequence. */
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --motion-fast: 120ms;
-  --motion-base: 200ms;
-  --motion-settle: 360ms;
-  --motion-rise: 6px;
   font-size: 14px;
 }
 * {
@@ -252,26 +228,30 @@ code {
   background: currentColor;
 }
 .badge.pending {
-  color: #8a5b14;
-  background: #fff4d9;
+  color: var(--status-pending-fg);
+  background: var(--status-pending-bg);
 }
 .badge.neutral {
-  color: #53635c;
-  background: #edf1ef;
+  color: var(--status-neutral-fg);
+  background: var(--status-neutral-bg);
 }
 .badge.success {
-  color: #1c6851;
-  background: #e2f3e8;
+  color: var(--status-success-fg);
+  background: var(--status-success-bg);
 }
 .badge.danger {
-  color: #a13027;
-  background: #fbecea;
+  color: var(--status-danger-fg);
+  background: var(--status-danger-bg);
 }
 .badge.demo {
-  color: #53635c;
-  background: #edf1ef;
-  box-shadow: inset 0 0 0 1px #7c9186;
+  color: var(--status-demo-fg);
+  background: var(--status-demo-bg);
+  box-shadow: inset 0 0 0 1px var(--status-demo-outline);
   border-radius: 6px;
+}
+.badge.info {
+  color: var(--status-info-fg);
+  background: var(--status-info-bg);
 }
 .badge.demo > span {
   background: transparent;

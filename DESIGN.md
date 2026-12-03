@@ -248,7 +248,7 @@ Deep teal (`primary`) marks actions and active context; deeper teal (`deep-teal`
 
 ### Neutral
 
-Ink (`ink`) carries headings and core text; muted green-grey (`muted`) supports descriptions. Canvas, surface and line separate working regions with low visual noise. There is no authored dark palette: current styles retain these colors under dark preference.
+Ink (`ink`) carries headings and core text; muted green-grey (`muted`) supports descriptions. Canvas, surface and line separate working regions with low visual noise. An authored dark palette exists in `src/tokens.css` as an opt-in (`data-theme="dark"`); see Tokens v2. Current screens keep the light colors under a dark preference until they use tokens throughout.
 
 Danger (`danger`) is the blocking-error accent. Badges use their neutral, pending, success, danger and demo pairs; retain their labels and dots. **The Demo Tone Rule (26 November 2026, user decision):** finished demonstration outcomes (Demo complete, Demo approved, Insurer confirmed (demo), Payment simulated) use the neutral `demo` tone with a fine outline and a hollow dot, never success green, because they create no coverage or approval. Declined and failed outcomes stay danger. Colors do not establish the underlying payment, insurance or permit authority.
 
@@ -301,6 +301,27 @@ Badges communicate named states with text and a dot. Notices explain pending, fa
 **The Visible Name Rule.** Accessible control names must include their visible wording.
 
 Verified hardening: the original checkout now names the brand `eTravel Insurance home` with a real text separator between its words. The language toggle includes its current visible Lao/English wording while retaining the preview qualification. Both states pass the actual label-in-name rule on desktop and mobile; the scoped evidence and remaining unrelated findings are in `audit.md`. CSS and visible presentation are unchanged.
+
+## Tokens v2 and kit
+
+Phase 0 moved the tokens into `src/tokens.css` (imported first by `src/styles.css`). The v1 values above are unchanged, so existing screens look the same. `tests/tokens.test.ts` checks contrast for every pair below.
+
+| Group              | Tokens                                                                                 | Rule                                                                                                                                                                                                                           |
+| ------------------ | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Status             | `--status-{success,pending,danger,neutral,demo,info}-{fg,bg}`, `--status-demo-outline` | Text on its tint, at least 4.5:1. **Info** (`#1f5f8b` on `#e6f0f8`) is new and means in review, live or informational, never success or danger. Badge class `.badge.info`.                                                     |
+| Portal accent      | `--portal-{app,agency,insurer,hospital,gov,border,admin}`, `--accent`                  | `--accent` follows `data-portal` on the shell. Use it for a thin header band and small marks only, never for status. The band itself is not drawn yet and needs owner sign-off as a visual change.                             |
+| Data visualisation | `--viz-1` … `--viz-6`, `--viz-seq-1` … `--viz-seq-5`                                   | Six categorical colours, each at least 4.5:1 on the surface, and a five-step ramp for province maps. Every chart has a table alternative; colour is never the only signal. Colour-blind simulation is pending designer review. |
+| Dark palette       | `[data-theme="dark"]` overrides                                                        | Authored for night-shift officers and SOS use. Opt-in per portal root once that portal's screens use tokens; not tied to `prefers-color-scheme` yet.                                                                           |
+| Shape and size     | `--radius-{sm,md,lg}`, `--shadow-sheet`, `--control-min` (44px), `--tab-bar-height`    | Controls keep the 44px floor.                                                                                                                                                                                                  |
+
+Kit (`src/ui/kit.tsx`, styles in `src/ui/kit.css`), for the Phase 1 traveller PWA and later portals:
+
+- **KpiTile**: label, value, signed change with a ▲/▼/■ mark, and the source time. Every dashboard figure shows its freshness.
+- **RankedBars**: sorted bars with the value printed on each row, so the list doubles as its own table.
+- **SlaTimer**: on track, due soon or overdue, worded as well as coloured.
+- **Exception table** (`.exception-table`): one row per item that needs a person, worst first.
+- **BottomTabBar**: phone navigation with at most five destinations; hidden from 720px.
+- **BottomSheet**: a modal `<dialog>` from the bottom edge for filters and short choices; centred from 720px; respects reduced motion.
 
 ## Do's and Don'ts
 

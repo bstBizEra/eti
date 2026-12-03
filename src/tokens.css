@@ -1,0 +1,150 @@
+/*
+ * Design tokens v2 for the Clear Travel Desk (DESIGN.md, "Tokens v2").
+ * v1 values are unchanged, so existing screens look the same. New tokens add an info
+ * status, portal accents, a data-visualisation palette and an authored dark palette.
+ * Contrast is checked in tests/tokens.test.ts (WCAG 2.2 AA: 4.5:1 text, 3:1 marks).
+ */
+:root {
+  /* Core palette (v1) */
+  --brand: #086b58;
+  --brand-hover: #075541;
+  --dark: #073e3b;
+  --mint: #d7f1e8;
+  --ink: #223a3a;
+  --line: #e1e8e4;
+  --muted: #455a50;
+  --canvas: #f5f7f6;
+  --surface: #fff;
+  --danger: #a52b28;
+  --focus: #087365;
+
+  /* Status: text on its tint. "demo" is outlined and never reads as success. */
+  --status-success-fg: #1c6851;
+  --status-success-bg: #e2f3e8;
+  --status-pending-fg: #8a5b14;
+  --status-pending-bg: #fff4d9;
+  --status-danger-fg: #a13027;
+  --status-danger-bg: #fbecea;
+  --status-neutral-fg: #53635c;
+  --status-neutral-bg: #edf1ef;
+  --status-demo-fg: #53635c;
+  --status-demo-bg: #edf1ef;
+  --status-demo-outline: #7c9186;
+  /* New: in review, live, informational. Not for success or danger. */
+  --status-info-fg: #1f5f8b;
+  --status-info-bg: #e6f0f8;
+
+  /* Portal accents: a thin header band so staff with two roles know which lens is open.
+   * Use for the band and small marks only, never as a status colour. */
+  --portal-app: #086b58;
+  --portal-agency: #3a7d44;
+  --portal-insurer: #0f6b74;
+  --portal-hospital: #2a5d9f;
+  --portal-gov: #1f3a68;
+  --portal-border: #4a5560;
+  --portal-admin: #4a5560;
+  --accent: var(--portal-app);
+
+  /* Data visualisation: six categorical colours, each at least 4.5:1 on the surface.
+   * Charts always ship a table alternative and never rely on colour alone. */
+  --viz-1: #0b6fa4;
+  --viz-2: #c4520a;
+  --viz-3: #0a7d5c;
+  --viz-4: #b34a87;
+  --viz-5: #8a6d00;
+  --viz-6: #5b5fc7;
+  /* Sequential ramp for province maps, light to dark. */
+  --viz-seq-1: #e3f2ec;
+  --viz-seq-2: #a9d9c6;
+  --viz-seq-3: #5fb79a;
+  --viz-seq-4: #1f8a6c;
+  --viz-seq-5: #075541;
+
+  /* Spacing scale (4px base). Tight steps group, generous steps separate. */
+  --space-2xs: 2px;
+  --space-xs: 4px;
+  --space-6: 6px;
+  --space-sm: 8px;
+  --space-md: 12px;
+  --space-lg: 16px;
+  --space-20: 20px;
+  --space-xl: 24px;
+  --space-2xl: 32px;
+  --space-40: 40px;
+  --space-3xl: 48px;
+
+  /* Shape and elevation */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --shadow-sheet: 0 -12px 32px rgb(7 62 59 / 16%);
+  --control-min: 44px;
+  --tab-bar-height: 64px;
+
+  /* Motion: fast feedback, routine state changes, one settling sequence. */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --motion-fast: 120ms;
+  --motion-base: 200ms;
+  --motion-settle: 360ms;
+  --motion-rise: 6px;
+}
+
+/* Portal accent follows the portal the shell is showing. */
+[data-portal='agency'] {
+  --accent: var(--portal-agency);
+}
+[data-portal='insurer'] {
+  --accent: var(--portal-insurer);
+}
+[data-portal='hospital'] {
+  --accent: var(--portal-hospital);
+}
+[data-portal='gov'] {
+  --accent: var(--portal-gov);
+}
+[data-portal='border'] {
+  --accent: var(--portal-border);
+}
+[data-portal='admin'] {
+  --accent: var(--portal-admin);
+}
+
+/*
+ * Authored dark palette for night-shift officers and SOS use. Opt-in only: set
+ * data-theme="dark" on a portal root once its screens use tokens throughout. It is not
+ * tied to prefers-color-scheme yet, because v1 screens still carry literal colours.
+ */
+[data-theme='dark'] {
+  color-scheme: dark;
+  --brand: #5cc8a8;
+  --brand-hover: #7ad5ba;
+  --dark: #0b2826;
+  --mint: #1d3f37;
+  --ink: #e4ece8;
+  --line: #2c3e3b;
+  --muted: #a7b9b1;
+  --canvas: #0e1817;
+  --surface: #152321;
+  --danger: #ff8a80;
+  --focus: #7ad5ba;
+  --status-success-fg: #7fd6b0;
+  --status-success-bg: #173a2f;
+  --status-pending-fg: #f0c56b;
+  --status-pending-bg: #3a2f14;
+  --status-danger-fg: #ff8a80;
+  --status-danger-bg: #3d1d1b;
+  --status-neutral-fg: #b5c2bc;
+  --status-neutral-bg: #23312f;
+  --status-demo-fg: #b5c2bc;
+  --status-demo-bg: #23312f;
+  --status-demo-outline: #7c9186;
+  --status-info-fg: #8cc4ec;
+  --status-info-bg: #16304a;
+  --viz-1: #5aa9e6;
+  --viz-2: #f08a4b;
+  --viz-3: #3cc79a;
+  --viz-4: #e58cc0;
+  --viz-5: #d9b53d;
+  --viz-6: #9fa3f5;
+  --shadow-sheet: 0 -12px 32px rgb(0 0 0 / 45%);
+}
