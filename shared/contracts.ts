@@ -98,7 +98,30 @@ export type DestinationPlace = z.infer<typeof destinationPlaceReference>;
 export type BorderReference = z.infer<typeof borderReference>;
 export type Traveller = z.infer<typeof travellerSchema>;
 export type FieldError = { path: string; message: string };
-export type Role = 'customer' | 'preparer' | 'submitter' | 'tourism' | 'security' | 'insurer';
+export type Role =
+  | 'customer'
+  | 'preparer'
+  | 'submitter'
+  | 'tourism'
+  | 'security'
+  | 'insurer'
+  // Planned portals (Phase 0, migration 014). No case access is granted to these yet.
+  | 'admin'
+  | 'staff'
+  | 'finance'
+  | 'hospital'
+  | 'gov_ministry'
+  | 'gov_department'
+  | 'gov_province'
+  | 'gov_district'
+  | 'border';
+export type JurisdictionScope = 'national' | 'province' | 'district' | 'checkpoint';
+export type Jurisdiction = {
+  scope: JurisdictionScope;
+  code: string;
+  label: string;
+  catalogVersion: string;
+};
 export type Context = { userId: string; tenantId: string; role: Role; name: string };
 export const personalProfileSchema = z
   .object({

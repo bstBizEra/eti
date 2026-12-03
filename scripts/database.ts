@@ -2,7 +2,7 @@ import 'dotenv/config';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync, unlinkSync } from 'node:fs';
 import { resolve, join } from 'node:path';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { config as dotenv } from 'dotenv';
 import { migrate } from '../server/migrations.js';
@@ -177,6 +177,51 @@ try {
     await client.query(
       "INSERT INTO memberships(user_id,tenant_id,role) VALUES('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000102','preparer') ON CONFLICT DO NOTHING",
     );
+    // Planned-portal officers (migration 014). They hold a jurisdiction but no case access.
+    const officers = [
+      [
+        '00000000-0000-4000-8000-000000000013',
+        '00000000-0000-4000-8000-000000000301',
+        'gov_province',
+        'Luang Prabang Provincial Tourism',
+        'government',
+        'Bounmy · province officer',
+        'province',
+        '6',
+        'Louang Phabang',
+        'lao-datamaps-6e9a38a-2026-06-05',
+      ],
+      [
+        '00000000-0000-4000-8000-000000000014',
+        '00000000-0000-4000-8000-000000000302',
+        'border',
+        'Boten Checkpoint',
+        'government',
+        'Khamla · border officer',
+        'checkpoint',
+        '20',
+        'Boten',
+        'lao-datamaps-6e9a38a-2026-06-06',
+      ],
+    ];
+    for (const [user, tenant, role, name, kind, display, scope, code, label, version] of officers) {
+      await client.query(
+        "INSERT INTO users(id,issuer,subject,name) VALUES($1,'local-development',$2,$3) ON CONFLICT DO NOTHING",
+        [user, user, display],
+      );
+      await client.query(
+        'INSERT INTO organisations(id,name,kind) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',
+        [tenant, name, kind],
+      );
+      await client.query(
+        'INSERT INTO memberships(user_id,tenant_id,role) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',
+        [user, tenant, role],
+      );
+      await client.query(
+        'INSERT INTO jurisdiction_assignments(id,user_id,tenant_id,scope,code,label,catalog_version) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING',
+        [randomUUID(), user, tenant, scope, code, label, version],
+      );
+    }
     await client.query('COMMIT');
     console.log(
       'Synthetic local accounts are ready. No real policies or payment records were created.',

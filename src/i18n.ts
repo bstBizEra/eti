@@ -103,6 +103,12 @@ const LO: Record<string, string> = {
   Submitted: 'ຍື່ນແລ້ວ',
   'matching applications · showing': 'ໃບສະໝັກທີ່ກົງກັນ · ສະແດງ',
   'Loading applications…': 'ກຳລັງໂຫຼດໃບສະໝັກ…',
+  // Planned portals (draft Lao, pending review)
+  'This workspace is not open yet': 'ພື້ນທີ່ເຮັດວຽກນີ້ຍັງບໍ່ເປີດເທື່ອ',
+  'Your account belongs to a portal that opens in a later phase. It cannot show cases, payments or approvals yet.':
+    'ບັນຊີຂອງທ່ານເປັນຂອງປອດທັນທີ່ຈະເປີດໃນໄລຍະຕໍ່ໄປ. ມັນຍັງບໍ່ສາມາດສະແດງກໍລະນີ, ການຊຳລະ ຫຼື ການອະນຸມັດໄດ້.',
+  'Your assigned area': 'ພື້ນທີ່ທີ່ໄດ້ຮັບມອບໝາຍ',
+  'No area is assigned to this account.': 'ບັນຊີນີ້ຍັງບໍ່ໄດ້ຮັບມອບໝາຍພື້ນທີ່.',
   'Loading…': 'ກຳລັງໂຫຼດ…',
   Application: 'ໃບສະໝັກ',
   'Travel dates': 'ວັນທີເດີນທາງ',
