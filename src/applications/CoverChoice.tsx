@@ -1,5 +1,6 @@
 import { type ReactNode } from 'react';
-import { bandFor, travelDays, insurers, products } from '../../shared/products';
+import { bandFor, travelDays, insurers, products, suggestedProduct } from '../../shared/products';
+import { Sparkles } from 'lucide-react';
 import { money } from '../lib';
 import { t } from '../i18n';
 import { insurerName } from './shared';
@@ -12,6 +13,7 @@ export function CoverChoice({
   onInsurerChange,
   productId,
   onProductChange,
+  suggest = false,
 }: {
   children: ReactNode;
   startDate: string;
@@ -21,7 +23,10 @@ export function CoverChoice({
   onInsurerChange: (id: string) => void;
   productId: string;
   onProductChange: (id: string) => void;
+  /** Show the suggested package with a one-line reason (traveller app, ADR-027). */
+  suggest?: boolean;
 }) {
+  const suggestion = suggest ? suggestedProduct(startDate, endDate) : null;
   const selectedProduct = products.find((product) => product.id === productId);
   const band = bandFor(productId, startDate, endDate);
   const days = travelDays(startDate, endDate);
@@ -55,9 +60,26 @@ export function CoverChoice({
       </div>
       <fieldset className="package-selection">
         <legend>{t('Choose one package')}</legend>
-        <p className="fineprint">
-          {t('Gold is selected by default. Dates highlight the matching price band.')}
-        </p>
+        {suggestion ? (
+          <p className="package-suggestion">
+            <Sparkles size={16} aria-hidden="true" />
+            <span>
+              {t('Gold suggested: your {days}-day trip is in the {band} day band.')
+                .replace('{days}', String(suggestion.days))
+                .replace('{band}', `${suggestion.band.minDays}–${suggestion.band.maxDays}`)}{' '}
+              {suggestion.platinumAvailable
+                ? t('Platinum adds higher accident and medical limits.')
+                : t('Platinum starts at {days} days.').replace(
+                    '{days}',
+                    String(suggestion.platinumMinDays),
+                  )}
+            </span>
+          </p>
+        ) : (
+          <p className="fineprint">
+            {t('Gold is selected by default. Dates highlight the matching price band.')}
+          </p>
+        )}
         {products.map((product) => {
           const priceBand = bandFor(product.id, startDate, endDate);
           return (
