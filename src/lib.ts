@@ -154,3 +154,8 @@ export type ActionProps = {
   busy: boolean;
   act: (fn: () => Promise<unknown>, refresh?: boolean) => Promise<void>;
 };
+/** One status for a case everywhere: past the quote, the insurance stage says more than READY_FOR_QUOTE. */
+export const shownStatus = (c: CaseSummary) =>
+  c.status === 'READY_FOR_QUOTE' && c.insuranceStage !== 'NOT_STARTED'
+    ? c.insuranceStage
+    : c.status;

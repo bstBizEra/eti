@@ -72,6 +72,13 @@ test('individual application to demonstration evidence, responsive and accessibl
     'true',
   );
   await expect(page.getByText(`Planned entry: ${borders.checkpoints[0].name_en}`)).toBeVisible();
+  // No insurer is pre-selected; quoting waits for the operator's choice.
+  await expect(page.getByRole('radio', { name: /Placeholder insurer/, checked: true })).toHaveCount(
+    0,
+  );
+  await expect(page.getByText('Choose an insurer to get a quote.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Get demonstration quote' })).toBeDisabled();
+  await page.getByRole('radio', { name: 'Placeholder insurer B' }).check();
   await page.getByRole('button', { name: 'Get demonstration quote' }).first().click();
   await page.getByLabel('I confirm the listed travellers').check();
   await page.getByRole('button', { name: 'Accept demonstration terms' }).click();
@@ -80,6 +87,9 @@ test('individual application to demonstration evidence, responsive and accessibl
   await page.clock.setFixedTime(new Date(Date.parse(expiredQuote.expiresAt) + 1000));
   await page.reload();
   await expect(page.getByText('This quote has expired.')).toBeVisible();
+  // Cover is chosen once: a fresh quote shows the earlier choice with Change, not the chooser again.
+  await expect(page.getByRole('radio', { name: 'Placeholder insurer B' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Change insurer or package' })).toBeVisible();
   await expect(
     page.getByRole('button', { name: 'Request a fresh demonstration quote' }),
   ).toBeVisible();
@@ -100,6 +110,10 @@ test('individual application to demonstration evidence, responsive and accessibl
   await page.getByRole('button', { name: 'Create demonstration payment' }).click();
   await expect(page.getByText('Method: LAO QR')).toBeVisible();
   await page.getByRole('button', { name: 'Simulate successful payment' }).click();
+  // One status everywhere: after payment the header no longer says "Ready for a quote".
+  await expect(
+    page.locator('.page-heading').getByText('Paid · awaiting insurer', { exact: true }),
+  ).toBeVisible();
   await page.getByRole('button', { name: 'Run demonstration bind' }).click();
   await expect(
     page.locator('.page-heading').getByText('Demo complete', { exact: true }),
@@ -1103,14 +1117,13 @@ test('insurance and TeleTour form controls reflow with user text spacing at 320p
   await page.goto('/#new');
   await expect(page.getByRole('heading', { name: 'Create a group trip' })).toBeVisible();
   expect(await spacingApplied()).toBe(true);
-  // Group insurance trips enter the destination in Cover & travellers, not on this form.
-  await expect(page.getByLabel('Destination', { exact: true })).toHaveCount(0);
+  // One trip form: the group entry asks the destination and border like every other entry.
+  await expect(page.getByLabel('Planned entry · Border of Access')).toBeVisible();
+  await chooseDestination(page.locator('.new-form .place-picker'));
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await withinViewport(page.getByRole('button', { name: 'Continue to cover & travellers' }));
   await page.getByRole('button', { name: 'Continue to cover & travellers' }).click();
-  await expect(page.getByRole('heading', { name: 'Destination not set' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Add traveller' })).toBeVisible();
-  await chooseDestination(page.locator('.trip-step-form .place-picker').first());
   await page.getByRole('button', { name: 'Add traveller' }).click();
   await page.getByLabel('Full name', { exact: true }).fill('Synthetic Narrow Traveller');
   await page.getByLabel('Date of birth', { exact: true }).fill('1990-01-01');
@@ -1409,4 +1422,74 @@ test('assigned officer returns a snapshot without exposing raw identity fields',
     })),
   ).toEqual([]);
   await page.screenshot({ path: info.outputPath('officer.png'), fullPage: true });
+});
+
+test('a failed payment keeps step 3 open with a retry, and the list shows the insurance stage', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByLabel('Demonstration account').selectOption({ label: 'Sone · tour operator' });
+  await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
+  const me = await (await page.request.get('/api/v1/me')).json(),
+    headers = { Origin: 'http://127.0.0.1:5182', 'X-CSRF-Token': me.csrf };
+  const day = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+  const created = await page.request.post('/api/v1/cases', {
+    headers,
+    data: {
+      kind: 'group',
+      destination: 'Failed payment journey ' + Date.now(),
+      startDate: day,
+      endDate: day,
+      travellers: [
+        {
+          name: 'Synthetic Failed Payment Traveller',
+          nationality: 'LA',
+          birthDate: '1990-01-01',
+          documentNumber: 'TEST-FAILED-PAYMENT',
+        },
+      ],
+      itinerary: [],
+    },
+  });
+  expect(created.ok()).toBe(true);
+  const c = await created.json();
+  const submitted = await page.request.post(`/api/v1/cases/${c.id}/submit`, {
+    headers,
+    data: { expectedVersion: c.version, idempotencyKey: crypto.randomUUID(), attested: true },
+  });
+  expect(submitted.ok()).toBe(true);
+  const quoted = await page.request.post(`/api/v1/cases/${c.id}/quotes`, {
+    headers,
+    data: { productId: 'gold-demo', insurerId: 'demo-c' },
+  });
+  expect(quoted.ok()).toBe(true);
+  const quote = (await quoted.json()).quotes[0];
+  const accepted = await page.request.post(`/api/v1/quotes/${quote.id}/accept`, {
+    headers,
+    data: { termsVersion: quote.termsVersion, accepted: true },
+  });
+  expect(accepted.ok()).toBe(true);
+  const paid = await page.request.post(`/api/v1/quotes/${quote.id}/payment`, {
+    headers,
+    data: { idempotencyKey: crypto.randomUUID(), method: 'lao_qr' },
+  });
+  expect(paid.ok()).toBe(true);
+  const failed = await page.request.post(`/api/v1/payments/${(await paid.json()).id}/simulate`, {
+    headers,
+    data: { outcome: 'failure' },
+  });
+  expect(failed.ok()).toBe(true);
+  await page.goto('/#case/' + c.id);
+  // The header and status board show the derived stage, not "Ready for a quote".
+  await expect(
+    page.locator('.page-heading').getByText('Quote accepted', { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: /Step 3 · Review & payment/ })).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
+  await expect(page.getByRole('button', { name: /Step 4 · ePolicy/ })).toBeDisabled();
+  await expect(page.getByText('Payment failed · no money moved')).toBeVisible();
+  await page.getByRole('button', { name: 'Try again with a revision' }).click();
+  await expect(page.getByRole('button', { name: 'Save draft' })).toBeVisible();
 });
