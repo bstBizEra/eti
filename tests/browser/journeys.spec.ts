@@ -2,6 +2,16 @@ import { test, expect, request, type Locator } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { readFile } from 'node:fs/promises';
 
+// The destination is chosen as a province and district; there is no free-text destination field.
+async function chooseDestination(picker: Locator, provinceIndex = 0) {
+  const places = await (await picker.page().request.get('/reference/lao-places.json')).json();
+  const province = places.provinces[provinceIndex];
+  const district = places.districts.find((row: { pid: number }) => row.pid === province.pid);
+  await picker.getByLabel('Province').selectOption(String(province.pid));
+  await picker.getByLabel('District').selectOption(String(district.did));
+  return { province, district };
+}
+
 test('individual application to demonstration evidence, responsive and accessible', async ({
   page,
 }, info) => {
@@ -12,7 +22,7 @@ test('individual application to demonstration evidence, responsive and accessibl
   await page.getByRole('link', { name: 'Settings' }).click();
   await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
   await page.getByLabel('Preferred name').fill('Synthetic Browser Profile');
-  await page.getByLabel('Nationality (two letters)').fill('LA');
+  await page.getByLabel('Nationality', { exact: true }).selectOption('LA');
   await page.getByRole('button', { name: 'Save profile' }).click();
   await expect(page.getByText(/Version [1-9]/)).toBeVisible();
   await page.getByRole('link', { name: 'Overview' }).click();
@@ -26,7 +36,7 @@ test('individual application to demonstration evidence, responsive and accessibl
     })),
   ).toEqual([]);
   await page.getByRole('link', { name: 'Start an application', exact: true }).click();
-  await page.getByLabel('Destination', { exact: true }).fill('Browser journey ' + Date.now());
+  await chooseDestination(page.locator('.new-form .place-picker'));
   await expect(page.getByLabel('Planned entry · Border of Access')).toBeVisible();
   const borders = await (await page.request.get('/reference/border-access.json')).json();
   await page
@@ -55,7 +65,12 @@ test('individual application to demonstration evidence, responsive and accessibl
   ).toEqual([]);
   await page.getByLabel('I have checked the traveller details').check();
   await page.getByRole('button', { name: 'Submit frozen version' }).click();
-  await expect(page.getByRole('heading', { name: 'Submitted version' })).toBeVisible();
+  // Step 2 folds to its summary once submitted; step 3 opens.
+  await expect(page.getByText(/Submitted version \d+ ·/)).toBeVisible();
+  await expect(page.getByRole('button', { name: /Step 3 · Review & payment/ })).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
   await expect(page.getByText(`Planned entry: ${borders.checkpoints[0].name_en}`)).toBeVisible();
   await page.getByRole('button', { name: 'Get demonstration quote' }).first().click();
   await page.getByLabel('I confirm the listed travellers').check();
@@ -86,7 +101,12 @@ test('individual application to demonstration evidence, responsive and accessibl
   await expect(page.getByText('Method: LAO QR')).toBeVisible();
   await page.getByRole('button', { name: 'Simulate successful payment' }).click();
   await page.getByRole('button', { name: 'Run demonstration bind' }).click();
-  await expect(page.getByText('Demo complete', { exact: true })).toBeVisible();
+  await expect(
+    page.locator('.page-heading').getByText('Demo complete', { exact: true }),
+  ).toBeVisible();
+  const statusBoard = page.getByRole('region', { name: 'Where each part stands' });
+  await expect(statusBoard.getByText('Insurer confirmed (demo)', { exact: true })).toBeVisible();
+  await expect(statusBoard.getByText('Payment simulated', { exact: true })).toBeVisible();
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download workflow record' }).click();
   const file = await download;
@@ -113,8 +133,11 @@ test('retail dates highlight proposed bands and friends can be imported without 
   const end = new Date(Date.parse(start) + 3 * 86400000).toISOString().slice(0, 10);
   await page.getByLabel('Planned exit date / requested cover end').fill(end);
   await expect(page.getByText(/4 travel days/)).toBeVisible();
-  await expect(page.getByText(/Platinum .* per person/)).toBeVisible();
-  await page.getByLabel('Destination', { exact: true }).fill('Synthetic friends trip');
+  // The rate card highlights the 4–7 day band for both packages.
+  await expect(
+    page.locator('.rate-card tr.is-current', { hasText: /4–7.*Your trip/ }),
+  ).toContainText(/LAK\s?212,500/);
+  await chooseDestination(page.locator('.new-form .place-picker'));
   await page.getByRole('button', { name: 'Continue to cover & travellers' }).click();
   await page.getByText('Import a CSV or XLSX manifest').click();
   await page
@@ -153,7 +176,7 @@ test('purchaser explicitly selects valid rows from an errorful manifest before s
   await page.goto('/');
   await page.getByLabel('Demonstration account').selectOption({ label: 'Mali · traveller' });
   await page.getByRole('link', { name: 'Start an application', exact: true }).click();
-  await page.getByLabel('Destination', { exact: true }).fill('Synthetic selected-row trip');
+  await chooseDestination(page.locator('.new-form .place-picker'));
   await page.getByRole('button', { name: 'Continue to cover & travellers' }).click();
   await expect(page).toHaveURL(/#case\/[0-9a-f-]+$/);
   const caseId = new URL(page.url()).hash.slice('#case/'.length);
@@ -246,7 +269,7 @@ test('manifest preview pages errors while the report retains every location', as
   await page.getByLabel('Demonstration account').selectOption({ label: 'Mali · traveller' });
   await expect(page.getByRole('link', { name: 'Start an application', exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'Start an application', exact: true }).click();
-  await page.getByLabel('Destination', { exact: true }).fill('Synthetic error report trip');
+  await chooseDestination(page.locator('.new-form .place-picker'));
   await page.getByRole('button', { name: 'Continue to cover & travellers' }).click();
   await page.getByText('Import a CSV or XLSX manifest').click();
   const header = 'name,nationality,birthDate,documentNumber';
@@ -644,17 +667,15 @@ test('group operator can submit and amend TeleTour on desktop and phone', async 
   const district = placeCatalog.districts.find((row: { pid: number }) => row.pid === province.pid);
   const village = placeCatalog.villages.find((row: { did: number }) => row.did === district.did);
   const stayLocation = tour.locator('.itinerary-day .place-picker').first();
-  await stayLocation.getByLabel('Province / ແຂວງ').selectOption(String(province.pid));
-  await stayLocation.getByLabel('District / ເມືອງ').selectOption(String(district.did));
-  await stayLocation.getByLabel('Village / ບ້ານ').selectOption(String(village.vid));
-  await stayLocation
-    .getByLabel('Province / ແຂວງ')
-    .selectOption(String(placeCatalog.provinces[1].pid));
-  await expect(stayLocation.getByLabel('District / ເມືອງ')).toHaveValue('');
-  await expect(stayLocation.getByLabel('Village / ບ້ານ')).toBeDisabled();
-  await stayLocation.getByLabel('Province / ແຂວງ').selectOption(String(province.pid));
-  await stayLocation.getByLabel('District / ເມືອງ').selectOption(String(district.did));
-  await stayLocation.getByLabel('Village / ບ້ານ').selectOption(String(village.vid));
+  await stayLocation.getByLabel('Province').selectOption(String(province.pid));
+  await stayLocation.getByLabel('District').selectOption(String(district.did));
+  await stayLocation.getByLabel('Village').selectOption(String(village.vid));
+  await stayLocation.getByLabel('Province').selectOption(String(placeCatalog.provinces[1].pid));
+  await expect(stayLocation.getByLabel('District')).toHaveValue('');
+  await expect(stayLocation.getByLabel('Village')).toBeDisabled();
+  await stayLocation.getByLabel('Province').selectOption(String(province.pid));
+  await stayLocation.getByLabel('District').selectOption(String(district.did));
+  await stayLocation.getByLabel('Village').selectOption(String(village.vid));
   await tour.getByRole('button', { name: 'Review TeleTour version' }).click();
   await expect(
     tour.getByText('TEST-CAR-B · valid until 2027-01-01 · 1 seats · 1 assigned'),
@@ -706,15 +727,17 @@ test('group operator can submit and amend TeleTour on desktop and phone', async 
     String(borderCatalog.checkpoints[0].id),
   );
   await page.goto('/#case/' + c.id);
+  // Trip details live in step 1, folded once set; open it to edit.
+  await page.getByRole('button', { name: /Step 1 · Trip details/ }).click();
   await expect(page.getByLabel('Planned entry · Border of Access')).toHaveValue('');
   await page.getByLabel('Full name', { exact: true }).first().fill('Corrected Group Traveller');
   await page.getByRole('button', { name: 'Remove traveller 2' }).click();
   await page.getByLabel('Planned entry · Border of Access').selectOption('');
   await page.getByLabel('Planned entry checkpoint detail').fill('Revised manual entry');
-  const destinationPlace = page.locator('.draft-editor .place-picker').first();
-  await destinationPlace.getByLabel('Province / ແຂວງ').selectOption(String(province.pid));
-  await destinationPlace.getByLabel('District / ເມືອງ').selectOption(String(district.did));
-  await destinationPlace.getByLabel('Village / ບ້ານ').selectOption(String(village.vid));
+  const destinationPlace = page.locator('.trip-step-form .place-picker').first();
+  await destinationPlace.getByLabel('Province').selectOption(String(province.pid));
+  await destinationPlace.getByLabel('District').selectOption(String(district.did));
+  await expect(destinationPlace.getByLabel('Village')).toHaveCount(0);
   await page.getByRole('button', { name: 'Save draft' }).click();
   await expect(page.getByText('Corrected Group Traveller')).toBeVisible();
   await page.goto('/#tour/' + c.id);
@@ -729,7 +752,8 @@ test('group operator can submit and amend TeleTour on desktop and phone', async 
   expect(amended.tour.payload.vehicles[0].travellerIds).toEqual([
     amended.tour.payload.travellers[0].membershipId,
   ]);
-  expect(amended.tour.payload.destinationPlace.village.id).toBe(String(village.vid));
+  expect(amended.tour.payload.destinationPlace.district.id).toBe(String(district.did));
+  expect(amended.tour.payload.destinationPlace.village).toBeUndefined();
   expect(amended.tour.payload.entryPoint).toBe('Revised manual entry');
   expect(amended.tour.payload.entryBorder).toBeUndefined();
   expect(amended.verification[0].token).toBe(first.verification[0].token);
@@ -918,12 +942,29 @@ test('workspace choice and partial Lao language stay explicit, with sign-out on 
   await page.goto('/');
   await page.getByLabel('Demonstration account').selectOption({ label: 'Mali · traveller' });
   await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
-  await page.getByRole('button', { name: 'Toggle Lao navigation preview' }).click();
+  const languageToggle = page.getByRole('button', { name: /Switch language/ });
+  await expect
+    .soft(languageToggle)
+    .toHaveAccessibleName(/\u0e9e\u0eb2\u0eaa\u0eb2\u0ea5\u0eb2\u0ea7/);
+  expect
+    .soft(
+      (await new AxeBuilder({ page }).withRules(['label-content-name-mismatch']).analyze())
+        .violations,
+    )
+    .toEqual([]);
+  await languageToggle.click();
+  await expect.soft(languageToggle).toHaveAccessibleName(/English/);
+  expect
+    .soft(
+      (await new AxeBuilder({ page }).withRules(['label-content-name-mismatch']).analyze())
+        .violations,
+    )
+    .toEqual([]);
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await expect(
     page.getByRole('heading', { name: 'ການເດີນທາງຂອງທ່ານ, ເບິ່ງແຍງໄດ້' }),
   ).toHaveAttribute('lang', 'lo');
-  await page.getByRole('button', { name: 'Toggle Lao navigation preview' }).click();
+  await languageToggle.click();
   const selected = page.waitForResponse(
     (response) =>
       response.url().endsWith('/api/v1/me') &&
@@ -1062,11 +1103,14 @@ test('insurance and TeleTour form controls reflow with user text spacing at 320p
   await page.goto('/#new');
   await expect(page.getByRole('heading', { name: 'Create a group trip' })).toBeVisible();
   expect(await spacingApplied()).toBe(true);
-  await page.getByLabel('Destination', { exact: true }).fill('Synthetic narrow trip');
+  // Group insurance trips enter the destination in Cover & travellers, not on this form.
+  await expect(page.getByLabel('Destination', { exact: true })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await withinViewport(page.getByRole('button', { name: 'Continue to cover & travellers' }));
   await page.getByRole('button', { name: 'Continue to cover & travellers' }).click();
+  await expect(page.getByRole('heading', { name: 'Destination not set' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Add traveller' })).toBeVisible();
+  await chooseDestination(page.locator('.trip-step-form .place-picker').first());
   await page.getByRole('button', { name: 'Add traveller' }).click();
   await page.getByLabel('Full name', { exact: true }).fill('Synthetic Narrow Traveller');
   await page.getByLabel('Date of birth', { exact: true }).fill('1990-01-01');
@@ -1320,11 +1364,21 @@ test('assigned officer returns a snapshot without exposing raw identity fields',
       nodes: v.nodes.map((n) => ({ target: n.target, summary: n.failureSummary })),
     })),
   ).toEqual([]);
-  await page.getByLabel('Outcome', { exact: true }).selectOption('RETURNED');
+  for (const name of [/^Approve demonstration/, /^Request correction/, /^Reject submission/])
+    await expect(page.getByRole('radio', { name })).not.toBeChecked();
   await page
     .getByLabel('Reason', { exact: true })
     .fill('Synthetic correction request: confirm the itinerary.');
-  await page.getByRole('button', { name: 'Record immutable decision' }).click();
+  await page.getByRole('button', { name: 'Review decision' }).click();
+  await expect(page.getByRole('heading', { name: 'Check before recording' })).toHaveCount(0);
+  await page.getByRole('radio', { name: /^Request correction/ }).check();
+  await page.getByRole('button', { name: 'Review decision' }).click();
+  await expect(page.getByRole('heading', { name: 'Check before recording' })).toBeFocused();
+  await expect(page.locator('.decision-confirm dd').first()).toHaveText('Request correction');
+  await page.getByRole('button', { name: 'Change decision' }).click();
+  await expect(page.getByRole('radio', { name: /^Request correction/ })).toBeChecked();
+  await page.getByRole('button', { name: 'Review decision' }).click();
+  await page.getByRole('button', { name: /^Record decision for version/ }).click();
   await expect(
     page.getByText('Decision recorded. Find this version under Decided this stage.'),
   ).toBeVisible();

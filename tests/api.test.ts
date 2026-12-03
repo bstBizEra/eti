@@ -4,6 +4,7 @@ import { createHash, generateKeyPairSync, randomUUID, sign } from 'node:crypto';
 import request from 'supertest';
 import type { INestApplication } from '@nestjs/common';
 import { createApp } from '../server/app.js';
+import { Auth } from '../server/auth.js';
 import { loadConfig } from '../server/config.js';
 import { Database } from '../server/database.js';
 import type { Application } from '../shared/contracts.js';
@@ -24,6 +25,22 @@ before(async () => {
 });
 after(async () => {
   await app?.close();
+});
+test('local writes accept the localhost alias of the loopback origin; production stays exact', async () => {
+  const signIn = (from: string) =>
+    request(app.getHttpServer())
+      .post('/api/v1/auth/dev')
+      .set('Origin', from)
+      .send({ userId: user(1) });
+  await signIn('http://localhost:5180').expect(201);
+  await signIn('http://localhost:5181').expect(403);
+  await signIn('https://localhost:5180').expect(403);
+  const production = new Auth({ config: { ...db.config, production: true } } as Database);
+  assert.throws(
+    () => production.checkOrigin({ headers: { origin: 'http://localhost:5180' } } as never),
+    /not permitted/,
+  );
+  production.checkOrigin({ headers: { origin } } as never);
 });
 async function actor(n: number) {
   const agent = request.agent(app.getHttpServer());
@@ -694,6 +711,26 @@ test('group membership IDs survive draft reorder and bind each QR to the same tr
   assert.equal(checked.teletour.status, 'TOURISM_REVIEW');
 });
 
+test('a group draft may start without a destination; saving and submitting still require one', async () => {
+  const operator = await actor(2),
+    traveller = await actor(1);
+  const { destination: _omitted, ...withoutDestination } = draft('group');
+  const created = (await send(operator, 'post', '/cases', withoutDestination).expect(201)).body;
+  assert.equal(created.destination, '');
+  await send(operator, 'put', `/cases/${created.id}`, {
+    expectedVersion: created.version,
+    payload: created.payload,
+  }).expect(400);
+  const refused = await send(operator, 'post', `/cases/${created.id}/submit`, {
+    expectedVersion: created.version,
+    idempotencyKey: randomUUID(),
+    attested: true,
+  }).expect(422);
+  assert.ok(refused.body.error.fields.some((f: { path: string }) => f.path === 'destination'));
+  const { destination: _individual, ...individual } = draft();
+  await send(traveller, 'post', '/cases', individual).expect(400);
+  await send(operator, 'post', '/cases', { ...withoutDestination, destination: ' ' }).expect(400);
+});
 test('a full-size group creates one stable QR handle per traveller and a retry creates none', async () => {
   const operator = await actor(2);
   const payload = draft('group');
@@ -854,6 +891,28 @@ test('insurance-first can submit TeleTour after payment while issuance remains p
   assert.equal(result.insurance.status, 'ISSUANCE_PENDING');
   assert.equal(result.teletour.status, 'TOURISM_REVIEW');
   assert.equal(result.noCoverage, true);
+  // The tourism reviewer sees the insurance stage frozen into this TeleTour version.
+  const tourism = await actor(3);
+  const reviews = (
+    await tourism.agent
+      .get('/api/v1/reviews/page?reference=' + encodeURIComponent(insurance.reference))
+      .expect(200)
+  ).body;
+  assert.equal(reviews.items.length, 1);
+  assert.equal(reviews.items[0].insuranceAtSubmission, 'PAID_AWAITING_INSURER');
+});
+
+test('TeleTour-first version records that group insurance had not started', async () => {
+  const operator = await actor(2),
+    group = await create(operator, 'group');
+  await submitTour(operator, group, tourPayload(group));
+  const tourism = await actor(3);
+  const reviews = (
+    await tourism.agent
+      .get('/api/v1/reviews/page?reference=' + encodeURIComponent(group.reference))
+      .expect(200)
+  ).body;
+  assert.equal(reviews.items[0].insuranceAtSubmission, 'NOT_STARTED');
 });
 
 test('successful group demo payment creates one private insurer pre-review task', async () => {

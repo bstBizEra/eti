@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import type { Profile } from '../shared/contracts';
 import { api, type ActionProps } from './lib';
-import { Field, PageHeading } from './components';
+import { Field, PageHeading, CountrySelect } from './components';
 
+import { t } from './i18n';
 export function ProfileEditor({ me, busy, act }: ActionProps) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loadError, setLoadError] = useState(false);
@@ -30,7 +31,7 @@ export function ProfileEditor({ me, busy, act }: ActionProps) {
   }, [me, retry]);
   const company = profile?.kind === 'company';
   const field = (name: keyof typeof values, label: string, type = 'text') => (
-    <Field label={label}>
+    <Field label={t(label)}>
       <input
         type={type}
         maxLength={
@@ -51,21 +52,21 @@ export function ProfileEditor({ me, busy, act }: ActionProps) {
   return (
     <>
       <PageHeading
-        eyebrow="YOUR WORKSPACE"
-        title="Settings"
-        subtitle="Keep contact details current. Declarations are not verified documents."
+        eyebrow={t('YOUR WORKSPACE')}
+        title={t('Settings')}
+        subtitle={t('Keep contact details current. Declarations are not verified documents.')}
       />
       <div className="panel profile-form">
         {!profile ? (
           loadError ? (
             <div role="alert">
-              <p>Profile could not load. Try again.</p>
+              <p>{t('Profile could not load. Try again.')}</p>
               <button className="button secondary" onClick={() => setRetry((n) => n + 1)}>
-                Retry
+                {t('Retry')}
               </button>
             </div>
           ) : (
-            <p role="status">Loading profile…</p>
+            <p role="status">{t('Loading profile…')}</p>
           )
         ) : (
           <form
@@ -94,8 +95,11 @@ export function ProfileEditor({ me, busy, act }: ActionProps) {
               }, false);
             }}
           >
-            <h2>Profile details</h2>
-            <p>Version {profile.version || 'not saved'} · Changes are saved as a new version.</p>
+            <h2>{t('Profile details')}</h2>
+            <p>
+              {t('Version')} {profile.version || t('not saved')}{' '}
+              {t('· Changes are saved as a new version.')}
+            </p>
             {company ? (
               <>
                 {field('legalName', 'Legal company name')}
@@ -104,13 +108,18 @@ export function ProfileEditor({ me, busy, act }: ActionProps) {
             ) : (
               <>
                 {field('displayName', 'Preferred name')}
-                {field('nationality', 'Nationality (two letters)')}
+                <Field label={t('Nationality')}>
+                  <CountrySelect
+                    value={values.nationality.toUpperCase()}
+                    onChange={(code) => setValues({ ...values, nationality: code })}
+                  />
+                </Field>
               </>
             )}
             {field('contactEmail', 'Contact email', 'email')}
             {field('contactPhone', 'Contact phone', 'tel')}
             <button className="button primary" disabled={busy}>
-              Save profile
+              {t('Save profile')}
             </button>
           </form>
         )}

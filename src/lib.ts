@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import type {
   Application,
   CaseDetail,
@@ -6,6 +7,7 @@ import type {
   FieldError,
   Role,
 } from '../shared/contracts';
+import type { InsuranceStage } from '../shared/insuranceStage';
 export type Me = {
   userId: string;
   tenantId: string;
@@ -22,6 +24,8 @@ export type Review = {
   version: number;
   stage: string;
   snapshotHash: string;
+  /** Group insurance stage frozen when this TeleTour version was submitted; null for older versions. */
+  insuranceAtSubmission: InsuranceStage | null;
   decisions: CaseDetail['decisions'];
   payload: Omit<
     Application,
@@ -82,39 +86,53 @@ export async function api<T>(
     },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  const data = await response.json();
-  if (!response.ok)
+  if (!response.ok) {
+    // A proxy or gateway error (e.g. the dev proxy's 502) has no JSON body.
+    const data = await response.json().catch(() => null);
     throw new ApiError(
       response.status,
-      data.error?.message ?? 'Request failed.',
-      data.error?.fields ?? [],
+      data?.error?.message ?? 'Request failed.',
+      data?.error?.fields ?? [],
     );
-  return data as T;
+  }
+  return (await response.json()) as T;
 }
+// A group draft can exist before its destination is entered.
+export const destinationLabel = (destination: string) => destination || t('Destination not set');
 export const label = (value: string) =>
-  ({
-    DRAFT: 'Draft',
-    TOURISM_REVIEW: 'Tourism review',
-    SECURITY_REVIEW: 'Security review',
-    CORRECTION_REQUIRED: 'Needs correction',
-    READY_FOR_QUOTE: 'Ready for a quote',
-    DEMO_COMPLETE: 'Demo complete',
-    DEMO_DECLINED: 'Demo declined',
-    BIND_UNKNOWN: 'Bind outcome unknown',
-    REJECTED: 'Rejected',
-    DEMO_APPROVED: 'Demo approved',
-    RETURNED: 'Correction requested',
-    SIMULATED_SUCCEEDED: 'Payment simulated',
-    SIMULATED_FAILED: 'Payment failed (demo)',
-    PENDING: 'Payment pending',
-    NOT_STARTED: 'Not started',
-    NOT_SUBMITTED: 'Not submitted',
-    PAYMENT_PENDING: 'Payment pending',
-    PAYMENT_FAILED: 'Payment failed (demo)',
-    ISSUANCE_PENDING: 'Insurance issuance pending',
-    ISSUANCE_BLOCKED_PERMIT: 'Insurance issuance blocked by TeleTour decision',
-    PRE_REVIEW_DEMO: 'Pre-review (demo)',
-  })[value] ?? value.replaceAll('_', ' ').toLowerCase();
+  t(
+    {
+      DRAFT: 'Draft',
+      TOURISM_REVIEW: 'Tourism review',
+      SECURITY_REVIEW: 'Security review',
+      CORRECTION_REQUIRED: 'Needs correction',
+      READY_FOR_QUOTE: 'Ready for a quote',
+      DEMO_COMPLETE: 'Demo complete',
+      DEMO_DECLINED: 'Demo declined',
+      BIND_UNKNOWN: 'Bind outcome unknown',
+      REJECTED: 'Rejected',
+      DEMO_APPROVED: 'Demo approved',
+      RETURNED: 'Correction requested',
+      SIMULATED_SUCCEEDED: 'Payment simulated',
+      SIMULATED_FAILED: 'Payment failed (demo)',
+      PENDING: 'Payment pending',
+      NOT_STARTED: 'Not started',
+      NOT_SUBMITTED: 'Not submitted',
+      PAYMENT_PENDING: 'Payment pending',
+      PAYMENT_FAILED: 'Payment failed (demo)',
+      ISSUANCE_PENDING: 'Insurance issuance pending',
+      ISSUANCE_BLOCKED_PERMIT: 'Insurance issuance blocked by TeleTour decision',
+      PRE_REVIEW_DEMO: 'Pre-review (demo)',
+      SIMULATED_CONFIRMED: 'Insurer confirmed (demo)',
+      SIMULATED_DECLINED: 'Insurer declined (demo)',
+      SIMULATED_UNKNOWN: 'Insurer outcome unknown',
+      AWAITING_DECISION: 'Awaiting your decision',
+      QUOTE_ACCEPTED: 'Quote accepted',
+      PAID_AWAITING_INSURER: 'Paid · awaiting insurer',
+      INSURER_CONFIRMED_DEMO: 'Insurer confirmed (demo)',
+      NOT_RECORDED: 'Not recorded (older version)',
+    }[value] ?? value.replaceAll('_', ' ').toLowerCase(),
+  );
 export const money = (amount: number, currency: string) =>
   new Intl.NumberFormat('en', { style: 'currency', currency, maximumFractionDigits: 0 }).format(
     amount / 100,

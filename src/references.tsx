@@ -1,7 +1,8 @@
 import { useEffect, useState, type Ref } from 'react';
-import type { BorderReference, PlaceReference } from '../shared/contracts';
-import { Field } from './components';
+import type { BorderReference, DestinationPlace, PlaceReference } from '../shared/contracts';
+import { Field, useLanguage } from './components';
 
+import { t } from './i18n';
 type PlaceRow = { pid: number; name_lo: string; name_en: string; iso: string };
 type DistrictRow = { did: number; pid: number; name_lo: string; name_en: string };
 type VillageRow = { vid: number; did: number; name_lo: string; name_en: string };
@@ -42,33 +43,63 @@ export function useLaoReferences() {
   return { catalog, error };
 }
 
-const label = (row: { name_lo: string; name_en: string }) => `${row.name_lo} · ${row.name_en}`;
+// One language at a time: the toggle picks Lao or English names, never both together.
+const nameIn = (lang: 'en' | 'lo', row: { name_lo: string; name_en: string }) =>
+  lang === 'lo' ? row.name_lo : row.name_en;
 const selected = (row: { name_lo: string; name_en: string }, id: number) => ({
   id: String(id),
   lo: row.name_lo,
   en: row.name_en,
 });
 
+type PlacePickerBase = {
+  title: string;
+  catalog: Catalog | null;
+  error?: boolean;
+  required?: boolean;
+};
+// "district" level is the trip destination (province and district only); the default
+// "village" level is used for itinerary accommodation.
+export function PlacePicker(
+  props: PlacePickerBase & {
+    level: 'district';
+    value?: DestinationPlace;
+    onChange: (place: DestinationPlace | undefined) => void;
+  },
+): React.JSX.Element;
+export function PlacePicker(
+  props: PlacePickerBase & {
+    level?: 'village';
+    value?: PlaceReference;
+    onChange: (place: PlaceReference | undefined) => void;
+  },
+): React.JSX.Element;
 export function PlacePicker({
   title,
   catalog,
   error = false,
+  required = false,
+  level = 'village',
   value,
-  onChange,
-}: {
-  title: string;
-  catalog: Catalog | null;
-  error?: boolean;
-  value?: PlaceReference;
-  onChange: (place: PlaceReference | undefined) => void;
+  onChange: emit,
+}: PlacePickerBase & {
+  level?: 'district' | 'village';
+  value?: DestinationPlace;
+  onChange:
+    ((place: DestinationPlace | undefined) => void) | ((place: PlaceReference | undefined) => void);
 }) {
+  const onChange = emit as (place: DestinationPlace | undefined) => void;
+  const lang = useLanguage();
+  const lo = lang === 'lo';
+  const label = (row: { name_lo: string; name_en: string }) => nameIn(lang, row);
+  const districtLevel = level === 'district';
   const [provinceId, setProvinceId] = useState(value?.province.id ?? '');
   const [districtId, setDistrictId] = useState(value?.district.id ?? '');
   if (!catalog)
     return (
       <p className="muted">
-        {title}: {error ? 'place list unavailable' : 'place list loading'}; manual text remains
-        available.
+        {title}: {error ? t('place list unavailable') : t('place list loading')}
+        {districtLevel ? '.' : t('; manual text remains available.')}
       </p>
     );
   const provinces = catalog.places.provinces;
@@ -76,18 +107,22 @@ export function PlacePicker({
   const villages = catalog.places.villages.filter((row) => String(row.did) === districtId);
   return (
     <fieldset className="place-picker">
-      <legend>{title} · Lao administrative location</legend>
+      <legend>{districtLevel ? title : `${title} · Lao administrative location`}</legend>
       <div className="form-grid">
-        <Field label="Province / ແຂວງ">
+        <Field label={lo ? 'ແຂວງ' : 'Province'}>
           <select
+            lang={lang}
             value={provinceId}
+            required={required}
             onChange={(e) => {
               setProvinceId(e.target.value);
               setDistrictId('');
               onChange(undefined);
             }}
           >
-            <option value="">Manual / unknown</option>
+            <option value="">
+              {districtLevel ? (lo ? 'ເລືອກແຂວງ' : 'Select province') : t('Manual / unknown')}
+            </option>
             {provinces.map((row) => (
               <option key={row.pid} value={row.pid}>
                 {label(row)}
@@ -95,17 +130,28 @@ export function PlacePicker({
             ))}
           </select>
         </Field>
-        <Field label="District / ເມືອງ">
+        <Field label={lo ? 'ເມືອງ' : 'District'}>
           <select
+            lang={lang}
             value={districtId}
             disabled={!provinceId}
             required={!!provinceId}
             onChange={(e) => {
               setDistrictId(e.target.value);
-              onChange(undefined);
+              const province = provinces.find((row) => String(row.pid) === provinceId);
+              const district = districts.find((row) => String(row.did) === e.target.value);
+              onChange(
+                districtLevel && province && district
+                  ? {
+                      catalogVersion: catalog.places.version,
+                      province: selected(province, province.pid),
+                      district: selected(district, district.did),
+                    }
+                  : undefined,
+              );
             }}
           >
-            <option value="">Select district</option>
+            <option value="">{lo ? 'ເລືອກເມືອງ' : 'Select district'}</option>
             {districts.map((row) => (
               <option key={row.did} value={row.did}>
                 {label(row)}
@@ -113,38 +159,41 @@ export function PlacePicker({
             ))}
           </select>
         </Field>
-        <Field label="Village / ບ້ານ">
-          <select
-            value={value?.village.id ?? ''}
-            disabled={!districtId}
-            required={!!districtId}
-            onChange={(e) => {
-              const province = provinces.find((row) => String(row.pid) === provinceId);
-              const district = districts.find((row) => String(row.did) === districtId);
-              const village = villages.find((row) => String(row.vid) === e.target.value);
-              onChange(
-                province && district && village
-                  ? {
-                      catalogVersion: catalog.places.version,
-                      province: selected(province, province.pid),
-                      district: selected(district, district.did),
-                      village: selected(village, village.vid),
-                    }
-                  : undefined,
-              );
-            }}
-          >
-            <option value="">Select village</option>
-            {villages.map((row) => (
-              <option key={row.vid} value={row.vid}>
-                {label(row)}
-              </option>
-            ))}
-          </select>
-        </Field>
+        {!districtLevel && (
+          <Field label={lo ? 'ບ້ານ' : 'Village'}>
+            <select
+              lang={lang}
+              value={value?.village?.id ?? ''}
+              disabled={!districtId}
+              required={!!districtId}
+              onChange={(e) => {
+                const province = provinces.find((row) => String(row.pid) === provinceId);
+                const district = districts.find((row) => String(row.did) === districtId);
+                const village = villages.find((row) => String(row.vid) === e.target.value);
+                onChange(
+                  province && district && village
+                    ? {
+                        catalogVersion: catalog.places.version,
+                        province: selected(province, province.pid),
+                        district: selected(district, district.did),
+                        village: selected(village, village.vid),
+                      }
+                    : undefined,
+                );
+              }}
+            >
+              <option value="">{lo ? 'ເລືອກບ້ານ' : 'Select village'}</option>
+              {villages.map((row) => (
+                <option key={row.vid} value={row.vid}>
+                  {label(row)}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
       </div>
       <p className="fineprint">
-        Reference only. This selection does not confirm an official address or permit.
+        {t('Reference only. This selection does not confirm an official address or permit.')}
       </p>
     </fieldset>
   );
@@ -167,11 +216,13 @@ export function BorderPicker({
   inputRef?: Ref<HTMLInputElement>;
   required?: boolean;
 }) {
+  const lang = useLanguage();
   return (
     <div>
       {catalog && (
         <Field label={`${title} · Border of Access`}>
           <select
+            lang={lang}
             value={value?.id ?? ''}
             onChange={(e) => {
               const row = catalog.borders.checkpoints.find(
@@ -192,10 +243,10 @@ export function BorderPicker({
               );
             }}
           >
-            <option value="">Manual / unknown checkpoint</option>
+            <option value="">{t('Manual / unknown checkpoint')}</option>
             {catalog.borders.checkpoints.map((row) => (
               <option key={row.id} value={row.id}>
-                {label(row)} · {row.province_en}
+                {lang === 'lo' ? row.name_lo : `${row.name_en} · ${row.province_en}`}
               </option>
             ))}
           </select>
@@ -203,7 +254,7 @@ export function BorderPicker({
       )}
       <Field
         label={`${title} checkpoint detail`}
-        hint="Planned access point only; not an actual border crossing or visa decision."
+        hint={t('Planned access point only; not an actual border crossing or visa decision.')}
       >
         <input
           ref={inputRef}

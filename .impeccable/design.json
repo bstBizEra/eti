@@ -1,0 +1,146 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-06T19:34:22.2576554+00:00",
+  "title": "Design System: eTravel Insurance",
+  "extensions": {
+    "colorMeta": {
+      "primary": {
+        "role": "primary",
+        "displayName": "Deep Teal",
+        "tonalRamp": [
+          "oklch(15% 0.04 170)",
+          "oklch(26% 0.04 170)",
+          "oklch(38% 0.04 170)",
+          "oklch(49% 0.04 170)",
+          "oklch(61% 0.04 170)",
+          "oklch(72% 0.04 170)",
+          "oklch(84% 0.04 170)",
+          "oklch(95% 0.04 170)"
+        ]
+      }
+    },
+    "shadows": [
+      {
+        "name": "primary-action",
+        "value": "0 3px 7px #073e3b0d",
+        "purpose": "Small structural lift on the primary action."
+      },
+      {
+        "name": "welcome-card",
+        "value": "0 15px 50px #263d2910",
+        "purpose": "Soft separation on the existing welcome card."
+      }
+    ],
+    "motion": [
+      {
+        "name": "button-state",
+        "value": "background 0.15s, box-shadow 0.15s",
+        "purpose": "Existing button feedback; disabled under reduced-motion preference."
+      },
+      {
+        "name": "field-state",
+        "value": "border 0.15s",
+        "purpose": "Existing field border feedback; disabled under reduced-motion preference."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "wide-min",
+        "value": "1450px"
+      },
+      {
+        "name": "compact-max",
+        "value": "1150px"
+      },
+      {
+        "name": "top-navigation-max",
+        "value": "900px"
+      },
+      {
+        "name": "phone-max",
+        "value": "680px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The main task action.",
+      "html": "<button class=\"ds-primary\">Continue</button>",
+      "css": ".ds-primary{font:600 13px 'Inter Variable','Noto Sans Lao',system-ui,sans-serif;background:var(--brand,#086b58);color:white;border:1px solid transparent;border-radius:8px;min-height:44px;padding:11px 17px;box-shadow:0 3px 7px #073e3b0d;cursor:pointer;transition:background .15s,box-shadow .15s}.ds-primary:hover:not(:disabled){background:#075541}.ds-primary:focus-visible{outline:3px solid #087365;outline-offset:3px}.ds-primary:disabled{opacity:.55;cursor:wait}@media(prefers-reduced-motion:reduce){.ds-primary{transition:none}}"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "An alternative task action.",
+      "html": "<button class=\"ds-secondary\">Back</button>",
+      "css": ".ds-secondary{font:600 13px 'Inter Variable','Noto Sans Lao',system-ui,sans-serif;background:white;color:#28594c;border:1px solid #d1ded7;border-radius:8px;min-height:44px;padding:11px 17px;cursor:pointer;transition:background .15s}.ds-secondary:hover:not(:disabled){background:#f1f8f3}.ds-secondary:focus-visible{outline:3px solid #087365;outline-offset:3px}.ds-secondary:disabled{opacity:.55;cursor:wait}@media(prefers-reduced-motion:reduce){.ds-secondary{transition:none}}"
+    },
+    {
+      "name": "Labelled Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "A visible label and editable value.",
+      "html": "<label class=\"ds-field\">Display name<input class=\"ds-input\" type=\"text\" value=\"Synthetic traveller\"></label>",
+      "css": ".ds-field{display:flex;flex-direction:column;gap:7px;font:600 12px 'Inter Variable','Noto Sans Lao',system-ui,sans-serif;color:#3e5750}.ds-input{font:400 13px 'Inter Variable','Noto Sans Lao',system-ui,sans-serif;color:#263d3b;background:white;border:1px solid #d5dfd8;border-radius:7px;padding:11px 12px;min-height:43px;max-width:100%;transition:border .15s}.ds-input:focus{border-color:#3b8a71}.ds-input:focus-visible{outline:3px solid #087365;outline-offset:3px}@media(prefers-reduced-motion:reduce){.ds-input{transition:none}}"
+    },
+    {
+      "name": "Workspace Navigation",
+      "kind": "nav",
+      "description": "The current workspace destination.",
+      "html": "<nav aria-label=\"Preview workspace\"><a class=\"ds-nav\" href=\"#overview\" aria-current=\"page\">Overview</a></nav>",
+      "css": ".ds-nav{display:flex;align-items:center;gap:12px;min-height:46px;padding:13px 14px;border-radius:7px;font:550 13px 'Inter Variable','Noto Sans Lao',system-ui,sans-serif;color:var(--muted,#455a50);text-decoration:none}.ds-nav[aria-current=page]{background:#e6f0e8;color:#155940}.ds-nav:focus-visible{outline:3px solid #087365;outline-offset:3px}"
+    },
+    {
+      "name": "Pending Badge",
+      "kind": "chip",
+      "description": "A named pending state, never color alone.",
+      "html": "<span class=\"ds-badge\"><span aria-hidden=\"true\"></span>Payment pending</span>",
+      "css": ".ds-badge{display:inline-flex;align-items:center;gap:6px;border-radius:6px;white-space:nowrap;padding:5px 9px;font:650 11px 'Inter Variable','Noto Sans Lao',system-ui,sans-serif;color:#8a5b14;background:#fff4d9}.ds-badge>span{width:5px;height:5px;border-radius:50%;background:currentColor}"
+    },
+    {
+      "name": "Verification Card",
+      "kind": "card",
+      "description": "One independent traveller status result.",
+      "html": "<section class=\"ds-card\"><h2>Insurance status</h2><p>Local synthetic insurance</p></section>",
+      "css": ".ds-card{display:flex;flex-direction:column;align-items:flex-start;gap:12px;border:1px solid var(--border,#d6dee2);border-radius:12px;padding:18px;overflow-wrap:anywhere;font-family:'Inter Variable','Noto Sans Lao',system-ui,sans-serif;color:#223a3a}.ds-card h2{font-size:20px;font-weight:650;line-height:1.4;margin:0 0 14px;letter-spacing:-.5px}.ds-card p{color:var(--muted,#455a50);font-size:14px;line-height:1.75;margin:0}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Clear Travel Desk",
+    "overview": "A calm, precise and welcoming workspace for following a travel application. Gently layered, restrained and dependable: mostly flat bordered cards, small structural shadows and clear buttons and inputs. The user confirmed this descriptive language on 7 November 2026; it records the incumbent interface rather than prescribing a redesign.",
+    "keyCharacteristics": [
+      "Deep teal actions with soft mint highlights.",
+      "Quiet neutral canvas and white working surfaces.",
+      "Compact labelled controls and explicit status text.",
+      "Responsive task navigation and Lao-capable typography."
+    ],
+    "rules": [
+      {
+        "name": "The Separate Status Rule",
+        "body": "Never collapse insurance and group TeleTour results into one green approval signal.",
+        "section": "colors"
+      },
+      {
+        "name": "The Visible Name Rule",
+        "body": "Accessible control names must include their visible wording.",
+        "section": "components"
+      }
+    ],
+    "dos": [
+      "Do reuse existing components and semantic tokens before adding new UI primitives.",
+      "Do preserve labels, visible focus and responsive reading order.",
+      "Do keep demonstration and pending-authority notices visible alongside status.",
+      "Do honor reduced motion; the current reduced-motion rule disables transitions and smooth scrolling."
+    ],
+    "donts": [
+      "Don't substitute proposed document colors for current CSS without an approved visual change.",
+      "Don't use color alone to imply approval, coverage or payment settlement.",
+      "Don't describe the partial Lao navigation preview as a fully translated product.",
+      "Don't treat detector output as a substitute for the project's rendered accessibility checks."
+    ]
+  }
+}

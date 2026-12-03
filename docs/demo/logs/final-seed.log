@@ -1,0 +1,10 @@
+﻿Backup written: .local\backups\etravel-before-reset-20261126-112040.dump
+┌─────────┬─────────┬──────────────────────────────────┬────────────────────┬──────────────────────────────────────────────────────────────────┐
+│ (index) │ account │ trip                             │ reference          │ state                                                            │
+├─────────┼─────────┼──────────────────────────────────┼────────────────────┼──────────────────────────────────────────────────────────────────┤
+│ 0       │ 'Mali'  │ 'Individual · Luang Prabang'     │ 'ET-2026-8D4DC9A8' │ 'Demo complete · workflow record (QR is group-only)'             │
+│ 1       │ 'Sone'  │ 'Group · Vientiane – Vang Vieng' │ 'ET-2026-BD898E06' │ 'Paid · TeleTour awaiting tourism review (Noy)'                  │
+│ 2       │ 'Sone'  │ 'Group · Luang Prabang heritage' │ 'ET-2026-B28FA38C' │ 'Approved by tourism + security · demo bound · QR per traveller' │
+│ 3       │ 'Sone'  │ 'Group · Champasak'              │ 'ET-2026-C408E945' │ 'Tourism approved · awaiting security review (Kham)'             │
+└─────────┴─────────┴──────────────────────────────────┴────────────────────┴──────────────────────────────────────────────────────────────────┘
+Synthetic demonstration cases created. No real coverage, payment or permit exists.

@@ -3,8 +3,8 @@ import { resolve } from 'node:path';
 import type {
   Application,
   BorderReference,
+  DestinationPlace,
   FieldError,
-  PlaceReference,
 } from '../shared/contracts.js';
 
 const referenceDir =
@@ -30,23 +30,27 @@ const borders = read('border-access.json') as {
   }[];
 };
 
-function validPlace(value: PlaceReference) {
+function validPlace(value: DestinationPlace, requireVillage: boolean) {
   const province = places.provinces.find((row) => String(row.pid) === value.province.id);
   const district = places.districts.find((row) => String(row.did) === value.district.id);
-  const village = places.villages.find((row) => String(row.vid) === value.village.id);
-  return (
+  const districtOk =
     value.catalogVersion === places.version &&
     !!province &&
     !!district &&
-    !!village &&
     district.pid === province.pid &&
-    village.did === district.did &&
     province.name_lo === value.province.lo &&
     province.name_en === value.province.en &&
     district.name_lo === value.district.lo &&
-    district.name_en === value.district.en &&
-    village.name_lo === value.village.lo &&
-    village.name_en === value.village.en
+    district.name_en === value.district.en;
+  if (!value.village) return districtOk && !requireVillage;
+  const chosen = value.village;
+  const village = places.villages.find((row) => String(row.vid) === chosen.id);
+  return (
+    districtOk &&
+    !!village &&
+    village.did === district!.did &&
+    village.name_lo === chosen.lo &&
+    village.name_en === chosen.en
   );
 }
 
@@ -65,10 +69,10 @@ function validBorder(value: BorderReference, text: string | undefined) {
 
 export function referenceErrors(p: Application, tour: boolean): FieldError[] {
   const errors: FieldError[] = [];
-  if (p.destinationPlace && !validPlace(p.destinationPlace))
+  if (p.destinationPlace && !validPlace(p.destinationPlace, false))
     errors.push({
       path: 'destinationPlace',
-      message: 'Select a current province, district and village, or use manual destination text.',
+      message: 'Select a current destination province and district.',
     });
   for (const [key, text] of [
     ['entryBorder', p.entryPoint],
@@ -83,7 +87,7 @@ export function referenceErrors(p: Application, tour: boolean): FieldError[] {
   }
   if (tour) {
     p.itinerary.forEach((day, index) => {
-      if (day.stayPlace && !validPlace(day.stayPlace))
+      if (day.stayPlace && !validPlace(day.stayPlace, true))
         errors.push({
           path: `itinerary.${index}.stayPlace`,
           message:

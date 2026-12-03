@@ -47,8 +47,10 @@ test('upgraded legacy group can complete the browser demonstration bind', async 
     await page.getByRole('button', { name: 'Find assigned case' }).click();
     await expect(page.getByText(/^1 assigned versions · page 1, 1 shown\./)).toBeVisible();
     await page.getByRole('button').filter({ hasText: c.reference }).click();
+    await page.getByRole('radio', { name: /^Approve demonstration/ }).check();
     await page.getByLabel('Reason', { exact: true }).fill('Legacy synthetic review approved');
-    await page.getByRole('button', { name: 'Record immutable decision' }).click();
+    await page.getByRole('button', { name: 'Review decision' }).click();
+    await page.getByRole('button', { name: /^Record decision for version/ }).click();
     await expect(
       page.getByText('An immutable decision has been recorded for this stage.'),
     ).toBeVisible();
@@ -72,7 +74,14 @@ test('upgraded legacy group can complete the browser demonstration bind', async 
   expect(beforeBind.tour).toBeNull();
   await expect(page.getByRole('button', { name: 'Run demonstration bind' })).toBeVisible();
   await page.getByRole('button', { name: 'Run demonstration bind' }).click();
-  await expect(page.getByText('Demo complete', { exact: true })).toBeVisible();
+  await expect(
+    page.locator('.page-heading').getByText('Demo complete', { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page
+      .getByRole('region', { name: 'Where each part stands' })
+      .getByText('Insurer confirmed (demo)', { exact: true }),
+  ).toBeVisible();
   const completed = await (await page.request.get(`/api/v1/cases/${c.id}`)).json();
   expect(completed.verification).toHaveLength(1);
   const currentMe = await (await page.request.get('/api/v1/me')).json();

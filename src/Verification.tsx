@@ -3,6 +3,7 @@ import { ShieldCheck } from 'lucide-react';
 import { api, ApiError, type Me } from './lib';
 import { Badge, PageHeading } from './components';
 
+import { t } from './i18n';
 type Result = {
   insurance: { status: string; source: string; lastCheckedAt: string };
   teletour: { status: string; source: string; lastCheckedAt: string };
@@ -28,12 +29,12 @@ export function Verification({ token, me }: { token: string; me: Me }) {
   return (
     <>
       <a className="back-link" href="#applications">
-        Back to applications
+        {t('Back to applications')}
       </a>
       <PageHeading
-        eyebrow="LOCAL DEMONSTRATION"
-        title="Traveller verification"
-        subtitle="Two independent statuses for one traveller QR"
+        eyebrow={t('LOCAL DEMONSTRATION')}
+        title={t('Traveller verification')}
+        subtitle={t('Two independent statuses for one traveller QR')}
       />
       {error && (
         <div className="panel" role="alert">
@@ -42,29 +43,29 @@ export function Verification({ token, me }: { token: string; me: Me }) {
       )}
       {!result && !error && (
         <div className="panel" role="status">
-          Checking this reference…
+          {t('Checking this reference…')}
         </div>
       )}
       {result && (
         <>
           <div className="notice" role="status">
             <ShieldCheck size={20} />
-            <strong>No real coverage or permit</strong>
+            <strong>{t('No real coverage or permit')}</strong>
             <span>
-              This local demonstration cannot verify an insurer policy or government permit.
+              {t('This local demonstration cannot verify an insurer policy or government permit.')}
             </span>
           </div>
           <div className="verification-grid">
             {(['insurance', 'teletour'] as const).map((key) => (
               <section className="panel" key={key}>
                 <span className="eyebrow">
-                  {key === 'insurance' ? 'INSURANCE' : 'TELETOUR CONTRACT'}
+                  {key === 'insurance' ? t('INSURANCE') : t('TELETOUR CONTRACT')}
                 </span>
-                <h2>{key === 'insurance' ? 'Insurance status' : 'TeleTour status'}</h2>
+                <h2>{key === 'insurance' ? t('Insurance status') : t('TeleTour status')}</h2>
                 <Badge value={result[key].status} />
                 <p>{result[key].source}</p>
                 <p className="muted">
-                  Checked {new Date(result[key].lastCheckedAt).toLocaleString()}
+                  {t('Checked')} {new Date(result[key].lastCheckedAt).toLocaleString()}
                 </p>
               </section>
             ))}

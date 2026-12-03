@@ -1,14 +1,75 @@
-import { useId, cloneElement, isValidElement, type ReactElement, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useId,
+  cloneElement,
+  isValidElement,
+  type ReactElement,
+  type ReactNode,
+  type SelectHTMLAttributes,
+} from 'react';
 import { PlaneTakeoff, AlertCircle } from 'lucide-react';
 import { label, ApiError } from './lib';
+import { COMMON_COUNTRIES, countries, countryName } from './countries';
+import { t } from './i18n';
+// Finished demonstration outcomes are never shown as success: they create no coverage or approval.
+const demoOutcomes = new Set([
+  'DEMO_COMPLETE',
+  'DEMO_APPROVED',
+  'SIMULATED_CONFIRMED',
+  'SIMULATED_SUCCEEDED',
+]);
+const badgeTone = (value: string) =>
+  value === 'DRAFT'
+    ? 'neutral'
+    : value.includes('REJECT') || value.includes('DECLINED') || value.includes('FAILED')
+      ? 'danger'
+      : demoOutcomes.has(value)
+        ? 'demo'
+        : value.includes('COMPLETE') || value.includes('APPROVED')
+          ? 'success'
+          : 'pending';
 export function Badge({ value }: { value: string }) {
   return (
-    <span
-      className={`badge ${value === 'DRAFT' ? 'neutral' : value.includes('REJECT') || value.includes('DECLINED') || value.includes('FAILED') ? 'danger' : value.includes('COMPLETE') || value.includes('APPROVED') ? 'success' : 'pending'}`}
-    >
+    <span className={`badge ${badgeTone(value)}`}>
       <span />
       {label(value)}
     </span>
+  );
+}
+/** The language chosen with the header toggle. Text shows in this one language, not both. */
+export const LanguageContext = createContext<'en' | 'lo'>('en');
+export const useLanguage = () => useContext(LanguageContext);
+/** Nationality as a country list (ISO two-letter codes). Neighbouring countries are listed first. */
+export function CountrySelect({
+  value,
+  onChange,
+  ...rest
+}: Omit<SelectHTMLAttributes<HTMLSelectElement>, 'onChange' | 'value'> & {
+  value: string;
+  onChange: (code: string) => void;
+}) {
+  const all = countries();
+  const known = all.some((c) => c.code === value);
+  return (
+    <select {...rest} value={value} onChange={(e) => onChange(e.target.value)}>
+      <option value="">{t('Select a country')}</option>
+      {value && !known && <option value={value}>{value}</option>}
+      <optgroup label={t('Neighbouring countries')}>
+        {COMMON_COUNTRIES.map((code) => (
+          <option key={code} value={code}>
+            {countryName(code)} ({code})
+          </option>
+        ))}
+      </optgroup>
+      <optgroup label={t('All countries')}>
+        {all.map((c) => (
+          <option key={c.code} value={c.code}>
+            {c.name} ({c.code})
+          </option>
+        ))}
+      </optgroup>
+    </select>
   );
 }
 export function Field({
@@ -43,16 +104,27 @@ export function Field({
 }
 export function Brand() {
   return (
-    <a href="#overview" className="brand" aria-label="eTravel home">
+    <a href="#overview" className="brand" aria-label={t('eTravel Insurance home')}>
       <span className="brand-icon">
         <PlaneTakeoff size={23} />
       </span>
       <span>
-        eTravel<span className="brand-sub">INSURANCE</span>
+        eTravel <span className="brand-sub">{t('INSURANCE')}</span>
       </span>
     </a>
   );
 }
+const fieldName = (path: string) =>
+  path
+    .replace(/^(tour\.)?payload\./, '')
+    .replace(/(^|\.)([a-zA-Z]+)\.(\d+)(?=\.|$)/g, (_, dot: string, list: string, index: string) => {
+      const singular = list.replace(/ies$/, 'y').replace(/s$/, '');
+      return `${dot}${singular} ${Number(index) + 1}`;
+    })
+    .split('.')
+    .map((part) => part.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase())
+    .map((part, i) => (i === 0 ? part.charAt(0).toUpperCase() + part.slice(1) : part))
+    .join(' · ');
 export function ErrorBox({ error, clear }: { error: ApiError | null; clear: () => void }) {
   return error ? (
     <div className="error-banner" role="alert">
@@ -63,13 +135,14 @@ export function ErrorBox({ error, clear }: { error: ApiError | null; clear: () =
           <ul>
             {error.fields.slice(0, 8).map((e, i) => (
               <li key={i}>
-                {e.path}: {e.message}
+                {e.path ? `${fieldName(e.path)}: ` : ''}
+                {e.message}
               </li>
             ))}
           </ul>
         )}
       </div>
-      <button className="icon-button" onClick={clear} aria-label="Dismiss error">
+      <button className="icon-button" onClick={clear} aria-label={t('Dismiss error')}>
         ×
       </button>
     </div>

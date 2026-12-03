@@ -1,4 +1,5 @@
 import { products, insurers, priceFor } from '../shared/products.js';
+import { insuranceStage, type InsuranceStage } from '../shared/insuranceStage.js';
 import { randomUUID, randomBytes, createHmac, timingSafeEqual } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
@@ -53,6 +54,8 @@ type Snapshot = {
   reference: string;
   version: number;
   profile: { tenantId: string; kind: 'personal' | 'company'; ownerId: string; version: number };
+  /** TeleTour only: the group's insurance stage when this version was submitted. */
+  insuranceAtSubmission?: InsuranceStage;
 };
 const sharedTrip = (p: Application) => ({
   kind: p.kind,
@@ -628,7 +631,14 @@ export class Platform {
   }
   async create(ctx: Context, input: unknown) {
     roles(ctx, ['customer', 'preparer', 'submitter']);
-    const p = applicationSchema.parse(input);
+    // A group draft may start before its destination is entered; saving and submitting still require one.
+    const p = (
+      (input as { kind?: unknown } | null)?.kind === 'group'
+        ? applicationSchema.extend({
+            destination: applicationSchema.shape.destination.or(z.literal('')).default(''),
+          })
+        : applicationSchema
+    ).parse(input);
     if (ctx.role === 'customer' && p.kind !== 'individual')
       fail(403, 'ROLE_DENIED', 'Use an operator workspace for group tours.');
     if (ctx.role !== 'customer' && p.kind !== 'group')
@@ -966,7 +976,7 @@ export class Platform {
         }
         const financial = (
           await db.query(
-            "SELECT EXISTS(SELECT 1 FROM payments p JOIN quotes q ON q.id=p.quote_id WHERE q.snapshot_id=$1 AND p.status='SIMULATED_SUCCEEDED') AS paid, EXISTS(SELECT 1 FROM bind_attempts b JOIN quotes q ON q.id=b.quote_id WHERE q.snapshot_id=$1 AND b.status='SIMULATED_CONFIRMED') AS bound",
+            "SELECT EXISTS(SELECT 1 FROM payments p JOIN quotes q ON q.id=p.quote_id WHERE q.snapshot_id=$1 AND p.status='SIMULATED_SUCCEEDED') AS paid, EXISTS(SELECT 1 FROM bind_attempts b JOIN quotes q ON q.id=b.quote_id WHERE q.snapshot_id=$1 AND b.status='SIMULATED_CONFIRMED') AS bound, EXISTS(SELECT 1 FROM quotes q WHERE q.snapshot_id=$1 AND q.accepted_at IS NOT NULL) AS quote_accepted",
             [row.current_snapshot],
           )
         ).rows[0];
@@ -987,6 +997,11 @@ export class Platform {
             application: body.payload,
             reference: row.reference,
             version,
+            insuranceAtSubmission: insuranceStage({
+              quoteAccepted: financial.quote_accepted,
+              paid: financial.paid,
+              bound: financial.bound,
+            }),
             profile: insurance?.profile ?? {
               tenantId: row.tenant_id,
               kind: 'company',
@@ -1165,6 +1180,7 @@ export class Platform {
         stage: row.stage,
         payload: reviewerProjection(p.application),
         snapshotHash: row.snapshot_hash,
+        insuranceAtSubmission: p.insuranceAtSubmission ?? null,
         decisions,
       });
     }

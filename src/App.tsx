@@ -21,13 +21,14 @@ import {
 } from 'lucide-react';
 import type { CaseDetail, CaseSummary, InsurerTask } from '../shared/contracts';
 import { api, ApiError, type Me, type Actor, type ReviewPage, type CasePage } from './lib';
-import { Brand, ErrorBox, PageHeading } from './components';
+import { Brand, ErrorBox, PageHeading, LanguageContext } from './components';
 import { Overview, ApplicationList } from './Overview';
 import { NewApplication, ApplicationDetail, TourDetail } from './Applications';
 import { ReviewWorkspace } from './Reviews';
 import { ProfileEditor } from './Profile';
 import { Verification } from './Verification';
 import { InsurerWorkspace } from './Insurer';
+import { setLang, t } from './i18n';
 function useRoute() {
   const [route, setRoute] = useState(location.hash.slice(1) || 'overview');
   useEffect(() => {
@@ -66,7 +67,22 @@ export function App() {
       failed?: boolean;
     } | null>(null),
     [revision, setRevision] = useState(0),
-    [lao, setLao] = useState(false);
+    [lao, setLao] = useState(() => {
+      try {
+        return localStorage.getItem('etravel.lang') === 'lo';
+      } catch {
+        return false;
+      }
+    });
+  // Set before children render so t() and label() use the chosen language this pass.
+  setLang(lao ? 'lo' : 'en');
+  useEffect(() => {
+    try {
+      localStorage.setItem('etravel.lang', lao ? 'lo' : 'en');
+    } catch {
+      // Private windows may block storage; the choice then lasts for this visit.
+    }
+  }, [lao]);
   const workspaceKey = me ? `${me.userId}:${me.tenantId}:${me.role}` : '';
   const casePage = casePageState?.key === workspaceKey ? casePageState : null;
   const tourPage = tourPageState?.key === workspaceKey ? tourPageState : null;
@@ -235,7 +251,7 @@ export function App() {
   if (loading)
     return (
       <div className="initial-loading" role="status">
-        Opening your travel workspace…
+        {t('Opening your travel workspace…')}
       </div>
     );
   if (!me)
@@ -243,29 +259,30 @@ export function App() {
       <div className="welcome">
         <div className="welcome-top">
           <Brand />
-          <span className="eyebrow">TRAVEL WITH CLARITY</span>
+          <span className="eyebrow">{t('TRAVEL WITH CLARITY')}</span>
         </div>
         <main className="welcome-grid">
           <section>
-            <span className="eyebrow">A BETTER WAY TO BEGIN</span>
+            <span className="eyebrow">{t('A BETTER WAY TO BEGIN')}</span>
             <h1>
-              Your journey.
+              {t('Your journey.')}
               <br />
-              Everything in view.
+              {t('Everything in view.')}
             </h1>
             <p>
-              Plan your trip, bring your group together, and follow every step of your insurance
-              application in one place.
+              {t(
+                'Plan your trip, bring your group together, and follow every step of your insurance application in one place.',
+              )}
             </p>
             <div className="welcome-points">
               <span>
-                <ShieldCheck /> Clear application status
+                <ShieldCheck /> {t('Clear application status')}
               </span>
               <span>
-                <UsersRound /> Individual & group travel
+                <UsersRound /> {t('Individual & group travel')}
               </span>
               <span>
-                <Globe2 /> Made for journeys across Laos
+                <Globe2 /> {t('Made for journeys across Laos')}
               </span>
             </div>
           </section>
@@ -273,33 +290,34 @@ export function App() {
             <span className="small-icon">
               <Compass />
             </span>
-            <h2>Welcome to eTravel</h2>
-            <p>Sign in to your travel workspace.</p>
+            <h2>{t('Welcome to eTravel')}</h2>
+            <p>{t('Sign in to your travel workspace.')}</p>
             <ErrorBox error={error} clear={() => setError(null)} />
             {error?.status === 403 && (
               <button className="button secondary" onClick={() => void logout()}>
-                Sign out
+                {t('Sign out')}
               </button>
             )}
             {actors.length ? (
               <>
                 <div className="notice">
-                  <strong>Local demonstration</strong>
+                  <strong>{t('Local demonstration')}</strong>
                   <span>
-                    Use synthetic data only. No payments, official approvals, or insurance coverage
-                    are created.
+                    {t(
+                      'Use synthetic data only. No payments, official approvals, or insurance coverage are created.',
+                    )}
                   </span>
                 </div>
                 <label className="field">
-                  <span>Choose a demonstration account</span>
+                  <span>{t('Choose a demonstration account')}</span>
                   <select
-                    aria-label="Demonstration account"
+                    aria-label={t('Demonstration account')}
                     defaultValue=""
                     onChange={(e) => void login(e.target.value)}
                     disabled={busy}
                   >
                     <option value="" disabled>
-                      Select a workspace
+                      {t('Select a workspace')}
                     </option>
                     {actors.map((a) => (
                       <option key={a.id} value={a.id}>
@@ -311,16 +329,17 @@ export function App() {
               </>
             ) : (
               <a className="button primary full" href="/api/v1/auth/login">
-                Continue with secure sign-in <ArrowUpRight size={18} />
+                {t('Continue with secure sign-in')} <ArrowUpRight size={18} />
               </a>
             )}
             <p className="fineprint">
-              <LockKeyhole size={14} /> Your account permissions control access to each workspace.
+              <LockKeyhole size={14} />{' '}
+              {t('Your account permissions control access to each workspace.')}
             </p>
           </section>
         </main>
         <footer className="welcome-footer">
-          eTravel Insurance <span>Thoughtful travel starts with clear information.</span>
+          eTravel Insurance <span>{t('Thoughtful travel starts with clear information.')}</span>
         </footer>
       </div>
     );
@@ -349,430 +368,435 @@ export function App() {
   };
   const servicePage = Object.hasOwn(servicePages, route) ? servicePages[route] : null;
   const nav = insurer
-    ? [{ id: 'overview', name: 'Insurer queue', icon: BriefcaseBusiness }]
+    ? [{ id: 'overview', name: t('Insurer queue'), icon: BriefcaseBusiness }]
     : reviewer
       ? [
-          { id: 'overview', name: lao ? 'ພາບລວມ' : 'Overview', icon: LayoutDashboard },
-          { id: 'reviews', name: lao ? 'ການທົບທວນ' : 'Review queue', icon: ListChecks },
+          { id: 'overview', name: t('Overview'), icon: LayoutDashboard },
+          { id: 'reviews', name: t('Review queue'), icon: ListChecks },
         ]
       : [
-          { id: 'overview', name: lao ? 'ພາບລວມ' : 'Overview', icon: LayoutDashboard },
+          { id: 'overview', name: t('Overview'), icon: LayoutDashboard },
           {
             id: 'applications',
-            name: lao ? 'ໃບສະໝັກ' : 'Insure Application',
+            name: t('Insure Application'),
             icon: BriefcaseBusiness,
           },
           ...(groupOperator
-            ? [{ id: 'tele-tour', name: 'Tele Tour Contract', icon: UsersRound }]
+            ? [{ id: 'tele-tour', name: t('Tele Tour Contract'), icon: UsersRound }]
             : []),
-          { id: 'refund', name: 'Refund', icon: RotateCcw },
-          { id: 'claim', name: 'Claim', icon: ClipboardPlus },
+          { id: 'refund', name: t('Refund'), icon: RotateCcw },
+          { id: 'claim', name: t('Claim'), icon: ClipboardPlus },
           { id: 'sos', name: 'SOS', icon: Siren },
-          { id: 'hospitals', name: 'Hospital Directory', icon: Hospital },
-          { id: 'settings', name: 'Settings', icon: Settings },
+          { id: 'hospitals', name: t('Hospital Directory'), icon: Hospital },
+          { id: 'settings', name: t('Settings'), icon: Settings },
         ];
   return (
-    <div className="shell">
-      <a className="skip-link" href="#main-content">
-        Skip to content
-      </a>
-      <aside className="sidebar">
-        <Brand />
-        <div className="workspace-label">YOUR WORKSPACE</div>
-        <nav aria-label="Workspace navigation">
-          {nav.map((n) => {
-            const active =
-              route === n.id ||
-              (n.id === 'settings' && route === 'profile') ||
-              (n.id === 'applications' && (route === 'new' || route.startsWith('case/'))) ||
-              (n.id === 'tele-tour' && (route === 'new/tour' || route.startsWith('tour/')));
-            return (
-              <a
-                key={n.id}
-                href={'#' + n.id}
-                className={active ? 'active' : ''}
-                aria-current={active ? 'page' : undefined}
-                onFocus={(event) =>
-                  event.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-                }
-              >
-                <n.icon size={20} />
-                <span
-                  lang={lao && ['overview', 'applications', 'reviews'].includes(n.id) ? 'lo' : 'en'}
+    <LanguageContext.Provider value={lao ? 'lo' : 'en'}>
+      <div className="shell" lang={lao ? 'lo' : 'en'}>
+        <a className="skip-link" href="#main-content">
+          {t('Skip to content')}
+        </a>
+        <aside className="sidebar">
+          <Brand />
+          <div className="workspace-label">{t('YOUR WORKSPACE')}</div>
+          <nav aria-label={t('Workspace navigation')}>
+            {nav.map((n) => {
+              const active =
+                route === n.id ||
+                (n.id === 'settings' && route === 'profile') ||
+                (n.id === 'applications' && (route === 'new' || route.startsWith('case/'))) ||
+                (n.id === 'tele-tour' && (route === 'new/tour' || route.startsWith('tour/')));
+              return (
+                <a
+                  key={n.id}
+                  href={'#' + n.id}
+                  className={active ? 'active' : ''}
+                  aria-current={active ? 'page' : undefined}
+                  onFocus={(event) =>
+                    event.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+                  }
                 >
-                  {n.name}
-                </span>
-                {n.id === 'applications' && (
-                  <span className="nav-count">{casePage?.total ?? cases.length}</span>
+                  <n.icon size={20} />
+                  <span lang={lao ? 'lo' : 'en'}>{n.name}</span>
+                  {n.id === 'applications' && (
+                    <span className="nav-count">{casePage?.total ?? cases.length}</span>
+                  )}
+                </a>
+              );
+            })}
+          </nav>
+          <div className="sidebar-bottom">
+            <div className="support-card">
+              <Headphones size={24} />
+              <strong>{t('A little guidance?')}</strong>
+              <p>
+                {t(
+                  'For emergencies, contact local emergency services. Claims need verified insurer details.',
                 )}
-              </a>
-            );
-          })}
-        </nav>
-        <div className="sidebar-bottom">
-          <div className="support-card">
-            <Headphones size={24} />
-            <strong>A little guidance?</strong>
-            <p>
-              For emergencies, contact local emergency services. Claims need verified insurer
-              details.
-            </p>
-          </div>
-          <div className="profile">
-            <span className="avatar">{me.name[0]}</span>
-            <div>
-              <strong>{me.name.split(' · ')[0]}</strong>
-              <small>{me.memberships.find((m) => m.id === me.tenantId)?.name}</small>
+              </p>
+            </div>
+            <div className="profile">
+              <span className="avatar">{me.name[0]}</span>
+              <div>
+                <strong>{me.name.split(' · ')[0]}</strong>
+                <small>{me.memberships.find((m) => m.id === me.tenantId)?.name}</small>
+              </div>
             </div>
           </div>
-        </div>
-      </aside>
-      <div className="main-wrap">
-        <header className="topbar">
-          <div>
-            <span className="breadcrumb">Workspace</span>
-            <ChevronRight size={14} />
-            <strong>
-              {insurer ? 'Insurer portal' : reviewer ? 'Officer portal' : 'Travel desk'}
-            </strong>
-          </div>
-          <div className="top-actions">
-            <button
-              className="icon-button"
-              aria-label="Sign out"
-              disabled={busy}
-              onClick={() => void logout()}
-            >
-              <LogOut size={18} />
-            </button>
-            <button
-              className="language-button"
-              aria-label="Toggle Lao navigation preview"
-              aria-pressed={lao}
-              title="Lao navigation preview; forms remain in English"
-              onClick={() => setLao(!lao)}
-            >
-              <Globe2 size={16} />
-              <span lang={lao ? 'en' : 'lo'}>{lao ? 'English' : 'ພາສາລາວ'}</span>
-            </button>
-            {me.memberships.length > 1 && (
-              <select
-                className="account-switch"
-                aria-label="Workspace"
-                value={me.tenantId}
+        </aside>
+        <div className="main-wrap">
+          <header className="topbar">
+            <div>
+              <span className="breadcrumb">{t('Workspace')}</span>
+              <ChevronRight size={14} />
+              <strong>
+                {insurer ? t('Insurer portal') : reviewer ? t('Officer portal') : t('Travel desk')}
+              </strong>
+            </div>
+            <div className="top-actions">
+              <button
+                className="icon-button"
+                aria-label={t('Sign out')}
                 disabled={busy}
-                onChange={(e) => {
-                  const tenantId = e.target.value;
-                  void act(async () => {
-                    const user = await api<Me>('/me', { ...me, tenantId });
-                    setCases([]);
-                    setCasePage(null);
-                    setTourPage(null);
-                    setReviewPage(null);
-                    setReviewStatus('all');
-                    setReviewReference('');
-                    setReviewHistory([null]);
-                    setInsurerQueue(null);
-                    setDetail(null);
-                    setMe(user);
-                    location.hash = 'overview';
-                  });
-                }}
+                onClick={() => void logout()}
               >
-                {me.memberships.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name} · {m.role}
-                  </option>
-                ))}
-              </select>
-            )}
-            {actors.length > 0 && (
-              <select
-                className="account-switch"
-                aria-label="Switch demonstration account"
-                value={me.userId}
-                disabled={busy}
-                onChange={(e) => void login(e.target.value)}
+                <LogOut size={18} />
+              </button>
+              <button
+                className="language-button"
+                aria-label={`Switch language: ${lao ? 'English' : 'ພາສາລາວ'}`}
+                aria-pressed={lao}
+                title="Lao wording is a draft pending review by a Lao speaker"
+                onClick={() => setLao(!lao)}
               >
-                {actors.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
-                  </option>
-                ))}
-              </select>
-            )}
-          </div>
-        </header>
-        {me.mode === 'demonstration' && (
-          <div className="demo-strip">
-            <span className="demo-dot" />
-            <strong>Demonstration workspace</strong>
-            <span>Synthetic data only · No real coverage, official approvals, or payments</span>
-          </div>
-        )}
-        <main id="main-content" tabIndex={-1}>
-          <ErrorBox error={error} clear={() => setError(null)} />
-          {insurer ? (
-            insurerQueue?.key === `${me.userId}:${me.tenantId}:${me.role}` ? (
-              insurerQueue.failed ? (
-                <div className="panel" role="status">
-                  Insurer queue could not be loaded.
-                </div>
+                <Globe2 size={16} />
+                <span lang={lao ? 'en' : 'lo'}>{lao ? 'English' : 'ພາສາລາວ'}</span>
+              </button>
+              {me.memberships.length > 1 && (
+                <select
+                  className="account-switch"
+                  aria-label={t('Workspace')}
+                  value={me.tenantId}
+                  disabled={busy}
+                  onChange={(e) => {
+                    const tenantId = e.target.value;
+                    void act(async () => {
+                      const user = await api<Me>('/me', { ...me, tenantId });
+                      setCases([]);
+                      setCasePage(null);
+                      setTourPage(null);
+                      setReviewPage(null);
+                      setReviewStatus('all');
+                      setReviewReference('');
+                      setReviewHistory([null]);
+                      setInsurerQueue(null);
+                      setDetail(null);
+                      setMe(user);
+                      location.hash = 'overview';
+                    });
+                  }}
+                >
+                  {me.memberships.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name} · {m.role}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {actors.length > 0 && (
+                <select
+                  className="account-switch"
+                  aria-label={t('Switch demonstration account')}
+                  value={me.userId}
+                  disabled={busy}
+                  onChange={(e) => void login(e.target.value)}
+                >
+                  {actors.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+          </header>
+          {me.mode === 'demonstration' && (
+            <div className="demo-strip">
+              <span className="demo-dot" />
+              <strong>{t('Demonstration workspace')}</strong>
+              <span>
+                {t('Synthetic data only · No real coverage, official approvals, or payments')}
+              </span>
+            </div>
+          )}
+          <main id="main-content" tabIndex={-1}>
+            <ErrorBox error={error} clear={() => setError(null)} />
+            {insurer ? (
+              insurerQueue?.key === `${me.userId}:${me.tenantId}:${me.role}` ? (
+                insurerQueue.failed ? (
+                  <div className="panel" role="status">
+                    {t('Insurer queue could not be loaded.')}
+                  </div>
+                ) : (
+                  <InsurerWorkspace tasks={insurerQueue.tasks} />
+                )
               ) : (
-                <InsurerWorkspace tasks={insurerQueue.tasks} />
+                <div className="panel loading" role="status">
+                  {t('Loading insurer queue…')}
+                </div>
               )
-            ) : (
-              <div className="panel loading" role="status">
-                Loading insurer queue…
-              </div>
-            )
-          ) : route.startsWith('verify/') ? (
-            <Verification token={route.slice(7)} me={me} />
-          ) : reviewer ? (
-            reviewPage?.key === `${me.userId}:${me.tenantId}:${me.role}` &&
-            reviewPage.status === reviewStatus &&
-            reviewPage.reference === reviewReference &&
-            reviewPage.cursor === reviewHistory[reviewHistory.length - 1] ? (
-              <ReviewWorkspace
-                key={`${reviewPage.key}:${reviewStatus}:${reviewReference}:${reviewPage.cursor ?? ''}`}
-                page={reviewPage}
-                pageNumber={reviewHistory.length}
-                onStatus={(status, reference) => {
-                  setReviewPage(null);
-                  setReviewHistory([null]);
-                  setReviewStatus(status);
-                  setReviewReference(reference);
-                }}
-                onReference={(reference) => {
-                  setReviewPage(null);
-                  setReviewHistory([null]);
-                  setReviewReference(reference);
-                }}
-                onPage={(cursor) =>
-                  setReviewHistory((history) =>
-                    cursor ? [...history, cursor] : history.slice(0, -1),
-                  )
-                }
+            ) : route.startsWith('verify/') ? (
+              <Verification token={route.slice(7)} me={me} />
+            ) : reviewer ? (
+              reviewPage?.key === `${me.userId}:${me.tenantId}:${me.role}` &&
+              reviewPage.status === reviewStatus &&
+              reviewPage.reference === reviewReference &&
+              reviewPage.cursor === reviewHistory[reviewHistory.length - 1] ? (
+                <ReviewWorkspace
+                  key={`${reviewPage.key}:${reviewStatus}:${reviewReference}:${reviewPage.cursor ?? ''}`}
+                  page={reviewPage}
+                  pageNumber={reviewHistory.length}
+                  onStatus={(status, reference) => {
+                    setReviewPage(null);
+                    setReviewHistory([null]);
+                    setReviewStatus(status);
+                    setReviewReference(reference);
+                  }}
+                  onReference={(reference) => {
+                    setReviewPage(null);
+                    setReviewHistory([null]);
+                    setReviewReference(reference);
+                  }}
+                  onPage={(cursor) =>
+                    setReviewHistory((history) =>
+                      cursor ? [...history, cursor] : history.slice(0, -1),
+                    )
+                  }
+                  me={me}
+                  busy={busy}
+                  act={act}
+                />
+              ) : (
+                <div className="panel loading" role="status">
+                  {t('Loading assigned queue…')}
+                </div>
+              )
+            ) : route === 'profile' || route === 'settings' ? (
+              <ProfileEditor key={me.tenantId} me={me} busy={busy} act={act} />
+            ) : route === 'tele-tour' && groupOperator ? (
+              <>
+                <PageHeading
+                  eyebrow={t('GROUP TRAVEL')}
+                  title={t('Tele Tour Contract')}
+                  subtitle={t(
+                    'Open a group case to prepare or review its separate TeleTour submission.',
+                  )}
+                  action={
+                    <a className="button primary" href="#new/tour">
+                      <Plus size={18} /> {t('New group trip')}
+                    </a>
+                  }
+                />
+                <form
+                  className="panel list-filters"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    setTourOffset(0);
+                    setTourSearch(tourSearchInput.trim());
+                  }}
+                >
+                  <label>
+                    {t('Case reference')}
+                    <input
+                      placeholder={t('Search case reference')}
+                      value={tourSearchInput}
+                      onChange={(event) => setTourSearchInput(event.target.value)}
+                    />
+                  </label>
+                  <button className="button secondary">{t('Search')}</button>
+                </form>
+                {tourPage ? (
+                  <>
+                    <p className="list-count">
+                      {tourPage.total} {t('matching group trips · showing')}{' '}
+                      {tourPage.items.length ? tourPage.offset + 1 : 0}–
+                      {tourPage.offset + tourPage.items.length}
+                    </p>
+                    {tourPage.total > 0 ? (
+                      <ApplicationList cases={tourPage.items} filtered workflow="tour" />
+                    ) : (
+                      <div className="panel" role="status">
+                        {tourSearch
+                          ? t('No group trip matches that reference.')
+                          : t(
+                              'No group trips yet. Create a shared trip, then add travellers and a TeleTour plan.',
+                            )}
+                      </div>
+                    )}
+                    <div className="page-controls">
+                      <button
+                        className="button secondary"
+                        disabled={tourOffset === 0}
+                        onClick={() => setTourOffset(Math.max(0, tourOffset - 20))}
+                      >
+                        {t('Previous')}
+                      </button>
+                      <button
+                        className="button secondary"
+                        disabled={tourPage.nextOffset === null}
+                        onClick={() => setTourOffset(tourPage.nextOffset!)}
+                      >
+                        {t('Next')}
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <div className="panel loading" role="status">
+                    {t('Loading group trips…')}
+                  </div>
+                )}
+              </>
+            ) : servicePage ? (
+              <>
+                <PageHeading
+                  eyebrow={t('TRAVEL SERVICES')}
+                  title={t(servicePage.title)}
+                  subtitle={t('Service information only.')}
+                />
+                <div className="panel" role="status">
+                  {t(servicePage.message)}
+                </div>
+              </>
+            ) : route === 'new' || (route === 'new/tour' && groupOperator) ? (
+              <NewApplication
                 me={me}
                 busy={busy}
                 act={act}
+                next={route === 'new/tour' ? 'tour' : 'insurance'}
               />
-            ) : (
-              <div className="panel loading" role="status">
-                Loading assigned queue…
-              </div>
-            )
-          ) : route === 'profile' || route === 'settings' ? (
-            <ProfileEditor key={me.tenantId} me={me} busy={busy} act={act} />
-          ) : route === 'tele-tour' && groupOperator ? (
-            <>
-              <PageHeading
-                eyebrow="GROUP TRAVEL"
-                title="Tele Tour Contract"
-                subtitle="Open a group case to prepare or review its separate TeleTour submission."
-                action={
-                  <a className="button primary" href="#new/tour">
-                    <Plus size={18} /> New group trip
-                  </a>
-                }
-              />
-              <form
-                className="panel list-filters"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  setTourOffset(0);
-                  setTourSearch(tourSearchInput.trim());
-                }}
-              >
-                <label>
-                  Case reference
-                  <input
-                    placeholder="Search case reference"
-                    value={tourSearchInput}
-                    onChange={(event) => setTourSearchInput(event.target.value)}
-                  />
-                </label>
-                <button className="button secondary">Search</button>
-              </form>
-              {tourPage ? (
-                <>
-                  <p className="list-count">
-                    {tourPage.total} matching group trips · showing{' '}
-                    {tourPage.items.length ? tourPage.offset + 1 : 0}–
-                    {tourPage.offset + tourPage.items.length}
-                  </p>
-                  {tourPage.total > 0 ? (
-                    <ApplicationList cases={tourPage.items} filtered workflow="tour" />
-                  ) : (
-                    <div className="panel" role="status">
-                      {tourSearch
-                        ? 'No group trip matches that reference.'
-                        : 'No group trips yet. Create a shared trip, then add travellers and a TeleTour plan.'}
+            ) : route.startsWith('case/') ? (
+              detail ? (
+                <ApplicationDetail key={detail.id} detail={detail} me={me} busy={busy} act={act} />
+              ) : (
+                <div className="panel loading" role="status">
+                  {t('Loading application…')}
+                </div>
+              )
+            ) : route.startsWith('tour/') && groupOperator ? (
+              detail ? (
+                <TourDetail detail={detail} me={me} busy={busy} act={act} />
+              ) : (
+                <div className="panel loading" role="status">
+                  {t('Loading TeleTour case…')}
+                </div>
+              )
+            ) : route === 'applications' ? (
+              <>
+                <PageHeading
+                  eyebrow={t('YOUR TRAVEL DESK')}
+                  title={t('Insure Application')}
+                  subtitle={t('One place for every trip, traveller, and next step.')}
+                  action={
+                    <a className="button primary" href="#new">
+                      <Plus size={18} />
+                      {t('New application')}
+                    </a>
+                  }
+                />
+                <form
+                  className="panel list-filters"
+                  role="search"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    setOffset(0);
+                    setSearch(searchInput);
+                  }}
+                >
+                  <label>
+                    {t('Reference')}{' '}
+                    <input
+                      value={searchInput}
+                      maxLength={80}
+                      onChange={(event) => setSearchInput(event.target.value)}
+                      placeholder={t('Search reference')}
+                    />
+                  </label>
+                  <label>
+                    {t('Type')}{' '}
+                    <select
+                      value={kindFilter}
+                      onChange={(event) => {
+                        setOffset(0);
+                        setKindFilter(event.target.value);
+                      }}
+                    >
+                      <option value="all">{t('All types')}</option>
+                      <option value="individual">{t('Individual')}</option>
+                      <option value="group">{t('Group')}</option>
+                    </select>
+                  </label>
+                  <label>
+                    {t('Submission')}{' '}
+                    <select
+                      value={stateFilter}
+                      onChange={(event) => {
+                        setOffset(0);
+                        setStateFilter(event.target.value);
+                      }}
+                    >
+                      <option value="all">{t('All')}</option>
+                      <option value="draft">{t('Draft')}</option>
+                      <option value="submitted">{t('Submitted')}</option>
+                    </select>
+                  </label>
+                  <button className="button secondary">{t('Search')}</button>
+                </form>
+                {casePage ? (
+                  <>
+                    <p className="list-count">
+                      {casePage.total} {t('matching applications · showing')}{' '}
+                      {casePage.items.length ? casePage.offset + 1 : 0}–
+                      {casePage.offset + casePage.items.length}
+                    </p>
+                    <ApplicationList
+                      cases={casePage.items}
+                      filtered={Boolean(search || kindFilter !== 'all' || stateFilter !== 'all')}
+                    />
+                    <div className="page-controls">
+                      <button
+                        className="button secondary"
+                        disabled={offset === 0}
+                        onClick={() => setOffset(Math.max(0, offset - 20))}
+                      >
+                        {t('Previous')}
+                      </button>
+                      <button
+                        className="button secondary"
+                        disabled={casePage.nextOffset === null}
+                        onClick={() => setOffset(casePage.nextOffset!)}
+                      >
+                        {t('Next')}
+                      </button>
                     </div>
-                  )}
-                  <div className="page-controls">
-                    <button
-                      className="button secondary"
-                      disabled={tourOffset === 0}
-                      onClick={() => setTourOffset(Math.max(0, tourOffset - 20))}
-                    >
-                      Previous
-                    </button>
-                    <button
-                      className="button secondary"
-                      disabled={tourPage.nextOffset === null}
-                      onClick={() => setTourOffset(tourPage.nextOffset!)}
-                    >
-                      Next
-                    </button>
+                  </>
+                ) : (
+                  <div className="panel loading" role="status">
+                    {t('Loading applications…')}
                   </div>
-                </>
-              ) : (
-                <div className="panel loading" role="status">
-                  Loading group trips…
-                </div>
-              )}
-            </>
-          ) : servicePage ? (
-            <>
-              <PageHeading
-                eyebrow="TRAVEL SERVICES"
-                title={servicePage.title}
-                subtitle="Service information only."
-              />
-              <div className="panel" role="status">
-                {servicePage.message}
-              </div>
-            </>
-          ) : route === 'new' || (route === 'new/tour' && groupOperator) ? (
-            <NewApplication
-              me={me}
-              busy={busy}
-              act={act}
-              next={route === 'new/tour' ? 'tour' : 'insurance'}
-            />
-          ) : route.startsWith('case/') ? (
-            detail ? (
-              <ApplicationDetail key={detail.id} detail={detail} me={me} busy={busy} act={act} />
+                )}
+              </>
             ) : (
-              <div className="panel loading" role="status">
-                Loading application…
-              </div>
-            )
-          ) : route.startsWith('tour/') && groupOperator ? (
-            detail ? (
-              <TourDetail detail={detail} me={me} busy={busy} act={act} />
-            ) : (
-              <div className="panel loading" role="status">
-                Loading TeleTour case…
-              </div>
-            )
-          ) : route === 'applications' ? (
-            <>
-              <PageHeading
-                eyebrow="YOUR TRAVEL DESK"
-                title="Insure Application"
-                subtitle="One place for every trip, traveller, and next step."
-                action={
-                  <a className="button primary" href="#new">
-                    <Plus size={18} />
-                    New application
-                  </a>
-                }
-              />
-              <form
-                className="panel list-filters"
-                role="search"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  setOffset(0);
-                  setSearch(searchInput);
-                }}
-              >
-                <label>
-                  Reference{' '}
-                  <input
-                    value={searchInput}
-                    maxLength={80}
-                    onChange={(event) => setSearchInput(event.target.value)}
-                    placeholder="Search reference"
-                  />
-                </label>
-                <label>
-                  Type{' '}
-                  <select
-                    value={kindFilter}
-                    onChange={(event) => {
-                      setOffset(0);
-                      setKindFilter(event.target.value);
-                    }}
-                  >
-                    <option value="all">All types</option>
-                    <option value="individual">Individual</option>
-                    <option value="group">Group</option>
-                  </select>
-                </label>
-                <label>
-                  Submission{' '}
-                  <select
-                    value={stateFilter}
-                    onChange={(event) => {
-                      setOffset(0);
-                      setStateFilter(event.target.value);
-                    }}
-                  >
-                    <option value="all">All</option>
-                    <option value="draft">Draft</option>
-                    <option value="submitted">Submitted</option>
-                  </select>
-                </label>
-                <button className="button secondary">Search</button>
-              </form>
-              {casePage ? (
-                <>
-                  <p className="list-count">
-                    {casePage.total} matching applications · showing{' '}
-                    {casePage.items.length ? casePage.offset + 1 : 0}–
-                    {casePage.offset + casePage.items.length}
-                  </p>
-                  <ApplicationList
-                    cases={casePage.items}
-                    filtered={Boolean(search || kindFilter !== 'all' || stateFilter !== 'all')}
-                  />
-                  <div className="page-controls">
-                    <button
-                      className="button secondary"
-                      disabled={offset === 0}
-                      onClick={() => setOffset(Math.max(0, offset - 20))}
-                    >
-                      Previous
-                    </button>
-                    <button
-                      className="button secondary"
-                      disabled={casePage.nextOffset === null}
-                      onClick={() => setOffset(casePage.nextOffset!)}
-                    >
-                      Next
-                    </button>
-                  </div>
-                </>
-              ) : (
-                <div className="panel loading" role="status">
-                  Loading applications…
-                </div>
-              )}
-            </>
-          ) : (
-            <Overview me={me} cases={cases} lao={lao} />
-          )}
-        </main>
-        <footer className="app-footer">
-          <span>© {new Date().getFullYear()} eTravel Insurance</span>
-          <span>
-            <LockKeyhole size={13} /> Secure workspace · Status you can follow
-          </span>
-        </footer>
+              <Overview me={me} cases={cases} lao={lao} />
+            )}
+          </main>
+          <footer className="app-footer">
+            <span>© {new Date().getFullYear()} eTravel Insurance</span>
+            <span>
+              <LockKeyhole size={13} /> {t('Secure workspace · Status you can follow')}
+            </span>
+          </footer>
+        </div>
       </div>
-    </div>
+    </LanguageContext.Provider>
   );
 }

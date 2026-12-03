@@ -34,7 +34,11 @@ export class Auth {
       }));
   }
   checkOrigin(req: Request) {
-    if (req.headers.origin !== this.db.config.origin)
+    const origin = req.headers.origin ?? '';
+    const { origin: allowed, production } = this.db.config;
+    // Locally, localhost and 127.0.0.1 reach the same server; production keeps one exact origin.
+    const loopback = (o: string) => o.replace(/^http:\/\/localhost(:\d+)$/, 'http://127.0.0.1$1');
+    if (origin !== allowed && (production || loopback(origin) !== loopback(allowed)))
       fail(403, 'ORIGIN_DENIED', 'Request origin is not permitted.');
   }
   async identity(req: Request, write = false, allowExpired = false) {

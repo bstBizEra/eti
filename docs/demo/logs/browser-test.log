@@ -1,0 +1,55 @@
+﻿Database migrations are applied.
+Synthetic local accounts are ready. No real policies or payment records were created.
+node : [WebServer] (node:19288) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+At line:1 char:620
++ ... TEXITCODE"; node node_modules/tsx/dist/cli.mjs scripts/check.ts brows ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ([WebServer] (no... env being set.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:23620) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 34 tests using 1 worker
+
+(node:28548) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok  1 [desktop] › tests\browser\journeys.spec.ts:5:1 › individual application to demonstration evidence, responsive and accessible (5.7s)
+  ok  2 [desktop] › tests\browser\journeys.spec.ts:106:1 › retail dates highlight proposed bands and friends can be imported without TeleTour (1.4s)
+  ok  3 [desktop] › tests\browser\journeys.spec.ts:150:1 › purchaser explicitly selects valid rows from an errorful manifest before saving (2.7s)
+  ok  4 [desktop] › tests\browser\journeys.spec.ts:244:1 › manifest preview pages errors while the report retains every location (1.3s)
+  ok  5 [desktop] › tests\browser\journeys.spec.ts:285:1 › traveller editor pages a roster and saves a later traveller without losing earlier rows (1.5s)
+  ok  6 [desktop] › tests\browser\journeys.spec.ts:347:1 › TeleTour chooser pages group cases and finds an older reference (1.3s)
+  ok  7 [desktop] › tests\browser\journeys.spec.ts:378:1 › TeleTour distributes vehicle assignments and pages preview without losing a later traveller (3.3s)
+  ok  8 [desktop] › tests\browser\journeys.spec.ts:498:1 › a full-size group renders only the selected QR page in both workflows (2.7s)
+  ok  9 [desktop] › tests\browser\journeys.spec.ts:583:1 › group operator can submit and amend TeleTour on desktop and phone (3.4s)
+  ok 10 [desktop] › tests\browser\journeys.spec.ts:738:1 › checkout and TeleTour show the frozen insurance entry after a returned Tour (1.0s)
+  ok 11 [desktop] › tests\browser\journeys.spec.ts:838:1 › insurer portal shows only its assigned synthetic pre-review summaries (1.6s)
+  ok 12 [desktop] › tests\browser\journeys.spec.ts:915:1 › workspace choice and partial Lao language stay explicit, with sign-out on both layouts (1.5s)
+  ok 13 [desktop] › tests\browser\journeys.spec.ts:970:1 › switching tenant never renders the previous paged application list (905ms)
+  ok 14 [desktop] › tests\browser\journeys.spec.ts:1011:1 › group navigation remains keyboard reachable at a 320px reflow width (930ms)
+  ok 15 [desktop] › tests\browser\journeys.spec.ts:1048:1 › insurance and TeleTour form controls reflow with user text spacing at 320px (1.6s)
+  ok 16 [desktop] › tests\browser\journeys.spec.ts:1119:1 › assigned officer returns a snapshot without exposing raw identity fields (7.1s)
+  ok 17 [desktop] › tests\browser\legacy.spec.ts:6:1 › upgraded legacy group can complete the browser demonstration bind (3.3s)
+(node:27816) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok 18 [mobile] › tests\browser\journeys.spec.ts:5:1 › individual application to demonstration evidence, responsive and accessible (5.4s)
+  ok 19 [mobile] › tests\browser\journeys.spec.ts:106:1 › retail dates highlight proposed bands and friends can be imported without TeleTour (1.4s)
+  ok 20 [mobile] › tests\browser\journeys.spec.ts:150:1 › purchaser explicitly selects valid rows from an errorful manifest before saving (2.9s)
+  ok 21 [mobile] › tests\browser\journeys.spec.ts:244:1 › manifest preview pages errors while the report retains every location (1.3s)
+  ok 22 [mobile] › tests\browser\journeys.spec.ts:285:1 › traveller editor pages a roster and saves a later traveller without losing earlier rows (1.7s)
+  ok 23 [mobile] › tests\browser\journeys.spec.ts:347:1 › TeleTour chooser pages group cases and finds an older reference (1.5s)
+  ok 24 [mobile] › tests\browser\journeys.spec.ts:378:1 › TeleTour distributes vehicle assignments and pages preview without losing a later traveller (3.7s)
+  ok 25 [mobile] › tests\browser\journeys.spec.ts:498:1 › a full-size group renders only the selected QR page in both workflows (2.9s)
+  ok 26 [mobile] › tests\browser\journeys.spec.ts:583:1 › group operator can submit and amend TeleTour on desktop and phone (4.1s)
+  ok 27 [mobile] › tests\browser\journeys.spec.ts:738:1 › checkout and TeleTour show the frozen insurance entry after a returned Tour (1.2s)
+  ok 28 [mobile] › tests\browser\journeys.spec.ts:838:1 › insurer portal shows only its assigned synthetic pre-review summaries (1.7s)
+  ok 29 [mobile] › tests\browser\journeys.spec.ts:915:1 › workspace choice and partial Lao language stay explicit, with sign-out on both layouts (1.6s)
+  ok 30 [mobile] › tests\browser\journeys.spec.ts:970:1 › switching tenant never renders the previous paged application list (956ms)
+  ok 31 [mobile] › tests\browser\journeys.spec.ts:1011:1 › group navigation remains keyboard reachable at a 320px reflow width (911ms)
+  ok 32 [mobile] › tests\browser\journeys.spec.ts:1048:1 › insurance and TeleTour form controls reflow with user text spacing at 320px (1.7s)
+  ok 33 [mobile] › tests\browser\journeys.spec.ts:1119:1 › assigned officer returns a snapshot without exposing raw identity fields (7.2s)
+  ok 34 [mobile] › tests\browser\legacy.spec.ts:6:1 › upgraded legacy group can complete the browser demonstration bind (3.3s)
+
+  34 passed (1.5m)
