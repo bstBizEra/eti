@@ -45,6 +45,18 @@ import {
   uploadMetadata,
   uploadQuery,
 } from './uploads.js';
+import {
+  assertTraveller,
+  copyToDraft,
+  createClaimLink,
+  createPerson,
+  deletePerson,
+  listPeople,
+  peopleFlag,
+  redeemClaim,
+  revokeClaimLink,
+  updatePerson,
+} from './people.js';
 import { uploadMaxBytes } from '../shared/contracts.js';
 import { createHash } from 'node:crypto';
 import { products } from '../shared/products.js';
@@ -123,6 +135,17 @@ class Api {
     if (!this.storage.objects)
       fail(503, 'UPLOADS_UNCONFIGURED', 'File storage is not configured for this environment.');
     return { ctx, objects: this.storage.objects! };
+  }
+  /**
+   * Saved people (ADR-026) live inside the traveller app: 404 while `traveller.app` is off
+   * for the actor, 403 for any role but a traveller. RLS limits rows to their owner.
+   */
+  private async peopleContext(req: Request, write = false) {
+    const ctx = await this.auth.context(req, write);
+    const flags = await this.db.tx(ctx, (db) => loadFlags(db, ctx));
+    if (!flags[peopleFlag]) fail(404, 'NOT_FOUND', 'Not found.');
+    assertTraveller(ctx);
+    return ctx;
   }
   @Get('health/live') live() {
     return {
@@ -315,6 +338,45 @@ class Api {
   @Delete('uploads/:id') async removeUpload(@Req() req: Request, @Param('id') id: string) {
     const { ctx } = await this.uploadContext(req, true);
     return this.db.tx(ctx, (db) => deleteUpload(db, ctx, id));
+  }
+  @Get('people') async people(@Req() req: Request) {
+    const ctx = await this.peopleContext(req);
+    return this.db.tx(ctx, (db) => listPeople(db, this.db.config.key));
+  }
+  @Post('people') async addPerson(@Req() req: Request, @Body() body: unknown) {
+    const ctx = await this.peopleContext(req, true);
+    return this.db.tx(ctx, (db) => createPerson(db, ctx, this.db.config.key, body));
+  }
+  @Post('people/travellers') async peopleForDraft(@Req() req: Request, @Body() body: unknown) {
+    const ctx = await this.peopleContext(req, true);
+    return this.db.tx(ctx, (db) => copyToDraft(db, this.db.config.key, body));
+  }
+  @Post('people/claims') async claimPerson(@Req() req: Request, @Body() body: unknown) {
+    const ctx = await this.peopleContext(req, true);
+    return this.db.tx(ctx, (db) => redeemClaim(db, body));
+  }
+  @Put('people/:id') async editPerson(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    const ctx = await this.peopleContext(req, true);
+    return this.db.tx(ctx, (db) => updatePerson(db, this.db.config.key, id, body));
+  }
+  @Delete('people/:id') async removePerson(@Req() req: Request, @Param('id') id: string) {
+    const ctx = await this.peopleContext(req, true);
+    return this.db.tx(ctx, (db) => deletePerson(db, id, req.query));
+  }
+  @Post('people/:id/claim-link') async claimLink(@Req() req: Request, @Param('id') id: string) {
+    const ctx = await this.peopleContext(req, true);
+    return this.db.tx(ctx, (db) => createClaimLink(db, ctx, this.db.config.key, id));
+  }
+  @Delete('people/:id/claim-link') async cancelClaimLink(
+    @Req() req: Request,
+    @Param('id') id: string,
+  ) {
+    const ctx = await this.peopleContext(req, true);
+    return this.db.tx(ctx, (db) => revokeClaimLink(db, id));
   }
   @Get('cases') async list(@Req() req: Request) {
     return this.platform.list(await this.auth.context(req));
