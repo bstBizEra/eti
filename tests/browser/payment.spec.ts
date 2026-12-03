@@ -1,0 +1,211 @@
+import { test, expect, type Page } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+import { travellerTenant, withTenantFlag } from './flags.fixture.js';
+
+// Phase 1 step 4 (ADR-027): phone purchase with synthetic LaoQR payment states inside the
+// traveller app. Everything is the demonstration simulator; no money moves.
+test.use({ viewport: { width: 390, height: 844 } });
+
+async function axe(page: Page) {
+  const result = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  return result.violations.map((v) => ({ id: v.id, targets: v.nodes.map((n) => n.target) }));
+}
+
+const day = (offset: number) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
+
+async function signIn(page: Page) {
+  await page.goto('/');
+  await page
+    .getByLabel('Demonstration account')
+    .selectOption({ label: 'Dao · unrelated traveller' });
+  await expect(page.getByRole('navigation', { name: 'Traveller navigation' })).toBeVisible();
+  const me = await (await page.request.get('/api/v1/me')).json();
+  return { Origin: 'http://127.0.0.1:5182', 'X-CSRF-Token': me.csrf, 'X-Tenant-ID': me.tenantId };
+}
+
+async function draftCase(page: Page, headers: Record<string, string>, label: string) {
+  const created = await page.request.post('/api/v1/cases', {
+    headers,
+    data: {
+      kind: 'individual',
+      destination: `${label} ${Date.now()}`,
+      startDate: day(10),
+      endDate: day(12),
+      travellers: [
+        {
+          name: 'Synthetic Payment Traveller',
+          nationality: 'LA',
+          birthDate: '1990-01-01',
+          documentNumber: 'TEST-PAYMENT',
+        },
+      ],
+      itinerary: [],
+    },
+  });
+  expect(created.ok()).toBe(true);
+  return created.json();
+}
+
+test('LaoQR purchase on a phone: pending, timeout, new QR, success, receipt and three statuses', async ({
+  page,
+}, info) => {
+  await withTenantFlag('traveller.app', travellerTenant, async () => {
+    const headers = await signIn(page);
+    const c = await draftCase(page, headers, 'LaoQR journey');
+    await page.goto('/app#case/' + c.id);
+    // Step 2 on the phone: package suggestion with its reason, and a sticky save action.
+    await expect(
+      page.getByText('Gold suggested: your 3-day trip is in the 2–3 day band.'),
+    ).toBeVisible();
+    await expect(page.getByText('Platinum starts at 4 days.')).toBeVisible();
+    const saveBar = page.locator('.save-bar');
+    expect(await saveBar.evaluate((el) => getComputedStyle(el).position)).toBe('sticky');
+    await page.getByLabel('I have checked the traveller details').check();
+    const submit = page.getByRole('button', { name: 'Submit frozen version' });
+    expect(await submit.evaluate((el) => getComputedStyle(el.parentElement!).position)).toBe(
+      'sticky',
+    );
+    await submit.click();
+
+    // Step 3: quote, accept, then LaoQR first and card second.
+    await page.getByRole('radio', { name: 'Placeholder insurer B' }).check();
+    await page.getByRole('button', { name: 'Get demonstration quote' }).click();
+    await page.getByLabel('I confirm the listed travellers').check();
+    await page.getByRole('button', { name: 'Accept demonstration terms' }).click();
+    const methods = page.getByRole('group', { name: 'How would you like to pay?' });
+    await expect(methods.getByRole('radio')).toHaveCount(2);
+    await expect(methods.getByRole('radio').nth(0)).toHaveAccessibleName(/LaoQR/);
+    await expect(methods.getByRole('radio').nth(1)).toHaveAccessibleName(/Card/);
+    await expect(methods.getByRole('radio', { name: /LaoQR/ })).toBeChecked();
+    await expect(page.getByText('Demonstration payment · no money moves')).toBeVisible();
+    await page.getByRole('button', { name: 'Show LaoQR code' }).click();
+
+    // Pending: QR, amount, reference and countdown.
+    await expect(page.getByRole('heading', { name: 'Waiting for payment' })).toBeVisible();
+    await expect(page.getByRole('img', { name: /Demonstration LaoQR code/ })).toBeVisible();
+    await expect(page.getByText('Demonstration QR · not payable')).toBeVisible();
+    await expect(page.locator('.pay-facts')).toContainText('LAK');
+    await expect(page.locator('.pay-facts code')).toHaveText(/^DEMO-[0-9A-F]{8}-01$/);
+    await expect(page.getByRole('timer')).toHaveText(/^[45]:\d\d$/);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+    expect(await axe(page)).toEqual([]);
+    await page.screenshot({ path: info.outputPath('laoqr-pending.png'), fullPage: true });
+
+    // Timed out: the code can no longer be paid; a new QR replaces it.
+    await page.getByRole('button', { name: 'Simulate: QR code expires' }).click();
+    await expect(
+      page.getByRole('heading', { name: 'QR code expired · no money moved' }),
+    ).toBeVisible();
+    await expect(page.getByRole('img', { name: /Demonstration LaoQR code/ })).toHaveCount(0);
+    expect(await axe(page)).toEqual([]);
+    await page.screenshot({ path: info.outputPath('laoqr-expired.png'), fullPage: true });
+    await page.getByRole('button', { name: 'Get a new QR code' }).click();
+    await expect(page.getByRole('heading', { name: 'Waiting for payment' })).toBeVisible();
+    await expect(page.locator('.pay-facts code')).toHaveText(/-02$/);
+    const reference = (await page.locator('.pay-facts code').textContent())!;
+
+    // Succeeded: a synthetic receipt, never a tax receipt.
+    await page.getByRole('button', { name: 'Simulate: payer approves' }).click();
+    const receipt = page.getByRole('region', { name: 'Demonstration receipt · not a tax receipt' });
+    await expect(receipt).toBeVisible();
+    await expect(receipt).toContainText(reference);
+    await expect(receipt).toContainText('LaoQR');
+    await expect(receipt).toContainText('LAK');
+    await expect(receipt).toContainText('No money moved');
+    expect(await axe(page)).toEqual([]);
+    await page.screenshot({ path: info.outputPath('laoqr-receipt.png'), fullPage: true });
+    await page.getByRole('button', { name: 'See policy status' }).click();
+
+    // Result: payment, insurer and ePolicy as three separate statuses.
+    const result = page.getByRole('region', { name: 'Your purchase, part by part' });
+    await expect(result).toBeVisible();
+    const rows = result.getByRole('listitem');
+    await expect(rows).toHaveCount(3);
+    await expect(rows.nth(0)).toContainText('Payment');
+    await expect(rows.nth(0)).toContainText('Payment simulated');
+    await expect(rows.nth(0)).toContainText('No money moved');
+    await expect(rows.nth(1)).toContainText('Awaiting insurer');
+    await expect(rows.nth(2)).toContainText('Not issued');
+    await expect(rows.nth(2)).toContainText('There is no cover yet');
+    await page.getByRole('button', { name: 'Run demonstration bind' }).click();
+    await expect(rows.nth(1)).toContainText('Insurer confirmed (demo)');
+    await expect(rows.nth(2)).toContainText('Demonstration record only');
+    await expect(rows.nth(2)).toContainText('No ePolicy is issued');
+    await expect(result).not.toContainText(/policy issued|cover is active|payment settled/i);
+    expect(await axe(page)).toEqual([]);
+    await page.screenshot({ path: info.outputPath('result-three-statuses.png'), fullPage: true });
+
+    const detail = await (await page.request.get(`/api/v1/cases/${c.id}`)).json();
+    expect(detail.payments[0].attempts.map((a: { status: string }) => a.status)).toEqual([
+      'SUCCEEDED',
+      'EXPIRED',
+    ]);
+  });
+});
+
+test('a failed LaoQR payment offers a retry; the bank result arrives by polling', async ({
+  page,
+}, info) => {
+  await withTenantFlag('traveller.app', travellerTenant, async () => {
+    const headers = await signIn(page);
+    const c = await draftCase(page, headers, 'LaoQR retry');
+    const submitted = await page.request.post(`/api/v1/cases/${c.id}/submit`, {
+      headers,
+      data: { expectedVersion: c.version, idempotencyKey: crypto.randomUUID(), attested: true },
+    });
+    expect(submitted.ok()).toBe(true);
+    const quoted = await page.request.post(`/api/v1/cases/${c.id}/quotes`, {
+      headers,
+      data: { productId: 'gold-demo', insurerId: 'demo-c' },
+    });
+    const quote = (await quoted.json()).quotes[0];
+    expect(
+      (
+        await page.request.post(`/api/v1/quotes/${quote.id}/accept`, {
+          headers,
+          data: { termsVersion: quote.termsVersion, accepted: true },
+        })
+      ).ok(),
+    ).toBe(true);
+    await page.goto('/app#case/' + c.id);
+    await page.getByRole('button', { name: 'Show LaoQR code' }).click();
+    await expect(page.getByRole('heading', { name: 'Waiting for payment' })).toBeVisible();
+    await page.getByRole('button', { name: 'Simulate: payment fails' }).click();
+    await expect(
+      page.getByRole('heading', { name: 'Payment failed · no money moved' }),
+    ).toBeVisible();
+    await expect(page.getByText('You were not charged')).toBeVisible();
+    expect(await axe(page)).toEqual([]);
+    await page.screenshot({ path: info.outputPath('laoqr-failed.png'), fullPage: true });
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await expect(page.getByRole('heading', { name: 'Waiting for payment' })).toBeVisible();
+    await expect(page.locator('.pay-facts code')).toHaveText(/-02$/);
+
+    // The payer's bank answers on another device: the open screen learns it by polling.
+    const detail = await (await page.request.get(`/api/v1/cases/${c.id}`)).json();
+    const open = detail.payments[0].attempts[0];
+    expect(open.status).toBe('PENDING');
+    const approved = await page.request.post(`/api/v1/payment-attempts/${open.id}/simulate`, {
+      headers,
+      data: { outcome: 'success' },
+    });
+    expect(approved.ok()).toBe(true);
+    const receipt = page.getByRole('region', { name: 'Demonstration receipt · not a tax receipt' });
+    await expect(receipt).toBeVisible({ timeout: 10000 });
+    await expect(receipt).toContainText(open.reference);
+    // A retry never charges twice: one success, the failed attempt stays failed.
+    const after = await (await page.request.get(`/api/v1/cases/${c.id}`)).json();
+    expect(after.payments).toHaveLength(1);
+    expect(after.payments[0].status).toBe('SIMULATED_SUCCEEDED');
+    expect(after.payments[0].attempts.map((a: { status: string }) => a.status)).toEqual([
+      'SUCCEEDED',
+      'FAILED',
+    ]);
+    await page.getByRole('button', { name: 'See policy status' }).click();
+    await expect(page.getByRole('region', { name: 'Your purchase, part by part' })).toBeVisible();
+  });
+});

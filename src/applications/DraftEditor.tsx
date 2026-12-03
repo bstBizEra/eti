@@ -19,6 +19,7 @@ export function DraftEditor({
   onInsurerChange,
   productId,
   onProductChange,
+  traveller = false,
   tripSlot,
 }: ActionProps & {
   detail: CaseDetail;
@@ -27,6 +28,8 @@ export function DraftEditor({
   onInsurerChange: (id: string) => void;
   productId: string;
   onProductChange: (id: string) => void;
+  /** Inside the phone traveller app: suggest a package with its reason (ADR-027). */
+  traveller?: boolean;
   /** When set, trip fields render in this element (step 1) with their own save button. */
   tripSlot?: HTMLElement | null;
 }) {
@@ -322,6 +325,7 @@ export function DraftEditor({
               onInsurerChange={onInsurerChange}
               productId={productId}
               onProductChange={onProductChange}
+              suggest={traveller}
             >
               {tripInStepOne ? (
                 <p className="muted">

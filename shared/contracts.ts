@@ -222,6 +222,37 @@ export type Payment = {
   amountMinor: number;
   currency: string;
   synthetic: boolean;
+  /** Synthetic attempts against this intent (ADR-027), newest first. */
+  attempts: PaymentAttempt[];
+};
+/**
+ * One synthetic attempt to pay a payment intent (ADR-027): a LaoQR code or a card
+ * authorisation. EXPIRED and FAILED attempts can be followed by a new one; at most one
+ * attempt per payment ever succeeds. `qrPayload` is a placeholder no bank app can pay.
+ */
+export type PaymentAttemptStatus = 'PENDING' | 'EXPIRED' | 'FAILED' | 'SUCCEEDED';
+export const paymentAttemptTerminal: readonly PaymentAttemptStatus[] = [
+  'EXPIRED',
+  'FAILED',
+  'SUCCEEDED',
+];
+export type PaymentAttempt = {
+  id: string;
+  paymentId: string;
+  attemptNo: number;
+  method: 'card' | 'lao_qr';
+  provider: 'demo-simulator';
+  reference: string;
+  qrPayload: string | null;
+  amountMinor: number;
+  currency: string;
+  status: PaymentAttemptStatus;
+  createdAt: string;
+  expiresAt: string;
+  completedAt: string | null;
+  /** Server clock when this view was read, so the countdown ignores phone clock skew. */
+  serverTime: string;
+  synthetic: true;
 };
 export type InsurerTask = {
   id: string;
