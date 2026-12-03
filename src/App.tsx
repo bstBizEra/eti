@@ -29,12 +29,14 @@ import { PlannedPortal } from './PlannedPortal';
 
 // Each portal's screens load as their own bundle, so a role downloads only what it uses.
 const NewApplication = lazy(() =>
-  import('./Applications').then((m) => ({ default: m.NewApplication })),
+  import('./applications/NewApplication').then((m) => ({ default: m.NewApplication })),
 );
 const ApplicationDetail = lazy(() =>
-  import('./Applications').then((m) => ({ default: m.ApplicationDetail })),
+  import('./applications/ApplicationDetail').then((m) => ({ default: m.ApplicationDetail })),
 );
-const TourDetail = lazy(() => import('./Applications').then((m) => ({ default: m.TourDetail })));
+const TourDetail = lazy(() =>
+  import('./applications/TourDetail').then((m) => ({ default: m.TourDetail })),
+);
 const ReviewWorkspace = lazy(() =>
   import('./Reviews').then((m) => ({ default: m.ReviewWorkspace })),
 );
