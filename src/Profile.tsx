@@ -4,6 +4,8 @@ import { api, type ActionProps } from './lib';
 import { Field, PageHeading, CountrySelect } from './components';
 
 import { t } from './i18n';
+import { isEnabled } from './flags';
+import { PassportScan } from './PassportScan';
 export function ProfileEditor({ me, busy, act }: ActionProps) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loadError, setLoadError] = useState(false);
@@ -107,6 +109,19 @@ export function ProfileEditor({ me, busy, act }: ActionProps) {
               </>
             ) : (
               <>
+                {isEnabled(me, 'traveller.signin') && (
+                  // ADR-025: fills name and nationality only; the profile keeps no passport data.
+                  <PassportScan
+                    fields={['name', 'nationality']}
+                    onApply={(fill) =>
+                      setValues((current) => ({
+                        ...current,
+                        displayName: fill.name ?? current.displayName,
+                        nationality: fill.nationality ?? current.nationality,
+                      }))
+                    }
+                  />
+                )}
                 {field('displayName', 'Preferred name')}
                 <Field label={t('Nationality')}>
                   <CountrySelect
