@@ -796,4 +796,34 @@ const LO: Record<string, string> = {
   'Demonstration quote ready': 'ໃບສະເໜີລາຄາສາທິດພ້ອມແລ້ວ',
   'Sent for demonstration insurer pre-review': 'ສົ່ງໃຫ້ບໍລິສັດປະກັນໄພກວດກາເບື້ອງຕົ້ນ (ສາທິດ)',
   Update: 'ອັບເດດ',
+  // Traveller app shell (ADR-024). DRAFT Lao, pending native review like the rest of this file.
+  Home: 'ໜ້າຫຼັກ',
+  Trips: 'ການເດີນທາງ',
+  Claims: 'ການຮຽກຮ້ອງ',
+  Me: 'ຂ້ອຍ',
+  'Traveller navigation': 'ເມນູນັກທ່ອງທ່ຽວ',
+  'Demonstration · synthetic data · no real coverage or payments':
+    'ສາທິດ · ຂໍ້ມູນຈຳລອງ · ບໍ່ມີການຄຸ້ມຄອງ ຫຼື ການຈ່າຍເງິນແທ້',
+  'BEFORE YOUR TRIP': 'ກ່ອນການເດີນທາງ',
+  'ON YOUR TRIP': 'ລະຫວ່າງການເດີນທາງ',
+  'AFTER YOUR TRIP': 'ຫຼັງການເດີນທາງ',
+  WELCOME: 'ຍິນດີຕ້ອນຮັບ',
+  '{place} starts tomorrow': '{place} ເລີ່ມມື້ອື່ນ',
+  '{place} in {days} days': '{place} ອີກ {days} ມື້',
+  'Travel safely in {place}': 'ເດີນທາງຢ່າງປອດໄພໃນ {place}',
+  'Welcome back from {place}': 'ຍິນດີຕ້ອນຮັບກັບຈາກ {place}',
+  'Plan your next trip': 'ວາງແຜນການເດີນທາງຄັ້ງຕໍ່ໄປ',
+  'Hello,': 'ສະບາຍດີ,',
+  'Open trip': 'ເປີດການເດີນທາງ',
+  'Insure a trip in a few steps. Your policy and help stay on this phone.':
+    'ປະກັນການເດີນທາງໃນບໍ່ເທົ່າໃດຂັ້ນຕອນ. ກົມທຳ ແລະ ການຊ່ວຍເຫຼືອຢູ່ໃນໂທລະສັບນີ້.',
+  'Insure a trip': 'ປະກັນການເດີນທາງ',
+  'Quick actions': 'ທາງລັດ',
+  'Emergency help': 'ຊ່ວຍເຫຼືອສຸກເສີນ',
+  Hospitals: 'ໂຮງໝໍ',
+  'My policies': 'ກົມທຳຂອງຂ້ອຍ',
+  'For an emergency, call local emergency services first. This app is not a monitored emergency service.':
+    'ກໍລະນີສຸກເສີນ, ໃຫ້ໂທຫາບໍລິການສຸກເສີນທ້ອງຖິ່ນກ່ອນ. ແອັບນີ້ບໍ່ແມ່ນບໍລິການສຸກເສີນທີ່ມີຄົນຕິດຕາມ.',
+  'No trips yet. Insure a trip to see it here.':
+    'ຍັງບໍ່ມີການເດີນທາງ. ປະກັນການເດີນທາງເພື່ອເບິ່ງຢູ່ນີ້.',
 };

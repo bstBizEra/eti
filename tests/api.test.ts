@@ -2788,6 +2788,7 @@ test('in-app notifications: one per event and recipient, private to the user and
   const me = (await preparer.agent.get('/api/v1/me').expect(200)).body;
   assert.equal(me.unreadNotifications, own.unread);
   assert.equal(me.flags['ui.notifications'], false, 'the bell ships dark');
+  assert.equal(me.flags['traveller.app'], false, 'the traveller app ships dark (ADR-024)');
   // Cross-user, same tenant: a colleague cannot list or mark someone else's notification.
   const submitterNote = (await inbox(submitter)).items.find(
     (n: { params: { reference?: string } }) => n.params.reference === submitted.reference,

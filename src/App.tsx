@@ -50,6 +50,12 @@ const InsurerWorkspace = lazy(() =>
   import('./Insurer').then((m) => ({ default: m.InsurerWorkspace })),
 );
 // The inbox panel loads on first open; only the bell lives in the entry bundle.
+// The phone-first traveller app (ADR-024) is its own bundle, loaded only when its flag is on.
+const traveller = () => import('./traveller/TravellerApp');
+const TravellerShell = lazy(() => traveller().then((m) => ({ default: m.TravellerShell })));
+const TravellerHome = lazy(() => traveller().then((m) => ({ default: m.TravellerHome })));
+const TravellerTrips = lazy(() => traveller().then((m) => ({ default: m.TravellerTrips })));
+const TravellerNotice = lazy(() => traveller().then((m) => ({ default: m.TravellerNotice })));
 const NotificationsPanel = lazy(() =>
   import('./Notifications').then((m) => ({ default: m.NotificationsPanel })),
 );
@@ -432,6 +438,59 @@ export function App() {
     },
   };
   const servicePage = Object.hasOwn(servicePages, route) ? servicePages[route] : null;
+  // Phase 1 traveller app (ADR-024): customers whose tenant or role has `traveller.app` on
+  // get the phone-first shell. Everyone else keeps the travel desk below.
+  if (me.role === 'customer' && isEnabled(me, 'traveller.app')) {
+    const loadingPanel = (
+      <div className="panel loading" role="status">
+        {t('Loading…')}
+      </div>
+    );
+    const tabRoute = route === 'overview' ? 'home' : route;
+    let screen;
+    if (route.startsWith('verify/')) screen = <Verification token={route.slice(7)} me={me} />;
+    else if (tabRoute === 'trips' || tabRoute === 'applications')
+      screen = <TravellerTrips cases={cases} />;
+    else if (tabRoute === 'new')
+      screen = <NewApplication me={me} busy={busy} act={act} next="insurance" />;
+    else if (route.startsWith('case/'))
+      screen = detail ? (
+        <ApplicationDetail key={detail.id} detail={detail} me={me} busy={busy} act={act} />
+      ) : (
+        loadingPanel
+      );
+    else if (tabRoute === 'sos')
+      screen = <TravellerNotice title="SOS" message={t(servicePages.sos.message)} />;
+    else if (tabRoute === 'hospitals')
+      screen = (
+        <TravellerNotice
+          title={t('Hospital Directory')}
+          message={t(servicePages.hospitals.message)}
+        />
+      );
+    else if (tabRoute === 'claims' || tabRoute === 'claim' || tabRoute === 'refund')
+      screen = <TravellerNotice title={t('Claims')} message={t(servicePages.claim.message)} />;
+    else if (tabRoute === 'me' || tabRoute === 'profile' || tabRoute === 'settings')
+      screen = <ProfileEditor key={me.tenantId} me={me} busy={busy} act={act} />;
+    else screen = <TravellerHome me={me} cases={cases} />;
+    return (
+      <LanguageContext.Provider value={lao ? 'lo' : 'en'}>
+        <Suspense fallback={loadingPanel}>
+          <TravellerShell
+            me={me}
+            route={tabRoute}
+            lao={lao}
+            busy={busy}
+            onToggleLanguage={() => setLao(!lao)}
+            onSignOut={() => void logout()}
+          >
+            <ErrorBox error={error} clear={() => setError(null)} />
+            <Suspense fallback={loadingPanel}>{screen}</Suspense>
+          </TravellerShell>
+        </Suspense>
+      </LanguageContext.Provider>
+    );
+  }
   const nav = insurer
     ? [{ id: 'overview', name: t('Insurer queue'), icon: BriefcaseBusiness }]
     : reviewer
