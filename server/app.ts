@@ -26,6 +26,7 @@ import { ZodError, z } from 'zod';
 import { Database } from './database.js';
 import { Auth, fail } from './auth.js';
 import { Platform } from './platform.js';
+import { loadFlags } from './flags.js';
 import { products } from '../shared/products.js';
 import { loadConfig, type Config } from './config.js';
 
@@ -166,19 +167,19 @@ class Api {
           )
         ).rows,
     );
-    const jurisdictions = await this.db.tx(
-      ctx,
-      async (db) =>
-        (
-          await db.query(
-            'SELECT scope,code,label,catalog_version AS "catalogVersion" FROM jurisdiction_assignments WHERE active ORDER BY scope,label',
-          )
-        ).rows,
-    );
+    const { jurisdictions, flags } = await this.db.tx(ctx, async (db) => ({
+      jurisdictions: (
+        await db.query(
+          'SELECT scope,code,label,catalog_version AS "catalogVersion" FROM jurisdiction_assignments WHERE active ORDER BY scope,label',
+        )
+      ).rows,
+      flags: await loadFlags(db, ctx),
+    }));
     return {
       ...ctx,
       memberships,
       jurisdictions,
+      flags,
       mode: this.db.config.production ? 'live' : 'demonstration',
     };
   }

@@ -7,6 +7,7 @@ import type {
   FieldError,
   Role,
   Jurisdiction,
+  FeatureFlags,
 } from '../shared/contracts';
 import type { InsuranceStage } from '../shared/insuranceStage';
 export type Me = {
@@ -18,6 +19,7 @@ export type Me = {
   mode: string;
   memberships: { id: string; name: string; role: string }[];
   jurisdictions: Jurisdiction[];
+  flags: FeatureFlags;
 };
 export type Review = {
   id: string;
