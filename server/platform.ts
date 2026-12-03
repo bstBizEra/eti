@@ -14,6 +14,7 @@ import {
   type ImportPage,
   type Quote,
   type Payment,
+  type PaymentAttempt,
   type Profile,
   type Traveller,
   type InsurerTask,
@@ -37,6 +38,7 @@ import {
   decodeCursor,
 } from './domain.js';
 import { notify } from './notifications.js';
+import { DemoPaymentSimulator, type PaymentProvider } from './payments.js';
 import { auditGroups, auditGroupIds, auditPageSize, type AuditPage } from '../shared/audit.js';
 
 const uuid = z.string().uuid();
@@ -100,7 +102,7 @@ const quoteView = (q: Record<string, unknown>): Quote => ({
   termsVersion: String(q.terms_version),
   synthetic: Boolean(q.synthetic),
 });
-const paymentView = (p: Record<string, unknown>): Payment => ({
+const paymentView = (p: Record<string, unknown>, attempts: PaymentAttempt[] = []): Payment => ({
   id: String(p.id),
   quoteId: String(p.quote_id),
   status: String(p.status),
@@ -108,6 +110,28 @@ const paymentView = (p: Record<string, unknown>): Payment => ({
   amountMinor: Number(p.amount_minor),
   currency: String(p.currency),
   synthetic: Boolean(p.synthetic),
+  attempts: attempts.filter((a) => a.paymentId === String(p.id)),
+});
+const iso = (value: unknown) => new Date(value as string).toISOString();
+// A PENDING attempt past its expiry reads as EXPIRED even before anything writes it.
+const attemptColumns =
+  "a.*,CASE WHEN a.status='PENDING' AND a.expires_at<=now() THEN 'EXPIRED' ELSE a.status END AS effective_status,now() AS server_time";
+const attemptView = (a: Record<string, unknown>): PaymentAttempt => ({
+  id: String(a.id),
+  paymentId: String(a.payment_id),
+  attemptNo: Number(a.attempt_no),
+  method: a.method as PaymentAttempt['method'],
+  provider: 'demo-simulator',
+  reference: String(a.reference),
+  qrPayload: a.qr_payload ? String(a.qr_payload) : null,
+  amountMinor: Number(a.amount_minor),
+  currency: String(a.currency),
+  status: String(a.effective_status ?? a.status) as PaymentAttempt['status'],
+  createdAt: iso(a.created_at),
+  expiresAt: iso(a.expires_at),
+  completedAt: a.completed_at ? iso(a.completed_at) : null,
+  serverTime: iso(a.server_time ?? new Date()),
+  synthetic: true,
 });
 const insurerTaskView = (row: Record<string, unknown>): InsurerTask => ({
   id: String(row.id),
@@ -123,6 +147,17 @@ const insurerTaskView = (row: Record<string, unknown>): InsurerTask => ({
 
 export class Platform {
   constructor(readonly db: Database) {}
+  /** The only payment provider is the demonstration simulator (ADR-027). */
+  readonly paymentProvider: PaymentProvider = new DemoPaymentSimulator();
+  private async attemptsFor(db: PoolClient, paymentIds: string[]) {
+    if (!paymentIds.length) return [];
+    return (
+      await db.query(
+        `SELECT ${attemptColumns} FROM payment_attempts a WHERE a.payment_id=ANY($1::uuid[]) ORDER BY a.attempt_no DESC`,
+        [paymentIds],
+      )
+    ).rows.map(attemptView);
+  }
   private async recordMemberships(db: PoolClient, ctx: Context, caseId: string, ids: string[]) {
     if (!ids.length) return;
     await db.query(
@@ -650,12 +685,17 @@ export class Platform {
           row.current_snapshot,
         ])
       ).rows.map(quoteView);
-      const payments = (
+      const paymentRows = (
         await db.query(
           'SELECT p.* FROM payments p JOIN quotes q ON q.id=p.quote_id WHERE q.snapshot_id=$1',
           [row.current_snapshot],
         )
-      ).rows.map(paymentView);
+      ).rows;
+      const attempts = await this.attemptsFor(
+        db,
+        paymentRows.map((p) => String(p.id)),
+      );
+      const payments = paymentRows.map((p) => paymentView(p, attempts));
       const bind =
         (
           await db.query(
@@ -1547,8 +1587,71 @@ export class Platform {
       );
       return paymentView(
         (await db.query('SELECT * FROM payments WHERE id=$1', [paymentId])).rows[0],
+        await this.attemptsFor(db, [paymentId]),
       );
     });
+  }
+  /**
+   * Records a simulated payment outcome on a PENDING intent and, for a group, queues the
+   * demonstration insurer pre-review. Shared by the desk simulator and the attempt flow
+   * (ADR-027). The caller holds the case and payment locks.
+   */
+  private async settlePayment(
+    db: PoolClient,
+    ctx: Context,
+    current: CaseRow,
+    p: Record<string, any>,
+    status: 'SIMULATED_SUCCEEDED' | 'SIMULATED_FAILED',
+  ) {
+    await db.query('UPDATE payments SET status=$1 WHERE id=$2', [status, p.id]);
+    await this.audit(
+      db,
+      ctx,
+      { id: p.case_id, tenant_id: ctx.tenantId },
+      'payment.' + status.toLowerCase(),
+      p.snapshot_id,
+    );
+    if (status === 'SIMULATED_SUCCEEDED' && current.kind === 'group') {
+      await db.query(
+        "INSERT INTO provisional_confirmations(id,case_id,tenant_id,snapshot_id,payment_id,status) VALUES($1,$2,$3,$4,$5,'DEMO_PAYMENT_RECEIVED')",
+        [randomUUID(), current.id, ctx.tenantId, p.snapshot_id, p.id],
+      );
+      const insurerTenant = demoInsurerTenants[p.insurer_id];
+      if (insurerTenant) {
+        const taskId = randomUUID();
+        await db.query(
+          "INSERT INTO insurer_tasks(id,case_id,tenant_id,insurer_tenant_id,snapshot_id,quote_id,payment_id,insurer_id,case_reference,product_name,traveller_count,amount_minor,currency,status) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'PRE_REVIEW_DEMO')",
+          [
+            taskId,
+            current.id,
+            ctx.tenantId,
+            insurerTenant,
+            p.snapshot_id,
+            p.quote_id,
+            p.id,
+            p.insurer_id,
+            current.reference,
+            p.product_name,
+            this.payload(current).travellers.length,
+            p.amount_minor,
+            p.currency,
+          ],
+        );
+        await db.query(
+          "INSERT INTO notification_records(id,case_id,tenant_id,task_id,channel,status) VALUES($1,$2,$3,$4,'LOCAL_QUEUE','QUEUED_DEMO')",
+          [randomUUID(), current.id, ctx.tenantId, taskId],
+        );
+        await this.outbox(db, current, 'insurer.pre_review.queued.demo', taskId);
+        await this.audit(db, ctx, current, 'insurer.pre_review.queued.demo', p.snapshot_id);
+        await notify(db, ctx, {
+          recipients: [current.owner_id, ctx.userId],
+          caseId: current.id,
+          kind: 'insurer.prereview.queued',
+          sourceId: taskId,
+          reference: current.reference,
+        });
+      }
+    }
   }
   async simulatePayment(ctx: Context, id: string, input: unknown) {
     roles(ctx, ['customer', 'submitter']);
@@ -1580,58 +1683,199 @@ export class Platform {
       const status = body.outcome === 'success' ? 'SIMULATED_SUCCEEDED' : 'SIMULATED_FAILED';
       if (p.status !== 'PENDING' && p.status !== status)
         fail(409, 'PAYMENT_TERMINAL', 'A terminal payment outcome cannot be overwritten.');
-      if (p.status === 'PENDING') {
-        await db.query('UPDATE payments SET status=$1 WHERE id=$2', [status, id]);
+      if (p.status === 'PENDING') await this.settlePayment(db, ctx, current, p, status);
+      return { status, synthetic: true, noCoverage: true };
+    });
+  }
+  /** The current-version payment with its case, both locked; the actor must be its purchaser. */
+  private async lockedPayment(db: PoolClient, ctx: Context, paymentId: string) {
+    uuid.parse(paymentId);
+    const initial = (
+      await db.query(
+        'SELECT q.case_id,p.snapshot_id FROM payments p JOIN quotes q ON q.id=p.quote_id WHERE p.id=$1',
+        [paymentId],
+      )
+    ).rows[0];
+    if (!initial) fail(404, 'NOT_FOUND', 'Payment was not found.');
+    const current = await this.row(db, initial.case_id, true);
+    this.purchaseRole(ctx, current);
+    if (current.current_snapshot !== initial.snapshot_id)
+      fail(409, 'SNAPSHOT_CHANGED', 'This payment belongs to a superseded version.');
+    const p = (
+      await db.query(
+        'SELECT p.*,q.case_id,q.snapshot_id,q.insurer_id,q.product_name FROM payments p JOIN quotes q ON q.id=p.quote_id JOIN cases c ON c.id=q.case_id AND c.current_snapshot=q.snapshot_id WHERE p.id=$1 FOR UPDATE OF p',
+        [paymentId],
+      )
+    ).rows[0];
+    if (!p) fail(404, 'NOT_FOUND', 'Payment was not found.');
+    return { current, p };
+  }
+  private async attemptRow(db: PoolClient, id: string) {
+    return attemptView(
+      (await db.query(`SELECT ${attemptColumns} FROM payment_attempts a WHERE a.id=$1`, [id]))
+        .rows[0],
+    );
+  }
+  /**
+   * Starts a synthetic payment attempt (ADR-027): a placeholder LaoQR code or a card
+   * authorisation, payable until it expires. Idempotent per key. A new attempt is allowed
+   * only while the payment intent is PENDING and no other attempt is open, so an expired
+   * or failed attempt can be replaced but nothing can be paid twice.
+   */
+  async startPaymentAttempt(ctx: Context, id: string, input: unknown) {
+    roles(ctx, ['customer', 'submitter']);
+    this.demo();
+    uuid.parse(id);
+    const body = z.object({ idempotencyKey: uuid }).strict().parse(input);
+    return this.db.tx(ctx, async (db) => {
+      const attemptId = await this.command(
+        db,
+        ctx,
+        body.idempotencyKey,
+        'payment.attempt',
+        { paymentId: id },
+        async () => {
+          const { current, p } = await this.lockedPayment(db, ctx, id);
+          if (p.status !== 'PENDING')
+            fail(409, 'PAYMENT_TERMINAL', 'This payment already has an outcome.');
+          if (p.method !== 'card' && p.method !== 'lao_qr')
+            fail(409, 'PAYMENT_METHOD_UNSUPPORTED', 'This payment method takes no attempts.');
+          await db.query(
+            "UPDATE payment_attempts SET status='EXPIRED' WHERE payment_id=$1 AND status='PENDING' AND expires_at<=now()",
+            [id],
+          );
+          if (
+            (
+              await db.query(
+                "SELECT 1 FROM payment_attempts WHERE payment_id=$1 AND status='PENDING'",
+                [id],
+              )
+            ).rowCount
+          )
+            fail(
+              409,
+              'PAYMENT_ATTEMPT_OPEN',
+              'A payment attempt is still open. Wait for its result or for it to expire.',
+            );
+          const next = (
+            await db.query(
+              'SELECT coalesce(max(attempt_no),0)+1 AS n, now()+make_interval(secs=>$2) AS expires_at FROM payment_attempts WHERE payment_id=$1',
+              [id, this.paymentProvider.attemptTtlSeconds],
+            )
+          ).rows[0];
+          const attemptNo = Number(next.n);
+          if (attemptNo > 20)
+            fail(
+              409,
+              'PAYMENT_ATTEMPTS_EXHAUSTED',
+              'Too many attempts for this payment. Create a revision to start again.',
+            );
+          const expiresAt = new Date(next.expires_at);
+          const started = this.paymentProvider.start({
+            attemptNo,
+            method: p.method,
+            amountMinor: Number(p.amount_minor),
+            currency: p.currency,
+            expiresAt,
+          });
+          const aid = randomUUID();
+          await db.query(
+            'INSERT INTO payment_attempts(id,payment_id,tenant_id,attempt_no,method,provider,reference,qr_payload,amount_minor,currency,expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',
+            [
+              aid,
+              id,
+              ctx.tenantId,
+              attemptNo,
+              p.method,
+              this.paymentProvider.id,
+              started.reference,
+              started.qrPayload,
+              p.amount_minor,
+              p.currency,
+              expiresAt,
+            ],
+          );
+          await this.audit(db, ctx, current, 'payment.attempt.started.demo', p.snapshot_id);
+          return aid;
+        },
+      );
+      return this.attemptRow(db, attemptId);
+    });
+  }
+  /** One attempt as its purchaser sees it; a PENDING attempt past expiry reads EXPIRED. */
+  async paymentAttempt(ctx: Context, id: string) {
+    roles(ctx, ['customer', 'submitter']);
+    uuid.parse(id);
+    return this.db.tx(ctx, async (db) => {
+      const row = (
+        await db.query(
+          'SELECT q.case_id FROM payment_attempts a JOIN payments p ON p.id=a.payment_id JOIN quotes q ON q.id=p.quote_id WHERE a.id=$1',
+          [id],
+        )
+      ).rows[0];
+      if (!row) fail(404, 'NOT_FOUND', 'Payment attempt was not found.');
+      this.purchaseRole(ctx, await this.row(db, row.case_id));
+      return this.attemptRow(db, id);
+    });
+  }
+  /**
+   * Demonstration simulator for one attempt: the payer's bank approves, declines or the QR
+   * runs out. A success settles the payment intent once; a failure or expiry leaves the
+   * intent PENDING so a new attempt can follow. Repeating the same outcome is a no-op.
+   */
+  async simulatePaymentAttempt(ctx: Context, id: string, input: unknown) {
+    roles(ctx, ['customer', 'submitter']);
+    this.demo();
+    uuid.parse(id);
+    const body = z
+      .object({ outcome: z.enum(['success', 'failure', 'expire']) })
+      .strict()
+      .parse(input);
+    if (!this.paymentProvider.synthetic)
+      fail(409, 'NOT_SIMULATED', 'Only the demonstration provider can be simulated.');
+    return this.db.tx(ctx, async (db) => {
+      const link = (await db.query('SELECT payment_id FROM payment_attempts WHERE id=$1', [id]))
+        .rows[0];
+      if (!link) fail(404, 'NOT_FOUND', 'Payment attempt was not found.');
+      const { current, p } = await this.lockedPayment(db, ctx, link.payment_id);
+      const a = (
+        await db.query(
+          `SELECT ${attemptColumns} FROM payment_attempts a WHERE a.id=$1 FOR UPDATE OF a`,
+          [id],
+        )
+      ).rows[0];
+      const target = { success: 'SUCCEEDED', failure: 'FAILED', expire: 'EXPIRED' }[body.outcome];
+      if (a.status === 'PENDING' && a.effective_status === 'EXPIRED')
+        await db.query("UPDATE payment_attempts SET status='EXPIRED' WHERE id=$1", [id]);
+      else if (a.status === 'PENDING') {
+        if (target === 'SUCCEEDED' && p.status !== 'PENDING')
+          fail(409, 'PAYMENT_TERMINAL', 'This payment already has an outcome.');
+        await db.query(
+          target === 'EXPIRED'
+            ? "UPDATE payment_attempts SET status='EXPIRED',expires_at=least(expires_at,now()) WHERE id=$1"
+            : 'UPDATE payment_attempts SET status=$2 WHERE id=$1',
+          target === 'EXPIRED' ? [id] : [id, target],
+        );
         await this.audit(
           db,
           ctx,
-          { id: p.case_id, tenant_id: ctx.tenantId },
-          'payment.' + status.toLowerCase(),
+          current,
+          'payment.attempt.' + target.toLowerCase() + '.demo',
           p.snapshot_id,
         );
-        if (status === 'SIMULATED_SUCCEEDED' && current.kind === 'group') {
-          await db.query(
-            "INSERT INTO provisional_confirmations(id,case_id,tenant_id,snapshot_id,payment_id,status) VALUES($1,$2,$3,$4,$5,'DEMO_PAYMENT_RECEIVED')",
-            [randomUUID(), current.id, ctx.tenantId, p.snapshot_id, p.id],
-          );
-          const insurerTenant = demoInsurerTenants[p.insurer_id];
-          if (insurerTenant) {
-            const taskId = randomUUID();
-            await db.query(
-              "INSERT INTO insurer_tasks(id,case_id,tenant_id,insurer_tenant_id,snapshot_id,quote_id,payment_id,insurer_id,case_reference,product_name,traveller_count,amount_minor,currency,status) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'PRE_REVIEW_DEMO')",
-              [
-                taskId,
-                current.id,
-                ctx.tenantId,
-                insurerTenant,
-                p.snapshot_id,
-                p.quote_id,
-                p.id,
-                p.insurer_id,
-                current.reference,
-                p.product_name,
-                this.payload(current).travellers.length,
-                p.amount_minor,
-                p.currency,
-              ],
-            );
-            await db.query(
-              "INSERT INTO notification_records(id,case_id,tenant_id,task_id,channel,status) VALUES($1,$2,$3,$4,'LOCAL_QUEUE','QUEUED_DEMO')",
-              [randomUUID(), current.id, ctx.tenantId, taskId],
-            );
-            await this.outbox(db, current, 'insurer.pre_review.queued.demo', taskId);
-            await this.audit(db, ctx, current, 'insurer.pre_review.queued.demo', p.snapshot_id);
-            await notify(db, ctx, {
-              recipients: [current.owner_id, ctx.userId],
-              caseId: current.id,
-              kind: 'insurer.prereview.queued',
-              sourceId: taskId,
-              reference: current.reference,
-            });
-          }
-        }
+        if (target === 'SUCCEEDED')
+          await this.settlePayment(db, ctx, current, p, 'SIMULATED_SUCCEEDED');
       }
-      return { status, synthetic: true, noCoverage: true };
+      const after = await this.attemptRow(db, id);
+      if (after.status !== target)
+        fail(
+          409,
+          after.status === 'EXPIRED' ? 'PAYMENT_ATTEMPT_EXPIRED' : 'PAYMENT_ATTEMPT_TERMINAL',
+          after.status === 'EXPIRED'
+            ? 'This QR code has expired. Create a new one to pay.'
+            : 'This attempt already has an outcome.',
+        );
+      return { ...after, noCoverage: true };
     });
   }
   async bind(ctx: Context, id: string, input: unknown) {
