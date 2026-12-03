@@ -247,13 +247,33 @@ export function TravellerTrips({ cases }: { cases: CaseSummary[] }) {
 }
 
 /** A tab whose service arrives in a later Phase 1 step: says plainly what is and is not here. */
-export function TravellerNotice({ title, message }: { title: string; message: string }) {
+export function TravellerNotice({
+  title,
+  message,
+  children,
+}: {
+  title: string;
+  message: string;
+  children?: ReactNode;
+}) {
   return (
     <div className="traveller-notice">
       <h1>{title}</h1>
       <div className="panel" role="status">
         {message}
       </div>
+      {children}
     </div>
+  );
+}
+
+/** SOS tab until SOS v1: the information notice plus the way to the hospital finder. */
+export function TravellerSos({ message }: { message: string }) {
+  return (
+    <TravellerNotice title="SOS" message={message}>
+      <a className="button secondary full sos-hospitals" href="#hospitals">
+        <Hospital size={18} aria-hidden="true" /> {t('Find a hospital or clinic')}
+      </a>
+    </TravellerNotice>
   );
 }

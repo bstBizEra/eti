@@ -420,6 +420,7 @@ export class Platform {
       endDate: p.endDate,
       travellerCount: p.travellers.length,
       updatedAt: new Date(row.updated_at).toISOString(),
+      ...(p.destinationPlace ? { destinationProvinceId: p.destinationPlace.province.id } : {}),
     };
   }
   async list(ctx: Context) {

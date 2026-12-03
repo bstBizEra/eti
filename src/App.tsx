@@ -63,6 +63,10 @@ const OtpSignIn = lazy(() => import('./OtpSignIn').then((m) => ({ default: m.Otp
 const people = () => import('./traveller/People');
 const PeopleScreen = lazy(() => people().then((m) => ({ default: m.PeopleScreen })));
 const ClaimPolicy = lazy(() => people().then((m) => ({ default: m.ClaimPolicy })));
+const TravellerSos = lazy(() => traveller().then((m) => ({ default: m.TravellerSos })));
+const Hospitals = lazy(() =>
+  import('./traveller/Hospitals').then((m) => ({ default: m.Hospitals })),
+);
 // Help centre and contact form (ADR-031), inside the traveller bundle's chunk graph.
 const help = () => import('./traveller/Help');
 const HelpCentre = lazy(() => help().then((m) => ({ default: m.HelpCentre })));
@@ -133,6 +137,11 @@ export function App() {
       // Private windows may block storage; the choice then lasts for this visit.
     }
   }, [lao]);
+  // A network failure from another screen does not follow the traveller into the hospital
+  // finder, which opens offline from its saved list (ADR-029).
+  useEffect(() => {
+    if (route === 'hospitals') setError((e) => (e instanceof ApiError ? e : null));
+  }, [route]);
   useEffect(() => {
     if (loading) return;
     if (me) enterPortal(me.role);
@@ -238,7 +247,10 @@ export function App() {
           }
         }
       } catch (e) {
-        if (active) {
+        // The hospital finder opens offline from its saved list (ADR-029), so a failed trip
+        // refresh there is not an error worth interrupting it for.
+        const offlineFinder = route === 'hospitals' && !(e instanceof ApiError);
+        if (active && !offlineFinder) {
           if (me.role === 'insurer') setInsurerQueue({ key: queueKey, tasks: [], failed: true });
           setError(e as ApiError);
         }
@@ -537,15 +549,8 @@ export function App() {
       ) : (
         loadingPanel
       );
-    else if (tabRoute === 'sos')
-      screen = <TravellerNotice title="SOS" message={t(servicePages.sos.message)} />;
-    else if (tabRoute === 'hospitals')
-      screen = (
-        <TravellerNotice
-          title={t('Hospital Directory')}
-          message={t(servicePages.hospitals.message)}
-        />
-      );
+    else if (tabRoute === 'sos') screen = <TravellerSos message={t(servicePages.sos.message)} />;
+    else if (tabRoute === 'hospitals') screen = <Hospitals me={me} cases={cases} />;
     else if (tabRoute === 'claims' || tabRoute === 'claim' || tabRoute === 'refund')
       screen = <TravellerNotice title={t('Claims')} message={t(servicePages.claim.message)} />;
     else if (tabRoute === 'people')
