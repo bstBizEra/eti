@@ -2880,3 +2880,20 @@ main#main-content {
   letter-spacing: 0;
   text-transform: none;
 }
+/* Planned portal placeholder (Phase 0): assigned jurisdictions. */
+.jurisdiction-list {
+  list-style: none;
+  margin: 0 0 20px;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.jurisdiction-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.welcome-grid.single {
+  grid-template-columns: minmax(0, 560px);
+  justify-content: center;
+}

@@ -166,7 +166,21 @@ class Api {
           )
         ).rows,
     );
-    return { ...ctx, memberships, mode: this.db.config.production ? 'live' : 'demonstration' };
+    const jurisdictions = await this.db.tx(
+      ctx,
+      async (db) =>
+        (
+          await db.query(
+            'SELECT scope,code,label,catalog_version AS "catalogVersion" FROM jurisdiction_assignments WHERE active ORDER BY scope,label',
+          )
+        ).rows,
+    );
+    return {
+      ...ctx,
+      memberships,
+      jurisdictions,
+      mode: this.db.config.production ? 'live' : 'demonstration',
+    };
   }
   @Get('cases') async list(@Req() req: Request) {
     return this.platform.list(await this.auth.context(req));
