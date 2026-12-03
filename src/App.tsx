@@ -28,6 +28,8 @@ import { setLang, t } from './i18n';
 import { enterPortal, leavePortal, portalForRole, workspaceReady } from './portals';
 import { PlannedPortal } from './PlannedPortal';
 import { isEnabled } from './flags';
+import { configureTracking, eventForRoute, track, viewportClass } from './pilot';
+import { tabForRoute } from './traveller/tripPhase';
 
 // Each portal's screens load as their own bundle, so a role downloads only what it uses.
 const NewApplication = lazy(() =>
@@ -118,6 +120,24 @@ export function App() {
     if (me) enterPortal(me.role);
     else leavePortal();
   }, [loading, me]);
+  // Pilot funnel events (ADR-032) come from the traveller shell's route changes, so later
+  // Phase 1 screens get them by adding a route. `track` is a no-op unless the actor has
+  // `pilot.analytics` on; the server checks the flag again and stores nothing when off.
+  const travellerShell = !!me && me.role === 'customer' && isEnabled(me, 'traveller.app');
+  useEffect(() => {
+    configureTracking(travellerShell ? me : null, {
+      lang: lao ? 'lo' : 'en',
+      online: navigator.onLine,
+      standalone: matchMedia('(display-mode: standalone)').matches,
+      viewport: viewportClass(innerWidth),
+    });
+    // The language toggle must not count as a new app open.
+  }, [me, travellerShell]);
+  useEffect(() => {
+    if (!travellerShell) return;
+    const event = eventForRoute(route, navigator.onLine);
+    if (event) track(event, { tab: tabForRoute(route), lang: lao ? 'lo' : 'en' });
+  }, [travellerShell, route]);
   // In-app notifications (ADR-022), shown only while `ui.notifications` is on (ADR-021).
   const notificationsOn = isEnabled(me, 'ui.notifications');
   const [unread, setUnread] = useState(0),

@@ -12,6 +12,7 @@ import {
   Res,
   Inject,
   Catch,
+  HttpCode,
   HttpException,
   type ArgumentsHost,
   type ExceptionFilter,
@@ -27,6 +28,13 @@ import { Database } from './database.js';
 import { Auth, fail } from './auth.js';
 import { Platform } from './platform.js';
 import { loadFlags } from './flags.js';
+import {
+  EventLimiter,
+  Pseudonymiser,
+  pilotAnalyticsFlag,
+  pilotEventBatch,
+  recordPilotEvents,
+} from './pilot.js';
 import { listNotifications, markAllRead, markRead, unreadCount } from './notifications.js';
 import { LocalObjectStorage, type ObjectStorage } from './storage.js';
 import {
@@ -101,6 +109,11 @@ class Errors implements ExceptionFilter {
 class UploadStore {
   constructor(readonly objects?: ObjectStorage) {}
 }
+/** Pilot funnel analytics helpers (ADR-032): actor pseudonyms and the per-actor budget. */
+class PilotEvents {
+  readonly limiter = new EventLimiter();
+  constructor(readonly pseudonyms: Pseudonymiser) {}
+}
 @Controller()
 class Api {
   constructor(
@@ -108,6 +121,7 @@ class Api {
     @Inject(Auth) private auth: Auth,
     @Inject(Platform) private platform: Platform,
     @Inject(UploadStore) private storage: UploadStore,
+    @Inject(PilotEvents) private pilot: PilotEvents,
   ) {}
   /**
    * Upload routes answer 404 while `platform.uploads` is off for the actor (ADR-021): a
@@ -233,6 +247,27 @@ class Api {
   @Post('notifications/:id/read') async read(@Req() req: Request, @Param('id') id: string) {
     const ctx = await this.auth.context(req, true);
     return this.db.tx(ctx, (db) => markRead(db, id));
+  }
+  // Pilot funnel events (ADR-032). Answers 204 and stores nothing while `pilot.analytics`
+  // is off for the actor. Otherwise each event must be allow-listed with allow-listed
+  // properties (400), fit the per-actor budget (429) and lands as an INSERT-only row with
+  // the actor pseudonymised. A beacon may carry the CSRF token and tenant in the body.
+  @Post('events') @HttpCode(204) async events(@Req() req: Request, @Body() body: unknown) {
+    if (body && typeof body === 'object') {
+      const { csrf, tenantId } = body as { csrf?: unknown; tenantId?: unknown };
+      if (typeof csrf === 'string' && req.headers['x-csrf-token'] === undefined)
+        req.headers['x-csrf-token'] = csrf;
+      if (typeof tenantId === 'string' && req.headers['x-tenant-id'] === undefined)
+        req.headers['x-tenant-id'] = tenantId;
+    }
+    const ctx = await this.auth.context(req, true);
+    const flags = await this.db.tx(ctx, (db) => loadFlags(db, ctx));
+    if (!flags[pilotAnalyticsFlag]) return;
+    const { events } = pilotEventBatch.parse(body);
+    const actor = this.pilot.pseudonyms.actor(ctx.userId);
+    if (!this.pilot.limiter.take(actor, events.length))
+      fail(429, 'RATE_LIMIT', 'Too many events. Try again shortly.');
+    await this.db.tx(ctx, (db) => recordPilotEvents(db, ctx, actor, events));
   }
   // Upload storage boundary (ADR-023). The body is the raw file; the declared Content-Type
   // must be allow-listed and match the file signature, and the size cap is enforced while
@@ -435,7 +470,8 @@ export async function createApp(config: Config = loadConfig()) {
     platform = new Platform(database),
     storage = new UploadStore(
       config.production ? undefined : new LocalObjectStorage(config.uploadDir, config.key),
-    );
+    ),
+    pilot = new PilotEvents(new Pseudonymiser(config.key));
   const app = await NestFactory.create(
     {
       module: Root,
@@ -445,6 +481,7 @@ export async function createApp(config: Config = loadConfig()) {
         { provide: Auth, useValue: auth },
         { provide: Platform, useValue: platform },
         { provide: UploadStore, useValue: storage },
+        { provide: PilotEvents, useValue: pilot },
       ],
     },
     { logger: false, bodyParser: false },

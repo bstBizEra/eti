@@ -4,6 +4,65 @@ Standalone responsive web is the confirmed first channel. React + TypeScript, Ne
 
 ## Execution
 
+### Phase 1 pilot: 50-traveller readiness and runbook — 3 December 2026
+
+Cross-cutting pilot tooling (ADR-032) on top of the traveller shell (ADR-024). The feature steps (sign-in, family, payment, wallet, hospitals, SOS, help) land in their own pull requests; this section is the runbook they plug into. Everything in the pilot is synthetic: demonstration accounts, demo quotes and `payment_succeeded_demo`, simulated insurer bind, no real coverage, no real payment and no monitored emergency service. Use ICAO specimen or obviously synthetic identity values only.
+
+**Flags (all default off, ADR-021).** `traveller.app` (shell, migration 018) and `pilot.analytics` (funnel events, migration 026). Later Phase 1 steps add their own flags (for example `traveller.signin`) and append them to `pilotFlags` in `scripts/pilot.ts`; the CLI refuses any flag not on that list.
+
+**Cohort setup.** Put the pilot tenant ids in a file, one per line (`#` comments allowed), then:
+
+```sh
+npm run pilot -- enable --flags traveller.app,pilot.analytics --tenants-file cohort.txt   # dry run: prints the plan
+npm run pilot -- enable --flags traveller.app,pilot.analytics --tenants-file cohort.txt --apply
+npm run pilot -- status --flags traveller.app,pilot.analytics
+```
+
+The CLI uses `DATABASE_URL` (the migration/operations identity; the runtime role cannot write rules). It writes only tenant-scoped rules (never a role-wide or global rule), refuses unknown flags and tenant ids, refuses an enable that would leave more than `--max` tenants (default 60, hard ceiling 500) in a flag's cohort, and leaves rules already in the wanted state untouched, so re-running is safe. Dry run is the default; only `--apply` writes, inside one transaction under an advisory lock. With `NODE_ENV=production` it refuses unless `--i-understand-production` is given and `--environment <name>` equals that deployment's `ETRAVEL_ENVIRONMENT`. Flag changes have no in-app audit trail yet (ADR-021): keep the printed summary with the change ticket.
+
+**Rollback.** `npm run pilot -- disable --flags traveller.app,pilot.analytics --tenants-file cohort.txt --apply` writes explicit `enabled=false` tenant rules (never capped), so the cohort is back on the travel desk at their next `/me` load and stops sending events. No deploy or data change is needed; events already stored stay until purged.
+
+**Funnel analytics.** Screens call `track(event, props)` from `src/pilot.ts`; it does nothing unless `pilot.analytics` is on for the actor. The traveller shell already emits `app_opened` (once per page load), `trip_started` (insurance form `#new`), `sos_opened`, `hospital_list_opened` and `wallet_opened` / `wallet_opened_offline` from route changes in `src/App.tsx` (`eventForRoute`), so a feature that adds its route gets its event; `quote_viewed`, `payment_started`, `payment_succeeded_demo` and `help_opened` are allow-listed for the feature PRs to call. Events batch in memory (≤ 20, flushed after 4 s, when full, or with `sendBeacon` when the page is hidden) and are dropped on failure; nothing is stored on the phone. `POST /api/v1/events` answers 204 and stores nothing while the flag is off; otherwise 400 for an unknown event, an unknown property or a value outside its enum or range (properties are only `lang`, `online`, `standalone`, `viewport`, `tab`, `travellers` 1–50 and `elapsed_s` 0–86400: no free text, names, document or phone numbers, coordinates), 429 past 60 events per actor per minute (per API process), and an INSERT-only row in `pilot_events` with the tenant id and an HMAC-SHA256 pseudonym of the user id (key derived by HKDF from `DATA_ENCRYPTION_KEY`, label `etravel-pilot-analytics-v1`). RLS: insert only in the selected tenant where the actor is an active member; the runtime role has no SELECT, UPDATE or DELETE. A beacon may carry the CSRF token and tenant in the body; they are checked like the headers.
+
+Operator queries (psql as the migration/operations identity; `:cohort` is `'{uuid,uuid}'`):
+
+```sql
+-- Funnel: travellers (pseudonyms) and events per step since the pilot started.
+SELECT event, count(DISTINCT actor_hash) AS travellers, count(*) AS events
+FROM pilot_events
+WHERE tenant_id = ANY(:'cohort'::uuid[]) AND created_at >= :'since'::timestamptz
+GROUP BY event
+ORDER BY array_position(ARRAY['app_opened','trip_started','quote_viewed','payment_started',
+  'payment_succeeded_demo','wallet_opened','wallet_opened_offline','hospital_list_opened',
+  'sos_opened','help_opened'], event);
+-- Task time for 3-person purchases (needs the payment step to send travellers and elapsed_s).
+SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY (props->>'elapsed_s')::int) AS median_s,
+       count(*) FILTER (WHERE (props->>'elapsed_s')::int < 120) AS under_2_min, count(*) AS total
+FROM pilot_events
+WHERE event = 'payment_succeeded_demo' AND (props->>'travellers')::int = 3
+  AND tenant_id = ANY(:'cohort'::uuid[]);
+```
+
+**Retention.** 90 days by default, **PENDING** the owner's ADR-008 decision. Run `SELECT pilot_events_purge();` (or `pilot_events_purge(interval '30 days')`, minimum one day) as the migration identity, at least weekly during the pilot; the runtime role cannot call it.
+
+**Exit criteria and how each is measured.** The pilot exits only when all hold; each result is recorded with its date, build commit and evidence path.
+
+| Criterion                                                | Measurement                                                                                                                                                                                                                                          | Status                                                 |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| Purchase for 3 people in < 2 min                         | Moderated usability sessions with a stopwatch from home to the demo payment result; cross-checked with the task-time query above once the payment step emits `elapsed_s`                                                                             | NOT_RUN (needs payment step)                           |
+| Wallet, emergency numbers and hospital list open offline | Browser tests in the wallet/SOS/hospital steps with the context offline, plus a physical Android and iPhone in airplane mode; `wallet_opened_offline` counts real offline opens                                                                      | NOT_RUN here (other steps)                             |
+| Lighthouse PWA + accessibility pass                      | `npm run lighthouse`: `/`, `/offline.html` and signed-in `/app` under the unchanged budgets (accessibility ≥ 0.95), plus Chrome's installability verdict (`Page.getInstallabilityErrors`) for `/app` with an active worker and an offline navigation | Local PASS 3 December 2026 (below)                     |
+| First load < 5 s on slow 3G                              | One extra Lighthouse run per page with simulated WebPageTest "3G Slow" (400 ms RTT, 400 kbit/s, 4× CPU), reported in `lighthouse-report/summary.json`; informational, not a gate                                                                     | Local FAIL: LCP 7.2 s (`/`), 7.6 s (`/app`); FCP 2.0 s |
+| Lao copy approved                                        | Named Lao reviewer signs off every traveller-screen string in `src/i18n.ts` (DRAFT markers removed)                                                                                                                                                  | PENDING reviewer                                       |
+| No text < 12px; Lao body ≥ 15px on phones                | `tests/browser/pilot.spec.ts` on the traveller home in Lao at 390 and 320 px; feature steps extend it to their screens                                                                                                                               | Home PASS                                              |
+| 50 travellers, task success > 90%, no P1 bugs            | Pilot sessions: scripted tasks (buy for self, buy for 3, open wallet offline, find a hospital, open SOS, get help) scored pass/fail per traveller; funnel query for unmoderated use; bug tracker filtered on P1                                      | NOT_RUN                                                |
+
+**P1 bug** (blocks exit until fixed and re-tested): any defect that shows wrong or misleading coverage, payment, approval or emergency information (including implying a real policy, payment or monitored service); exposes one traveller's or tenant's data to another; loses a purchase or wallet item; leaves the wallet, emergency numbers or hospital list unavailable offline after a successful load; or stops a traveller completing a core task with no workaround, on a supported phone and browser in Lao or English.
+
+**Open external dependencies, all PENDING:** SMS gateway (sign-in OTP), LaoQR payment sandbox, verified hospital list and its source owner, Ministry of Public Security emergency numbers, a named Lao language reviewer, map provider and its terms, and a 24/7 support desk with escalation contacts. Until each is contracted the matching feature stays synthetic and says so on screen.
+
+**Lighthouse, 3 December 2026 (local Linux sandbox, median of 3, unchanged budgets):** `/` 0.99/1/0.96, LCP 2118 ms, TBT 0, CLS 0.007; `/offline.html` 1/1/1, LCP 752 ms; signed-in `/app` 0.98/1/1, LCP 2412 ms, TBT 0, CLS 0. `/app` installable (Chrome's only note is `in-incognito`, an artefact of the audit browser context, ignored), worker controls the page, offline navigation served from the cached shell. The slow-3G LCP above misses the 5 s exit criterion; the cause (likely late web-font text as the LCP element) is not investigated in this step.
+
 ### Phase 0 quality gates: Lao rendering and Lighthouse — 3 December 2026
 
 Phase 0 CI gates are now: bundle budget (`npm run budget`, inside `npm run verify`), axe WCAG 2.2 A/AA rules inside the browser journeys, the Lao rendering gate and the Lighthouse gate.
