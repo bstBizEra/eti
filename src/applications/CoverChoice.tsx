@@ -1,0 +1,136 @@
+import { type ReactNode } from 'react';
+import { bandFor, travelDays, insurers, products } from '../../shared/products';
+import { money } from '../lib';
+import { t } from '../i18n';
+import { insurerName } from './shared';
+export function CoverChoice({
+  children,
+  startDate,
+  endDate,
+  travellerCount,
+  insurerId,
+  onInsurerChange,
+  productId,
+  onProductChange,
+}: {
+  children: ReactNode;
+  startDate: string;
+  endDate: string;
+  travellerCount: number;
+  insurerId: string;
+  onInsurerChange: (id: string) => void;
+  productId: string;
+  onProductChange: (id: string) => void;
+}) {
+  const selectedProduct = products.find((product) => product.id === productId);
+  const band = bandFor(productId, startDate, endDate);
+  const days = travelDays(startDate, endDate);
+  return (
+    <div className="coverage-grid">
+      <div className="coverage-inputs">
+        {children}
+        <fieldset className="insurer-choices">
+          <legend>{t('Choose one insurer · demonstration')}</legend>
+          {insurers.map((insurer) => (
+            <label key={insurer.id}>
+              <input
+                type="radio"
+                name="insurer"
+                value={insurer.id}
+                checked={insurerId === insurer.id}
+                onChange={() => onInsurerChange(insurer.id)}
+              />
+              <span className="insurer-mark" aria-hidden="true">
+                {insurer.mark}
+              </span>
+              <span>{insurerName(insurer.name)}</span>
+            </label>
+          ))}
+        </fieldset>
+        <p className="fineprint">
+          {t(
+            'No insurer is pre-selected. A–E are placeholders with the same proposed price and benefits; no insurer offer or logo is approved.',
+          )}
+        </p>
+      </div>
+      <fieldset className="package-selection">
+        <legend>{t('Choose one package')}</legend>
+        <p className="fineprint">
+          {t('Gold is selected by default. Dates highlight the matching price band.')}
+        </p>
+        {products.map((product) => {
+          const priceBand = bandFor(product.id, startDate, endDate);
+          return (
+            <label className="package-option" key={product.id}>
+              <input
+                type="radio"
+                name="package"
+                value={product.id}
+                checked={productId === product.id}
+                disabled={!priceBand}
+                onChange={() => onProductChange(product.id)}
+              />
+              <span>
+                <strong>{product.name}</strong>
+                <small>
+                  {priceBand
+                    ? `${priceBand.minDays}–${priceBand.maxDays} ${t('day band ·')} ${money(priceBand.amountMinor, product.currency)} ${t('per person')}`
+                    : t('Unavailable for these dates')}
+                </small>
+              </span>
+            </label>
+          );
+        })}
+        <p role="status" className="fineprint">
+          {days
+            ? `${days} ${t(days === 1 ? 'inclusive travel day' : 'inclusive travel days')}`
+            : t('Check the entry and exit dates')}
+          {band && travellerCount > 0
+            ? ` · Estimated total ${money(band.amountMinor * travellerCount, selectedProduct!.currency)}`
+            : ''}
+        </p>
+      </fieldset>
+      <section className="coverage-detail" aria-label={t('Proposed package coverage details')}>
+        <div className="coverage-band">
+          <h3>
+            {selectedProduct?.name ?? 'Package'} {t('· proposed coverage details')}
+          </h3>
+          {band ? (
+            <>
+              <span className="coverage-eyeline">{t(selectedProduct!.description)}</span>
+              <span className="coverage-eyeline coverage-headline-label">
+                {t(selectedProduct!.features[0] ?? '').split(': ')[0]}
+              </span>
+              <strong>{t(selectedProduct!.features[0] ?? '').split(': ')[1] ?? ''}</strong>
+              <span className="coverage-tag">{t('Proposed · not coverage')}</span>
+            </>
+          ) : (
+            <span className="coverage-eyeline">
+              {t('No proposed demonstration package covers the selected dates.')}
+            </span>
+          )}
+        </div>
+        {band && (
+          <>
+            <dl className="coverage-list">
+              {selectedProduct!.features.slice(1).map((feature) => {
+                const [term, ...rest] = t(feature).split(': ');
+                return (
+                  <div key={feature}>
+                    <dt>{term}</dt>
+                    <dd>{rest.join(': ') || term}</dd>
+                  </div>
+                );
+              })}
+            </dl>
+            <p className="coverage-terms">
+              <strong>{t('Terms and exclusions:')}</strong> {t(selectedProduct!.exclusions)}{' '}
+              {t('Proposal version')} {selectedProduct!.termsVersion}
+              {t('. Requested dates are not confirmed cover dates.')}
+            </p>
+          </>
+        )}
+      </section>
+    </div>
+  );
+}

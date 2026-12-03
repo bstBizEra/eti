@@ -1,0 +1,267 @@
+import { type ReactNode } from 'react';
+import { bandFor, travelDays, products } from '../../shared/products';
+import { ShieldCheck, Check } from 'lucide-react';
+import type { Application, CaseDetail } from '../../shared/contracts';
+import { money, shownStatus } from '../lib';
+import { Badge } from '../components';
+import { t } from '../i18n';
+export const destinationText = (place: { province: { en: string }; district: { en: string } }) =>
+  `${place.district.en}, ${place.province.en}`;
+
+const nextFor: Record<string, string> = {
+  TOURISM_REVIEW: 'Wait for officer review.',
+  SECURITY_REVIEW: 'Wait for officer review.',
+  CORRECTION_REQUIRED: 'Correct the application and submit again.',
+  RETURNED: 'Correct the TeleTour plan and submit again.',
+  REJECTED: 'This version cannot continue.',
+  READY_FOR_QUOTE: 'Accept a quote, then pay.',
+  QUOTE_ACCEPTED: 'Complete the payment.',
+  PAID_AWAITING_INSURER: 'Wait for the insurer outcome.',
+  DEMO_APPROVED: 'Nothing needed.',
+  DEMO_COMPLETE: 'Nothing needed. Demonstration only: no coverage.',
+  DEMO_DECLINED: 'No cover in this demonstration.',
+  BIND_UNKNOWN: 'Wait for the insurer outcome.',
+  NOT_SUBMITTED: 'Submit the TeleTour plan.',
+  PENDING: 'Complete the payment.',
+  SIMULATED_FAILED: 'Try the payment again.',
+  SIMULATED_SUCCEEDED: 'Nothing needed.',
+  PRE_REVIEW_DEMO: 'Wait for insurer pre-review.',
+  SIMULATED_CONFIRMED: 'Nothing needed. Demonstration only: no coverage.',
+  SIMULATED_DECLINED: 'No cover in this demonstration.',
+  SIMULATED_UNKNOWN: 'Wait for the insurer outcome.',
+};
+
+const when = (value: string) =>
+  new Date(value).toLocaleString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+/** Full proposed rate card for Gold and Platinum, with the trip's cover-days band highlighted. */
+export function RateCard({ startDate, endDate }: { startDate: string; endDate: string }) {
+  const days = travelDays(startDate, endDate);
+  const bands = [
+    ...new Map(products.flatMap((p) => p.bands).map((b) => [b.minDays, b] as const)).values(),
+  ].sort((a, b) => a.minDays - b.minDays);
+  const prices = days
+    ? products
+        .map((p) => {
+          const band = bandFor(p.id, startDate, endDate);
+          return band ? `${p.name} ${money(band.amountMinor, p.currency)}` : null;
+        })
+        .filter(Boolean)
+        .join(' · ')
+    : '';
+  return (
+    <aside className="rate-card" aria-label={t('Proposed packages by cover days')}>
+      <p className="rate-card-status" role="status">
+        <strong>
+          {days
+            ? `${days} ${t(days === 1 ? 'travel day' : 'travel days')}`
+            : t('Check travel dates')}
+        </strong>
+        <span>
+          {days
+            ? prices || 'No proposed package for this duration.'
+            : t('The end date must be on or after the start date.')}
+        </span>
+      </p>
+      <table>
+        <caption>{t('Cover days and price per person')}</caption>
+        <thead>
+          <tr>
+            <th scope="col">{t('Cover days')}</th>
+            {products.map((p) => (
+              <th scope="col" className="num" key={p.id}>
+                {p.name}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {bands.map((b) => {
+            const current = !!days && b.minDays <= days && days <= b.maxDays;
+            return (
+              <tr key={b.minDays} className={current ? 'is-current' : undefined}>
+                <th scope="row">
+                  {b.minDays === b.maxDays ? b.minDays : `${b.minDays}–${b.maxDays}`}
+                  {current && <span className="here">{t('Your trip')}</span>}
+                </th>
+                {products.map((p) => {
+                  const pb = p.bands.find((x) => x.minDays === b.minDays);
+                  return (
+                    <td className={pb ? 'num' : 'num unavailable'} key={p.id}>
+                      {pb ? money(pb.amountMinor, p.currency) : t('Not offered')}
+                    </td>
+                  );
+                })}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <p className="rate-card-note">{t('Proposed demonstration rates only.')}</p>
+    </aside>
+  );
+}
+// Placeholder insurer names are 'Placeholder insurer X'; translate the words, keep the letter.
+export const insurerName = (name?: string) =>
+  name?.replace(/^Placeholder insurer/, t('Placeholder insurer'));
+const JOURNEY_STEPS = ['Trip details', 'Cover & travellers', 'Review & payment', 'ePolicy'];
+export type StepState = 'done' | 'active' | 'locked';
+/** One step of the single insurance form. A finished step folds to its summary; locked steps wait. */
+export function JourneyStep({
+  index,
+  state,
+  summary,
+  open,
+  onToggle,
+  headRef,
+  editable = false,
+  children,
+}: {
+  index: number;
+  state: StepState;
+  editable?: boolean;
+  summary?: string;
+  open: boolean;
+  onToggle?: () => void;
+  headRef?: (el: HTMLButtonElement | null) => void;
+  children?: ReactNode;
+}) {
+  const id = `journey-step-${index + 1}`;
+  const shown = open && state !== 'locked';
+  return (
+    <section className="journey-step" data-state={state} aria-labelledby={`${id}-title`}>
+      {/* Name the heading by its step title alone: the summary repeats the page title. */}
+      <h2 className="journey-head" aria-labelledby={`${id}-title`}>
+        <button
+          type="button"
+          ref={headRef}
+          aria-expanded={state === 'locked' ? undefined : shown}
+          aria-controls={shown ? `${id}-body` : undefined}
+          disabled={state === 'locked'}
+          onClick={onToggle}
+        >
+          <span className="journey-num" aria-hidden="true">
+            {state === 'done' ? <Check size={14} /> : index + 1}
+          </span>
+          <span className="journey-title">
+            <span id={`${id}-title`}>
+              {t('Step')} {index + 1} · {t(JOURNEY_STEPS[index])}
+            </span>
+            {summary && <small>{summary}</small>}
+          </span>
+          <span className="journey-state">
+            {state === 'locked'
+              ? t('Locked')
+              : state === 'active'
+                ? t('In progress')
+                : shown
+                  ? t('Hide')
+                  : editable
+                    ? t('Edit')
+                    : t('View')}
+          </span>
+        </button>
+      </h2>
+      {shown && (
+        <div className="journey-body" id={`${id}-body`}>
+          {children}
+        </div>
+      )}
+    </section>
+  );
+}
+export function StatusBoard({ detail: d }: { detail: CaseDetail }) {
+  const payment = d.payments[0];
+  const latestTourDecision = d.tour?.decisions.reduce<string | null>(
+    (latest, decision) => (!latest || decision.createdAt > latest ? decision.createdAt : latest),
+    null,
+  );
+  const rows: { name: string; status: string; source: string; at?: string | null; next: string }[] =
+    [
+      {
+        name: 'Insurance application',
+        status: shownStatus(d),
+        source: 'eTravel case record',
+        at: d.updatedAt,
+        next: nextFor[shownStatus(d)] ?? 'Nothing needed now.',
+      },
+      {
+        name: 'Payment',
+        status: payment?.status ?? 'NOT_STARTED',
+        source:
+          !payment || payment.synthetic ? 'Payment simulator (demonstration)' : 'Payment provider',
+        next: payment
+          ? (nextFor[payment.status] ?? 'Nothing needed now.')
+          : d.status === 'READY_FOR_QUOTE'
+            ? 'Accept a quote, then pay.'
+            : 'Opens when the application is ready for a quote.',
+      },
+      {
+        name: 'Insurer',
+        status: d.bind?.status ?? d.insurerTask?.status ?? 'NOT_STARTED',
+        source: 'Insurer simulator (demonstration)',
+        next:
+          nextFor[d.bind?.status ?? d.insurerTask?.status ?? ''] ??
+          (payment?.status === 'SIMULATED_SUCCEEDED'
+            ? 'Waiting for the insurer step.'
+            : 'Starts after payment.'),
+      },
+      ...(d.kind === 'group'
+        ? [
+            {
+              name: 'TeleTour review',
+              status: d.tour?.status ?? 'NOT_SUBMITTED',
+              source: 'TeleTour officer review (demonstration)',
+              at: latestTourDecision,
+              next: nextFor[d.tour?.status ?? 'NOT_SUBMITTED'] ?? 'Open TeleTour for details.',
+            },
+          ]
+        : []),
+    ];
+  return (
+    <section className="panel status-board" aria-labelledby="status-board-title">
+      <h2 id="status-board-title">
+        <ShieldCheck size={19} />
+        {t('Where each part stands')}
+      </h2>
+      <p className="muted">
+        {t(
+          'Each part has its own status and source. Only the selected insurer can confirm a real policy.',
+        )}
+      </p>
+      <dl>
+        {rows.map((row) => (
+          <div className="status-row" key={row.name}>
+            <dt>{t(row.name)}</dt>
+            <dd>
+              <Badge value={row.status} />
+              <small>
+                {t(row.source)}
+                {row.at ? ` · updated ${when(row.at)}` : ''}
+              </small>
+              <span className="status-next">
+                <strong>{t('Next:')}</strong> {t(row.next)}
+              </span>
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+export const caseInsuranceStage = (d: CaseDetail) => d.insuranceStage;
+
+export function sharedDraftPayload(detail: CaseDetail): Application {
+  if (!detail.tour) return detail.payload;
+  const returned = ['RETURNED', 'REJECTED'].includes(detail.tour.status);
+  const entry = returned ? detail.payload : detail.tour.payload;
+  return {
+    ...detail.payload,
+    entryPoint: entry.entryPoint,
+    entryBorder: entry.entryBorder,
+  };
+}
