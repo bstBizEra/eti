@@ -157,6 +157,15 @@ export function ReviewWorkspace({
                     ` · ${review.payload.exitBorder.crossingType}, ${review.payload.exitBorder.province} · reference ${review.payload.exitBorder.catalogVersion}`}
                 </p>
               )}
+              <p className="licence-status">
+                <span>{t('Group insurance when submitted')}</span>
+                <Badge value={review.insuranceAtSubmission ?? 'NOT_RECORDED'} />
+              </p>
+              <p className="fineprint">
+                {t(
+                  'Planned rule: approve TeleTour only for an insured group. Not enforced in this demonstration; no stage here is coverage.',
+                )}
+              </p>
               <h3>{t('Travellers · permitted fields')}</h3>
               <div className="review-travellers">
                 {review.payload.travellers.map((person, i) => (

@@ -297,6 +297,10 @@ code {
   gap: var(--space-xl);
   align-items: start;
 }
+/* The group-trip page has no rate card; keep its fields full width. */
+.trip-layout:not(:has(> .rate-card)) {
+  grid-template-columns: minmax(0, 1fr);
+}
 .trip-fields {
   min-width: 0;
 }
@@ -1079,6 +1083,13 @@ main#main-content {
   border-top: 1px solid var(--line);
   padding-top: var(--space-xl);
   margin-top: var(--space-md);
+}
+@media (max-width: 680px) {
+  /* Stack actions on phones, primary first, so long Lao labels stay on one line. */
+  .form-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
 }
 .new-form {
   max-width: 700px;

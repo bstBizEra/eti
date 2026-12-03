@@ -7,6 +7,7 @@ import type {
   FieldError,
   Role,
 } from '../shared/contracts';
+import type { InsuranceStage } from '../shared/insuranceStage';
 export type Me = {
   userId: string;
   tenantId: string;
@@ -23,6 +24,8 @@ export type Review = {
   version: number;
   stage: string;
   snapshotHash: string;
+  /** Group insurance stage frozen when this TeleTour version was submitted; null for older versions. */
+  insuranceAtSubmission: InsuranceStage | null;
   decisions: CaseDetail['decisions'];
   payload: Omit<
     Application,
@@ -124,6 +127,10 @@ export const label = (value: string) =>
       SIMULATED_DECLINED: 'Insurer declined (demo)',
       SIMULATED_UNKNOWN: 'Insurer outcome unknown',
       AWAITING_DECISION: 'Awaiting your decision',
+      QUOTE_ACCEPTED: 'Quote accepted',
+      PAID_AWAITING_INSURER: 'Paid · awaiting insurer',
+      INSURER_CONFIRMED_DEMO: 'Insurer confirmed (demo)',
+      NOT_RECORDED: 'Not recorded (older version)',
     }[value] ?? value.replaceAll('_', ' ').toLowerCase(),
   );
 export const money = (amount: number, currency: string) =>

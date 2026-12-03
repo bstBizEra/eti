@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { eligibleProducts, priceFor } from '../shared/products.js';
+import { insuranceStage } from '../shared/insuranceStage.js';
 import {
   validateSubmission,
   validateInsuranceSubmission,
@@ -318,4 +319,18 @@ test('proposed package bands use inclusive travel days and keep Platinum unavail
   assert.deepEqual(eligibleProducts('2026-12-01', '2027-01-30'), []);
   assert.equal(priceFor('gold-demo', '2026-12-02', '2026-12-01', 1), null);
   assert.deepEqual(eligibleProducts('2026-02-30', '2026-03-02'), []);
+});
+
+test('group insurance stage reports the furthest verified step', () => {
+  const none = { quoteAccepted: false, paid: false, bound: false };
+  assert.equal(insuranceStage(none), 'NOT_STARTED');
+  assert.equal(insuranceStage({ ...none, quoteAccepted: true }), 'QUOTE_ACCEPTED');
+  assert.equal(
+    insuranceStage({ ...none, quoteAccepted: true, paid: true }),
+    'PAID_AWAITING_INSURER',
+  );
+  assert.equal(
+    insuranceStage({ quoteAccepted: true, paid: true, bound: true }),
+    'INSURER_CONFIRMED_DEMO',
+  );
 });

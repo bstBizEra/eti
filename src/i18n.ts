@@ -156,8 +156,8 @@ const LO: Record<string, string> = {
   'Individual travel': 'ການເດີນທາງສ່ວນບຸກຄົນ',
   'Group trip': 'ການເດີນທາງກຸ່ມ',
   'For you and the people travelling with you.': 'ສຳລັບທ່ານ ແລະ ຜູ້ທີ່ເດີນທາງກັບທ່ານ.',
-  'Start with insurance or TeleTour using one shared trip and traveller roster.':
-    'ເລີ່ມດ້ວຍປະກັນໄພ ຫຼື TeleTour ໂດຍໃຊ້ການເດີນທາງ ແລະ ລາຍຊື່ຜູ້ເດີນທາງຮ່ວມກັນ.',
+  'Insure the group first, then prepare TeleTour with the same trip and traveller roster.':
+    'ເຮັດປະກັນໄພໃຫ້ກຸ່ມກ່ອນ, ຈາກນັ້ນກະກຽມ TeleTour ດ້ວຍການເດີນທາງ ແລະ ລາຍຊື່ຜູ້ເດີນທາງດຽວກັນ.',
   'Planned entry': 'ຈຸດເຂົ້າທີ່ວາງແຜນ',
   Destination: 'ຈຸດໝາຍປາຍທາງ',
   'The place list is unavailable; enter the destination.':
@@ -168,10 +168,11 @@ const LO: Record<string, string> = {
   'Planned exit date': 'ວັນທີອອກທີ່ວາງແຜນ',
   'Planned exit date / requested cover end': 'ວັນທີອອກ / ວັນສິ້ນສຸດຄວາມຄຸ້ມຄອງທີ່ຂໍ',
   'Check travel dates': 'ກວດເບິ່ງວັນທີເດີນທາງ',
-  'Use these dates for the shared trip. TeleTour plan and evidence follow.':
-    'ໃຊ້ວັນທີເຫຼົ່ານີ້ສຳລັບການເດີນທາງຮ່ວມ. ແຜນ TeleTour ແລະ ຫຼັກຖານຈະຕາມມາ.',
+  'Insurance and TeleTour both use these trip dates.':
+    'ປະກັນໄພ ແລະ TeleTour ໃຊ້ວັນທີເດີນທາງນີ້ຮ່ວມກັນ.',
   Cancel: 'ຍົກເລີກ',
-  'Continue to TeleTour': 'ສືບຕໍ່ໄປ TeleTour',
+  'Continue to group insurance': 'ສືບຕໍ່ໄປປະກັນໄພກຸ່ມ',
+  'Start with TeleTour': 'ເລີ່ມດ້ວຍ TeleTour',
   'Continue to cover & travellers': 'ສືບຕໍ່ໄປຄວາມຄຸ້ມຄອງ ແລະ ຜູ້ເດີນທາງ',
   'Requested dates': 'ວັນທີທີ່ຂໍ',
   'Trip type': 'ປະເພດການເດີນທາງ',
@@ -401,8 +402,27 @@ const LO: Record<string, string> = {
   travellers: 'ຜູ້ເດີນທາງ',
   'These case details are reused by insurance and TeleTour. Each submission freezes its own workflow snapshot; neither snapshot is an issued policy or permit.':
     'ຂໍ້ມູນເອກະສານນີ້ໃຊ້ຮ່ວມກັນລະຫວ່າງປະກັນໄພ ແລະ TeleTour. ການຍື່ນແຕ່ລະຄັ້ງລັອກສະບັບຂອງຕົນ; ບໍ່ມີສະບັບໃດເປັນກົມມະທຳ ຫຼື ໃບອະນຸຍາດທີ່ອອກແລ້ວ.',
-  'Insurance:': 'ປະກັນໄພ:',
-  'Open insurance workflow': 'ເປີດຂັ້ນຕອນປະກັນໄພ',
+  // Group insurance readiness (pending linguistic review)
+  'Step 1 · Group insurance': 'ຂັ້ນຕອນ 1 · ປະກັນໄພກຸ່ມ',
+  'Group insurance': 'ປະກັນໄພກຸ່ມ',
+  'Open group insurance': 'ເປີດປະກັນໄພກຸ່ມ',
+  'Continue group insurance': 'ສືບຕໍ່ປະກັນໄພກຸ່ມ',
+  'Choose an insurer and package, then pay for the group.':
+    'ເລືອກບໍລິສັດປະກັນໄພ ແລະ ແພັກເກດ, ຈາກນັ້ນຊຳລະເງິນໃຫ້ກຸ່ມ.',
+  'Quote accepted. Complete payment for the group.':
+    'ຍອມຮັບໃບສະເໜີລາຄາແລ້ວ. ກະລຸນາຊຳລະເງິນໃຫ້ກຸ່ມ.',
+  'Payment received (demo). The selected insurer confirms after TeleTour approval.':
+    'ໄດ້ຮັບການຊຳລະແລ້ວ (ສາທິດ). ບໍລິສັດປະກັນໄພທີ່ເລືອກຈະຢືນຢັນຫຼັງ TeleTour ຖືກອະນຸມັດ.',
+  'Insurer confirmed (demo). No real coverage exists.':
+    'ບໍລິສັດປະກັນໄພຢືນຢັນແລ້ວ (ສາທິດ). ບໍ່ມີຄວາມຄຸ້ມຄອງແທ້.',
+  'Planned rule: Tourism and Public Security will approve TeleTour only for an insured group. This demonstration does not enforce it yet.':
+    'ກົດທີ່ວາງແຜນ: ກະຊວງທ່ອງທ່ຽວ ແລະ ກະຊວງປ້ອງກັນຄວາມສະຫງົບ ຈະອະນຸມັດ TeleTour ສະເພາະກຸ່ມທີ່ມີປະກັນໄພ. ການສາທິດນີ້ຍັງບໍ່ບັງຄັບໃຊ້.',
+  'Group insurance when submitted': 'ປະກັນໄພກຸ່ມ ຕອນຍື່ນ',
+  'Planned rule: approve TeleTour only for an insured group. Not enforced in this demonstration; no stage here is coverage.':
+    'ກົດທີ່ວາງແຜນ: ອະນຸມັດ TeleTour ສະເພາະກຸ່ມທີ່ມີປະກັນໄພ. ຍັງບໍ່ບັງຄັບໃຊ້ໃນການສາທິດນີ້; ບໍ່ມີຂັ້ນຕອນໃດໃນນີ້ເປັນຄວາມຄຸ້ມຄອງ.',
+  'Quote accepted': 'ຍອມຮັບໃບສະເໜີລາຄາແລ້ວ',
+  'Paid · awaiting insurer': 'ຊຳລະແລ້ວ · ລໍຖ້າບໍລິສັດປະກັນໄພ',
+  'Not recorded (older version)': 'ບໍ່ໄດ້ບັນທຶກ (ສະບັບເກົ່າ)',
   'Edit shared trip and travellers': 'ແກ້ໄຂການເດີນທາງ ແລະ ຜູ້ເດີນທາງຮ່ວມ',
   'Save at least one traveller in the shared roster before submitting TeleTour.':
     'ບັນທຶກຜູ້ເດີນທາງຢ່າງໜ້ອຍໜຶ່ງຄົນໃນລາຍຊື່ຮ່ວມກ່ອນຍື່ນ TeleTour.',

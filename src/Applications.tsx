@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { createPortal } from 'react-dom';
 import QRCode from 'qrcode';
 import { bandFor, travelDays, insurers, products } from '../shared/products';
+import { insuranceStage, type InsuranceStage } from '../shared/insuranceStage';
 import {
   PlaneTakeoff,
   ShieldCheck,
@@ -104,6 +105,12 @@ export function NewApplication({
           onSubmit={(e) => {
             e.preventDefault();
             const f = new FormData(e.currentTarget);
+            // On the group page the operator picks insurance first (default) or TeleTour first.
+            const first =
+              next === 'tour' &&
+              (e.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'tour'
+                ? 'tour'
+                : 'insurance';
             void act(async () => {
               const c = await api<CaseDetail>('/cases', me, 'POST', {
                 kind: me.role === 'customer' ? 'individual' : 'group',
@@ -116,7 +123,7 @@ export function NewApplication({
                 travellers: [],
                 itinerary: [],
               });
-              location.hash = (next === 'tour' ? 'tour/' : 'case/') + c.id;
+              location.hash = (first === 'tour' ? 'tour/' : 'case/') + c.id;
             });
           }}
         >
@@ -130,7 +137,7 @@ export function NewApplication({
                 {me.role === 'customer'
                   ? t('For you and the people travelling with you.')
                   : t(
-                      'Start with insurance or TeleTour using one shared trip and traveller roster.',
+                      'Insure the group first, then prepare TeleTour with the same trip and traveller roster.',
                     )}
               </p>
             </div>
@@ -224,9 +231,7 @@ export function NewApplication({
                       ? `${days} ${t(days === 1 ? 'travel day' : 'travel days')}`
                       : t('Check travel dates')}
                   </strong>
-                  <span>
-                    {t('Use these dates for the shared trip. TeleTour plan and evidence follow.')}
-                  </span>
+                  <span>{t('Insurance and TeleTour both use these trip dates.')}</span>
                 </div>
               )}
             </div>
@@ -236,8 +241,15 @@ export function NewApplication({
             <a href={next === 'tour' ? '#tele-tour' : '#applications'} className="button secondary">
               {t('Cancel')}
             </a>
-            <button className="button primary" disabled={busy}>
-              {next === 'tour' ? t('Continue to TeleTour') : t('Continue to cover & travellers')}{' '}
+            {next === 'tour' && (
+              <button className="button secondary" disabled={busy} value="tour">
+                {t('Start with TeleTour')}
+              </button>
+            )}
+            <button className="button primary" disabled={busy} value="insurance">
+              {next === 'tour'
+                ? t('Continue to group insurance')
+                : t('Continue to cover & travellers')}{' '}
               <ChevronRight size={17} />
             </button>
           </div>
@@ -1239,6 +1251,42 @@ function StatusBoard({ detail: d }: { detail: CaseDetail }) {
     </section>
   );
 }
+export const caseInsuranceStage = (d: CaseDetail) =>
+  insuranceStage({
+    quoteAccepted: d.quotes.some((quote) => quote.acceptedAt),
+    paid: d.payments.some((payment) => payment.status === 'SIMULATED_SUCCEEDED'),
+    bound: d.bind?.status === 'SIMULATED_CONFIRMED',
+  });
+const insuranceNext: Record<InsuranceStage, string> = {
+  NOT_STARTED: 'Choose an insurer and package, then pay for the group.',
+  QUOTE_ACCEPTED: 'Quote accepted. Complete payment for the group.',
+  PAID_AWAITING_INSURER:
+    'Payment received (demo). The selected insurer confirms after TeleTour approval.',
+  INSURER_CONFIRMED_DEMO: 'Insurer confirmed (demo). No real coverage exists.',
+};
+/** Insurance shown as the first step of a group trip (planned rule: needed before TeleTour approval). */
+function GroupInsuranceReadiness({ detail: d }: { detail: CaseDetail }) {
+  const stage = caseInsuranceStage(d);
+  const ready = stage === 'PAID_AWAITING_INSURER' || stage === 'INSURER_CONFIRMED_DEMO';
+  return (
+    <section className="panel" aria-labelledby="group-insurance-title">
+      <div className="section-title">
+        <h2 id="group-insurance-title">{t('Step 1 · Group insurance')}</h2>
+        <Badge value={stage} />
+      </div>
+      <p>{t(insuranceNext[stage])}</p>
+      <p className="muted">
+        {t(
+          'Planned rule: Tourism and Public Security will approve TeleTour only for an insured group. This demonstration does not enforce it yet.',
+        )}
+      </p>
+      <a href={`#case/${d.id}`} className={`button ${ready ? 'secondary' : 'primary'}`}>
+        {ready ? t('Open group insurance') : t('Continue group insurance')}{' '}
+        <ChevronRight size={17} />
+      </a>
+    </section>
+  );
+}
 export function TourDetail({ detail: d, me, busy, act }: ActionProps & { detail: CaseDetail }) {
   const [insurerId, setInsurerId] = useState('demo-a');
   const [productId, setProductId] = useState('gold-demo');
@@ -1280,11 +1328,8 @@ export function TourDetail({ detail: d, me, busy, act }: ActionProps & { detail:
             'These case details are reused by insurance and TeleTour. Each submission freezes its own workflow snapshot; neither snapshot is an issued policy or permit.',
           )}
         </p>
-        <p>
-          {t('Insurance:')} <Badge value={d.status} />{' '}
-          <a href={`#case/${d.id}`}>{t('Open insurance workflow')}</a>
-        </p>
       </div>
+      <GroupInsuranceReadiness detail={d} />
       {sharedEditable && (
         <details className="shared-editor-details" open={d.travellerCount === 0}>
           <summary>{t('Edit shared trip and travellers')}</summary>
@@ -2997,6 +3042,10 @@ function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetai
               />
             </fieldset>
           ))}
+          <p className="licence-status">
+            <span>{t('Group insurance')}</span>
+            <Badge value={caseInsuranceStage(detail)} />
+          </p>
           <button
             className="button primary"
             disabled={busy || p.itinerary.length !== travelDays(p.startDate, p.endDate)}

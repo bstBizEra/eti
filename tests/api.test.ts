@@ -891,6 +891,28 @@ test('insurance-first can submit TeleTour after payment while issuance remains p
   assert.equal(result.insurance.status, 'ISSUANCE_PENDING');
   assert.equal(result.teletour.status, 'TOURISM_REVIEW');
   assert.equal(result.noCoverage, true);
+  // The tourism reviewer sees the insurance stage frozen into this TeleTour version.
+  const tourism = await actor(3);
+  const reviews = (
+    await tourism.agent
+      .get('/api/v1/reviews/page?reference=' + encodeURIComponent(insurance.reference))
+      .expect(200)
+  ).body;
+  assert.equal(reviews.items.length, 1);
+  assert.equal(reviews.items[0].insuranceAtSubmission, 'PAID_AWAITING_INSURER');
+});
+
+test('TeleTour-first version records that group insurance had not started', async () => {
+  const operator = await actor(2),
+    group = await create(operator, 'group');
+  await submitTour(operator, group, tourPayload(group));
+  const tourism = await actor(3);
+  const reviews = (
+    await tourism.agent
+      .get('/api/v1/reviews/page?reference=' + encodeURIComponent(group.reference))
+      .expect(200)
+  ).body;
+  assert.equal(reviews.items[0].insuranceAtSubmission, 'NOT_STARTED');
 });
 
 test('successful group demo payment creates one private insurer pre-review task', async () => {
