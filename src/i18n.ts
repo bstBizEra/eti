@@ -953,6 +953,46 @@ const LO: Record<string, string> = {
     'ທ່ານຍັງເປັນຜູ້ຊື້. ຄົນທີ່ເລືອກຈະຖືກສຳເນົາເຂົ້າການເດີນທາງນີ້ເປັນຜູ້ໄດ້ຮັບການປະກັນ.',
   'Add {n} to this trip': 'ເພີ່ມ {n} ຄົນເຂົ້າການເດີນທາງນີ້',
   'Choose people to add': 'ເລືອກຄົນທີ່ຈະເພີ່ມ',
+  // Hospital finder (ADR-029, Phase 1 step 6). DRAFT Lao, pending native review.
+  'Hospitals and clinics': 'ໂຮງໝໍ ແລະ ຄລີນິກ',
+  'Find a hospital or clinic': 'ຊອກຫາໂຮງໝໍ ຫຼື ຄລີນິກ',
+  'In an emergency, call local emergency services first. This list is not a monitored emergency service.':
+    'ກໍລະນີສຸກເສີນ, ໃຫ້ໂທຫາບໍລິການສຸກເສີນທ້ອງຖິ່ນກ່ອນ. ລາຍຊື່ນີ້ບໍ່ແມ່ນບໍລິການສຸກເສີນທີ່ມີຄົນຕິດຕາມ.',
+  'Choose a province': 'ເລືອກແຂວງ',
+  'All provinces': 'ທຸກແຂວງ',
+  'Finding your location…': 'ກຳລັງຊອກຫາທີ່ຕັ້ງຂອງທ່ານ…',
+  'Sort by distance (near me)': 'ຮຽງຕາມໄລຍະທາງ (ໃກ້ຂ້ອຍ)',
+  'Your phone asks before sharing your location. It is used once, on this phone only, to sort the list by distance. It is not sent to eTravel.':
+    'ໂທລະສັບຂອງທ່ານຈະຖາມກ່ອນແບ່ງປັນທີ່ຕັ້ງ. ທີ່ຕັ້ງຖືກໃຊ້ຄັ້ງດຽວ, ໃນໂທລະສັບນີ້ເທົ່ານັ້ນ, ເພື່ອຮຽງລາຍຊື່ຕາມໄລຍະທາງ. ບໍ່ໄດ້ສົ່ງໄປຫາ eTravel.',
+  'Location permission was not given.': 'ບໍ່ໄດ້ຮັບອະນຸຍາດໃຫ້ໃຊ້ທີ່ຕັ້ງ.',
+  'Your location is not available on this device.': 'ບໍ່ສາມາດໃຊ້ທີ່ຕັ້ງຂອງທ່ານໃນອຸປະກອນນີ້ໄດ້.',
+  'Choose a province to see facilities there.': 'ເລືອກແຂວງເພື່ອເບິ່ງສະຖານທີ່ໃນແຂວງນັ້ນ.',
+  'Sorted by straight-line distance from you. Facilities without a map position are listed last.':
+    'ຮຽງຕາມໄລຍະທາງເປັນເສັ້ນຊື່ຈາກທ່ານ. ສະຖານທີ່ທີ່ບໍ່ມີຕຳແໜ່ງແຜນທີ່ຈະຢູ່ທ້າຍສຸດ.',
+  'Saved list from {date}. The list could not be refreshed, so details may have changed.':
+    'ລາຍຊື່ທີ່ບັນທຶກໄວ້ເມື່ອ {date}. ບໍ່ສາມາດອັບເດດລາຍຊື່ໄດ້, ລາຍລະອຽດອາດມີການປ່ຽນແປງ.',
+  'Map of facilities': 'ແຜນທີ່ສະຖານທີ່',
+  'Map view is not available yet. Use the list below; it shows every facility.':
+    'ຍັງບໍ່ມີແຜນທີ່ເທື່ອ. ໃຊ້ລາຍຊື່ຂ້າງລຸ່ມ; ມັນສະແດງທຸກສະຖານທີ່.',
+  'The hospital list could not be loaded and no saved copy exists for this choice. Check your connection and try again.':
+    'ບໍ່ສາມາດໂຫຼດລາຍຊື່ໂຮງໝໍໄດ້ ແລະ ບໍ່ມີສຳເນົາທີ່ບັນທຶກໄວ້ສຳລັບການເລືອກນີ້. ກວດເບິ່ງການເຊື່ອມຕໍ່ ແລ້ວລອງໃໝ່.',
+  'No facilities are listed in {province} yet.': 'ຍັງບໍ່ມີສະຖານທີ່ໃນ {province}.',
+  'No facilities are listed yet.': 'ຍັງບໍ່ມີສະຖານທີ່ໃນລາຍຊື່.',
+  '{count} facilities': '{count} ສະຖານທີ່',
+  Facilities: 'ສະຖານທີ່',
+  Hospital: 'ໂຮງໝໍ',
+  Clinic: 'ຄລີນິກ',
+  '24-hour emergency': 'ສຸກເສີນ 24 ຊົ່ວໂມງ',
+  'No 24-hour emergency listed': 'ບໍ່ມີຂໍ້ມູນສຸກເສີນ 24 ຊົ່ວໂມງ',
+  'About {distance} away': 'ຫ່າງປະມານ {distance}',
+  'Opening hours:': 'ເວລາເປີດ:',
+  Call: 'ໂທ',
+  'No phone number listed.': 'ບໍ່ມີເບີໂທລະສັບ.',
+  'Verified {date}': 'ຢັ້ງຢືນເມື່ອ {date}',
+  'Unverified listing': 'ຂໍ້ມູນຍັງບໍ່ໄດ້ຢັ້ງຢືນ',
+  'Source:': 'ແຫຼ່ງຂໍ້ມູນ:',
+  'Confirm cover with your insurer before treatment. Being listed here does not mean this facility is covered or in any insurer network.':
+    'ກະລຸນາຢືນຢັນຄວາມຄຸ້ມຄອງກັບບໍລິສັດປະກັນໄພກ່ອນຮັບການປິ່ນປົວ. ການມີຊື່ຢູ່ນີ້ບໍ່ໄດ້ໝາຍຄວາມວ່າສະຖານທີ່ນີ້ໄດ້ຮັບຄວາມຄຸ້ມຄອງ ຫຼື ຢູ່ໃນເຄືອຂ່າຍຂອງບໍລິສັດປະກັນໄພໃດ.',
   // Phase 1 step 4: mobile ePolicy purchase, LaoQR payment states (ADR-027). DRAFT wording.
   'Gold suggested: your {days}-day trip is in the {band} day band.':
     'ແນະນຳ Gold: ການເດີນທາງ {days} ມື້ຂອງທ່ານຢູ່ໃນຊ່ວງ {band} ມື້.',

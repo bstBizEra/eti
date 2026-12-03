@@ -158,7 +158,261 @@
   display: grid;
   gap: var(--space-md);
   padding: var(--space-lg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
 }
+.people-card-main h2 {
+  margin: 0 0 var(--space-xs);
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+.people-card-main p {
+  margin: 0 0 var(--space-xs);
+  font-size: 15px;
+  line-height: 1.5;
+}
+.people-claim {
+  color: var(--status-success-fg);
+  font-weight: 600;
+}
+.people-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+.people-card-actions .button {
+  flex: 1 1 auto;
+}
+.button.secondary.danger {
+  color: var(--status-danger-fg);
+}
+.button.primary.danger {
+  background: var(--danger);
+}
+.people-empty {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-sm);
+  margin-top: var(--space-lg);
+}
+.people-empty h2,
+.people-empty p {
+  margin: 0;
+}
+.people-empty svg {
+  color: var(--accent);
+}
+.people-form {
+  display: grid;
+  gap: var(--space-md);
+}
+.people-form input,
+.people-form select {
+  width: 100%;
+  font-size: 16px;
+}
+.people-notice {
+  margin: var(--space-md) 0 0;
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-md);
+  background: var(--status-success-bg);
+  color: var(--status-success-fg);
+  font-size: 15px;
+}
+.people-qr {
+  display: block;
+  margin: var(--space-md) auto;
+  max-width: 100%;
+  height: auto;
+}
+.people-access-note {
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-md);
+  background: var(--status-demo-bg);
+  color: var(--status-demo-fg);
+  font-size: 15px;
+  line-height: 1.5;
+}
+.bottom-sheet input[readonly] {
+  width: 100%;
+  font-size: 14px;
+}
+.people-picker {
+  display: grid;
+  gap: var(--space-sm);
+  margin: 0 0 var(--space-md);
+  padding: 0;
+  border: 0;
+}
+.people-picker label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  min-height: var(--control-min);
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  font-size: 15px;
+}
+.people-picker input {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+.traveller-notice .sos-hospitals {
+  margin-top: var(--space-md);
+}
+
+/* Hospital finder (ADR-029). The list is the primary view; text wraps freely for Lao. */
+.hospital-finder {
+  display: grid;
+  gap: var(--space-md);
+}
+.hospital-finder h1 {
+  margin-bottom: 0;
+}
+.hospital-emergency,
+.hospital-status,
+.map-unavailable {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: var(--space-md);
+  border-radius: var(--radius-md);
+  font-size: 15px;
+  line-height: 1.5;
+}
+.hospital-emergency {
+  background: var(--status-danger-bg);
+  color: var(--status-danger-fg);
+}
+.hospital-status {
+  background: var(--status-info-bg);
+  color: var(--status-info-fg);
+}
+.hospital-status.offline {
+  background: var(--status-pending-bg);
+  color: var(--status-pending-fg);
+}
+.hospital-emergency svg,
+.hospital-status svg,
+.map-unavailable svg {
+  flex: none;
+  margin-top: 2px;
+}
+.map-unavailable {
+  border: 1px dashed var(--line);
+  background: var(--surface);
+  color: var(--muted);
+}
+.map-unavailable p {
+  margin: 0;
+}
+.hospital-controls {
+  display: grid;
+  gap: var(--space-md);
+}
+.hospital-controls .field {
+  margin: 0;
+}
+.hospital-controls select {
+  width: 100%;
+}
+.near-me {
+  display: grid;
+  gap: var(--space-xs);
+}
+.near-me small {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.hospital-count {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+.facility-list {
+  display: grid;
+  gap: var(--space-md);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.facility-card {
+  display: grid;
+  gap: var(--space-sm);
+  padding: var(--space-lg);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  min-width: 0;
+}
+.facility-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+}
+.facility-head svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--accent);
+}
+.facility-head h2 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.facility-head h2:lang(lo) {
+  line-height: 1.6;
+}
+.facility-meta,
+.facility-line,
+.facility-source,
+.facility-cover {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.facility-meta,
+.facility-source {
+  color: var(--muted);
+}
+.facility-cover {
+  padding-top: var(--space-sm);
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+.traveller-app:lang(lo) .facility-cover {
+  font-size: 15px;
+}
+.facility-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+.facility-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px var(--space-sm);
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--status-neutral-bg);
+  color: var(--status-neutral-fg);
+  font-size: 14px;
+  font-weight: 600;
+}
+.facility-tag.emergency {
+  border-color: var(--status-success-fg);
+  background: var(--status-success-bg);
+  color: var(--status-success-fg);
+}
+
 /* Phone insurance form and LaoQR payment (ADR-027). */
 .traveller-app .detail-layout {
   display: block;
@@ -382,104 +636,6 @@
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   background: var(--surface);
-}
-.people-card-main h2 {
-  margin: 0 0 var(--space-xs);
-  font-size: 18px;
-  overflow-wrap: anywhere;
-}
-.people-card-main p {
-  margin: 0 0 var(--space-xs);
-  font-size: 15px;
-  line-height: 1.5;
-}
-.people-claim {
-  color: var(--status-success-fg);
-  font-weight: 600;
-}
-.people-card-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-sm);
-}
-.people-card-actions .button {
-  flex: 1 1 auto;
-}
-.button.secondary.danger {
-  color: var(--status-danger-fg);
-}
-.button.primary.danger {
-  background: var(--danger);
-}
-.people-empty {
-  display: grid;
-  justify-items: start;
-  gap: var(--space-sm);
-  margin-top: var(--space-lg);
-}
-.people-empty h2,
-.people-empty p {
-  margin: 0;
-}
-.people-empty svg {
-  color: var(--accent);
-}
-.people-form {
-  display: grid;
-  gap: var(--space-md);
-}
-.people-form input,
-.people-form select {
-  width: 100%;
-  font-size: 16px;
-}
-.people-notice {
-  margin: var(--space-md) 0 0;
-  padding: var(--space-sm) var(--space-md);
-  border-radius: var(--radius-md);
-  background: var(--status-success-bg);
-  color: var(--status-success-fg);
-  font-size: 15px;
-}
-.people-qr {
-  display: block;
-  margin: var(--space-md) auto;
-  max-width: 100%;
-  height: auto;
-}
-.people-access-note {
-  padding: var(--space-sm) var(--space-md);
-  border-radius: var(--radius-md);
-  background: var(--status-demo-bg);
-  color: var(--status-demo-fg);
-  font-size: 15px;
-  line-height: 1.5;
-}
-.bottom-sheet input[readonly] {
-  width: 100%;
-  font-size: 14px;
-}
-.people-picker {
-  display: grid;
-  gap: var(--space-sm);
-  margin: 0 0 var(--space-md);
-  padding: 0;
-  border: 0;
-}
-.people-picker label {
-  display: flex;
-  align-items: center;
-  gap: var(--space-md);
-  min-height: var(--control-min);
-  padding: var(--space-sm) var(--space-md);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  font-size: 15px;
-}
-.people-picker input {
-  width: 20px;
-  height: 20px;
-  flex: none;
 }
 .result-row > div {
   display: grid;

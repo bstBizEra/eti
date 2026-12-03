@@ -131,7 +131,8 @@ export function ErrorBox({ error, clear }: { error: ApiError | null; clear: () =
       <AlertCircle size={20} />
       <div>
         <strong>{error.message}</strong>
-        {error.fields.length > 0 && (
+        {/* A network failure (offline) arrives as a plain Error without fields. */}
+        {error.fields?.length > 0 && (
           <ul>
             {error.fields.slice(0, 8).map((e, i) => (
               <li key={i}>
