@@ -27,6 +27,7 @@ import { Database } from './database.js';
 import { Auth, fail } from './auth.js';
 import { Platform } from './platform.js';
 import { loadFlags } from './flags.js';
+import { listNotifications, markAllRead, markRead, unreadCount } from './notifications.js';
 import { products } from '../shared/products.js';
 import { loadConfig, type Config } from './config.js';
 
@@ -167,21 +168,37 @@ class Api {
           )
         ).rows,
     );
-    const { jurisdictions, flags } = await this.db.tx(ctx, async (db) => ({
+    const { jurisdictions, flags, unreadNotifications } = await this.db.tx(ctx, async (db) => ({
       jurisdictions: (
         await db.query(
           'SELECT scope,code,label,catalog_version AS "catalogVersion" FROM jurisdiction_assignments WHERE active ORDER BY scope,label',
         )
       ).rows,
       flags: await loadFlags(db, ctx),
+      unreadNotifications: await unreadCount(db),
     }));
     return {
       ...ctx,
       memberships,
       jurisdictions,
       flags,
+      unreadNotifications,
       mode: this.db.config.production ? 'live' : 'demonstration',
     };
+  }
+  // In-app inbox (ADR-022). Served whatever `ui.notifications` says: flags are UI
+  // switches, never authorization, and RLS limits every row to the actor and tenant.
+  @Get('notifications') async notifications(@Req() req: Request) {
+    const ctx = await this.auth.context(req);
+    return this.db.tx(ctx, (db) => listNotifications(db, ctx, req.query));
+  }
+  @Post('notifications/read-all') async readAll(@Req() req: Request) {
+    const ctx = await this.auth.context(req, true);
+    return this.db.tx(ctx, (db) => markAllRead(db));
+  }
+  @Post('notifications/:id/read') async read(@Req() req: Request, @Param('id') id: string) {
+    const ctx = await this.auth.context(req, true);
+    return this.db.tx(ctx, (db) => markRead(db, id));
   }
   @Get('cases') async list(@Req() req: Request) {
     return this.platform.list(await this.auth.context(req));

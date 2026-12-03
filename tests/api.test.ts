@@ -2699,3 +2699,247 @@ test('Phase 0 feature flags default off and tenant rules never cross tenants', a
     await db.pool.query('DELETE FROM feature_flags WHERE key=$1', [key]);
   }
 });
+test('in-app notifications: one per event and recipient, private to the user and tenant', async () => {
+  const preparer = await actor(7),
+    submitter = await actor(2),
+    colleague = await actor(1),
+    unrelated = await actor(5);
+  const operatorTenant = submitter.tenant;
+  // The preparer owns the group case; the submitter submits, quotes and pays for it.
+  const draftCase = await create(preparer, 'group');
+  const submitBody = {
+    expectedVersion: draftCase.version,
+    idempotencyKey: randomUUID(),
+    attested: true,
+  };
+  const submitted = (
+    await send(submitter, 'post', `/cases/${draftCase.id}/submit`, submitBody).expect(201)
+  ).body;
+  // A retried submit with the same key adds nothing.
+  await send(submitter, 'post', `/cases/${draftCase.id}/submit`, submitBody).expect(201);
+  const quote = (
+    await send(submitter, 'post', `/cases/${draftCase.id}/quotes`, {
+      productId: 'gold-demo',
+      insurerId: 'demo-a',
+    }).expect(201)
+  ).body.quotes[0];
+  await send(submitter, 'post', `/quotes/${quote.id}/accept`, {
+    termsVersion: quote.termsVersion,
+    accepted: true,
+  }).expect(201);
+  const payment = (
+    await send(submitter, 'post', `/quotes/${quote.id}/payment`, {
+      idempotencyKey: randomUUID(),
+      method: 'card',
+    }).expect(201)
+  ).body;
+  for (let i = 0; i < 2; i++)
+    await send(submitter, 'post', `/payments/${payment.id}/simulate`, {
+      outcome: 'success',
+    }).expect(201);
+  const rows = (
+    await db.pool.query(
+      'SELECT user_id,kind,source_id,params FROM notifications WHERE case_id=$1 ORDER BY kind,user_id',
+      [draftCase.id],
+    )
+  ).rows;
+  // Exactly one notification per event for each of the case owner and the acting user.
+  const kinds = ['application.submitted', 'insurer.prereview.queued', 'quote.offered'];
+  assert.deepEqual(
+    rows.map((r) => [r.kind, r.user_id]),
+    kinds.flatMap((kind) => [
+      [kind, user(2)],
+      [kind, user(7)],
+    ]),
+  );
+  assert.equal(rows.find((r) => r.kind === 'quote.offered').source_id, quote.id);
+  for (const r of rows) assert.deepEqual(r.params, { reference: submitted.reference });
+  // Each recipient sees only their own rows, newest first, with no personal data.
+  const inbox = async (a: Awaited<ReturnType<typeof actor>>, query = '') =>
+    (await a.agent.get('/api/v1/notifications' + query).expect(200)).body;
+  const own = await inbox(preparer);
+  const forCase = own.items.filter(
+    (n: { params: { reference?: string } }) => n.params.reference === submitted.reference,
+  );
+  assert.deepEqual(forCase.map((n: { kind: string }) => n.kind).sort(), kinds);
+  assert.ok(forCase.every((n: { readAt: string | null }) => n.readAt === null));
+  assert.ok(
+    forCase.every(
+      (n: { titleKey: string; kind: string }) => n.titleKey === `notifications.${n.kind}`,
+    ),
+  );
+  const text = JSON.stringify(own);
+  for (const secret of [
+    draftCase.payload.travellers[0].name,
+    draftCase.payload.travellers[0].documentNumber,
+    draftCase.payload.travellers[0].birthDate,
+    'Phet',
+    'Sone',
+  ])
+    assert.ok(!text.includes(secret), 'notification text must not carry personal data');
+  const me = (await preparer.agent.get('/api/v1/me').expect(200)).body;
+  assert.equal(me.unreadNotifications, own.unread);
+  assert.equal(me.flags['ui.notifications'], false, 'the bell ships dark');
+  // Cross-user, same tenant: a colleague cannot list or mark someone else's notification.
+  const submitterNote = (await inbox(submitter)).items.find(
+    (n: { params: { reference?: string } }) => n.params.reference === submitted.reference,
+  );
+  const colleagueInbox = await inbox(colleague, ''); // own tenant
+  assert.ok(!JSON.stringify(colleagueInbox).includes(submitted.reference));
+  const inOperatorTenant = (
+    await colleague.agent
+      .get('/api/v1/notifications')
+      .set('X-Tenant-ID', operatorTenant)
+      .expect(200)
+  ).body;
+  assert.ok(!JSON.stringify(inOperatorTenant).includes(submitted.reference));
+  await send(preparer, 'post', `/notifications/${submitterNote.id}/read`, {}).expect(404);
+  // Cross-tenant: another operator cannot reach it either.
+  await send(unrelated, 'post', `/notifications/${submitterNote.id}/read`, {}).expect(404);
+  await send(unrelated, 'post', '/notifications/read-all', {}).expect(201);
+  assert.equal(
+    (await db.pool.query('SELECT read_at FROM notifications WHERE id=$1', [submitterNote.id]))
+      .rows[0].read_at,
+    null,
+  );
+  // Runtime role evidence: RLS hides other users' and other tenants' rows.
+  for (const scope of [
+    { userId: user(1), tenantId: operatorTenant },
+    { userId: user(2), tenantId: unrelated.tenant },
+    { userId: user(5), tenantId: unrelated.tenant },
+  ])
+    await db.tx(scope, async (client) => {
+      assert.equal(
+        (await client.query('SELECT 1 FROM notifications WHERE id=$1', [submitterNote.id]))
+          .rowCount,
+        0,
+      );
+      assert.equal(
+        (
+          await client.query('UPDATE notifications SET read_at=now() WHERE id=$1', [
+            submitterNote.id,
+          ])
+        ).rowCount,
+        0,
+      );
+    });
+  await db
+    .tx({ userId: user(2), tenantId: operatorTenant }, async (client) => {
+      const attempt = async (sql: string, params: unknown[], pattern: RegExp) => {
+        await client.query('SAVEPOINT n');
+        await assert.rejects(client.query(sql, params), pattern, sql);
+        await client.query('ROLLBACK TO SAVEPOINT n');
+      };
+      // Only read_at may change, never back to unread, and nothing may be deleted.
+      for (const sql of [
+        "UPDATE notifications SET kind='quote.offered' WHERE id=$1",
+        'UPDATE notifications SET user_id=user_id WHERE id=$1',
+        "UPDATE notifications SET params='{}' WHERE id=$1",
+        'DELETE FROM notifications WHERE id=$1',
+      ])
+        await attempt(sql, [submitterNote.id], /permission denied/);
+      await client.query('UPDATE notifications SET read_at=now() WHERE id=$1', [submitterNote.id]);
+      await attempt(
+        'UPDATE notifications SET read_at=NULL WHERE id=$1',
+        [submitterNote.id],
+        /only moves from unread to read/,
+      );
+      const insert =
+        "INSERT INTO notifications(id,user_id,tenant_id,case_id,kind,title_key,source_id,params) VALUES($1,$2,$3,$4,'quote.offered','notifications.quote.offered',$5,$6)";
+      // Not into another tenant, not for a non-member, not for an arbitrary colleague.
+      await attempt(
+        insert,
+        [randomUUID(), user(5), unrelated.tenant, null, randomUUID(), '{}'],
+        /row-level security/,
+      );
+      await attempt(
+        insert,
+        [randomUUID(), user(5), operatorTenant, null, randomUUID(), '{}'],
+        /row-level security/,
+      );
+      await attempt(
+        insert,
+        [randomUUID(), user(1), operatorTenant, null, randomUUID(), '{}'],
+        /row-level security/,
+      );
+      await attempt(
+        insert,
+        [randomUUID(), user(1), operatorTenant, draftCase.id, randomUUID(), '{}'],
+        /row-level security/,
+      );
+      // Params hold the case reference only.
+      await attempt(
+        insert,
+        [
+          randomUUID(),
+          user(2),
+          operatorTenant,
+          null,
+          randomUUID(),
+          JSON.stringify({ name: 'Synthetic Traveller' }),
+        ],
+        /check constraint/,
+      );
+      await attempt(
+        insert,
+        [
+          randomUUID(),
+          user(2),
+          operatorTenant,
+          null,
+          randomUUID(),
+          JSON.stringify({ reference: 'x' }),
+        ],
+        /check constraint/,
+      );
+      // The owner of a case the actor can see may be notified; a repeat adds nothing.
+      const { notify } = await import('../server/notifications.js');
+      const source = randomUUID();
+      for (let i = 0; i < 2; i++)
+        await notify(
+          client,
+          { tenantId: operatorTenant },
+          {
+            recipients: [user(7), user(7), user(5)],
+            caseId: draftCase.id,
+            kind: 'quote.offered',
+            sourceId: source,
+            reference: 'Synthetic Traveller',
+          },
+        );
+      return source;
+    })
+    .then(async (source) => {
+      // One row for the owner; the non-member is skipped and a non-reference param dropped.
+      const written = (
+        await db.pool.query('SELECT user_id,params FROM notifications WHERE source_id=$1', [source])
+      ).rows;
+      assert.deepEqual(written, [{ user_id: user(7), params: {} }]);
+    });
+  // Marking read: one, repeated (harmless), then all.
+  const first = forCase[0];
+  const before = (await inbox(preparer)).unread;
+  const marked = (await send(preparer, 'post', `/notifications/${first.id}/read`, {}).expect(201))
+    .body;
+  assert.equal(marked.unread, before - 1);
+  const again = (await send(preparer, 'post', `/notifications/${first.id}/read`, {}).expect(201))
+    .body;
+  assert.equal(again.readAt, marked.readAt);
+  assert.equal(
+    (await send(preparer, 'post', '/notifications/read-all', {}).expect(201)).body.unread,
+    0,
+  );
+  assert.equal((await inbox(preparer)).unread, 0);
+  // Input validation.
+  await send(preparer, 'post', '/notifications/not-a-uuid/read', {}).expect(400);
+  for (const query of ['?limit=0', '?limit=51', '?limit=x', '?cursor=abc', '?other=1'])
+    await preparer.agent.get('/api/v1/notifications' + query).expect(400);
+  // Keyset paging: newest first, no overlap, stable cursor.
+  const page1 = await inbox(preparer, '?limit=2');
+  assert.equal(page1.items.length, 2);
+  assert.ok(page1.nextCursor);
+  const page2 = await inbox(preparer, '?limit=2&cursor=' + encodeURIComponent(page1.nextCursor));
+  const ids = new Set(page1.items.map((n: { id: string }) => n.id));
+  assert.ok(page2.items.every((n: { id: string }) => !ids.has(n.id)));
+  assert.ok(Date.parse(page1.items[1].createdAt) >= Date.parse(page2.items[0].createdAt));
+});

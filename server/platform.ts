@@ -32,6 +32,7 @@ import {
   validateInsuranceSubmission,
   hash,
 } from './domain.js';
+import { notify } from './notifications.js';
 
 const uuid = z.string().uuid();
 const expected = z.number().int().positive();
@@ -924,6 +925,13 @@ export class Platform {
         );
         await this.audit(db, ctx, row, 'snapshot.submitted.demo', snapshotId);
         await this.outbox(db, row, 'contract.submitted.demo', snapshotId);
+        await notify(db, ctx, {
+          recipients: [row.owner_id, ctx.userId],
+          caseId: id,
+          kind: 'application.submitted',
+          sourceId: snapshotId,
+          reference: row.reference,
+        });
         return id;
       }),
     );
@@ -1330,6 +1338,13 @@ export class Platform {
         ],
       );
       await this.audit(db, ctx, row, 'quote.offered.demo', row.current_snapshot);
+      await notify(db, ctx, {
+        recipients: [row.owner_id, ctx.userId],
+        caseId: id,
+        kind: 'quote.offered',
+        sourceId: quoteId,
+        reference: row.reference,
+      });
     });
     return this.detail(ctx, id);
   }
@@ -1498,6 +1513,13 @@ export class Platform {
             );
             await this.outbox(db, current, 'insurer.pre_review.queued.demo', taskId);
             await this.audit(db, ctx, current, 'insurer.pre_review.queued.demo', p.snapshot_id);
+            await notify(db, ctx, {
+              recipients: [current.owner_id, ctx.userId],
+              caseId: current.id,
+              kind: 'insurer.prereview.queued',
+              sourceId: taskId,
+              reference: current.reference,
+            });
           }
         }
       }
