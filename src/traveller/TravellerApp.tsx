@@ -12,6 +12,7 @@ import {
   ShieldCheck,
   ChevronRight,
   CalendarDays,
+  CircleHelp,
 } from 'lucide-react';
 import type { CaseSummary } from '../../shared/contracts';
 import { date, destinationLabel, shownStatus, type Me } from '../lib';
@@ -20,6 +21,7 @@ import { BottomTabBar } from '../ui/kit';
 import { ApplicationList } from '../Overview';
 import { t } from '../i18n';
 import { focusTrip, localDate, tabForRoute, type FocusTrip } from './tripPhase';
+import { StateMessage } from './StateMessage';
 import './traveller.css';
 
 /**
@@ -209,6 +211,13 @@ export function TravellerHome({
           'For an emergency, call local emergency services first. This app is not a monitored emergency service.',
         )}
       </p>
+      <a className="traveller-link-card" href="#help">
+        <CircleHelp size={22} aria-hidden="true" />
+        <span>
+          <strong>{t('Help and support')}</strong>
+          <span>{t('Answers about the pilot app and a way to contact the pilot team.')}</span>
+        </span>
+      </a>
     </div>
   );
 }
@@ -226,9 +235,12 @@ export function TravellerTrips({ cases }: { cases: CaseSummary[] }) {
       {cases.length ? (
         <ApplicationList cases={cases} filtered={false} />
       ) : (
-        <div className="panel" role="status">
-          {t('No trips yet. Insure a trip to see it here.')}
-        </div>
+        <StateMessage
+          icon={<Luggage size={28} />}
+          title={t('No trips yet')}
+          body={<p>{t('No trips yet. Insure a trip to see it here.')}</p>}
+          action={{ label: t('Insure a trip'), href: '#new' }}
+        />
       )}
     </div>
   );
