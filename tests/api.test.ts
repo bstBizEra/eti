@@ -2609,3 +2609,93 @@ test('Phase 0 portal roles hold only their own jurisdiction and get no case acce
     /Deactivate jurisdiction assignments/,
   );
 });
+test('Phase 0 feature flags default off and tenant rules never cross tenants', async () => {
+  const submitter = await actor(2),
+    unrelated = await actor(5),
+    traveller = await actor(1);
+  const operatorTenant = submitter.tenant;
+  const flagsOf = async (a: Awaited<ReturnType<typeof actor>>, tenant?: string) => {
+    const req = a.agent.get('/api/v1/me');
+    if (tenant) req.set('X-Tenant-ID', tenant);
+    return (await req.expect(200)).body.flags as Record<string, boolean>;
+  };
+  // (a) Seeded flags exist and are all off for every actor.
+  for (const a of [submitter, unrelated, traveller]) {
+    const flags = await flagsOf(a);
+    for (const key of ['ui.portal-accent-band', 'portal.hospital', 'portal.border'])
+      assert.equal(flags[key], false, key);
+  }
+  const key = `test.flag-${randomUUID().slice(0, 8)}`;
+  await db.pool.query("INSERT INTO feature_flags(key,description) VALUES($1,'API test flag')", [
+    key,
+  ]);
+  try {
+    assert.equal((await flagsOf(submitter))[key], false);
+    // (b) A tenant rule turns the flag on for that tenant only, whatever the role.
+    await db.pool.query(
+      'INSERT INTO feature_flag_rules(id,flag_key,tenant_id,enabled) VALUES($1,$2,$3,true)',
+      [randomUUID(), key, operatorTenant],
+    );
+    assert.equal((await flagsOf(submitter))[key], true);
+    assert.equal((await flagsOf(traveller, operatorTenant))[key], true, 'preparer in tenant');
+    assert.equal((await flagsOf(traveller))[key], false, 'same user, own tenant');
+    // (c) Cross-tenant negative: the rule is invisible and ineffective in another tenant,
+    // even for the same role.
+    assert.equal((await flagsOf(unrelated))[key], false);
+    await db.tx({ userId: user(5), tenantId: unrelated.tenant }, async (client) => {
+      const rules = await client.query('SELECT 1 FROM feature_flag_rules WHERE flag_key=$1', [key]);
+      assert.equal(rules.rowCount, 0);
+    });
+    // Precedence in the database: tenant+role beats tenant, which beats role.
+    await db.pool.query(
+      "INSERT INTO feature_flag_rules(id,flag_key,tenant_id,role,enabled) VALUES($1,$2,$3,'submitter',false),($4,$2,NULL,'preparer',false)",
+      [randomUUID(), key, operatorTenant, randomUUID()],
+    );
+    assert.equal((await flagsOf(submitter))[key], false, 'tenant+role rule wins');
+    assert.equal((await flagsOf(traveller, operatorTenant))[key], true, 'tenant beats role');
+    await db.pool.query(
+      "INSERT INTO feature_flag_rules(id,flag_key,tenant_id,role,enabled) VALUES($1,$2,NULL,'submitter',true)",
+      [randomUUID(), key],
+    );
+    assert.equal((await flagsOf(unrelated))[key], true, 'role rule applies across tenants');
+    assert.equal((await flagsOf(submitter))[key], false, 'tenant+role still wins');
+    // The same scope cannot hold two rules, including the NULL tenant case.
+    await assert.rejects(
+      db.pool.query(
+        "INSERT INTO feature_flag_rules(id,flag_key,tenant_id,role,enabled) VALUES($1,$2,NULL,'submitter',false)",
+        [randomUUID(), key],
+      ),
+      /duplicate key/,
+    );
+    // (d) The runtime role reads flags but cannot change them.
+    await db.tx({ userId: user(2), tenantId: operatorTenant }, async (client) => {
+      for (const sql of [
+        "INSERT INTO feature_flags(key,description) VALUES('test.denied','denied')",
+        'UPDATE feature_flags SET default_enabled=true WHERE key=$1',
+        'DELETE FROM feature_flags WHERE key=$1',
+      ]) {
+        await client.query('SAVEPOINT flag_write');
+        await assert.rejects(
+          client.query(sql, sql.includes('$1') ? [key] : []),
+          /permission denied/,
+          sql,
+        );
+        await client.query('ROLLBACK TO SAVEPOINT flag_write');
+      }
+      for (const [sql, params] of [
+        [
+          'INSERT INTO feature_flag_rules(id,flag_key,tenant_id,enabled) VALUES($1,$2,$3,true)',
+          [randomUUID(), key, operatorTenant],
+        ],
+        ['UPDATE feature_flag_rules SET enabled=true WHERE flag_key=$1', [key]],
+        ['DELETE FROM feature_flag_rules WHERE flag_key=$1', [key]],
+      ] as const) {
+        await client.query('SAVEPOINT rule_write');
+        await assert.rejects(client.query(sql, [...params]), /permission denied/, sql);
+        await client.query('ROLLBACK TO SAVEPOINT rule_write');
+      }
+    });
+  } finally {
+    await db.pool.query('DELETE FROM feature_flags WHERE key=$1', [key]);
+  }
+});

@@ -122,6 +122,8 @@ export type Jurisdiction = {
   label: string;
   catalogVersion: string;
 };
+/** Effective server-side feature flags for the signed-in actor (ADR-021). */
+export type FeatureFlags = Record<string, boolean>;
 export type Context = { userId: string; tenantId: string; role: Role; name: string };
 export const personalProfileSchema = z
   .object({
