@@ -91,6 +91,24 @@ const Hospitals = lazy(() =>
 const walletModule = () => import('./traveller/Wallet');
 const TravellerWallet = lazy(() => walletModule().then((m) => ({ default: m.TravellerWallet })));
 const OfflineWallet = lazy(() => walletModule().then((m) => ({ default: m.OfflineWallet })));
+
+/** Runs `task` in the background: after `delayMs`, once the main thread is idle.
+ *  Returns a cancel function. */
+function inBackground(task: () => void, delayMs: number): () => void {
+  let idle: number | undefined;
+  const timer = window.setTimeout(() => {
+    idle =
+      typeof window.requestIdleCallback === 'function'
+        ? window.requestIdleCallback(task, { timeout: 2000 })
+        : window.setTimeout(task, 0);
+  }, delayMs);
+  return () => {
+    window.clearTimeout(timer);
+    if (idle === undefined) return;
+    if (typeof window.cancelIdleCallback === 'function') window.cancelIdleCallback(idle);
+    else window.clearTimeout(idle);
+  };
+}
 const NotificationsPanel = lazy(() =>
   import('./Notifications').then((m) => ({ default: m.NotificationsPanel })),
 );
@@ -239,21 +257,33 @@ export function App() {
   }, [me]);
   useEffect(() => {
     if (!me || !travellerApp) return;
-    void walletModule();
     const abort = new AbortController();
-    api<WalletPayload>('/wallet', me, 'GET', undefined, abort.signal)
-      .then((payload) => {
-        const snapshot = buildWalletSnapshot(me, payload);
-        saveWalletSnapshot(snapshot);
-        setWallet(snapshot);
-        setWalletOffline(false);
-      })
-      .catch((e) => {
-        if (abort.signal.aborted) return;
-        if (isNetworkFailure(e)) setWalletOffline(true);
-        else setError(e as ApiError);
-      });
-    return () => abort.abort();
+    const refresh = () => {
+      void walletModule();
+      api<WalletPayload>('/wallet', me, 'GET', undefined, abort.signal)
+        .then((payload) => {
+          const snapshot = buildWalletSnapshot(me, payload);
+          saveWalletSnapshot(snapshot);
+          setWallet(snapshot);
+          setWalletOffline(false);
+        })
+        .catch((e) => {
+          if (abort.signal.aborted) return;
+          if (isNetworkFailure(e)) setWalletOffline(true);
+          else setError(e as ApiError);
+        });
+    };
+    if (walletRoute) {
+      refresh();
+      return () => abort.abort();
+    }
+    // Elsewhere the offline copy refreshes in the background a moment after the screen
+    // has rendered, so it does not compete with the first paint (Lighthouse LCP budget).
+    const cancel = inBackground(refresh, 1500);
+    return () => {
+      cancel();
+      abort.abort();
+    };
   }, [me, travellerApp, revision, walletRoute]);
   useEffect(() => {
     if (!me || !workspaceReady(me.role)) return;
