@@ -322,6 +322,7 @@ Kit (`src/ui/kit.tsx`, styles in `src/ui/kit.css`), for the Phase 1 traveller PW
 - **Exception table** (`.exception-table`): one row per item that needs a person, worst first.
 - **BottomTabBar**: phone navigation with at most five destinations; hidden from 720px.
 - **BottomSheet**: a modal `<dialog>` from the bottom edge for filters and short choices; centred from 720px; respects reduced motion.
+- **AuditTrail** (`src/ui/AuditTrail.tsx`, outside `kit.tsx` so it loads with the lazy case-detail chunk): a newest-first `<ol>` of audit events, each with its worded action (`auditLabel` in `src/audit.ts`), the actor's display name and a `<time datetime>`. A labelled select filters by action group; **Load older activity** fetches the next keyset page from `GET /api/v1/cases/:id/audit` and moves focus to the first new event. Loading and empty states are announced in a `role="status"` line, failures in `role="alert"` with a retry. No fixed widths, so Lao wraps at 320px; the left rule uses `--line` and the select border `--muted` for 3:1. The first page arrives with the case detail, so the first view makes no extra request.
 
 ## Do's and Don'ts
 

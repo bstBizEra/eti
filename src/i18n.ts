@@ -315,6 +315,22 @@ const LO: Record<string, string> = {
   'Could not load older import previews. Try again.':
     'ບໍ່ສາມາດໂຫຼດຕົວຢ່າງການນຳເຂົ້າເກົ່າໄດ້. ລອງໃໝ່.',
 
+  // Audit trail (src/ui/AuditTrail.tsx)
+  'Audit trail': 'ປະຫວັດການດຳເນີນງານ',
+  Show: 'ສະແດງ',
+  'All activity': 'ກິດຈະກຳທັງໝົດ',
+  'Application changes': 'ການປ່ຽນແປງໃບສະໝັກ',
+  Submissions: 'ການຍື່ນ',
+  'Officer reviews': 'ການກວດສອບຂອງເຈົ້າໜ້າທີ່',
+  'Quotes, payment and insurer': 'ໃບສະເໜີລາຄາ, ການຊຳລະເງິນ ແລະ ບໍລິສັດປະກັນໄພ',
+  'Loading activity…': 'ກຳລັງໂຫຼດກິດຈະກຳ…',
+  'No activity recorded for this filter yet.': 'ຍັງບໍ່ມີກິດຈະກຳທີ່ບັນທຶກໄວ້ສຳລັບຕົວກອງນີ້.',
+  'Could not load activity. Try again.': 'ບໍ່ສາມາດໂຫຼດກິດຈະກຳໄດ້. ລອງໃໝ່.',
+  'Try again': 'ລອງໃໝ່',
+  'Load older activity': 'ໂຫຼດກິດຈະກຳເກົ່າ',
+  'Loading older activity…': 'ກຳລັງໂຫຼດກິດຈະກຳເກົ່າ…',
+  'Could not load older activity. Try again.': 'ບໍ່ສາມາດໂຫຼດກິດຈະກຳເກົ່າໄດ້. ລອງໃໝ່.',
+
   // Rate card, cover and coverage
   'Proposed packages by cover days': 'ແພັກເກດທີ່ສະເໜີຕາມຈຳນວນມື້ຄຸ້ມຄອງ',
   'The end date must be on or after the start date.':
