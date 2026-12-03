@@ -1,6 +1,9 @@
 import { test, expect, request, type Locator } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { readFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import pg from 'pg';
+import { loadConfig } from '../../server/config.js';
 
 // The destination is chosen as a province and district; there is no free-text destination field.
 async function chooseDestination(picker: Locator, provinceIndex = 0) {
@@ -1524,6 +1527,113 @@ test('a planned-portal officer sees their area and no case data, then signs out'
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page.getByRole('heading', { name: 'Welcome to eTravel' })).toBeVisible();
   await expect.poll(() => new URL(page.url()).pathname).toBe('/');
+});
+
+test('notification bell shows unread updates, marks them read and stays accessible at 320px', async ({
+  page,
+}) => {
+  // The bell ships dark (ADR-021/022): enable it for the second traveller's tenant only.
+  const config = loadConfig();
+  const database = new URL(config.databaseUrl);
+  if (
+    database.hostname !== '127.0.0.1' ||
+    !/^\/etravel_check_\d+_[0-9a-f]+$/.test(database.pathname)
+  )
+    throw new Error('Notification browser fixture requires a disposable local database.');
+  const tenant = '00000000-0000-4000-8000-000000000106';
+  const pool = new pg.Pool({ connectionString: config.databaseUrl });
+  await pool.query(
+    "INSERT INTO feature_flag_rules(id,flag_key,tenant_id,enabled) VALUES($1,'ui.notifications',$2,true) ON CONFLICT DO NOTHING",
+    [randomUUID(), tenant],
+  );
+  try {
+    await page.goto('/');
+    await page
+      .getByLabel('Demonstration account')
+      .selectOption({ label: 'Dao · unrelated traveller' });
+    await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
+    // Two submitted applications create two notifications for their owner.
+    const me = await (await page.request.get('/api/v1/me')).json();
+    expect(me.flags['ui.notifications']).toBe(true);
+    const headers = { Origin: 'http://127.0.0.1:5182', 'X-CSRF-Token': me.csrf };
+    const references: string[] = [];
+    for (let i = 0; i < 2; i++) {
+      const created = await page.request.post('/api/v1/cases', {
+        headers,
+        data: {
+          kind: 'individual',
+          destination: 'Luang Prabang',
+          startDate: '2027-01-10',
+          endDate: '2027-01-12',
+          travellers: [
+            {
+              name: 'Synthetic Bell Traveller',
+              nationality: 'LA',
+              birthDate: '1990-01-01',
+              documentNumber: 'TEST-BELL-' + i,
+            },
+          ],
+          itinerary: [],
+        },
+      });
+      expect(created.ok()).toBe(true);
+      const c = await created.json();
+      const submitted = await page.request.post(`/api/v1/cases/${c.id}/submit`, {
+        headers,
+        data: { expectedVersion: c.version, idempotencyKey: randomUUID(), attested: true },
+      });
+      expect(submitted.ok()).toBe(true);
+      references.push(c.reference);
+    }
+    await page.reload();
+    const bell = page.getByRole('button', { name: /^Notifications, \d+ unread$/ });
+    await expect(bell).toBeVisible();
+    const count = async () =>
+      Number((await bell.getAttribute('aria-label'))!.match(/(\d+) unread/)![1]);
+    const unread = await count();
+    expect(unread).toBeGreaterThanOrEqual(2);
+    await bell.click();
+    const sheet = page.getByRole('dialog', { name: 'Notifications' });
+    await expect(sheet).toBeVisible();
+    await expect(sheet.getByText(/do not approve a trip, take a payment or confirm/)).toBeVisible();
+    for (const reference of references) await expect(sheet.getByText(reference)).toBeVisible();
+    await expect(sheet.getByText('Synthetic Bell Traveller')).toHaveCount(0);
+    const audit = await new AxeBuilder({ page })
+      .include('dialog')
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+      .analyze();
+    expect(
+      audit.violations.map((v) => ({
+        id: v.id,
+        nodes: v.nodes.map((n) => ({ target: n.target, summary: n.failureSummary })),
+      })),
+    ).toEqual([]);
+    await sheet.getByRole('button', { name: 'Mark as read' }).first().click();
+    await expect(sheet.getByText(`${unread - 1} unread`, { exact: true })).toBeVisible();
+    await page.setViewportSize({ width: 320, height: 720 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+    const sheetBox = await sheet.boundingBox();
+    expect(sheetBox!.x).toBeGreaterThanOrEqual(0);
+    expect(sheetBox!.x + sheetBox!.width).toBeLessThanOrEqual(320);
+    await sheet.getByRole('button', { name: 'Mark all as read' }).click();
+    await expect(sheet.getByText('All caught up')).toBeVisible();
+    await expect(sheet.getByRole('button', { name: 'Mark as read' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(sheet).toBeHidden();
+    const idle = page.getByRole('button', { name: 'Notifications', exact: true });
+    await expect(idle).toBeFocused();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+  } finally {
+    await pool.query(
+      "DELETE FROM feature_flag_rules WHERE flag_key='ui.notifications' AND tenant_id=$1",
+      [tenant],
+    );
+    await pool.end();
+  }
 });
 
 test('case audit trail filters, loads older events and reflows at 320px', async ({ page }) => {

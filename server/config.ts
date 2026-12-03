@@ -6,6 +6,8 @@ export type Config = {
   production: boolean;
   devLogin: boolean;
   port: number;
+  /** Local object storage directory (ADR-023); development and tests only. */
+  uploadDir: string;
 };
 export function loadConfig(): Config {
   const production = process.env.NODE_ENV === 'production';
@@ -49,5 +51,6 @@ export function loadConfig(): Config {
     production,
     devLogin: devLogin && !production,
     port: Number(process.env.PORT ?? 4180),
+    uploadDir: process.env.UPLOAD_DIR ?? '.local/objects',
   };
 }
