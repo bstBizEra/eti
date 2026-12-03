@@ -434,6 +434,9 @@ class Api {
   @Get('cases') async list(@Req() req: Request) {
     return this.platform.list(await this.auth.context(req));
   }
+  @Get('wallet') async wallet(@Req() req: Request) {
+    return this.platform.wallet(await this.auth.context(req));
+  }
   @Get('insurer/tasks') async insurerTasks(@Req() req: Request) {
     return this.platform.insurerTasks(await this.auth.context(req));
   }

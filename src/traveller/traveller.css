@@ -896,6 +896,206 @@
 .result-next {
   color: var(--muted);
 }
+/* Offline policy wallet (ADR-028). The demonstration stamp must be impossible to miss
+   (Demo Tone Rule): a full-width, high-contrast band on every synthetic card. */
+.traveller-wallet {
+  display: grid;
+  gap: var(--space-lg);
+}
+.traveller-wallet h1 {
+  margin-bottom: 0;
+}
+.wallet-offline {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-md);
+  background: var(--status-pending-bg, var(--status-demo-bg));
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 15px;
+}
+.wallet-card {
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  border: 2px dashed var(--status-demo-outline);
+  background: var(--surface);
+}
+.wallet-stamp {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: var(--space-md) var(--space-lg);
+  background: var(--ink);
+  color: var(--surface);
+  text-align: center;
+}
+.wallet-stamp strong {
+  font-size: 20px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  line-height: 1.3;
+}
+.wallet-stamp span {
+  font-size: 14px;
+  line-height: 1.4;
+}
+.wallet-card-body {
+  display: grid;
+  gap: var(--space-sm);
+  padding: var(--space-lg);
+}
+.wallet-card-body h2 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.3;
+}
+.wallet-meta {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-xs);
+  margin: 0;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.wallet-meta svg {
+  flex: none;
+  margin-top: 3px;
+}
+.wallet-statuses {
+  display: grid;
+  gap: var(--space-xs);
+  margin: var(--space-sm) 0 0;
+}
+.wallet-statuses div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs);
+  padding: var(--space-xs) 0;
+  border-bottom: 1px solid var(--line);
+}
+.wallet-statuses dt {
+  font-weight: 600;
+  font-size: 15px;
+}
+.wallet-statuses dd {
+  margin: 0;
+}
+.wallet-travellers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+.wallet-chip {
+  min-height: var(--control-min);
+  padding: 0 var(--space-md);
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 15px;
+}
+.wallet-chip[aria-pressed='true'] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  font-weight: 600;
+}
+.wallet-qr {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-xs);
+  margin: var(--space-sm) 0 0;
+}
+.wallet-qr img {
+  max-width: 100%;
+  height: auto;
+  background: #fff;
+  border-radius: var(--radius-md);
+}
+.wallet-qr figcaption,
+.wallet-qr-pending {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  text-align: center;
+}
+.wallet-hotline {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  margin: var(--space-sm) 0 0;
+  font-size: 15px;
+}
+.wallet-emergency {
+  display: grid;
+  gap: var(--space-md);
+  padding: var(--space-lg);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--line);
+  border-top: 4px solid var(--danger);
+  background: var(--surface);
+}
+.wallet-emergency h2 {
+  margin: 0;
+  font-size: 20px;
+}
+.wallet-emergency ul {
+  display: grid;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.wallet-emergency li {
+  display: grid;
+  gap: 4px;
+}
+.wallet-tel {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-height: 52px;
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.wallet-tel strong {
+  margin-left: auto;
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.wallet-tel svg {
+  color: var(--danger);
+}
+.wallet-tel:focus-visible,
+.wallet-chip:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.wallet-unconfirmed {
+  color: var(--muted);
+  font-size: 14px;
+}
+.wallet-offline-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  margin-top: var(--space-lg);
+}
+.offline-wallet {
+  padding-bottom: var(--space-lg);
+}
 /* Phase 1 pilot exit criterion (ADR-032): Lao running text is at least 15px, because Lao
    stacked vowels and tone marks become hard to read below that on a phone. Interface chrome
    (tab labels, badges, buttons) keeps its own size, never under 12px.
