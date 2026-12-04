@@ -31,7 +31,7 @@ import type {
 import { api, ApiError, type Me, type Actor, type ReviewPage, type CasePage } from './lib';
 import { Brand, ErrorBox, PageHeading, LanguageContext } from './components';
 import { Overview, ApplicationList } from './Overview';
-import { setLang, t } from './i18n';
+import { laoReady, loadLao, setLang, t } from './i18n';
 import { enterPortal, leavePortal, portalForRole, workspaceReady } from './portals';
 import { PlannedPortal } from './PlannedPortal';
 import { isEnabled } from './flags';
@@ -177,6 +177,15 @@ export function App() {
     });
   // Set before children render so t() and label() use the chosen language this pass.
   setLang(lao ? 'lo' : 'en');
+  // The Lao dictionary loads on demand; render again once it has arrived.
+  const [, setLaoLoaded] = useState(laoReady);
+  useEffect(() => {
+    if (lao && !laoReady())
+      loadLao().then(
+        () => setLaoLoaded(true),
+        () => {},
+      );
+  }, [lao]);
   useEffect(() => {
     try {
       localStorage.setItem('etravel.lang', lao ? 'lo' : 'en');

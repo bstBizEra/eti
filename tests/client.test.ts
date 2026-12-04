@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { api, ApiError } from '../src/lib.js';
 import { auditLabel, auditGroupLabel } from '../src/audit.js';
-import { setLang } from '../src/i18n.js';
+import { loadLao, setLang } from '../src/i18n.js';
 import { auditGroups, auditGroupIds } from '../shared/audit.js';
 
 test('api() turns a non-JSON error response (dev proxy 502) into an ApiError', async (t) => {
@@ -15,7 +15,8 @@ test('api() turns a non-JSON error response (dev proxy 502) into an ApiError', a
   });
 });
 
-test('audit labels read as words in both languages and every filter group is named', () => {
+test('audit labels read as words in both languages and every filter group is named', async () => {
+  await loadLao();
   assert.equal(auditLabel('application.created'), 'Application · created');
   assert.equal(auditLabel('quote.offered.demo'), 'Quote · offered · demonstration');
   assert.equal(auditLabel('teletour.submitted.demo'), 'TeleTour · submitted · demonstration');
