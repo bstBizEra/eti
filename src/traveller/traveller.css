@@ -1394,3 +1394,11 @@
 .public-sign-in {
   margin-top: var(--space-xl);
 }
+/* Phase 1 pilot exit criterion (ADR-032): Lao running text is at least 15px, because Lao
+   stacked vowels and tone marks become hard to read below that on a phone. Interface chrome
+   (tab labels, badges, buttons) keeps its own size, never under 12px.
+   Checked by tests/browser/pilot.spec.ts. */
+.traveller-app:lang(lo) :is(p, li, dd, td, blockquote, [role='status']) {
+  font-size: 15px;
+  line-height: 1.6;
+}

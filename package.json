@@ -26,6 +26,7 @@
     "format": "prettier --write server src shared tests scripts *.json *.ts *.html docs/ENGINEERING.md README.md AGENTS.md",
     "format:check": "prettier --check server src shared tests scripts *.json *.ts *.html docs/ENGINEERING.md README.md AGENTS.md",
     "db:seed": "tsx scripts/database.ts seed",
+    "pilot": "tsx scripts/pilot.ts",
     "db:restore-drill": "tsx scripts/restore-drill.ts",
     "db:restore-drill:synthetic": "tsx scripts/check.ts restore"
   },

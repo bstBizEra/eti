@@ -46,6 +46,8 @@ import {
   saveWalletSnapshot,
   type WalletSnapshot,
 } from './traveller/walletSnapshot';
+import { configureTracking, eventForRoute, track, viewportClass } from './pilot';
+import { tabForRoute } from './traveller/tripPhase';
 
 // Each portal's screens load as their own bundle, so a role downloads only what it uses.
 const NewApplication = lazy(() =>
@@ -101,6 +103,24 @@ const OfflineMessage = lazy(() =>
 const PublicVerification = lazy(() =>
   import('./PublicVerification').then((m) => ({ default: m.PublicVerification })),
 );
+
+/** Runs `task` in the background: after `delayMs`, once the main thread is idle.
+ *  Returns a cancel function. */
+function inBackground(task: () => void, delayMs: number): () => void {
+  let idle: number | undefined;
+  const timer = window.setTimeout(() => {
+    idle =
+      typeof window.requestIdleCallback === 'function'
+        ? window.requestIdleCallback(task, { timeout: 2000 })
+        : window.setTimeout(task, 0);
+  }, delayMs);
+  return () => {
+    window.clearTimeout(timer);
+    if (idle === undefined) return;
+    if (typeof window.cancelIdleCallback === 'function') window.cancelIdleCallback(idle);
+    else window.clearTimeout(idle);
+  };
+}
 const NotificationsPanel = lazy(() =>
   import('./Notifications').then((m) => ({ default: m.NotificationsPanel })),
 );
@@ -174,6 +194,24 @@ export function App() {
     if (me) enterPortal(me.role);
     else leavePortal();
   }, [loading, me]);
+  // Pilot funnel events (ADR-032) come from the traveller shell's route changes, so later
+  // Phase 1 screens get them by adding a route. `track` is a no-op unless the actor has
+  // `pilot.analytics` on; the server checks the flag again and stores nothing when off.
+  const travellerShell = !!me && me.role === 'customer' && isEnabled(me, 'traveller.app');
+  useEffect(() => {
+    configureTracking(travellerShell ? me : null, {
+      lang: lao ? 'lo' : 'en',
+      online: navigator.onLine,
+      standalone: matchMedia('(display-mode: standalone)').matches,
+      viewport: viewportClass(innerWidth),
+    });
+    // The language toggle must not count as a new app open.
+  }, [me, travellerShell]);
+  useEffect(() => {
+    if (!travellerShell) return;
+    const event = eventForRoute(route, navigator.onLine);
+    if (event) track(event, { tab: tabForRoute(route), lang: lao ? 'lo' : 'en' });
+  }, [travellerShell, route]);
   // In-app notifications (ADR-022), shown only while `ui.notifications` is on (ADR-021).
   const notificationsOn = isEnabled(me, 'ui.notifications');
   const [unread, setUnread] = useState(0),
@@ -224,16 +262,30 @@ export function App() {
           setOfflineWallet(readLastWalletSnapshot());
       })
       .finally(() => setLoading(false));
+    return () => abort.abort();
+  }, []);
+  const travellerApp = me?.role === 'customer' && isEnabled(me, 'traveller.app');
+  // Sign-in options and the officer account switcher. A signed-in traveller uses neither,
+  // so the traveller app's first paint does not wait behind them (Lighthouse LCP budget).
+  const needsActors = !loading && !travellerApp;
+  const needsMethods = !loading && !me;
+  useEffect(() => {
+    if (!needsActors) return;
+    const abort = new AbortController();
     api<Actor[]>('/auth/actors', null, 'GET', undefined, abort.signal)
       .then(setActors)
       .catch(() => {});
+    return () => abort.abort();
+  }, [needsActors]);
+  useEffect(() => {
+    if (!needsMethods) return;
+    const abort = new AbortController();
     // `traveller.signin` global default (ADR-025): read before any session exists.
     api<{ otp: boolean }>('/auth/methods', null, 'GET', undefined, abort.signal)
       .then((methods) => setOtpOffered(methods.otp === true))
       .catch(() => {});
     return () => abort.abort();
-  }, []);
-  const travellerApp = me?.role === 'customer' && isEnabled(me, 'traveller.app');
+  }, [needsMethods]);
   // Opening the wallet refreshes it (and its offline copy) while online.
   const walletRoute = route === 'wallet' || route.startsWith('wallet/');
   useEffect(() => {
@@ -245,21 +297,33 @@ export function App() {
   }, [me]);
   useEffect(() => {
     if (!me || !travellerApp) return;
-    void walletModule();
     const abort = new AbortController();
-    api<WalletPayload>('/wallet', me, 'GET', undefined, abort.signal)
-      .then((payload) => {
-        const snapshot = buildWalletSnapshot(me, payload);
-        saveWalletSnapshot(snapshot);
-        setWallet(snapshot);
-        setWalletOffline(false);
-      })
-      .catch((e) => {
-        if (abort.signal.aborted) return;
-        if (isNetworkFailure(e)) setWalletOffline(true);
-        else setError(e as ApiError);
-      });
-    return () => abort.abort();
+    const refresh = () => {
+      void walletModule();
+      api<WalletPayload>('/wallet', me, 'GET', undefined, abort.signal)
+        .then((payload) => {
+          const snapshot = buildWalletSnapshot(me, payload);
+          saveWalletSnapshot(snapshot);
+          setWallet(snapshot);
+          setWalletOffline(false);
+        })
+        .catch((e) => {
+          if (abort.signal.aborted) return;
+          if (isNetworkFailure(e)) setWalletOffline(true);
+          else setError(e as ApiError);
+        });
+    };
+    if (walletRoute) {
+      refresh();
+      return () => abort.abort();
+    }
+    // Elsewhere the offline copy refreshes in the background a moment after the screen
+    // has rendered, so it does not compete with the first paint (Lighthouse LCP budget).
+    const cancel = inBackground(refresh, 1500);
+    return () => {
+      cancel();
+      abort.abort();
+    };
   }, [me, travellerApp, revision, walletRoute]);
   useEffect(() => {
     if (!me || !workspaceReady(me.role)) return;
