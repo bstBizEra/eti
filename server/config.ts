@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { loadIntegrationSettings, type IntegrationSettings } from './integrations.js';
 export type Config = {
   databaseUrl: string;
   key: string;
@@ -10,6 +11,8 @@ export type Config = {
   uploadDir: string;
   /** Synthetic insurer response target in minutes (ADR-034); demonstration only. */
   insurerSlaMinutes: number;
+  /** External integration modes requested by deployment configuration (ADR-047). */
+  integrations: IntegrationSettings;
 };
 export function loadConfig(): Config {
   const production = process.env.NODE_ENV === 'production';
@@ -46,6 +49,8 @@ export function loadConfig(): Config {
     if (new URL(databaseUrl).searchParams.get('sslmode') !== 'verify-full')
       throw new Error('Production DATABASE_URL requires sslmode=verify-full.');
   }
+  // Refuses live mode without a signed contract reference and a live adapter (ADR-047).
+  const integrations = loadIntegrationSettings(process.env);
   return {
     databaseUrl,
     key,
@@ -55,6 +60,7 @@ export function loadConfig(): Config {
     port: Number(process.env.PORT ?? 4180),
     uploadDir: process.env.UPLOAD_DIR ?? '.local/objects',
     insurerSlaMinutes: slaMinutes(process.env.INSURER_SLA_MINUTES),
+    integrations,
   };
 }
 
