@@ -5,6 +5,16 @@ import { travellerTenant, withTenantFlag } from './flags.fixture.js';
 // My people (ADR-026) at phone width: save two people, open a claim link, then copy both
 // into an insurance draft. Document numbers are synthetic specimens, never real.
 async function axe(page: Page) {
+  // Reduced motion still fades status rows and sheets in (opacity is kept on purpose);
+  // let finite animations finish so contrast is measured on the settled screen.
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
+        .map((a) => a.finished.catch(() => undefined)),
+    ),
+  );
   const result = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
     .analyze();
@@ -140,6 +150,8 @@ test('my people: add two people, share a claim link, add both to a draft', async
     );
     await page.getByRole('button', { name: 'Save draft' }).click();
     expect((await saved).status()).toBe(200);
+    // The saved draft re-renders the case (cover step arrives with a fade); audit that screen.
+    await expect(page.getByText('Your saved draft passes the application checks.')).toBeVisible();
     const payload = (await (await page.request.get(`/api/v1/cases/${caseId}`)).json()).payload;
     expect(payload.travellers.map((t: { name: string }) => t.name)).toEqual([
       'Anna Specimen',
