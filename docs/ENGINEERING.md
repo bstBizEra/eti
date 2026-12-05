@@ -4,6 +4,48 @@ Standalone responsive web is the confirmed first channel. React + TypeScript, Ne
 
 ## Execution
 
+### Release readiness: production observability — 5 December 2026
+
+ADR-048, no migration, no new dependency, no flag change. Provider-neutral: logs go to stdout as JSON lines and metrics are Prometheus text, so any host log shipper and Prometheus-compatible scraper can use them on day one. Code: `server/observability.ts`; wiring in `server/app.ts`, `server/main.ts`, `server/auth.ts` (role for the access line) and the domain code points. Tests: `tests/observability.test.ts`.
+
+**Log schema.** One JSON object per line on stdout: `time` (ISO 8601), `level` (`debug`/`info`/`warn`/`error`), `event`, `requestId` (UUID, when there is a request), then only these fields: `method`, `route`, `path` (unmatched requests only, never the query), `status`, `durationMs`, `role`, `actor` (16-hex keyed pseudonym, label `etravel-log-actor-v1`), `code`, `errorClass`, `port`, `mode`, `version`, `gitSha`, `reason`, `signal`, `metricsEnabled`. Any other field is written as `[REDACTED]`; allowed strings are percent-decoded and scrubbed for e-mail, phone, passport numbers, MRZ text, long tokens and bearer/JWT values. Bodies, query strings, cookies, headers, user ids, tenant ids and database messages are never logged. `LOG_LEVEL` sets the level (default `info`; tests are silent unless they capture). Events: `http.request` (one per request, `error` level for 5xx), `request.failed` (unhandled 500: class and code only), `health.not_ready`, `process.uncaught_exception` and `process.unhandled_rejection` (then exit 1), `server.started`, `metrics.disabled`.
+
+**Request id.** Every response has `x-request-id`; an incoming value is kept only when it is a UUID, otherwise a new UUID is generated. Support asks users for this id; it joins the access line, any `request.failed` line and a host proxy log.
+
+**Metrics.** `GET /api/v1/metrics` answers the normal 404 unless `METRICS_TOKEN` (at least 32 characters) is set; then `Authorization: Bearer <token>` is required, compared in constant time (401 otherwise). Keep the token in the host secret store and scrape over the private network only.
+
+| Metric                                                                              | Type      | Labels / note                                                                                          |
+| ----------------------------------------------------------------------------------- | --------- | ------------------------------------------------------------------------------------------------------ |
+| `http_requests_total`                                                               | counter   | `method`, `route` (Express template such as `/api/v1/cases/:id`, or `unmatched`/`web`), `status_class` |
+| `http_request_duration_seconds`                                                     | histogram | `method`, `route`; buckets 5 ms – 10 s                                                                 |
+| `process_uptime_seconds`, `process_resident_memory_bytes`, `nodejs_heap_used_bytes` | gauge     | process                                                                                                |
+| `nodejs_eventloop_lag_seconds`                                                      | gauge     | `quantile` 0.5/0.99/max since the last scrape                                                          |
+| `db_pool_connections`                                                               | gauge     | `state` total/idle/waiting (pg Pool)                                                                   |
+| `etravel_build_info`                                                                | gauge     | `version`, `git_sha`                                                                                   |
+| `etravel_payment_attempts_started_total`                                            | counter   | after commit; idempotent replays not counted                                                           |
+| `etravel_payment_callbacks_total`                                                   | counter   | `outcome` succeeded/failed/expired (simulator until ADR-007)                                           |
+| `etravel_payment_callback_lag_seconds`                                              | histogram | attempt creation to recorded outcome                                                                   |
+| `etravel_otp_sends_total`                                                           | counter   | `channel` email/sms                                                                                    |
+| `etravel_uploads_received_total`                                                    | counter   | every upload starts scan `PENDING` (ADR-023)                                                           |
+| `etravel_sos_alerts_total`                                                          | counter   | `result` refused_flag_off/not_ready (live alerts off, ADR-043)                                         |
+| `etravel_sos_drills_opened_total`                                                   | counter   | desk drills                                                                                            |
+| `etravel_flag_resolution_errors_total`                                              | counter   | failed flag lookups                                                                                    |
+
+Counters are per process and reset on restart; use `rate()`/`increase()`. Each metric is capped at 500 label sets (extra sets fold into `other`).
+
+**Health.** `/api/v1/health/live` adds `version` (package.json) and `gitSha` (`GIT_SHA`; Docker `--build-arg GIT_SHA=$(git rev-parse HEAD)`). `/api/v1/health/ready` runs `SELECT 1` at the runtime role and answers 503 `{"status":"unavailable"}` with no detail on failure; the Dockerfile `HEALTHCHECK` already uses it.
+
+**Suggested alerts (thresholds PENDING ADR-009 SLOs).**
+
+- 5xx rate: `sum(rate(http_requests_total{status_class="5xx"}[5m])) / sum(rate(http_requests_total[5m])) > 0.02` for 10 minutes.
+- p95 latency: `histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{route!="web"}[5m]))) > 1` for 10 minutes.
+- Payment callback lag: p95 of `etravel_payment_callback_lag_seconds` above the attempt TTL (300 s), or attempts started with no outcomes for 30 minutes. Meaningful only once a real provider exists (ADR-007).
+- Scan backlog: uploads received with no completed scans for 30 minutes. A real backlog gauge needs the scanner (ADR-023) or a cross-tenant count function; PENDING.
+- SOS alert unanswered: any live alert unacknowledged for 2 minutes. Live alerts are off and refused (ADR-043), so today alert only on `etravel_sos_alerts_total` increasing (travellers trying to raise one) and on readiness failures. PENDING the staffed desk.
+- Readiness: `/health/ready` failing for 2 minutes; `db_pool_connections{state="waiting"} > 0` for 5 minutes; `etravel_flag_resolution_errors_total` increasing.
+
+**PENDING.** Log shipping target, retention, scraper, dashboards, alert routing and on-call rotation wait on hosting (ADR-002) and the SLO decision (ADR-009). Nothing here sends data to any vendor.
+
 ### Phase 2 step 4: TeleTour contract upgrade — 5 December 2026
 
 ADR-036, migration 030, flag `teletour.v2` (default off; with it off TeleTour behaves exactly as before). Requirement → change → test:
