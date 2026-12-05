@@ -196,11 +196,12 @@ GRANT INSERT(id,tenant_id,facility_id,author_id,check_id,case_id,case_tenant_id,
  visit_date,reason,note_cipher,idempotency_key,request_hash) ON hospital_notices TO etravel_runtime;
 
 -- 4. In-app notification for a notice (ADR-022). Keeps the existing kinds and adds one.
---    Migration 030 (TeleTour upgrade, separate change) also extends this list; whichever lands
---    second must keep the union of both.
+--    Keeps the three teletour.* kinds added by migration 030 (TeleTour upgrade); a later
+--    redefinition must keep every kind listed here.
 ALTER TABLE notifications DROP CONSTRAINT notifications_kind_check;
 ALTER TABLE notifications ADD CONSTRAINT notifications_kind_check CHECK(kind IN (
- 'application.submitted','quote.offered','insurer.prereview.queued','hospital.notice.recorded'));
+ 'application.submitted','quote.offered','insurer.prereview.queued',
+ 'teletour.returned','teletour.rejected','teletour.approved','hospital.notice.recorded'));
 
 -- The traveller and insurer inboxes are in other tenants than the hospital, which the
 -- notifications insert policy (migration 016) rightly refuses. For one notice its author just

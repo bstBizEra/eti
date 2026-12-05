@@ -93,6 +93,8 @@ import {
   hospitalPortalFlag,
   recordLookup,
 } from './hospital.js';
+import { previewReadiness, teletourCase } from './teletour.js';
+import { teletourFlag } from '../shared/teletour.js';
 import {
   applyBorderAction,
   assertBorder,
@@ -764,6 +766,28 @@ class Api {
     @Body() body: unknown,
   ) {
     return this.platform.submitTour(await this.auth.context(req, true), id, body);
+  }
+  // TeleTour upgrade (ADR-036): 404 while `teletour.v2` is off for the actor (rollout
+  // switch only); roles and RLS still decide access.
+  private async teletourContext(req: Request, write = false) {
+    const ctx = await this.auth.context(req, write);
+    const flags = await this.db.tx(ctx, (db) => loadFlags(db, ctx));
+    if (!flags[teletourFlag]) fail(404, 'NOT_FOUND', 'Not found.');
+    return ctx;
+  }
+  @Get('teletour/cases/:id') async teletourCase(@Req() req: Request, @Param('id') id: string) {
+    const ctx = await this.teletourContext(req);
+    return this.db.tx(ctx, (db) =>
+      teletourCase(db, ctx, id, (decisions, order) => this.platform.tourStatus(decisions, order)),
+    );
+  }
+  @Post('teletour/cases/:id/readiness') @HttpCode(200) async teletourReadiness(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    const ctx = await this.teletourContext(req, true);
+    return this.db.tx(ctx, (db) => previewReadiness(db, ctx, id, body));
   }
   @Post('verification/check') async verify(@Req() req: Request, @Body() body: unknown) {
     return this.platform.verify(await this.auth.context(req), (body as { token?: unknown })?.token);
