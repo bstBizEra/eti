@@ -1,0 +1,16 @@
+# Copy to terraform.tfvars (git-ignored) and replace EVERY value. These are fake placeholders.
+# Never commit terraform.tfvars, *.tfstate or .terraform/.
+do_token             = "REPLACE_WITH_DIGITALOCEAN_TOKEN"
+registry_name        = "replace-with-unique-registry-name"
+staging_domain       = "staging.example.invalid"
+dns_zone             = "" # or "example.invalid" when the domain is on DigitalOcean DNS
+alert_emails         = ["oncall@example.invalid"]
+operator_cidrs       = ["192.0.2.10/32"] # your public IP during operator windows, else []
+oidc_issuer          = "https://identity.example.invalid"
+oidc_client_id       = "REPLACE_WITH_STAGING_OIDC_CLIENT_ID"
+oidc_client_secret   = "REPLACE_WITH_STAGING_OIDC_CLIENT_SECRET"
+migrator_db_password = "REPLACE_WITH_OPENSSL_RAND_HEX_32"
+runtime_db_password  = "REPLACE_WITH_OPENSSL_RAND_HEX_32"
+data_encryption_key  = "REPLACE_WITH_OPENSSL_RAND_BASE64_32"
+metrics_token        = "REPLACE_WITH_OPENSSL_RAND_HEX_32"
+app_enabled          = false # true for the second apply (runbook step 6)
