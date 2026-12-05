@@ -246,6 +246,50 @@ try {
         [user, role],
       );
     }
+    // SOS desk drills (ADR-043): a synthetic responder directory for eTravel operations. Names
+    // are invented and marked "(sample)"; no phone numbers, no real service is implied.
+    for (const [id, name, kind, area] of [
+      [
+        '00000000-0000-4000-8000-000000003701',
+        'Capital Hospital desk (sample)',
+        'hospital',
+        'vientiane',
+      ],
+      [
+        '00000000-0000-4000-8000-000000003702',
+        'Capital police duty desk (sample)',
+        'police',
+        'vientiane',
+      ],
+      [
+        '00000000-0000-4000-8000-000000003703',
+        'Luang Prabang tourist police (sample)',
+        'tourist_police',
+        'luang_prabang',
+      ],
+      [
+        '00000000-0000-4000-8000-000000003704',
+        'Insurer assistance line (sample)',
+        'insurer_assistance',
+        'vientiane',
+      ],
+      [
+        '00000000-0000-4000-8000-000000003705',
+        'Vang Vieng clinic (sample)',
+        'hospital',
+        'vang_vieng',
+      ],
+      [
+        '00000000-0000-4000-8000-000000003706',
+        'Pakse provincial police (sample)',
+        'police',
+        'pakse',
+      ],
+    ])
+      await client.query(
+        "INSERT INTO sos_responders(id,tenant_id,name,kind,area) VALUES($1,'00000000-0000-4000-8000-000000002900',$2,$3,$4) ON CONFLICT DO NOTHING",
+        [id, name, kind, area],
+      );
     // Hospital finder sample rows (ADR-029). Clearly synthetic: invented names marked
     // "(sample)", phone numbers with the unassigned 00 area code, rough positions near
     // province centres. They are not real facility, opening-hours or network claims.
