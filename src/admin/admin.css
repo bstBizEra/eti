@@ -1,0 +1,100 @@
+/* Admin console v1 (ADR-033). Loaded with the lazy console chunk only. Desktop-first: wide
+   tables; on narrow screens each table scrolls inside its own focusable region. */
+.admin-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: var(--space-lg);
+  margin-bottom: var(--space-xl);
+}
+.admin-table-panel h2,
+.admin-console .panel > h2 {
+  margin-top: 0;
+}
+.admin-table {
+  width: 100%;
+  /* Below this width the table scrolls inside its focusable region, not the page. */
+  min-width: 40rem;
+  border-collapse: collapse;
+  text-align: left;
+}
+.admin-table th,
+.admin-table td {
+  padding: var(--space-md) var(--space-sm);
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.admin-table th {
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 600;
+}
+.admin-table a {
+  color: var(--brand);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.admin-table select {
+  min-height: var(--control-min);
+  padding: 0 var(--space-md);
+  border: 1px solid var(--muted);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+}
+.admin-table .badge {
+  margin-right: var(--space-xs);
+}
+.admin-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: var(--space-lg);
+  margin: 0;
+}
+.admin-facts dt {
+  font-size: 13px;
+  color: var(--muted);
+}
+.admin-facts dd {
+  margin: var(--space-2xs) 0 0;
+  overflow-wrap: anywhere;
+}
+.admin-reveal,
+.admin-form {
+  display: grid;
+  gap: var(--space-md);
+  margin-top: var(--space-lg);
+  max-width: 40rem;
+}
+.admin-form {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  align-items: end;
+  max-width: none;
+}
+.admin-console .table-scroll + .button {
+  margin-top: var(--space-lg);
+}
+.admin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+.admin-requests {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-lg);
+}
+.admin-requests p {
+  margin: 0 0 var(--space-xs);
+  overflow-wrap: anywhere;
+}
+.admin-notice:empty {
+  display: none;
+}
+.admin-console :lang(lo) .admin-table td,
+.admin-console:lang(lo) .admin-table td {
+  font-size: 15px;
+}
