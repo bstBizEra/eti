@@ -807,12 +807,12 @@ export const LO: Record<string, string> = {
   'Hello,': 'ສະບາຍດີ,',
   'Open trip': 'ເປີດການເດີນທາງ',
   'Insure a trip in a few steps. Your policy and help stay on this phone.':
-    'ປະກັນການເດີນທາງໃນບໍ່ເທົ່າໃດຂັ້ນຕອນ. ກົມທຳ ແລະ ການຊ່ວຍເຫຼືອຢູ່ໃນໂທລະສັບນີ້.',
+    'ປະກັນການເດີນທາງໃນບໍ່ເທົ່າໃດຂັ້ນຕອນ. ສັນຍາປະກັນໄພ ແລະ ການຊ່ວຍເຫຼືອຢູ່ໃນໂທລະສັບນີ້.',
   'Insure a trip': 'ປະກັນການເດີນທາງ',
   'Quick actions': 'ທາງລັດ',
   'Emergency help': 'ຊ່ວຍເຫຼືອສຸກເສີນ',
   Hospitals: 'ໂຮງໝໍ',
-  'My policies': 'ກົມທຳຂອງຂ້ອຍ',
+  'My policies': 'ສັນຍາປະກັນໄພຂອງຂ້ອຍ',
   'For an emergency, call local emergency services first. This app is not a monitored emergency service.':
     'ກໍລະນີສຸກເສີນ, ໃຫ້ໂທຫາບໍລິການສຸກເສີນທ້ອງຖິ່ນກ່ອນ. ແອັບນີ້ບໍ່ແມ່ນບໍລິການສຸກເສີນທີ່ມີຄົນຕິດຕາມ.',
   'No trips yet. Insure a trip to see it here.':
@@ -891,7 +891,7 @@ export const LO: Record<string, string> = {
   '1 year': '1 ປີ',
   '{n} years': '{n} ປີ',
   'Claiming records the request only. It does not give access to the policy yet: purchaser representation and delivery to insured people await owner approval (ADR-012).':
-    'ການຮັບເອົາແມ່ນບັນທຶກຄຳຂໍເທົ່ານັ້ນ. ຍັງບໍ່ໃຫ້ສິດເຂົ້າເຖິງກົມທຳເທື່ອ: ການເປັນຕົວແທນຂອງຜູ້ຊື້ ແລະ ການສົ່ງໃຫ້ຜູ້ໄດ້ຮັບການປະກັນ ລໍຖ້າການອະນຸມັດຈາກເຈົ້າຂອງ (ADR-012).',
+    'ການຮັບເອົາແມ່ນບັນທຶກຄຳຂໍເທົ່ານັ້ນ. ຍັງບໍ່ໃຫ້ສິດເຂົ້າເຖິງສັນຍາປະກັນໄພເທື່ອ: ການເປັນຕົວແທນຂອງຜູ້ຊື້ ແລະ ການສົ່ງໃຫ້ຜູ້ໄດ້ຮັບການປະກັນ ລໍຖ້າການອະນຸມັດຈາກເຈົ້າຂອງ (ADR-012).',
   '{name} was added.': 'ເພີ່ມ {name} ແລ້ວ.',
   '{name} was saved.': 'ບັນທຶກ {name} ແລ້ວ.',
   '{name} was deleted.': 'ລຶບ {name} ແລ້ວ.',
@@ -931,10 +931,10 @@ export const LO: Record<string, string> = {
   Copied: 'ສຳເນົາແລ້ວ',
   'Copy link': 'ສຳເນົາລິ້ງ',
   'Cancel link': 'ຍົກເລີກລິ້ງ',
-  'Claim your policy view': 'ຮັບເອົາການເບິ່ງກົມທຳຂອງທ່ານ',
+  'Claim your policy view': 'ຮັບເອົາການເບິ່ງສັນຍາປະກັນໄພຂອງທ່ານ',
   'Your claim is recorded.': 'ບັນທຶກການຮັບເອົາຂອງທ່ານແລ້ວ.',
   'Someone who insured you on a trip shared this link so you can see your own policy in your account.':
-    'ຜູ້ທີ່ຊື້ປະກັນການເດີນທາງໃຫ້ທ່ານ ໄດ້ແບ່ງປັນລິ້ງນີ້ ເພື່ອໃຫ້ທ່ານເບິ່ງກົມທຳຂອງຕົນເອງໃນບັນຊີຂອງທ່ານ.',
+    'ຜູ້ທີ່ຊື້ປະກັນການເດີນທາງໃຫ້ທ່ານ ໄດ້ແບ່ງປັນລິ້ງນີ້ ເພື່ອໃຫ້ທ່ານເບິ່ງສັນຍາປະກັນໄພຂອງຕົນເອງໃນບັນຊີຂອງທ່ານ.',
   'Record my claim': 'ບັນທຶກການຮັບເອົາຂອງຂ້ອຍ',
   'Add from my people': 'ເພີ່ມຈາກຄົນຂອງຂ້ອຍ',
   'Save people in My people': 'ບັນທຶກຄົນໃນ ຄົນຂອງຂ້ອຍ',
@@ -1048,7 +1048,7 @@ export const LO: Record<string, string> = {
   'Show LaoQR code': 'ສະແດງລະຫັດ LaoQR',
   'Continue to card payment': 'ສືບຕໍ່ຈ່າຍດ້ວຍບັດ',
   Amount: 'ຈຳນວນເງິນ',
-  'See policy status': 'ເບິ່ງສະຖານະກົມທຳ',
+  'See policy status': 'ເບິ່ງສະຖານະສັນຍາປະກັນໄພ',
   'QR code expired · no money moved': 'ລະຫັດ QR ໝົດອາຍຸ · ບໍ່ມີເງິນເຄື່ອນຍ້າຍ',
   'Payment window expired · no money moved': 'ໝົດເວລາຈ່າຍເງິນ · ບໍ່ມີເງິນເຄື່ອນຍ້າຍ',
   'Payment failed · no money moved': 'ການຈ່າຍເງິນລົ້ມເຫຼວ · ບໍ່ມີເງິນເຄື່ອນຍ້າຍ',
@@ -1097,7 +1097,7 @@ export const LO: Record<string, string> = {
   'The insurer simulator confirmed. This is not a real insurer decision.':
     'ເຄື່ອງຈຳລອງບໍລິສັດປະກັນໄພຢືນຢັນແລ້ວ. ນີ້ບໍ່ແມ່ນການຕັດສິນຂອງບໍລິສັດປະກັນໄພແທ້.',
   'Nothing to do. A real policy needs the selected insurer to confirm.':
-    'ບໍ່ຕ້ອງເຮັດຫຍັງ. ກົມທຳແທ້ຕ້ອງໃຫ້ບໍລິສັດປະກັນໄພທີ່ເລືອກຢືນຢັນ.',
+    'ບໍ່ຕ້ອງເຮັດຫຍັງ. ສັນຍາປະກັນໄພແທ້ຕ້ອງໃຫ້ບໍລິສັດປະກັນໄພທີ່ເລືອກຢືນຢັນ.',
   'The insurer simulator declined.': 'ເຄື່ອງຈຳລອງບໍລິສັດປະກັນໄພປະຕິເສດ.',
   'No ePolicy can follow. A refund needs a separate decision.':
     'ບໍ່ສາມາດອອກ ePolicy ໄດ້. ການຄືນເງິນຕ້ອງມີການຕັດສິນແຍກຕ່າງຫາກ.',
@@ -1123,10 +1123,10 @@ export const LO: Record<string, string> = {
   'Offline · saved {time}': 'ອອບລາຍ · ບັນທຶກເມື່ອ {time}',
   'Offline · nothing saved on this phone yet': 'ອອບລາຍ · ຍັງບໍ່ມີຂໍ້ມູນບັນທຶກໃນໂທລະສັບນີ້',
   'No policies yet. A trip appears here after its demonstration payment or insurer response.':
-    'ຍັງບໍ່ມີກົມທຳ. ການເດີນທາງຈະສະແດງຢູ່ນີ້ຫຼັງຈາກການຈ່າຍເງິນສາທິດ ຫຼື ຄຳຕອບຂອງບໍລິສັດປະກັນໄພ.',
+    'ຍັງບໍ່ມີສັນຍາປະກັນໄພ. ການເດີນທາງຈະສະແດງຢູ່ນີ້ຫຼັງຈາກການຈ່າຍເງິນສາທິດ ຫຼື ຄຳຕອບຂອງບໍລິສັດປະກັນໄພ.',
   'Demonstration · no coverage': 'ສາທິດ · ບໍ່ມີການຄຸ້ມຄອງ',
   'This is not an insurance policy. No insurer covers this trip.':
-    'ນີ້ບໍ່ແມ່ນກົມທຳປະກັນໄພ. ບໍ່ມີບໍລິສັດປະກັນໄພໃດຄຸ້ມຄອງການເດີນທາງນີ້.',
+    'ນີ້ບໍ່ແມ່ນສັນຍາປະກັນໄພປະກັນໄພ. ບໍ່ມີບໍລິສັດປະກັນໄພໃດຄຸ້ມຄອງການເດີນທາງນີ້.',
   'Package not recorded': 'ບໍ່ໄດ້ບັນທຶກແພັກເກດ',
   '{count} travellers': 'ຜູ້ເດີນທາງ {count} ຄົນ',
   '1 traveller': 'ຜູ້ເດີນທາງ 1 ຄົນ',
@@ -1139,7 +1139,7 @@ export const LO: Record<string, string> = {
   'Demonstration QR · not proof of insurance': 'QR ສາທິດ · ບໍ່ແມ່ນຫຼັກຖານການປະກັນໄພ',
   'Try again online': 'ລອງໃໝ່ແບບອອນລາຍ',
   'Remove from this phone': 'ລຶບອອກຈາກໂທລະສັບນີ້',
-  'Open in My policies': 'ເປີດໃນກົມທຳຂອງຂ້ອຍ',
+  'Open in My policies': 'ເປີດໃນສັນຍາປະກັນໄພຂອງຂ້ອຍ',
   'Not applicable': 'ບໍ່ກ່ຽວຂ້ອງ',
   // Help centre, contact form, designed states and public QR verify (Phase 1 step 8, ADR-031).
   // DRAFT Lao, pending native review like the rest of this file.
@@ -1224,6 +1224,83 @@ export const LO: Record<string, string> = {
   'Cannot confirm this QR': 'ບໍ່ສາມາດຢືນຢັນ QR ນີ້',
   'This code no longer matches the current trip, for example after the traveller list changed.':
     'ລະຫັດນີ້ບໍ່ກົງກັບການເດີນທາງປັດຈຸບັນອີກແລ້ວ, ເຊັ່ນ ຫຼັງຈາກລາຍຊື່ຜູ້ເດີນທາງປ່ຽນ.',
+  // Phase 2 step 2: insurer workspace (ADR-034). DRAFT pending Lao review.
+  'Accepted (demo)': 'ຮັບແລ້ວ (ສາທິດ)',
+  'Declined (demo)': 'ປະຕິເສດແລ້ວ (ສາທິດ)',
+  'Needs information (demo)': 'ຕ້ອງການຂໍ້ມູນເພີ່ມ (ສາທິດ)',
+  Bind: 'ຮັບປະກັນ',
+  Endorsement: 'ການແກ້ໄຂສັນຍາ',
+  Accept: 'ຮັບ',
+  Decline: 'ປະຕິເສດ',
+  'Refer · needs information': 'ສົ່ງຕໍ່ · ຕ້ອງການຂໍ້ມູນເພີ່ມ',
+  Superseded: 'ຖືກແທນທີ່ແລ້ວ',
+  Overdue: 'ເກີນກຳນົດ',
+  'Awaiting decision': 'ລໍຖ້າການຕັດສິນ',
+  'Overdue by {time}': 'ເກີນກຳນົດ {time}',
+  'Answered in {time}': 'ຕອບພາຍໃນ {time}',
+  'Answered late, in {time}': 'ຕອບຊ້າ, ພາຍໃນ {time}',
+  '{time} of {target}': '{time} ຈາກ {target}',
+  'INSURER WORKSPACE · DEMONSTRATION': 'ພື້ນທີ່ວຽກບໍລິສັດປະກັນໄພ · ສາທິດ',
+  'Insurer work queue': 'ລາຍການວຽກຂອງບໍລິສັດປະກັນໄພ',
+  'Synthetic bind and endorsement requests for this insurer. Decisions here are demonstrations: they bind no cover and issue no policy.':
+    'ຄຳຮ້ອງຂໍຮັບປະກັນ ແລະ ແກ້ໄຂສັນຍາທີ່ຈຳລອງສຳລັບບໍລິສັດປະກັນໄພນີ້. ການຕັດສິນຢູ່ນີ້ເປັນການສາທິດ: ບໍ່ໄດ້ສ້າງການຄຸ້ມຄອງ ແລະ ບໍ່ໄດ້ອອກສັນຍາປະກັນໄພ.',
+  'Insurer workspace sections': 'ພາກສ່ວນຂອງພື້ນທີ່ວຽກບໍລິສັດປະກັນໄພ',
+  'Work queue': 'ລາຍການວຽກ',
+  'Hospital network': 'ເຄືອຂ່າຍໂຮງໝໍ',
+  open: 'ເປີດຢູ່',
+  overdue: 'ເກີນກຳນົດ',
+  'Synthetic response target: {target}': 'ເປົ້າໝາຍເວລາຕອບ (ຈຳລອງ): {target}',
+  Open: 'ເປີດຢູ່',
+  Decided: 'ຕັດສິນແລ້ວ',
+  Cases: 'ກໍລະນີ',
+  'Nothing to show': 'ບໍ່ມີຫຍັງສະແດງ',
+  'No cases match these filters.': 'ບໍ່ມີກໍລະນີທີ່ກົງກັບຕົວກັ່ນຕອງນີ້.',
+  version: 'ສະບັບ',
+  'Case detail': 'ລາຍລະອຽດກໍລະນີ',
+  'Choose a case': 'ເລືອກກໍລະນີ',
+  'Select a case from the queue to see its insured set and decide.':
+    'ເລືອກກໍລະນີຈາກລາຍການເພື່ອເບິ່ງກຸ່ມຜູ້ຖືກປະກັນ ແລະ ຕັດສິນ.',
+  'Roster change: {from} → {to} travellers': 'ປ່ຽນລາຍຊື່: {from} → {to} ຄົນ',
+  'Demonstration only. A decision here binds no insurance cover and issues no ePolicy.':
+    'ສາທິດເທົ່ານັ້ນ. ການຕັດສິນຢູ່ນີ້ບໍ່ສ້າງການຄຸ້ມຄອງປະກັນໄພ ແລະ ບໍ່ອອກ ePolicy.',
+  Package: 'ແພັກເກດ',
+  'Insured travellers': 'ຜູ້ເດີນທາງທີ່ຖືກປະກັນ',
+  'Demonstration premium': 'ຄ່າທຳນຽມສາທິດ',
+  'Insured set': 'ກຸ່ມຜູ້ຖືກປະກັນ',
+  'Reached insurer': 'ຮອດບໍລິສັດປະກັນໄພ',
+  'Response target': 'ເປົ້າໝາຍເວລາຕອບ',
+  'Traveller names and document numbers are not shown in the insurer workspace.':
+    'ຊື່ຜູ້ເດີນທາງ ແລະ ເລກເອກະສານບໍ່ສະແດງໃນພື້ນທີ່ວຽກບໍລິສັດປະກັນໄພ.',
+  'Decisions on this version': 'ການຕັດສິນໃນສະບັບນີ້',
+  'Demonstration decision recorded: {outcome}': 'ບັນທຶກການຕັດສິນສາທິດແລ້ວ: {outcome}',
+  'No cover is bound and no policy is issued.': 'ບໍ່ມີການຄຸ້ມຄອງ ແລະ ບໍ່ມີສັນຍາປະກັນໄພຖືກອອກ.',
+  'A newer version is in the queue': 'ມີສະບັບໃໝ່ກວ່າຢູ່ໃນລາຍການ',
+  'This version was replaced before a decision. A decision is never carried to another version.':
+    'ສະບັບນີ້ຖືກແທນທີ່ກ່ອນການຕັດສິນ. ການຕັດສິນບໍ່ເຄີຍຖືກໃຊ້ກັບສະບັບອື່ນ.',
+  'Open version {n}': 'ເປີດສະບັບ {n}',
+  'This version has a final demonstration decision. A change needs a new version.':
+    'ສະບັບນີ້ມີການຕັດສິນສາທິດສຸດທ້າຍແລ້ວ. ການປ່ຽນແປງຕ້ອງມີສະບັບໃໝ່.',
+  'Check before you submit': 'ກວດກ່ອນສົ່ງ',
+  Case: 'ກໍລະນີ',
+  'Insured set hash': 'ລະຫັດກວດສອບກຸ່ມຜູ້ຖືກປະກັນ',
+  'Your decision': 'ການຕັດສິນຂອງທ່ານ',
+  'This records a synthetic demonstration decision for this exact version only. It is not a real bind and creates no coverage.':
+    'ນີ້ບັນທຶກການຕັດສິນສາທິດທີ່ຈຳລອງສຳລັບສະບັບນີ້ເທົ່ານັ້ນ. ມັນບໍ່ແມ່ນການຮັບປະກັນແທ້ ແລະ ບໍ່ສ້າງການຄຸ້ມຄອງ.',
+  Back: 'ກັບຄືນ',
+  'Submitting…': 'ກຳລັງສົ່ງ…',
+  'Submit demonstration decision': 'ສົ່ງການຕັດສິນສາທິດ',
+  Decision: 'ການຕັດສິນ',
+  'Reason (required)': 'ເຫດຜົນ (ຈຳເປັນ)',
+  'At least 5 characters. Do not enter traveller identity details.':
+    'ຢ່າງໜ້ອຍ 5 ຕົວອັກສອນ. ຢ່າໃສ່ຂໍ້ມູນຕົວຕົນຂອງຜູ້ເດີນທາງ.',
+  'The hospital network could not be loaded.': 'ບໍ່ສາມາດໂຫຼດເຄືອຂ່າຍໂຮງໝໍໄດ້.',
+  'Demonstration hospital network': 'ເຄືອຂ່າຍໂຮງໝໍສາທິດ',
+  'Marks are a demonstration. They are not a contract, direct billing or verified cover. Travellers with a trip insured by you see an "In network (demo)" label in the hospital finder.':
+    'ເຄື່ອງໝາຍເປັນການສາທິດ. ບໍ່ແມ່ນສັນຍາ, ການເກັບເງິນໂດຍກົງ ຫຼື ການຄຸ້ມຄອງທີ່ຢືນຢັນແລ້ວ. ຜູ້ເດີນທາງທີ່ທ່ານປະກັນຈະເຫັນປ້າຍ "ຢູ່ໃນເຄືອຂ່າຍ (ສາທິດ)" ໃນໜ້າຊອກຫາໂຮງໝໍ.',
+  '{count} of {total} facilities marked': 'ໝາຍແລ້ວ {count} ຈາກ {total} ສະຖານທີ່',
+  'Only facilities in the network': 'ສະເພາະສະຖານທີ່ໃນເຄືອຂ່າຍ',
+  'No facilities match these filters.': 'ບໍ່ມີສະຖານທີ່ກົງກັບຕົວກັ່ນຕອງນີ້.',
+  'In network (demo)': 'ຢູ່ໃນເຄືອຂ່າຍ (ສາທິດ)',
   // Phase 2 step 5: border officer phone app (ADR-037). DRAFT Lao pending native review.
   "On this checkpoint's list": 'ຢູ່ໃນລາຍຊື່ຂອງດ່ານນີ້',
   'All actions synced': 'ຊິງຄຳສັ່ງທັງໝົດແລ້ວ',

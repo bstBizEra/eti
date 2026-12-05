@@ -75,6 +75,8 @@ const Verification = lazy(() =>
 const InsurerWorkspace = lazy(() =>
   import('./Insurer').then((m) => ({ default: m.InsurerWorkspace })),
 );
+// Insurer work queue (ADR-034), same bundle, shown only while `insurer.workspace` is on.
+const InsurerDesk = lazy(() => import('./Insurer').then((m) => ({ default: m.InsurerDesk })));
 // The inbox panel loads on first open; only the bell lives in the entry bundle.
 // The phone-first traveller app (ADR-024) is its own bundle, loaded only when its flag is on.
 const traveller = () => import('./traveller/TravellerApp');
@@ -358,6 +360,8 @@ export function App() {
     const run = async () => {
       try {
         if (me.role === 'insurer') {
+          // The work queue loads its own data (ADR-034).
+          if (isEnabled(me, 'insurer.workspace')) return;
           const result = await api<InsurerTask[]>(
             '/insurer/tasks',
             me,
@@ -1060,7 +1064,9 @@ export function App() {
                 </div>
               }
             >
-              {insurer ? (
+              {insurer && isEnabled(me, 'insurer.workspace') ? (
+                <InsurerDesk me={me} />
+              ) : insurer ? (
                 insurerQueue?.key === `${me.userId}:${me.tenantId}:${me.role}` ? (
                   insurerQueue.failed ? (
                     <div className="panel" role="status">

@@ -8,6 +8,7 @@ import {
   type FacilityDirectory,
 } from '../shared/contracts.js';
 import { fail } from './auth.js';
+import { demoNetworksFor } from './insurer.js';
 import { placeCatalogVersion, provinceDistrict, provinceOptions } from './references.js';
 
 // Hospital finder directory (ADR-029, migration 021). Reference data read by any signed-in
@@ -66,6 +67,7 @@ export async function listFacilities(
   db: PoolClient,
   ctx: Context,
   query: unknown,
+  withDemoNetworks = false,
 ): Promise<FacilityDirectory> {
   const q = directoryQuery.parse(query ?? {});
   if (q.province && !provinceOptions().some((p) => p.id === q.province))
@@ -78,11 +80,21 @@ export async function listFacilities(
       [q.province ? Number(q.province) : null, inactive],
     )
   ).rows;
+  const items = rows.map(view);
+  // Insurer workspace (ADR-034): only while its flag is on for the actor, and only the marks
+  // of the actor's own trip insurers (RLS repeats that rule).
+  if (withDemoNetworks) {
+    const marks = await demoNetworksFor(
+      db,
+      items.map((item) => item.id),
+    );
+    for (const item of items) item.demoNetworks = marks.get(item.id) ?? [];
+  }
   return {
     catalogVersion: placeCatalogVersion,
     provinces: provinceOptions(),
     province: q.province ?? null,
-    items: rows.map(view),
+    items,
   };
 }
 
