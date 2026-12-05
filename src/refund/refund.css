@@ -1,0 +1,147 @@
+/* Refund and cancel (ADR-040). Phone first: one column, no fixed widths (Lao wraps at 320px),
+   body text at least 15px on phones. Colours come from tokens.css, so dark mode follows. */
+.refund-request,
+.refund-queue,
+.refund-money {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.refund-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+.refund-synthetic {
+  display: grid;
+  gap: 4px;
+  font-size: 15px;
+}
+.refund-policy p {
+  margin: 0 0 6px;
+  font-size: 15px;
+}
+.refund-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+.refund-item {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.refund-item-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.refund-item-head h3,
+.refund-form h3 {
+  margin: 0;
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+.refund-chips {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.refund-chips li {
+  display: grid;
+  gap: 3px;
+}
+.refund-chip-name {
+  font-size: 13px;
+  color: var(--muted);
+}
+.refund-scope {
+  margin: 0;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.refund-estimate {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 10px 16px;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+}
+.refund-estimate div {
+  min-width: 0;
+}
+.refund-estimate dt {
+  font-size: 13px;
+  color: var(--muted);
+}
+.refund-estimate dd {
+  margin: 2px 0 0;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.refund-estimate .refund-amount {
+  font-size: 22px;
+  font-weight: 700;
+}
+.refund-rule {
+  font-size: 15px;
+}
+.refund-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.refund-form,
+.refund-decide {
+  display: grid;
+  gap: 12px;
+}
+.refund-form fieldset,
+.refund-decide fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.refund-form legend,
+.refund-decide legend {
+  font-weight: 600;
+  margin-bottom: 6px;
+  font-size: 15px;
+}
+.refund-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+.refund-option input {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+.refund-hint {
+  margin: 0;
+  font-size: 15px;
+  color: var(--muted);
+}
+.refund-table td {
+  vertical-align: top;
+}
+.refund-table .refund-chips {
+  flex-direction: column;
+  gap: 6px;
+}

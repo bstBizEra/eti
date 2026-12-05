@@ -15,6 +15,7 @@ import {
   Clock,
   Hospital,
   ListChecks,
+  RotateCcw,
   Stethoscope,
 } from 'lucide-react';
 import type {
@@ -31,6 +32,11 @@ import { t } from './i18n';
 import { isEnabled } from './flags';
 import './insurer.css';
 
+// Refund and cancel (ADR-040): the refund queue is its own lazy chunk, only while
+// `refund.cancel` is on for the insurer.
+const RefundQueue = lazy(() =>
+  import('./refund/RefundQueue').then((m) => ({ default: m.RefundQueue })),
+);
 // Claims (ADR-041): a separate lazy chunk, loaded only when its tab opens.
 const InsurerClaims = lazy(() =>
   import('./InsurerClaims').then((m) => ({ default: m.InsurerClaims })),
@@ -197,10 +203,14 @@ function SlaLine({ sla, slaMinutes }: { sla: Sla; slaMinutes: number }) {
 }
 
 export function InsurerDesk({ me }: { me: Me }) {
-  // `insurer.workspace` opens the queue and network; `claims` opens the claims tab (ADR-041).
+  // `insurer.workspace` opens the queue and network; `claims` opens the claims tab (ADR-041);
+  // `refund.cancel` opens the refunds tab (ADR-040).
   const workspace = isEnabled(me, 'insurer.workspace');
   const claims = isEnabled(me, 'claims');
-  const [view, setView] = useState<'queue' | 'network' | 'claims'>(workspace ? 'queue' : 'claims');
+  const refunds = isEnabled(me, 'refund.cancel');
+  const [view, setView] = useState<'queue' | 'network' | 'claims' | 'refunds'>(
+    workspace ? 'queue' : claims ? 'claims' : 'refunds',
+  );
   const tabs = [
     ...(workspace
       ? [
@@ -209,14 +219,21 @@ export function InsurerDesk({ me }: { me: Me }) {
         ]
       : []),
     ...(claims ? [{ id: 'claims' as const, label: t('Claims'), icon: ClipboardPlus }] : []),
+    ...(refunds ? [{ id: 'refunds' as const, label: t('Refunds'), icon: RotateCcw }] : []),
   ];
   return (
     <div className="insurer-desk">
       <PageHeading
         eyebrow={t('INSURER WORKSPACE · DEMONSTRATION')}
-        title={view === 'claims' ? t('Claims') : t('Insurer work queue')}
-        subtitle={
+        title={
           view === 'claims'
+            ? t('Claims')
+            : view === 'refunds'
+              ? t('Refunds')
+              : t('Insurer work queue')
+        }
+        subtitle={
+          view === 'claims' || view === 'refunds'
             ? t(
                 'Synthetic claims for this insurer. Decisions and payouts here are demonstrations: no claim is paid and no cover is confirmed.',
               )
@@ -252,7 +269,7 @@ export function InsurerDesk({ me }: { me: Me }) {
             </div>
           }
         >
-          <InsurerClaims me={me} />
+          {view === 'refunds' ? <RefundQueue me={me} /> : <InsurerClaims me={me} />}
         </Suspense>
       )}
     </div>

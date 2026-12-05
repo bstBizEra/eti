@@ -112,6 +112,10 @@ const OfflineWallet = lazy(() => walletModule().then((m) => ({ default: m.Offlin
 // Help centre and contact form (ADR-031), inside the traveller bundle's chunk graph.
 const help = () => import('./traveller/Help');
 const HelpCentre = lazy(() => help().then((m) => ({ default: m.HelpCentre })));
+// Refund and cancel (ADR-040): its own lazy chunk, only while `refund.cancel` is on.
+const RefundRequest = lazy(() =>
+  import('./refund/RefundRequest').then((m) => ({ default: m.RefundRequest })),
+);
 const ContactForm = lazy(() => help().then((m) => ({ default: m.ContactForm })));
 const OfflineMessage = lazy(() =>
   import('./traveller/StateMessage').then((m) => ({ default: m.OfflineMessage })),
@@ -850,6 +854,12 @@ export function App() {
               {t('Open in My policies')}
             </a>
           )}
+          {isEnabled(me, 'refund.cancel') &&
+            detail.payments.some((p) => p.status === 'SIMULATED_SUCCEEDED') && (
+              <a className="button secondary full" href={`#refund/${detail.id}`}>
+                {t('Cancel or refund')}
+              </a>
+            )}
           <ApplicationDetail
             key={detail.id}
             detail={detail}
@@ -862,6 +872,8 @@ export function App() {
       ) : (
         loadingPanel
       );
+    else if (route.startsWith('refund/') && isEnabled(me, 'refund.cancel'))
+      screen = <RefundRequest key={route} me={me} caseId={route.slice(7)} variant="traveller" />;
     else if (tabRoute === 'sos') screen = <TravellerSos me={me} cases={cases} />;
     else if (tabRoute === 'hospitals') screen = <Hospitals me={me} cases={cases} />;
     else if (
@@ -1140,7 +1152,10 @@ export function App() {
                 </div>
               }
             >
-              {insurer && (isEnabled(me, 'insurer.workspace') || isEnabled(me, 'claims')) ? (
+              {insurer &&
+              (isEnabled(me, 'insurer.workspace') ||
+                isEnabled(me, 'claims') ||
+                isEnabled(me, 'refund.cancel')) ? (
                 <InsurerDesk me={me} />
               ) : insurer ? (
                 insurerQueue?.key === `${me.userId}:${me.tenantId}:${me.role}` ? (

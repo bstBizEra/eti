@@ -66,12 +66,11 @@ test('malformed and oversized JSON bodies get stable error codes', async () => {
   assert.equal(oversized.body.error.code, 'BODY_TOO_LARGE');
 });
 async function actor(n: number) {
+  return actorId(user(n));
+}
+async function actorId(userId: string) {
   const agent = request.agent(app.getHttpServer());
-  await agent
-    .post('/api/v1/auth/dev')
-    .set('Origin', origin)
-    .send({ userId: user(n) })
-    .expect(201);
+  await agent.post('/api/v1/auth/dev').set('Origin', origin).send({ userId }).expect(201);
   const { body } = await agent.get('/api/v1/me').expect(200);
   return { agent, csrf: body.csrf, tenant: body.tenantId };
 }
@@ -227,18 +226,26 @@ test('QA-02/21/25 authentication, CSRF, tenant and property boundaries fail clos
   await send(b, 'put', `/cases/${c.id}`, { expectedVersion: 1, payload: draft() }).expect(404);
   await a.agent.get('/api/v1/cases').set('X-Tenant-ID', b.tenant).expect(403);
   await send(a, 'post', '/cases', { ...draft(), tenantId: b.tenant }).expect(400);
+  // A second customer of tenant A, as a dedicated user: test files run concurrently on one
+  // database, and an extra membership on a seeded user changes its sign-in tenant elsewhere.
+  const peer = randomUUID();
+  await db.pool.query(
+    "INSERT INTO users(id,issuer,subject,name) VALUES($1,'local-development',$2,'Synthetic same-tenant customer')",
+    [peer, peer],
+  );
   await db.pool.query("INSERT INTO memberships(user_id,tenant_id,role) VALUES($1,$2,'customer')", [
-    user(6),
+    peer,
     a.tenant,
   ]);
   try {
-    await b.agent.get(`/api/v1/cases/${c.id}`).set('X-Tenant-ID', a.tenant).expect(404);
-    await db.tx({ userId: user(6), tenantId: a.tenant }, async (client) =>
+    const p = await actorId(peer);
+    await p.agent.get(`/api/v1/cases/${c.id}`).set('X-Tenant-ID', a.tenant).expect(404);
+    await db.tx({ userId: peer, tenantId: a.tenant }, async (client) =>
       assert.equal((await client.query('SELECT 1 FROM cases WHERE id=$1', [c.id])).rowCount, 0),
     );
   } finally {
     await db.pool.query('DELETE FROM memberships WHERE user_id=$1 AND tenant_id=$2', [
-      user(6),
+      peer,
       a.tenant,
     ]);
   }
@@ -1583,9 +1590,20 @@ test('inactive legacy grants and changed purchaser role cannot bypass the frozen
   }
 });
 test('QA-26 revoked membership takes effect on next request', async () => {
-  const a = await actor(6);
+  // A dedicated customer: deactivating a seeded user would sign it out of other test files
+  // running concurrently on the same database.
+  const revoked = randomUUID();
+  await db.pool.query(
+    "INSERT INTO users(id,issuer,subject,name) VALUES($1,'local-development',$2,'Synthetic revoked customer')",
+    [revoked, revoked],
+  );
+  await db.pool.query("INSERT INTO memberships(user_id,tenant_id,role) VALUES($1,$2,'customer')", [
+    revoked,
+    '00000000-0000-4000-8000-000000000106',
+  ]);
+  const a = await actorId(revoked);
   try {
-    await db.pool.query('UPDATE memberships SET active=false WHERE user_id=$1', [user(6)]);
+    await db.pool.query('UPDATE memberships SET active=false WHERE user_id=$1', [revoked]);
     await a.agent.get('/api/v1/cases').expect(403);
     assert.equal((await a.agent.get('/api/v1/auth/session').expect(200)).body.csrf, a.csrf);
     await a.agent.delete('/api/v1/auth/session').set('Origin', origin).expect(403);
@@ -1596,7 +1614,7 @@ test('QA-26 revoked membership takes effect on next request', async () => {
       .expect(200);
     await a.agent.get('/api/v1/auth/session').expect(401);
   } finally {
-    await db.pool.query('UPDATE memberships SET active=true WHERE user_id=$1', [user(6)]);
+    await db.pool.query('UPDATE memberships SET active=true WHERE user_id=$1', [revoked]);
   }
 });
 test('production configuration rejects local sign-in', () => {
@@ -3063,12 +3081,19 @@ test('uploads: allow-listed types, streamed size cap, scan gate and private per-
   assert.equal(dark.body.error.code, 'NOT_FOUND');
   await get(submitter, `/${randomUUID()}`).expect(404);
   assert.equal((await db.pool.query('SELECT count(*)::int AS n FROM uploads')).rows[0].n, 0);
-  // A same-tenant member without case access (synthetic `staff` membership, ADR-019).
+  // A same-tenant member without case access (synthetic `staff` membership, ADR-019). A
+  // dedicated user, not a seeded one: test files run concurrently on one database, and an
+  // extra membership on a seeded user changes which role that user signs in with elsewhere.
+  const staffUser = randomUUID();
+  await db.pool.query(
+    "INSERT INTO users(id,issuer,subject,name) VALUES($1,'local-development',$2,'Synthetic uploads staff')",
+    [staffUser, staffUser],
+  );
   await db.pool.query("INSERT INTO memberships(user_id,tenant_id,role) VALUES($1,$2,'staff')", [
-    user(14),
+    staffUser,
     operatorTenant,
   ]);
-  const staff = await actor(14);
+  const staff = await actorId(staffUser);
   // Test setup through the migration identity: enable the flag for two operator tenants.
   const rules = [randomUUID(), randomUUID()];
   await db.pool.query(
@@ -3161,7 +3186,7 @@ test('uploads: allow-listed types, streamed size cap, scan gate and private per-
     for (const scope of [
       { userId: user(5), tenantId: unrelated.tenant },
       { userId: user(7), tenantId: unrelated.tenant },
-      { userId: user(14), tenantId: operatorTenant },
+      { userId: staffUser, tenantId: operatorTenant },
     ])
       await db.tx(scope, async (client) => {
         assert.equal(
@@ -3344,7 +3369,7 @@ test('uploads: allow-listed types, streamed size cap, scan gate and private per-
   } finally {
     await db.pool.query('DELETE FROM feature_flag_rules WHERE id = ANY($1)', [rules]);
     await db.pool.query('DELETE FROM memberships WHERE user_id=$1 AND tenant_id=$2', [
-      user(14),
+      staffUser,
       operatorTenant,
     ]);
   }
