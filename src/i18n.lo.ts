@@ -1388,11 +1388,118 @@ export const LO: Record<string, string> = {
   'Payment QR expired': 'QR ການຊຳລະໝົດອາຍຸ',
   'Insurer did not answer (simulated)': 'ຜູ້ຮັບປະກັນບໍ່ຕອບ (ຈຳລອງ)',
   'No progress for 48 hours': 'ບໍ່ມີຄວາມຄືບໜ້າ 48 ຊົ່ວໂມງ',
+  // Phase 2 step 5: border officer phone app (ADR-037). DRAFT Lao pending native review.
+  "On this checkpoint's list": 'ຢູ່ໃນລາຍຊື່ຂອງດ່ານນີ້',
+  'All actions synced': 'ຊິງຄຳສັ່ງທັງໝົດແລ້ວ',
+  'Already recorded by another officer or checkpoint. Not recorded again.':
+    'ພະນັກງານ ຫຼື ດ່ານອື່ນບັນທຶກແລ້ວ. ບໍ່ໄດ້ບັນທຶກຊ້ຳ.',
+  'Border checkpoint': 'ດ່ານຊາຍແດນ',
+  'Border sections': 'ພາກສ່ວນດ່ານຊາຍແດນ',
+  'Camera preview': 'ຕົວຢ່າງກ້ອງ',
+  'Cannot confirm': 'ບໍ່ສາມາດຢືນຢັນ',
+  'Check QR': 'ກວດ QR',
+  'Check a traveller QR': 'ກວດ QR ຂອງນັກເດີນທາງ',
+  Check: 'ກວດ',
+  'Checked on this phone in {ms} ms': 'ກວດໃນໂທລະສັບນີ້ໃຊ້ເວລາ {ms} ມິລລິວິນາທີ',
+  'Checks use the list saved on this phone, so they work offline. A code that is not on the list cannot be confirmed.':
+    'ການກວດໃຊ້ລາຍຊື່ທີ່ບັນທຶກໄວ້ໃນໂທລະສັບນີ້, ຈຶ່ງໃຊ້ໄດ້ແບບອອບລາຍ. ລະຫັດທີ່ບໍ່ຢູ່ໃນລາຍຊື່ບໍ່ສາມາດຢືນຢັນໄດ້.',
+  'Close group': 'ປິດກຸ່ມ',
+  'Confirm entry for {count}': 'ຢືນຢັນການເຂົ້າ {count} ຄົນ',
+  'Confirm entry': 'ຢືນຢັນການເຂົ້າ',
+  'Confirm exit for {count}': 'ຢືນຢັນການອອກ {count} ຄົນ',
+  'Confirm exit': 'ຢືນຢັນການອອກ',
+  'Demonstration with synthetic data. Records here are not official entry or exit records, and statuses are not proof of coverage or a permit.':
+    'ສາທິດດ້ວຍຂໍ້ມູນຈຳລອງ. ການບັນທຶກຢູ່ນີ້ບໍ່ແມ່ນບັນທຶກການເຂົ້າ ຫຼື ອອກທາງການ, ແລະ ສະຖານະບໍ່ແມ່ນຫຼັກຖານການຄຸ້ມຄອງ ຫຼື ໃບອະນຸຍາດ.',
+  'Do not write names, document numbers or other identity details.':
+    'ຢ່າຂຽນຊື່, ເລກເອກະສານ ຫຼື ຂໍ້ມູນຕົວຕົນອື່ນໆ.',
+  'Download list': 'ດາວໂຫຼດລາຍຊື່',
+  'Downloading…': 'ກຳລັງດາວໂຫຼດ…',
+  'Entry already recorded at another checkpoint {time}': 'ການເຂົ້າຖືກບັນທຶກແລ້ວຢູ່ດ່ານອື່ນ {time}',
+  'Entry confirmed on this phone': 'ຢືນຢັນການເຂົ້າໃນໂທລະສັບນີ້',
+  'Entry recorded here {time}': 'ບັນທຶກການເຂົ້າຢູ່ນີ້ {time}',
+  'Exit already recorded at another checkpoint {time}': 'ການອອກຖືກບັນທຶກແລ້ວຢູ່ດ່ານອື່ນ {time}',
+  'Exit confirmed on this phone': 'ຢືນຢັນການອອກໃນໂທລະສັບນີ້',
+  'Exit recorded here {time}': 'ບັນທຶກການອອກຢູ່ນີ້ {time}',
+  'Expected ({count})': 'ຄາດວ່າຈະມາ ({count})',
+  'Expected crossings': 'ການຂ້າມດ່ານທີ່ຄາດໄວ້',
+  'Expected today and tomorrow': 'ຄາດວ່າຈະມາມື້ນີ້ ແລະ ມື້ອື່ນ',
+  'Flag an issue': 'ລາຍງານບັນຫາ',
+  'Flag the {count} not present as a headcount issue':
+    'ລາຍງານ {count} ຄົນທີ່ບໍ່ມາເປັນບັນຫາຈຳນວນຄົນ',
+  'Group headcount does not match': 'ຈຳນວນຄົນໃນກຸ່ມບໍ່ກົງກັນ',
+  'Group members': 'ສະມາຊິກກຸ່ມ',
+  'Group mode': 'ໂໝດກຸ່ມ',
+  'Group {label} ({count})': 'ກຸ່ມ {label} ({count})',
+  'Insurance or permit status concern': 'ຂໍ້ສົງໄສກ່ຽວກັບສະຖານະປະກັນໄພ ຫຼື ໃບອະນຸຍາດ',
+  Insurance: 'ປະກັນໄພ',
+  'Issue flagged · waiting to sync': 'ລາຍງານບັນຫາແລ້ວ · ລໍຖ້າຊິງ',
+  'Issue flagged': 'ລາຍງານບັນຫາແລ້ວ',
+  'List saved {time} · {count} expected': 'ບັນທຶກລາຍຊື່ {time} · ຄາດວ່າ {count} ຄົນ',
+  'No conflicts.': 'ບໍ່ມີຂໍ້ຂັດແຍ່ງ.',
+  'No crossings are expected at your checkpoint.': 'ບໍ່ມີການຂ້າມດ່ານທີ່ຄາດໄວ້ຢູ່ດ່ານຂອງທ່ານ.',
+  'No list on this phone yet': 'ຍັງບໍ່ມີລາຍຊື່ໃນໂທລະສັບນີ້',
+  'Not on your checkpoint list. Not recorded.': 'ບໍ່ຢູ່ໃນລາຍຊື່ດ່ານຂອງທ່ານ. ບໍ່ໄດ້ບັນທຶກ.',
+  'Not recorded.': 'ບໍ່ໄດ້ບັນທຶກ.',
+  'Note (optional)': 'ໝາຍເຫດ (ບໍ່ບັງຄັບ)',
+  'Nothing is waiting.': 'ບໍ່ມີຫຍັງລໍຖ້າ.',
+  Offline: 'ອອບລາຍ',
+  'Offline. Actions stay on this phone until you are online.':
+    'ອອບລາຍ. ຄຳສັ່ງຈະຢູ່ໃນໂທລະສັບນີ້ຈົນກວ່າທ່ານຈະອອນລາຍ.',
+  'Only {count} members are on your list.': 'ມີພຽງ {count} ຄົນຢູ່ໃນລາຍຊື່ຂອງທ່ານ.',
+  'Open group {label}': 'ເປີດກຸ່ມ {label}',
+  'Present: {name}': 'ມາແລ້ວ: {name}',
+  'QR cannot be read': 'ອ່ານ QR ບໍ່ໄດ້',
+  'QR reference': 'ເລກອ້າງອີງ QR',
+  'Recorded on this phone · waiting to sync': 'ບັນທຶກໃນໂທລະສັບນີ້ · ລໍຖ້າຊິງ',
+  'Save issue': 'ບັນທຶກບັນຫາ',
+  'Scan with camera': 'ສະແກນດ້ວຍກ້ອງ',
+  'Server answers to check': 'ຄຳຕອບຈາກເຊີບເວີທີ່ຕ້ອງກວດ',
+  'Server answers': 'ຄຳຕອບຈາກເຊີບເວີ',
+  'Started offline. Checks use the saved list; sign in when online to sync.':
+    'ເລີ່ມແບບອອບລາຍ. ການກວດໃຊ້ລາຍຊື່ທີ່ບັນທຶກໄວ້; ເຂົ້າສູ່ລະບົບເມື່ອອອນລາຍເພື່ອຊິງ.',
+  'Stop camera': 'ປິດກ້ອງ',
+  'Sync ({count})': 'ຊິງ ({count})',
+  'Sync failed. Try again.': 'ຊິງບໍ່ສຳເລັດ. ລອງໃໝ່.',
+  'Sync now': 'ຊິງດຽວນີ້',
+  'Syncing…': 'ກຳລັງຊິງ…',
+  'TeleTour permit': 'ໃບອະນຸຍາດ TeleTour',
+  'The camera is not available. Type the reference instead.': 'ກ້ອງບໍ່ພ້ອມໃຊ້. ພິມເລກອ້າງອີງແທນ.',
+  'The list could not be downloaded.': 'ບໍ່ສາມາດດາວໂຫຼດລາຍຊື່ໄດ້.',
+  'The note looked like identity details. Not recorded; write it again without them.':
+    'ໝາຍເຫດຄ້າຍຄືຂໍ້ມູນຕົວຕົນ. ບໍ່ໄດ້ບັນທຶກ; ຂຽນໃໝ່ໂດຍບໍ່ມີຂໍ້ມູນນັ້ນ.',
+  'The trip changed after your list was downloaded. Not recorded. Check again.':
+    'ການເດີນທາງປ່ຽນແປງຫຼັງຈາກດາວໂຫຼດລາຍຊື່. ບໍ່ໄດ້ບັນທຶກ. ກວດອີກຄັ້ງ.',
+  'The trip was withdrawn after your list was downloaded. Not recorded.':
+    'ການເດີນທາງຖືກຖອນຫຼັງຈາກດາວໂຫຼດລາຍຊື່. ບໍ່ໄດ້ບັນທຶກ.',
+  'This code is not on the list saved for your checkpoint. Do not record a crossing from this screen; follow the standard checkpoint procedure.':
+    'ລະຫັດນີ້ບໍ່ຢູ່ໃນລາຍຊື່ທີ່ບັນທຶກໄວ້ສຳລັບດ່ານຂອງທ່ານ. ຢ່າບັນທຶກການຂ້າມດ່ານຈາກໜ້ານີ້; ປະຕິບັດຕາມຂັ້ນຕອນມາດຕະຖານຂອງດ່ານ.',
+  'This is not a readable QR reference. Check the 8 characters and try again.':
+    'ນີ້ບໍ່ແມ່ນເລກອ້າງອີງ QR ທີ່ອ່ານໄດ້. ກວດ 8 ຕົວອັກສອນ ແລ້ວລອງໃໝ່.',
+  'This phone sent a conflicting action. Not recorded.':
+    'ໂທລະສັບນີ້ສົ່ງຄຳສັ່ງທີ່ຂັດແຍ່ງ. ບໍ່ໄດ້ບັນທຶກ.',
+  'This traveller is expected in the other direction. Not recorded.':
+    'ນັກເດີນທາງນີ້ຄາດວ່າຈະຂ້າມໃນທິດທາງອື່ນ. ບໍ່ໄດ້ບັນທຶກ.',
+  Today: 'ມື້ນີ້',
+  'Travel document does not match': 'ເອກະສານເດີນທາງບໍ່ກົງກັນ',
+  'Traveller not on the list': 'ນັກເດີນທາງບໍ່ຢູ່ໃນລາຍຊື່',
+  'Trip withdrawn after publication · Cannot confirm':
+    'ການເດີນທາງຖືກຖອນຫຼັງການເຜີຍແຜ່ · ບໍ່ສາມາດຢືນຢັນ',
+  'Type the 8-character reference printed under the QR, or paste the QR link.':
+    'ພິມເລກອ້າງອີງ 8 ຕົວທີ່ພິມຢູ່ໃຕ້ QR, ຫຼື ວາງລິ້ງ QR.',
+  'Untick anyone who is not present. Each person keeps their own insurance and permit status.':
+    'ເອົາເຄື່ອງໝາຍອອກສຳລັບຜູ້ທີ່ບໍ່ມາ. ແຕ່ລະຄົນມີສະຖານະປະກັນໄພ ແລະ ໃບອະນຸຍາດຂອງຕົນເອງ.',
+  'Waiting to sync': 'ລໍຖ້າຊິງ',
+  'You are offline. The saved list is still used for checks.':
+    'ທ່ານອອບລາຍ. ລາຍຊື່ທີ່ບັນທຶກໄວ້ຍັງໃຊ້ກວດໄດ້.',
+  'Your session has ended. Sign in again to sync.':
+    'ເຊດຊັນຂອງທ່ານໝົດແລ້ວ. ເຂົ້າສູ່ລະບົບອີກຄັ້ງເພື່ອຊິງ.',
+  '{count} actions have not synced and will be deleted from this phone. Sign out?':
+    '{count} ຄຳສັ່ງຍັງບໍ່ໄດ້ຊິງ ແລະ ຈະຖືກລຶບອອກຈາກໂທລະສັບນີ້. ອອກຈາກລະບົບບໍ?',
+  '{count} waiting to sync': '{count} ລໍຖ້າຊິງ',
   // Phase 2 step 6: hospital/clinic portal v1 (ADR-038). DRAFT Lao, pending native review.
   'The camera could not be opened. Type or paste the QR reference.':
     'ບໍ່ສາມາດເປີດກ້ອງໄດ້. ພິມ ຫຼື ວາງເລກອ້າງອີງ QR.',
   'Camera view for the QR code': 'ພາບຈາກກ້ອງສຳລັບລະຫັດ QR',
-  'Stop camera': 'ປິດກ້ອງ',
   'Demonstration · not coverage': 'ສາທິດ · ບໍ່ແມ່ນການຄຸ້ມຄອງ',
   'Request failed.': 'ຄຳຮ້ອງບໍ່ສຳເລັດ.',
   'Visit notice recorded': 'ບັນທຶກແຈ້ງການມາໂຮງໝໍແລ້ວ',
@@ -1439,7 +1546,6 @@ export const LO: Record<string, string> = {
   'Emergency attendance': 'ມາຫ້ອງສຸກເສີນ',
   'Follow-up visit': 'ມາກວດຕິດຕາມ',
   'Transfer to another facility': 'ສົ່ງຕໍ່ໄປສະຖານພະຍາບານອື່ນ',
-  'Cannot confirm': 'ບໍ່ສາມາດຢືນຢັນ',
   'Traveller found': 'ພົບນັກທ່ອງທ່ຽວ',
   'This QR matches the current version of a trip that has not ended.':
     'QR ນີ້ກົງກັບສະບັບປັດຈຸບັນຂອງການເດີນທາງທີ່ຍັງບໍ່ສິ້ນສຸດ.',
