@@ -2,7 +2,14 @@
 // so the web bundle can import the filter groups without pulling in zod.
 
 /** One immutable audit event as a case viewer sees it: the actor by display name only. */
-export type AuditEvent = { id: string; action: string; createdAt: string; actor: string };
+export type AuditEvent = {
+  id: string;
+  action: string;
+  createdAt: string;
+  actor: string;
+  /** Admin console events only: who or what the action was about (ADR-033). */
+  subject?: string;
+};
 /** A newest-first page; `nextCursor` is opaque and null on the last page. */
 export type AuditPage = { items: AuditEvent[]; nextCursor: string | null };
 

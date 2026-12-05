@@ -35,6 +35,7 @@ import { laoReady, loadLao, setLang, t } from './i18n';
 import { enterPortal, leavePortal, portalForRole, workspaceReady } from './portals';
 import { PlannedPortal } from './PlannedPortal';
 import { isEnabled } from './flags';
+import { adminConsoleFlag, consoleRoles, type ConsoleRole } from '../shared/admin';
 import { clearAllMedicalIds } from './traveller/sosDevice';
 import {
   buildWalletSnapshot,
@@ -127,6 +128,10 @@ function inBackground(task: () => void, delayMs: number): () => void {
     else window.clearTimeout(idle);
   };
 }
+// Admin console for eTravel staff (ADR-033), behind `admin.console`; its own chunk.
+const AdminConsole = lazy(() =>
+  import('./admin/AdminConsole').then((m) => ({ default: m.AdminConsole })),
+);
 const NotificationsPanel = lazy(() =>
   import('./Notifications').then((m) => ({ default: m.NotificationsPanel })),
 );
@@ -655,6 +660,31 @@ export function App() {
           eTravel Insurance <span>{t('Thoughtful travel starts with clear information.')}</span>
         </footer>
       </div>
+    );
+  if (consoleRoles.includes(me.role as ConsoleRole) && isEnabled(me, adminConsoleFlag))
+    return (
+      <LanguageContext.Provider value={lao ? 'lo' : 'en'}>
+        <Suspense
+          fallback={
+            <div className="panel loading" role="status">
+              {t('Loading…')}
+            </div>
+          }
+        >
+          <AdminConsole
+            me={me}
+            route={route}
+            lao={lao}
+            onToggleLanguage={() => setLao(!lao)}
+            busy={busy}
+            error={error}
+            clearError={() => setError(null)}
+            actors={actors}
+            onSwitchAccount={(id) => void login(id)}
+            onSignOut={() => void logout()}
+          />
+        </Suspense>
+      </LanguageContext.Provider>
     );
   // While `portal.hospital` is off the hospital role keeps the planned placeholder below.
   if (me.role === 'hospital' && isEnabled(me, 'portal.hospital'))
