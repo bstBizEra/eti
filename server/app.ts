@@ -85,6 +85,7 @@ import { uploadMaxBytes } from '../shared/contracts.js';
 import { createHash } from 'node:crypto';
 import { products } from '../shared/products.js';
 import { loadConfig, type Config } from './config.js';
+import { Integrations } from './integrations.js';
 import {
   WindowLimiter,
   createSupportRequest,
@@ -317,6 +318,7 @@ class Api {
     @Inject(UploadStore) private storage: UploadStore,
     @Inject(Otp) private otp: Otp,
     @Inject(PilotEvents) private pilot: PilotEvents,
+    @Inject(Integrations) private integrations: Integrations,
   ) {}
   /**
    * Upload routes answer 404 while `platform.uploads` is off for the actor (ADR-021): a
@@ -407,6 +409,13 @@ class Api {
   }
   @Get('admin/audit') adminAudit(@Req() req: Request) {
     return this.admin(req, false, ['admin', 'staff'], (db) => consoleAudit(db, req.query));
+  }
+  /**
+   * Integration modes (ADR-047), read-only for console roles: which external integrations
+   * are synthetic, off or live. No secrets; contract references only as present/absent.
+   */
+  @Get('admin/integrations') adminIntegrations(@Req() req: Request) {
+    return this.admin(req, false, consoleRoles, async () => this.integrations.view());
   }
   @Get('admin/users') adminUsers(@Req() req: Request) {
     return this.admin(req, false, ['admin'], (db) => listUsers(db));
@@ -1921,10 +1930,21 @@ export async function createApp(config: Config = loadConfig()) {
   const database = new Database(config);
   await database.verifyRole();
   const auth = new Auth(database),
-    platform = new Platform(database),
-    otp = new Otp(database, auth, config.production ? undefined : new DevelopmentOtpSender(config)),
+    // Adapters follow the integration registry (ADR-047), never a feature flag. No live
+    // adapter exists, so each one is the synthetic adapter or nothing.
+    integrations = new Integrations(config),
+    platform = new Platform(database, integrations),
+    otp = new Otp(
+      database,
+      auth,
+      integrations.synthetic('otp.email') || integrations.synthetic('otp.sms')
+        ? new DevelopmentOtpSender(config)
+        : undefined,
+    ),
     storage = new UploadStore(
-      config.production ? undefined : new LocalObjectStorage(config.uploadDir, config.key),
+      integrations.synthetic('storage.objects')
+        ? new LocalObjectStorage(config.uploadDir, config.key)
+        : undefined,
     ),
     pilot = new PilotEvents(new Pseudonymiser(config.key));
   const app = await NestFactory.create(
@@ -1938,6 +1958,7 @@ export async function createApp(config: Config = loadConfig()) {
         { provide: UploadStore, useValue: storage },
         { provide: Otp, useValue: otp },
         { provide: PilotEvents, useValue: pilot },
+        { provide: Integrations, useValue: integrations },
       ],
     },
     { logger: false, bodyParser: false },

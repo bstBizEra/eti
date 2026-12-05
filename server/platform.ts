@@ -41,6 +41,7 @@ import { notify } from './notifications.js';
 import { metrics } from './observability.js';
 import { openPermitAssessment } from './refunds.js';
 import { DemoPaymentSimulator, type PaymentProvider } from './payments.js';
+import type { Integrations } from './integrations.js';
 import { loadFlags } from './flags.js';
 import {
   WindowLimiter,
@@ -165,9 +166,20 @@ const insurerTaskView = (row: Record<string, unknown>): InsurerTask => ({
 });
 
 export class Platform {
-  constructor(readonly db: Database) {}
-  /** The only payment provider is the demonstration simulator (ADR-027). */
-  readonly paymentProvider: PaymentProvider = new DemoPaymentSimulator();
+  /**
+   * The only payment provider is the demonstration simulator (ADR-027). In production the
+   * registry reports `payment.collect` off and the demonstration guard refuses every payment
+   * route; live mode is refused at startup because no live provider exists (ADR-047).
+   */
+  readonly paymentProvider: PaymentProvider;
+  constructor(
+    readonly db: Database,
+    integrations: Integrations,
+  ) {
+    if (integrations.mode('payment.collect') === 'live')
+      throw new Error('No live payment provider is implemented (ADR-007, ADR-027).');
+    this.paymentProvider = new DemoPaymentSimulator();
+  }
   private async attemptsFor(db: PoolClient, paymentIds: string[]) {
     if (!paymentIds.length) return [];
     return (

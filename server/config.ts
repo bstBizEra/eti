@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import { metricsToken } from './observability.js';
+import { loadIntegrationSettings, type IntegrationSettings } from './integrations.js';
 export type Config = {
   databaseUrl: string;
   key: string;
@@ -13,6 +14,8 @@ export type Config = {
   insurerSlaMinutes: number;
   /** Bearer token for GET /api/v1/metrics (ADR-048); unset or under 32 characters = off. */
   metricsToken?: string;
+  /** External integration modes requested by deployment configuration (ADR-047). */
+  integrations: IntegrationSettings;
 };
 export function loadConfig(): Config {
   const production = process.env.NODE_ENV === 'production';
@@ -49,6 +52,8 @@ export function loadConfig(): Config {
     if (new URL(databaseUrl).searchParams.get('sslmode') !== 'verify-full')
       throw new Error('Production DATABASE_URL requires sslmode=verify-full.');
   }
+  // Refuses live mode without a signed contract reference and a live adapter (ADR-047).
+  const integrations = loadIntegrationSettings(process.env);
   return {
     databaseUrl,
     key,
@@ -59,6 +64,7 @@ export function loadConfig(): Config {
     uploadDir: process.env.UPLOAD_DIR ?? '.local/objects',
     insurerSlaMinutes: slaMinutes(process.env.INSURER_SLA_MINUTES),
     metricsToken: metricsToken(process.env.METRICS_TOKEN),
+    integrations,
   };
 }
 

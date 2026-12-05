@@ -9,6 +9,7 @@ import { Database } from '../server/database.js';
 import type { Application } from '../shared/contracts.js';
 import type { AdminCase, AdminExceptionQueue, AdminUsers } from '../shared/admin.js';
 import type { AuditPage } from '../shared/audit.js';
+import { integrationNames, type IntegrationState } from '../server/integrations.js';
 
 // Admin console v1 (ADR-033, migration 027): eTravel operations staff only, behind
 // `admin.console`; masked personal data with an audited, time-limited reveal; four-eyes
@@ -130,7 +131,7 @@ async function payment(a: Actor) {
 test('ADR-033: the console ships dark; /admin stays the planned placeholder while off', async () => {
   const a = await actor(admin);
   assert.equal(a.flags['admin.console'], false);
-  for (const path of ['/admin/exceptions', '/admin/users', '/admin/audit'])
+  for (const path of ['/admin/exceptions', '/admin/users', '/admin/audit', '/admin/integrations'])
     await get(a, path).expect(404);
   await send(a, 'post', '/admin/users', { name: 'Nobody Invited', role: 'staff' }).expect(404);
 });
@@ -585,4 +586,61 @@ test('ADR-033: a second operations tenant cannot see or change this one', async 
   await send(await actor(secondAdmin), 'post', `/admin/admin-requests/${requestId}/decision`, {
     approve: false,
   }).expect(201);
+});
+
+test('ADR-047: integration modes are read-only, console roles and operations tenant only', async () => {
+  const path = '/admin/integrations';
+  await request(app.getHttpServer())
+    .get('/api/v1' + path)
+    .expect(401);
+  await flagOn(operations);
+  for (const tenant of otherTenants) await flagOn(tenant);
+  for (const n of [admin, staff, finance]) {
+    const body = (await get(await actor(n), path).expect(200)).body as {
+      items: IntegrationState[];
+      anyLive: boolean;
+    };
+    assert.equal(body.anyLive, false);
+    assert.deepEqual(
+      body.items.map((item) => item.name),
+      integrationNames,
+    );
+    assert.ok(body.items.every((item) => item.mode !== 'live' && item.liveAdapter === false));
+    assert.ok(body.items.every((item) => ['present', 'absent'].includes(item.contractReference)));
+    assert.ok(!JSON.stringify(body).includes('CONTRACT_REF'));
+  }
+  // Read-only: no write route exists.
+  await send(await actor(admin), 'post', path, { name: 'payment.collect', mode: 'live' }).expect(
+    404,
+  );
+  // customer, submitter, preparer, tourism, security, insurer, province officer, border
+  for (const n of [1, 2, 7, 3, 4, 8, 13, 14]) {
+    const refused = await get(await actor(n), path).expect(403);
+    assert.equal(refused.body.error.code, 'ROLE_DENIED', `role ${n}`);
+  }
+  // An admin role in a non-operations tenant is refused.
+  const outsider = randomUUID(),
+    org = randomUUID();
+  await db.pool.query(
+    "INSERT INTO users(id,issuer,subject,name) VALUES($1,'local-development',$2,'Synthetic integrations outsider')",
+    [outsider, outsider],
+  );
+  await db.pool.query(
+    "INSERT INTO organisations(id,name,kind) VALUES($1,'Synthetic integrations operator','operator')",
+    [org],
+  );
+  await db.pool.query("INSERT INTO memberships(user_id,tenant_id,role) VALUES($1,$2,'admin')", [
+    outsider,
+    org,
+  ]);
+  await flagOn(org);
+  const refused = await get(await actor(outsider), path).expect(403);
+  assert.equal(refused.body.error.code, 'OPERATIONS_ONLY');
+  // An operations admin naming that tenant without a membership there is refused too.
+  await (
+    await actor(admin)
+  ).agent
+    .get('/api/v1' + path)
+    .set('X-Tenant-ID', org)
+    .expect(403);
 });
