@@ -86,6 +86,25 @@ import {
   expectedArrivals,
   parseBorderSync,
 } from './border.js';
+import {
+  adminCase,
+  assertConsoleRole,
+  assertOperationsTenant,
+  assignRole,
+  caseAudit,
+  consoleAudit,
+  decideAdmin,
+  endReveal,
+  invite,
+  listExceptions,
+  listUsers,
+  requestAdmin,
+  reveal,
+  revoke,
+} from './admin.js';
+import { adminConsoleFlag, consoleRoles } from '../shared/admin.js';
+import type { Context } from '../shared/contracts.js';
+import type { PoolClient } from 'pg';
 
 @Catch()
 class Errors implements ExceptionFilter {
@@ -177,6 +196,99 @@ class Api {
     if (!flags[peopleFlag]) fail(404, 'NOT_FOUND', 'Not found.');
     assertTraveller(ctx);
     return ctx;
+  }
+  /**
+   * Admin console (ADR-033): 404 while `admin.console` is off for the actor, 403 for any
+   * role outside `allowed` or a tenant that is not an operations organisation. `run` then
+   * executes in the same runtime-role transaction, where RLS and the operations_* functions
+   * repeat the checks.
+   */
+  private async admin<T>(
+    req: Request,
+    write: boolean,
+    allowed: readonly Context['role'][],
+    run: (db: PoolClient, ctx: Context) => Promise<T>,
+  ) {
+    const ctx = await this.auth.context(req, write);
+    const flags = await this.db.tx(ctx, (db) => loadFlags(db, ctx));
+    if (!flags[adminConsoleFlag]) fail(404, 'NOT_FOUND', 'Not found.');
+    assertConsoleRole(ctx, allowed);
+    return this.db.tx(ctx, async (db) => {
+      await assertOperationsTenant(db);
+      return run(db, ctx);
+    });
+  }
+  @Get('admin/exceptions') adminExceptions(@Req() req: Request) {
+    return this.admin(req, false, consoleRoles, (db) => listExceptions(db));
+  }
+  @Get('admin/cases/:id') adminCaseView(@Req() req: Request, @Param('id') id: string) {
+    return this.admin(req, false, consoleRoles, (db, ctx) =>
+      adminCase(db, ctx, this.db.config.key, id),
+    );
+  }
+  @Post('admin/cases/:id/reveals') adminReveal(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.admin(req, true, ['admin', 'staff'], async (db, ctx) => {
+      await reveal(db, ctx, id, body);
+      return adminCase(db, ctx, this.db.config.key, id);
+    });
+  }
+  @Post('admin/cases/:id/reveals/end') adminEndReveal(
+    @Req() req: Request,
+    @Param('id') id: string,
+  ) {
+    return this.admin(req, true, ['admin', 'staff'], async (db, ctx) => {
+      await endReveal(db, ctx, id);
+      return adminCase(db, ctx, this.db.config.key, id);
+    });
+  }
+  @Get('admin/cases/:id/audit') adminCaseAudit(@Req() req: Request, @Param('id') id: string) {
+    return this.admin(req, false, ['admin', 'staff'], (db) => caseAudit(db, id, req.query));
+  }
+  @Get('admin/audit') adminAudit(@Req() req: Request) {
+    return this.admin(req, false, ['admin', 'staff'], (db) => consoleAudit(db, req.query));
+  }
+  @Get('admin/users') adminUsers(@Req() req: Request) {
+    return this.admin(req, false, ['admin'], (db) => listUsers(db));
+  }
+  @Post('admin/users') adminInvite(@Req() req: Request, @Body() body: unknown) {
+    return this.admin(req, true, ['admin'], (db, ctx) => invite(db, ctx, body));
+  }
+  @Put('admin/users/:id/role') adminAssign(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.admin(req, true, ['admin'], async (db, ctx) => {
+      await assignRole(db, ctx, id, body);
+      return { status: 'SAVED' };
+    });
+  }
+  @Post('admin/users/:id/revoke') adminRevoke(@Req() req: Request, @Param('id') id: string) {
+    return this.admin(req, true, ['admin'], async (db, ctx) => {
+      await revoke(db, ctx, id);
+      return { status: 'SAVED' };
+    });
+  }
+  @Post('admin/users/:id/admin-requests') adminRequest(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.admin(req, true, ['admin'], (db, ctx) => requestAdmin(db, ctx, id, body));
+  }
+  @Post('admin/admin-requests/:id/decision') adminDecide(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.admin(req, true, ['admin'], async (db, ctx) => {
+      await decideAdmin(db, ctx, id, body);
+      return { status: 'SAVED' };
+    });
   }
   @Get('health/live') live() {
     return {
