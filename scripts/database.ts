@@ -402,6 +402,41 @@ try {
           active,
         ],
       );
+    // Hospital/clinic portal v1 (ADR-038): one synthetic front-desk account per sample hospital,
+    // each in its own hospital organisation and acting for that one facility only.
+    for (const [user, tenant, name, display, facility] of [
+      [
+        '00000000-0000-4000-8000-000000003201',
+        '00000000-0000-4000-8000-000000003200',
+        'Synthetic Capital Hospital (sample)',
+        'Keo · hospital desk (sample)',
+        '00000000-0000-4000-8000-000000002101',
+      ],
+      [
+        '00000000-0000-4000-8000-000000003211',
+        '00000000-0000-4000-8000-000000003210',
+        'Synthetic Provincial Hospital (sample)',
+        'Vanh · hospital desk (sample)',
+        '00000000-0000-4000-8000-000000002103',
+      ],
+    ]) {
+      await client.query(
+        "INSERT INTO users(id,issuer,subject,name) VALUES($1,'local-development',$2,$3) ON CONFLICT DO NOTHING",
+        [user, user, display],
+      );
+      await client.query(
+        "INSERT INTO organisations(id,name,kind) VALUES($1,$2,'hospital') ON CONFLICT DO NOTHING",
+        [tenant, name],
+      );
+      await client.query(
+        "INSERT INTO memberships(user_id,tenant_id,role) VALUES($1,$2,'hospital') ON CONFLICT DO NOTHING",
+        [user, tenant],
+      );
+      await client.query(
+        'INSERT INTO facility_staff(user_id,tenant_id,facility_id) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',
+        [user, tenant, facility],
+      );
+    }
     await client.query('COMMIT');
     console.log(
       'Synthetic local accounts are ready. No real policies or payment records were created.',

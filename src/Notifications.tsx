@@ -11,6 +11,7 @@ const titles: Record<NotificationItem['titleKey'], string> = {
   'notifications.application.submitted': 'Application submitted',
   'notifications.quote.offered': 'Demonstration quote ready',
   'notifications.insurer.prereview.queued': 'Sent for demonstration insurer pre-review',
+  'notifications.hospital.notice.recorded': 'Hospital visit notice recorded (demonstration)',
   'notifications.teletour.returned': 'TeleTour version returned for correction (demo)',
   'notifications.teletour.rejected': 'TeleTour version rejected (demo)',
   'notifications.teletour.approved': 'TeleTour demonstration contract recorded · not a permit',
