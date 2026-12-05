@@ -14,6 +14,7 @@ import { EventLimiter, Pseudonymiser } from '../server/pilot.js';
 import {
   PilotRefused,
   defaultMaxTenants,
+  manifest,
   parseArgs,
   pilotFlags,
   runPilot,
@@ -21,6 +22,7 @@ import {
 } from '../scripts/pilot.js';
 import { eventForRoute, viewportClass } from '../src/pilot.js';
 import { metManifest, withTestFlags } from './fixtures/release.js';
+import { releaseManifestSchema, unmetGates } from '../shared/release.js';
 import { installabilityFailures, pages, slow3g } from '../scripts/lighthouse.js';
 
 const origin = 'http://127.0.0.1:5180';
@@ -389,6 +391,54 @@ test('pilot CLI: cohort cap and production guard', () => {
     () => parseArgs([...args, '--i-understand-production', '--environment', 'pilot-vte'], prod),
     /Release gate\(s\) not met/,
   );
+});
+
+test('release gates: kill-switch rehearsal is waived on confirmed staging only, never elsewhere', () => {
+  const ring1 = ['enable', '--flags', 'ui.notifications', '--roles', 'staff'];
+  const confirm = ['--i-understand-production', '--environment'];
+  // Every gate met except the rehearsal, which cannot be rehearsed before something is on.
+  const almost = metManifest(['kill-switch-rehearsal']);
+  const staging = { NODE_ENV: 'production', ETRAVEL_ENVIRONMENT: 'staging' };
+  const options = parseArgs([...ring1, ...confirm, 'staging'], staging, almost);
+  assert.equal(options.gateEnvironment, 'staging');
+  assert.deepEqual(options.flags, ['ui.notifications']);
+  // Production (any other confirmed environment) still needs it.
+  refusal(
+    () =>
+      parseArgs(
+        [...ring1, ...confirm, 'pilot-vte'],
+        { NODE_ENV: 'production', ETRAVEL_ENVIRONMENT: 'pilot-vte' },
+        almost,
+      ),
+    /ring 0 kill-switch-rehearsal/,
+  );
+  // A local run that only claims staging gets no waiver.
+  refusal(
+    () =>
+      parseArgs([...ring1, '--environment', 'staging'], { ETRAVEL_ENVIRONMENT: 'staging' }, almost),
+    /ring 0 kill-switch-rehearsal/,
+  );
+  // The waiver covers only that gate: another open gate still refuses on staging.
+  refusal(
+    () =>
+      parseArgs(
+        [...ring1, ...confirm, 'staging'],
+        staging,
+        metManifest(['kill-switch-rehearsal', 'monitoring']),
+      ),
+    /Release gate\(s\) not met: ring 0 monitoring\./,
+  );
+  assert.equal(unmetGates(almost, ['ui.notifications'], 'staging').length, 0);
+  assert.deepEqual(
+    unmetGates(almost, ['ui.notifications'], 'production').map((u) => u.gate.id),
+    ['kill-switch-rehearsal'],
+  );
+  // The schema accepts only staging as a waiver environment.
+  const bad = structuredClone(manifest) as unknown as {
+    rings: { gates: { waivedIn?: string[] }[] }[];
+  };
+  bad.rings[0].gates[0].waivedIn = ['production'];
+  assert.equal(releaseManifestSchema.safeParse(bad).success, false);
 });
 
 test('pilot CLI: production refusal happens before any database connection', async () => {

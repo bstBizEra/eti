@@ -70,6 +70,8 @@ export type PilotOptions = {
   operator: string | null;
   reason: string | null;
   environment: string;
+  /** Confirmed environment whose gate waivers apply (staging), else undefined. */
+  gateEnvironment?: string;
   manifestVersion: number;
   /** Ring number of each flag. */
   flagRings: Record<string, number>;
@@ -87,6 +89,16 @@ const list = (value: string | undefined) => [
       .filter(Boolean),
   ),
 ];
+
+/**
+ * The environment whose gate waivers apply: only a production-mode run whose --environment was
+ * confirmed against ETRAVEL_ENVIRONMENT. A local or test run never gets a waiver.
+ */
+export function gateEnvironment(env: NodeJS.ProcessEnv, environment: string | undefined) {
+  return env.NODE_ENV === 'production' && environment && environment === env.ETRAVEL_ENVIRONMENT
+    ? environment
+    : undefined;
+}
 
 /** Parses and validates arguments and gates. Throws PilotRefused before any database connection. */
 export function parseArgs(
@@ -245,8 +257,9 @@ export function parseArgs(
     refuse('--apply needs --operator <name> and --reason <10-500 characters> for the audit row.');
 
   // Gates: never for disable or status.
+  const waiverEnvironment = gateEnvironment(env, values.environment);
   if (command === 'enable') {
-    const unmet = unmetGates(rings, flags);
+    const unmet = unmetGates(rings, flags, waiverEnvironment);
     if (unmet.length)
       refuse(
         `Release gate(s) not met: ${unmet.map((u) => `ring ${u.ring} ${u.gate.id}`).join(', ')}. ` +
@@ -266,6 +279,7 @@ export function parseArgs(
     operator,
     reason,
     environment: values.environment ?? env.ETRAVEL_ENVIRONMENT ?? env.NODE_ENV ?? 'development',
+    gateEnvironment: waiverEnvironment,
     manifestVersion: rings.version,
     flagRings,
     limit,
@@ -466,10 +480,10 @@ export function summary(
       lines.push(`Ring ${n} ${ring.name} (${ring.scope}-scoped):`);
       for (const gate of ring.gates)
         lines.push(
-          `  gate ${gate.status.padEnd(4)} ${gate.id}${gate.flags ? ` [${gate.flags.join(',')}]` : ''}  ${gate.evidence ?? ''}`,
+          `  gate ${gate.status.padEnd(4)} ${gate.id}${gate.flags ? ` [${gate.flags.join(',')}]` : ''}${gate.waivedIn ? ` (waived in ${gate.waivedIn.join(',')})` : ''}  ${gate.evidence ?? ''}`,
         );
     }
-    const unmet = unmetGates(rings, options.flags);
+    const unmet = unmetGates(rings, options.flags, options.gateEnvironment);
     lines.push(
       unmet.length
         ? `Enable blocked by ${unmet.length} open gate(s) in this ring or lower rings.`
