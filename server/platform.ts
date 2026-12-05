@@ -38,6 +38,7 @@ import {
   decodeCursor,
 } from './domain.js';
 import { notify } from './notifications.js';
+import { openPermitAssessment } from './refunds.js';
 import { DemoPaymentSimulator, type PaymentProvider } from './payments.js';
 import { loadFlags } from './flags.js';
 import {
@@ -1510,6 +1511,10 @@ export class Platform {
       );
       const caseRef = { id: row.case_id, tenant_id: row.tenant_id };
       await this.audit(db, ctx, caseRef, `review.${ctx.role}.${body.outcome.toLowerCase()}`, id);
+      // Refund and cancel (ADR-040): a rejected TeleTour permit on a paid group opens a
+      // whole-trip refund assessment for the insurer while `refund.cancel` is on for the agency.
+      if (body.outcome === 'REJECTED' && row.purpose === 'teletour')
+        await openPermitAssessment(db, id, payload.application, demoInsurerTenants);
       if (!submission) return;
       if (body.outcome !== 'DEMO_APPROVED') {
         await recordComments(db, ctx, {

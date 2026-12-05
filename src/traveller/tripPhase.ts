@@ -50,11 +50,13 @@ export function tabForRoute(route: string): TravellerTab {
     route === 'new' ||
     route.startsWith('case/') ||
     route === 'wallet' ||
-    route.startsWith('wallet/')
+    route.startsWith('wallet/') ||
+    route.startsWith('refund/')
   )
     return 'trips';
   if (route === 'sos' || route === 'hospitals') return 'sos';
-  if (route === 'claims' || route === 'claim' || route === 'refund') return 'claims';
+  if (route === 'claims' || route === 'claim' || route === 'refund' || route.startsWith('claims/'))
+    return 'claims';
   if (
     route === 'me' ||
     route === 'profile' ||

@@ -11,10 +11,12 @@ import {
 import {
   AlertTriangle,
   ArrowLeft,
-  Clock,
+  ClipboardPlus,
   HandCoins,
+  Clock,
   Hospital,
   ListChecks,
+  RotateCcw,
   Stethoscope,
 } from 'lucide-react';
 import type {
@@ -31,9 +33,18 @@ import { t } from './i18n';
 import { isEnabled } from './flags';
 import './insurer.css';
 
+// Refund and cancel (ADR-040): the refund queue is its own lazy chunk, only while
+// `refund.cancel` is on for the insurer.
+const RefundQueue = lazy(() =>
+  import('./refund/RefundQueue').then((m) => ({ default: m.RefundQueue })),
+);
 // Guarantee of payment queue (ADR-042): its own lazy chunk, loaded only while `gop` is on.
 const InsurerGopQueue = lazy(() =>
   import('./insurer/GopQueue').then((m) => ({ default: m.InsurerGopQueue })),
+);
+// Claims (ADR-041): a separate lazy chunk, loaded only when its tab opens.
+const InsurerClaims = lazy(() =>
+  import('./InsurerClaims').then((m) => ({ default: m.InsurerClaims })),
 );
 
 /** The read-only pre-review list: the insurer screen while `insurer.workspace` is off. */
@@ -197,48 +208,71 @@ function SlaLine({ sla, slaMinutes }: { sla: Sla; slaMinutes: number }) {
 }
 
 export function InsurerDesk({ me }: { me: Me }) {
-  const [view, setView] = useState<'queue' | 'network' | 'gop'>('queue');
+  // `insurer.workspace` opens the queue and network; `claims` opens the claims tab (ADR-041);
+  // `refund.cancel` opens the refunds tab (ADR-040).
+  const workspace = isEnabled(me, 'insurer.workspace');
+  const claims = isEnabled(me, 'claims');
+  const refunds = isEnabled(me, 'refund.cancel');
   const gop = isEnabled(me, 'gop');
+  const [view, setView] = useState<'queue' | 'network' | 'claims' | 'refunds' | 'gop'>(
+    workspace ? 'queue' : claims ? 'claims' : refunds ? 'refunds' : 'gop',
+  );
+  const tabs = [
+    ...(workspace
+      ? [
+          { id: 'queue' as const, label: t('Work queue'), icon: ListChecks },
+          { id: 'network' as const, label: t('Hospital network'), icon: Hospital },
+        ]
+      : []),
+    ...(claims ? [{ id: 'claims' as const, label: t('Claims'), icon: ClipboardPlus }] : []),
+    ...(refunds ? [{ id: 'refunds' as const, label: t('Refunds'), icon: RotateCcw }] : []),
+    ...(gop ? [{ id: 'gop' as const, label: t('Guarantees of payment'), icon: HandCoins }] : []),
+  ];
   return (
     <div className="insurer-desk">
       <PageHeading
         eyebrow={t('INSURER WORKSPACE · DEMONSTRATION')}
-        title={t('Insurer work queue')}
-        subtitle={t(
-          'Synthetic bind and endorsement requests for this insurer. Decisions here are demonstrations: they bind no cover and issue no policy.',
-        )}
+        title={
+          view === 'claims'
+            ? t('Claims')
+            : view === 'refunds'
+              ? t('Refunds')
+              : view === 'gop'
+                ? t('Guarantees of payment')
+                : t('Insurer work queue')
+        }
+        subtitle={
+          view === 'claims'
+            ? t(
+                'Synthetic claims for this insurer. Decisions and payouts here are demonstrations: no claim is paid and no cover is confirmed.',
+              )
+            : view === 'refunds' || view === 'gop'
+              ? undefined // each queue shows its own synthetic notice
+              : t(
+                  'Synthetic bind and endorsement requests for this insurer. Decisions here are demonstrations: they bind no cover and issue no policy.',
+                )
+        }
       />
-      <div className="insurer-tabs" role="group" aria-label={t('Insurer workspace sections')}>
-        <button
-          type="button"
-          className={view === 'queue' ? 'active' : ''}
-          aria-pressed={view === 'queue'}
-          onClick={() => setView('queue')}
-        >
-          <ListChecks size={18} aria-hidden="true" /> {t('Work queue')}
-        </button>
-        <button
-          type="button"
-          className={view === 'network' ? 'active' : ''}
-          aria-pressed={view === 'network'}
-          onClick={() => setView('network')}
-        >
-          <Hospital size={18} aria-hidden="true" /> {t('Hospital network')}
-        </button>
-        {gop && (
-          <button
-            type="button"
-            className={view === 'gop' ? 'active' : ''}
-            aria-pressed={view === 'gop'}
-            onClick={() => setView('gop')}
-          >
-            <HandCoins size={18} aria-hidden="true" /> {t('Guarantees of payment')}
-          </button>
-        )}
-      </div>
+      {tabs.length > 1 && (
+        <div className="insurer-tabs" role="group" aria-label={t('Insurer workspace sections')}>
+          {tabs.map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              type="button"
+              className={view === id ? 'active' : ''}
+              aria-pressed={view === id}
+              onClick={() => setView(id)}
+            >
+              <Icon size={18} aria-hidden="true" /> {label}
+            </button>
+          ))}
+        </div>
+      )}
       {view === 'queue' ? (
         <Queue me={me} />
-      ) : view === 'gop' && gop ? (
+      ) : view === 'network' ? (
+        <Network me={me} />
+      ) : (
         <Suspense
           fallback={
             <div className="panel loading" role="status">
@@ -246,10 +280,14 @@ export function InsurerDesk({ me }: { me: Me }) {
             </div>
           }
         >
-          <InsurerGopQueue me={me} />
+          {view === 'refunds' ? (
+            <RefundQueue me={me} />
+          ) : view === 'gop' ? (
+            <InsurerGopQueue me={me} />
+          ) : (
+            <InsurerClaims me={me} />
+          )}
         </Suspense>
-      ) : (
-        <Network me={me} />
       )}
     </div>
   );

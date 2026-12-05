@@ -153,6 +153,40 @@ import {
   listRuleVersions,
   submitDraft,
 } from './rules.js';
+import { refundFlag } from '../shared/refunds.js';
+import {
+  assertInsurer as assertRefundInsurer,
+  assertRequester as assertRefundRequester,
+  caseRefunds,
+  createRefund,
+  insurerDecide as refundDecide,
+  insurerRefunds,
+  moneyAction as refundMoney,
+  moneyTrack as refundMoneyTrack,
+  submitRefund,
+  withdrawRefund,
+} from './refunds.js';
+import { demoInsurerTenants } from './platform.js';
+import type { Context, FeatureFlags } from '../shared/contracts.js';
+import { claimsFlag } from '../shared/claims.js';
+import {
+  addDocument as addClaimDocument,
+  appealClaim,
+  assertClaimInsurer,
+  assertClaimTraveller,
+  claimOptions,
+  createClaim,
+  decideClaim,
+  insurerClaimDetail,
+  insurerQueue as insurerClaimQueue,
+  moveMoney as moveClaimMoney,
+  myClaims,
+  replyToClaim,
+  requestInformation,
+  submitClaim,
+  travellerClaim,
+  withdrawClaim,
+} from './claims.js';
 import {
   assertGopInsurer,
   closeGop,
@@ -170,7 +204,6 @@ import {
   travellerGop,
   withdrawGop,
 } from './gop.js';
-import type { Context } from '../shared/contracts.js';
 import type { PoolClient } from 'pg';
 
 @Catch()
@@ -455,6 +488,121 @@ class Api {
     return this.db.tx(ctx, (db) => sosMyCases(db));
   }
   /**
+   * Claims (ADR-041): 404 while `claims` is off for the actor, 403 for a role other than the
+   * traveller (customer) or insurer side named here, 503 outside the isolated demonstration.
+   * RLS and the claim triggers repeat owner, insurer-tenant, reviewer and transition checks.
+   */
+  private async claims<T>(
+    req: Request,
+    write: boolean,
+    side: 'traveller' | 'insurer',
+    run: (db: PoolClient, ctx: Context, uploads: boolean) => Promise<T>,
+  ) {
+    const ctx = await this.auth.context(req, write);
+    const flags = await this.db.tx(ctx, (db) => loadFlags(db, ctx));
+    if (!flags[claimsFlag]) fail(404, 'NOT_FOUND', 'Not found.');
+    if (side === 'traveller') assertClaimTraveller(ctx);
+    else assertClaimInsurer(ctx);
+    if (this.db.config.production || !this.db.config.devLogin)
+      fail(
+        503,
+        'PARTNER_CONTRACT_REQUIRED',
+        'Claims are available only in the isolated demonstration environment.',
+      );
+    const uploads = flags[uploadFlag] === true && !!this.storage.objects;
+    return this.db.tx(ctx, (db) => run(db, ctx, uploads));
+  }
+  @Get('claims/options') claimOptions(@Req() req: Request) {
+    return this.claims(req, false, 'traveller', (db, _ctx, uploads) =>
+      claimOptions(db, this.db.config.key, uploads),
+    );
+  }
+  @Get('claims') claimList(@Req() req: Request) {
+    return this.claims(req, false, 'traveller', (db) => myClaims(db));
+  }
+  @Post('claims') claimCreate(@Req() req: Request, @Body() body: unknown) {
+    return this.claims(req, true, 'traveller', (db, ctx) =>
+      createClaim(db, ctx, this.db.config.key, body),
+    );
+  }
+  @Get('claims/:id') claimView(@Req() req: Request, @Param('id') id: string) {
+    return this.claims(req, false, 'traveller', (db, ctx) =>
+      travellerClaim(db, ctx, this.db.config.key, id),
+    );
+  }
+  @Post('claims/:id/documents') claimDocument(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.claims(req, true, 'traveller', (db, ctx, uploads) =>
+      addClaimDocument(db, ctx, this.db.config.key, id, body, uploads),
+    );
+  }
+  @Post('claims/:id/submit') claimSubmit(@Req() req: Request, @Param('id') id: string) {
+    return this.claims(req, true, 'traveller', (db, ctx) =>
+      submitClaim(db, ctx, this.db.config.key, id),
+    );
+  }
+  @Post('claims/:id/reply') claimReply(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.claims(req, true, 'traveller', (db, ctx) =>
+      replyToClaim(db, ctx, this.db.config.key, id, body),
+    );
+  }
+  @Post('claims/:id/withdraw') claimWithdraw(@Req() req: Request, @Param('id') id: string) {
+    return this.claims(req, true, 'traveller', (db, ctx) =>
+      withdrawClaim(db, ctx, this.db.config.key, id),
+    );
+  }
+  @Post('claims/:id/appeal') claimAppeal(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.claims(req, true, 'traveller', (db, ctx) =>
+      appealClaim(db, ctx, this.db.config.key, id, body),
+    );
+  }
+  @Get('insurer/claims') insurerClaims(@Req() req: Request) {
+    return this.claims(req, false, 'insurer', (db, ctx) => insurerClaimQueue(db, ctx, req.query));
+  }
+  @Get('insurer/claims/:id') insurerClaim(@Req() req: Request, @Param('id') id: string) {
+    return this.claims(req, false, 'insurer', (db, ctx) =>
+      insurerClaimDetail(db, ctx, this.db.config.key, id),
+    );
+  }
+  @Post('insurer/claims/:id/needs-info') insurerClaimInfo(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.claims(req, true, 'insurer', (db, ctx) =>
+      requestInformation(db, ctx, this.db.config.key, id, body),
+    );
+  }
+  @Post('insurer/claims/:id/decision') insurerClaimDecision(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.claims(req, true, 'insurer', (db, ctx) =>
+      decideClaim(db, ctx, this.db.config.key, id, body),
+    );
+  }
+  @Post('insurer/claims/:id/payout') insurerClaimPayout(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.claims(req, true, 'insurer', (db, ctx) =>
+      moveClaimMoney(db, ctx, this.db.config.key, id, body),
+    );
+  }
+  /**
    * Live alert from the traveller to the desk. Refused while `sos.live_alert` is off (always,
    * in this release): no staffed 24/7 desk monitors alerts. Even with the flag on, nothing is
    * created until the desk, its procedure and a migration lifting the drill-only CHECK on
@@ -532,6 +680,91 @@ class Api {
     if (!flags[rulesFlag]) fail(404, 'NOT_FOUND', 'Not found.');
     assertRuleReader(ctx);
     return this.db.tx(ctx, (db) => activeRules(db, ctx, req.query));
+  }
+  /**
+   * Refund and cancel (ADR-040): 404 while `refund.cancel` is off for the actor (rollout
+   * switch), then a role check per side. RLS and the refund_request_guard trigger repeat the
+   * case, insurer and operations checks. Every money state is a simulator state.
+   */
+  private async refund<T>(
+    req: Request,
+    write: boolean,
+    check: (ctx: Context) => void,
+    run: (db: PoolClient, ctx: Context, flags: FeatureFlags) => Promise<T>,
+  ) {
+    const ctx = await this.auth.context(req, write);
+    const flags = await this.db.tx(ctx, (db) => loadFlags(db, ctx));
+    if (!flags[refundFlag]) fail(404, 'NOT_FOUND', 'Not found.');
+    check(ctx);
+    return this.db.tx(ctx, (db) => run(db, ctx, flags));
+  }
+  @Get('refunds/cases/:id') refundCase(@Req() req: Request, @Param('id') id: string) {
+    return this.refund(req, false, assertRefundRequester, (db, ctx, flags) =>
+      caseRefunds(db, ctx, this.db.config.key, id, !!flags[uploadFlag] && !!this.storage.objects),
+    );
+  }
+  @Post('refunds/cases/:id') refundCreate(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.refund(req, true, assertRefundRequester, (db, ctx, flags) =>
+      createRefund(
+        db,
+        ctx,
+        this.db.config.key,
+        id,
+        body,
+        demoInsurerTenants,
+        !!flags[uploadFlag] && !!this.storage.objects,
+      ),
+    );
+  }
+  @Post('refunds/:id/submit') refundSubmit(@Req() req: Request, @Param('id') id: string) {
+    return this.refund(req, true, assertRefundRequester, (db, ctx) =>
+      submitRefund(db, ctx, this.db.config.key, id),
+    );
+  }
+  @Post('refunds/:id/withdraw') refundWithdraw(@Req() req: Request, @Param('id') id: string) {
+    return this.refund(req, true, assertRefundRequester, (db, ctx) => withdrawRefund(db, ctx, id));
+  }
+  @Get('insurer/refunds') refundQueue(@Req() req: Request) {
+    return this.refund(req, false, assertRefundInsurer, (db, ctx) => insurerRefunds(db, ctx));
+  }
+  @Post('insurer/refunds/:id/decision') refundDecision(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.refund(req, true, assertRefundInsurer, (db, ctx) =>
+      refundDecide(db, ctx, id, body),
+    );
+  }
+  @Get('admin/refunds') refundMoneyList(@Req() req: Request) {
+    return this.refund(
+      req,
+      false,
+      (ctx) => assertConsoleRole(ctx, consoleRoles),
+      async (db) => {
+        await assertOperationsTenant(db);
+        return refundMoneyTrack(db);
+      },
+    );
+  }
+  @Post('admin/refunds/:id/money') refundMoneyStep(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.refund(
+      req,
+      true,
+      (ctx) => assertConsoleRole(ctx, ['finance', 'staff']),
+      async (db, ctx) => {
+        await assertOperationsTenant(db);
+        return refundMoney(db, ctx, id, body);
+      },
+    );
   }
   @Get('health/live') live() {
     return {

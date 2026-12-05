@@ -235,7 +235,24 @@ export async function requestEndorsement(
   if (ctx.role !== 'submitter') fail(403, 'ROLE_DENIED', 'Your role cannot perform this action.');
   uuid.parse(caseId);
   const body = endorsementInput.parse(input);
-  const travellers = body.travellers.map(({ membershipId: _m, ...row }) => row);
+  return proposeEndorsement(db, ctx, key, caseId, body.travellers, body.idempotencyKey);
+}
+
+/**
+ * The endorsement request itself, shared with a partial roster cancellation (ADR-040), which
+ * asks for the paid roster without the cancelled people through this same mechanism.
+ */
+export async function proposeEndorsement(
+  db: PoolClient,
+  ctx: Context,
+  key: string,
+  caseId: string,
+  roster: z.infer<typeof travellerSchema>[],
+  idempotencyKey: string,
+) {
+  if (ctx.role !== 'submitter') fail(403, 'ROLE_DENIED', 'Your role cannot perform this action.');
+  const body = { idempotencyKey };
+  const travellers = roster.map(({ membershipId: _m, ...row }) => row);
   const setHash = insuredHash(travellers);
   const requestHash = contentHash({ caseId, setHash });
   const row = (
