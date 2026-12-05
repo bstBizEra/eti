@@ -5,6 +5,7 @@ import { lazy, Suspense, useEffect, useId, useState, type FormEvent, type ReactN
 import {
   AlertTriangle,
   Globe2,
+  RotateCcw,
   History,
   LogOut,
   PackageSearch,
@@ -40,6 +41,11 @@ const SosDesk = lazy(() => import('./SosDesk').then((m) => ({ default: m.SosDesk
 // when the Rules screen opens. The flag key matches `rulesFlag` in shared/rules.ts.
 const RulesScreen = lazy(() => import('./RulesScreen').then((m) => ({ default: m.RulesScreen })));
 const rulesOn = (me: Me) => me.flags['rules.config'] === true;
+// Refund money track (ADR-040): its own lazy chunk while `refund.cancel` is on.
+const RefundMoney = lazy(() =>
+  import('../refund/RefundMoney').then((m) => ({ default: m.RefundMoney })),
+);
+const refundsOn = (me: Me) => isEnabled(me, 'refund.cancel');
 
 const when = (iso: string) =>
   new Date(iso).toLocaleString('en-GB', {
@@ -87,6 +93,7 @@ export function AdminConsole(props: Props) {
     ...(readsAudit ? [{ id: 'audit', name: t('Console audit'), icon: History }] : []),
     { id: 'products', name: t('Product versions'), icon: PackageSearch },
     ...(rulesOn(me) ? [{ id: 'rules', name: t('Rules'), icon: Scale }] : []),
+    ...(refundsOn(me) ? [{ id: 'refunds', name: t('Refunds'), icon: RotateCcw }] : []),
   ];
   let screen: ReactNode;
   if (route.startsWith('case/')) screen = <CaseView me={me} id={route.slice(5)} />;
@@ -114,6 +121,12 @@ export function AdminConsole(props: Props) {
     screen = (
       <Suspense fallback={<p role="status">{t('Loading…')}</p>}>
         <RulesScreen me={me} />
+      </Suspense>
+    );
+  else if (route === 'refunds' && refundsOn(me))
+    screen = (
+      <Suspense fallback={<p role="status">{t('Loading…')}</p>}>
+        <RefundMoney me={me} />
       </Suspense>
     );
   else screen = <Exceptions me={me} />;

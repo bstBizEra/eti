@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowLeft,
   BadgeCheck,
@@ -23,7 +23,13 @@ import type { CaseDetail, Traveller } from '../shared/contracts';
 import { CountrySelect, ErrorBox, Field, PageHeading } from './components';
 import { api, ApiError, date, destinationLabel, money, type Me } from './lib';
 import { t } from './i18n';
+import { isEnabled } from './flags';
 import './agency.css';
+
+// Refund and cancel (ADR-040): its own lazy chunk, only while `refund.cancel` is on.
+const RefundRequest = lazy(() =>
+  import('./refund/RefundRequest').then((m) => ({ default: m.RefundRequest })),
+);
 
 // ---------------------------------------------------------------------------------------
 // Agency workspace (ADR-035, flag `agency.workspace`). The agency home lists this agency's
@@ -603,6 +609,17 @@ export function AgencyCase({ me, caseId }: { me: Me; caseId: string }) {
                       'A roster change can be asked once the insurer has accepted the case (demonstration).',
                     )}
             </div>
+          )}
+          {isEnabled(me, 'refund.cancel') && (
+            <Suspense
+              fallback={
+                <div className="panel loading" role="status">
+                  {t('Loading…')}
+                </div>
+              }
+            >
+              <RefundRequest me={me} caseId={caseId} variant="agency" />
+            </Suspense>
           )}
         </>
       )}

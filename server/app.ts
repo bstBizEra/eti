@@ -153,7 +153,21 @@ import {
   listRuleVersions,
   submitDraft,
 } from './rules.js';
-import type { Context } from '../shared/contracts.js';
+import { refundFlag } from '../shared/refunds.js';
+import {
+  assertInsurer as assertRefundInsurer,
+  assertRequester as assertRefundRequester,
+  caseRefunds,
+  createRefund,
+  insurerDecide as refundDecide,
+  insurerRefunds,
+  moneyAction as refundMoney,
+  moneyTrack as refundMoneyTrack,
+  submitRefund,
+  withdrawRefund,
+} from './refunds.js';
+import { demoInsurerTenants } from './platform.js';
+import type { Context, FeatureFlags } from '../shared/contracts.js';
 import type { PoolClient } from 'pg';
 
 @Catch()
@@ -515,6 +529,91 @@ class Api {
     if (!flags[rulesFlag]) fail(404, 'NOT_FOUND', 'Not found.');
     assertRuleReader(ctx);
     return this.db.tx(ctx, (db) => activeRules(db, ctx, req.query));
+  }
+  /**
+   * Refund and cancel (ADR-040): 404 while `refund.cancel` is off for the actor (rollout
+   * switch), then a role check per side. RLS and the refund_request_guard trigger repeat the
+   * case, insurer and operations checks. Every money state is a simulator state.
+   */
+  private async refund<T>(
+    req: Request,
+    write: boolean,
+    check: (ctx: Context) => void,
+    run: (db: PoolClient, ctx: Context, flags: FeatureFlags) => Promise<T>,
+  ) {
+    const ctx = await this.auth.context(req, write);
+    const flags = await this.db.tx(ctx, (db) => loadFlags(db, ctx));
+    if (!flags[refundFlag]) fail(404, 'NOT_FOUND', 'Not found.');
+    check(ctx);
+    return this.db.tx(ctx, (db) => run(db, ctx, flags));
+  }
+  @Get('refunds/cases/:id') refundCase(@Req() req: Request, @Param('id') id: string) {
+    return this.refund(req, false, assertRefundRequester, (db, ctx, flags) =>
+      caseRefunds(db, ctx, this.db.config.key, id, !!flags[uploadFlag] && !!this.storage.objects),
+    );
+  }
+  @Post('refunds/cases/:id') refundCreate(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.refund(req, true, assertRefundRequester, (db, ctx, flags) =>
+      createRefund(
+        db,
+        ctx,
+        this.db.config.key,
+        id,
+        body,
+        demoInsurerTenants,
+        !!flags[uploadFlag] && !!this.storage.objects,
+      ),
+    );
+  }
+  @Post('refunds/:id/submit') refundSubmit(@Req() req: Request, @Param('id') id: string) {
+    return this.refund(req, true, assertRefundRequester, (db, ctx) =>
+      submitRefund(db, ctx, this.db.config.key, id),
+    );
+  }
+  @Post('refunds/:id/withdraw') refundWithdraw(@Req() req: Request, @Param('id') id: string) {
+    return this.refund(req, true, assertRefundRequester, (db, ctx) => withdrawRefund(db, ctx, id));
+  }
+  @Get('insurer/refunds') refundQueue(@Req() req: Request) {
+    return this.refund(req, false, assertRefundInsurer, (db, ctx) => insurerRefunds(db, ctx));
+  }
+  @Post('insurer/refunds/:id/decision') refundDecision(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.refund(req, true, assertRefundInsurer, (db, ctx) =>
+      refundDecide(db, ctx, id, body),
+    );
+  }
+  @Get('admin/refunds') refundMoneyList(@Req() req: Request) {
+    return this.refund(
+      req,
+      false,
+      (ctx) => assertConsoleRole(ctx, consoleRoles),
+      async (db) => {
+        await assertOperationsTenant(db);
+        return refundMoneyTrack(db);
+      },
+    );
+  }
+  @Post('admin/refunds/:id/money') refundMoneyStep(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.refund(
+      req,
+      true,
+      (ctx) => assertConsoleRole(ctx, ['finance', 'staff']),
+      async (db, ctx) => {
+        await assertOperationsTenant(db);
+        return refundMoney(db, ctx, id, body);
+      },
+    );
   }
   @Get('health/live') live() {
     return {

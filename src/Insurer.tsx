@@ -1,5 +1,22 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { AlertTriangle, ArrowLeft, Clock, Hospital, ListChecks, Stethoscope } from 'lucide-react';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  Clock,
+  Hospital,
+  ListChecks,
+  RotateCcw,
+  Stethoscope,
+} from 'lucide-react';
 import type {
   InsurerDecision,
   InsurerNetwork,
@@ -11,7 +28,14 @@ import type {
 import { PageHeading, Badge, Field, ErrorBox, useLanguage } from './components';
 import { api, ApiError, money, type Me } from './lib';
 import { t } from './i18n';
+import { isEnabled } from './flags';
 import './insurer.css';
+
+// Refund and cancel (ADR-040): the refund queue is its own lazy chunk, only while
+// `refund.cancel` is on for the insurer.
+const RefundQueue = lazy(() =>
+  import('./refund/RefundQueue').then((m) => ({ default: m.RefundQueue })),
+);
 
 /** The read-only pre-review list: the insurer screen while `insurer.workspace` is off. */
 export function InsurerWorkspace({ tasks }: { tasks: InsurerTask[] }) {
@@ -174,7 +198,8 @@ function SlaLine({ sla, slaMinutes }: { sla: Sla; slaMinutes: number }) {
 }
 
 export function InsurerDesk({ me }: { me: Me }) {
-  const [view, setView] = useState<'queue' | 'network'>('queue');
+  const [view, setView] = useState<'queue' | 'network' | 'refunds'>('queue');
+  const refunds = isEnabled(me, 'refund.cancel');
   return (
     <div className="insurer-desk">
       <PageHeading
@@ -201,8 +226,32 @@ export function InsurerDesk({ me }: { me: Me }) {
         >
           <Hospital size={18} aria-hidden="true" /> {t('Hospital network')}
         </button>
+        {refunds && (
+          <button
+            type="button"
+            className={view === 'refunds' ? 'active' : ''}
+            aria-pressed={view === 'refunds'}
+            onClick={() => setView('refunds')}
+          >
+            <RotateCcw size={18} aria-hidden="true" /> {t('Refunds')}
+          </button>
+        )}
       </div>
-      {view === 'queue' ? <Queue me={me} /> : <Network me={me} />}
+      {view === 'refunds' && refunds ? (
+        <Suspense
+          fallback={
+            <div className="panel loading" role="status">
+              {t('Loading…')}
+            </div>
+          }
+        >
+          <RefundQueue me={me} />
+        </Suspense>
+      ) : view === 'network' ? (
+        <Network me={me} />
+      ) : (
+        <Queue me={me} />
+      )}
     </div>
   );
 }
