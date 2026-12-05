@@ -272,6 +272,12 @@ export function Hospitals({
                     ) : (
                       <span className="facility-tag">{t('No 24-hour emergency listed')}</span>
                     )}
+                    {/* Insurer workspace (ADR-034): only sent while its flag is on. */}
+                    {facility.demoNetworks?.map((name) => (
+                      <span key={name} className="facility-tag network">
+                        {t('In network (demo)')} · {name}
+                      </span>
+                    ))}
                     {distanceKm !== null && (
                       <span className="facility-tag">
                         <MapPin size={14} aria-hidden="true" />{' '}

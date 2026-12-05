@@ -38,6 +38,14 @@ import {
 } from './pilot.js';
 import { listNotifications, markAllRead, markRead, unreadCount } from './notifications.js';
 import { createFacility, listFacilities, updateFacility } from './facilities.js';
+import {
+  decide as insurerDecide,
+  insurerWorkspaceFlag,
+  network as insurerNetwork,
+  requestEndorsement,
+  setNetwork as setInsurerNetwork,
+  workspace as insurerWorkspace,
+} from './insurer.js';
 import { LocalObjectStorage, type ObjectStorage } from './storage.js';
 import {
   UploadRejected,
@@ -406,7 +414,9 @@ class Api {
   // write it (checked here and again by RLS). Not flag-gated: the flag decides the UI only.
   @Get('facilities') async facilities(@Req() req: Request) {
     const ctx = await this.auth.context(req);
-    return this.db.tx(ctx, (db) => listFacilities(db, ctx, req.query));
+    return this.db.tx(ctx, async (db) =>
+      listFacilities(db, ctx, req.query, (await loadFlags(db, ctx))[insurerWorkspaceFlag] === true),
+    );
   }
   @Post('facilities') async addFacility(@Req() req: Request, @Body() body: unknown) {
     const ctx = await this.auth.context(req, true);
@@ -549,6 +559,55 @@ class Api {
   }
   @Get('wallet') async wallet(@Req() req: Request) {
     return this.platform.wallet(await this.auth.context(req));
+  }
+  /**
+   * Insurer workspace (ADR-034): 404 while `insurer.workspace` is off for the actor, so the
+   * read-only task list above stays the only insurer screen. Role checks repeat in
+   * server/insurer.ts and RLS (migration 028). Every decision is synthetic.
+   */
+  private async insurerContext(req: Request, write = false) {
+    const ctx = await this.auth.context(req, write);
+    const flags = await this.db.tx(ctx, (db) => loadFlags(db, ctx));
+    if (!flags[insurerWorkspaceFlag]) fail(404, 'NOT_FOUND', 'Not found.');
+    // Synthetic decisions exist only in the isolated demonstration (ADR-011 guard).
+    if (this.db.config.production || !this.db.config.devLogin)
+      fail(
+        503,
+        'PARTNER_CONTRACT_REQUIRED',
+        'Insurer decisions are available only in the isolated demonstration environment.',
+      );
+    return ctx;
+  }
+  @Get('insurer/workspace') async insurerQueue(@Req() req: Request) {
+    const ctx = await this.insurerContext(req);
+    return this.db.tx(ctx, (db) => insurerWorkspace(db, ctx, this.db.config.insurerSlaMinutes));
+  }
+  @Post('insurer/workspace/decisions') async insurerDecision(
+    @Req() req: Request,
+    @Body() body: unknown,
+  ) {
+    const ctx = await this.insurerContext(req, true);
+    return this.db.tx(ctx, (db) => insurerDecide(db, ctx, body));
+  }
+  @Get('insurer/workspace/network') async insurerNetwork(@Req() req: Request) {
+    const ctx = await this.insurerContext(req);
+    return this.db.tx(ctx, (db) => insurerNetwork(db, ctx));
+  }
+  @Put('insurer/workspace/network/:id') async insurerNetworkMark(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    const ctx = await this.insurerContext(req, true);
+    return this.db.tx(ctx, (db) => setInsurerNetwork(db, ctx, id, body));
+  }
+  @Post('cases/:id/endorsements') async endorsement(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    const ctx = await this.insurerContext(req, true);
+    return this.db.tx(ctx, (db) => requestEndorsement(db, ctx, this.db.config.key, id, body));
   }
   @Get('insurer/tasks') async insurerTasks(@Req() req: Request) {
     return this.platform.insurerTasks(await this.auth.context(req));

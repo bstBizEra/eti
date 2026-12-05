@@ -8,6 +8,8 @@ export type Config = {
   port: number;
   /** Local object storage directory (ADR-023); development and tests only. */
   uploadDir: string;
+  /** Synthetic insurer response target in minutes (ADR-034); demonstration only. */
+  insurerSlaMinutes: number;
 };
 export function loadConfig(): Config {
   const production = process.env.NODE_ENV === 'production';
@@ -52,5 +54,12 @@ export function loadConfig(): Config {
     devLogin: devLogin && !production,
     port: Number(process.env.PORT ?? 4180),
     uploadDir: process.env.UPLOAD_DIR ?? '.local/objects',
+    insurerSlaMinutes: slaMinutes(process.env.INSURER_SLA_MINUTES),
   };
+}
+
+/** 1 minute to 14 days; anything else falls back to the 4-hour demonstration default. */
+function slaMinutes(value: string | undefined) {
+  const minutes = Number(value);
+  return Number.isInteger(minutes) && minutes >= 1 && minutes <= 20160 ? minutes : 240;
 }
