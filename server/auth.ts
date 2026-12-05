@@ -186,7 +186,8 @@ export class Auth {
       const issuer = process.env.OIDC_ISSUER!;
       const user = await this.db.tx(undefined, async (db) => {
         await db.query(
-          'INSERT INTO users(id,issuer,subject,name) VALUES($1,$2,$3,$4) ON CONFLICT(issuer,subject) DO NOTHING',
+          // Sign-in times feed the admin console's pending access list (ADR-051).
+          'INSERT INTO users(id,issuer,subject,name,first_signin_at,last_signin_at) VALUES($1,$2,$3,$4,now(),now()) ON CONFLICT(issuer,subject) DO UPDATE SET last_signin_at=now()',
           [randomUUID(), issuer, claims!.sub, String(claims!.name ?? 'Traveller').slice(0, 160)],
         );
         return (

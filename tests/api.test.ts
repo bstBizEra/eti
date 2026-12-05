@@ -1839,11 +1839,13 @@ test('QA-02 OIDC code and PKCE exchange creates a session without self-provision
       .expect('Location', origin);
     await agent.get('/api/v1/auth/session').expect(200);
     await agent.get('/api/v1/cases').expect(403);
-    const linked = await db.pool.query('SELECT id FROM users WHERE issuer=$1 AND subject=$2', [
-      issuer,
-      subject,
-    ]);
+    const linked = await db.pool.query(
+      'SELECT id,first_signin_at IS NOT NULL AND last_signin_at IS NOT NULL AS stamped FROM users WHERE issuer=$1 AND subject=$2',
+      [issuer, subject],
+    );
     assert.equal(linked.rowCount, 1);
+    // Sign-in times feed the admin console's pending access list (ADR-051).
+    assert.equal(linked.rows[0].stamped, true);
     assert.equal(
       (
         await db.pool.query('SELECT count(*)::int AS n FROM memberships WHERE user_id=$1', [
