@@ -31,6 +31,12 @@ const RefundRequest = lazy(() =>
   import('./refund/RefundRequest').then((m) => ({ default: m.RefundRequest })),
 );
 
+// Finance screens (ADR-044): the agency's own approved commission statements, read-only, in
+// their own lazy chunk while `finance.console` is on.
+const AgencyStatements = lazy(() =>
+  import('./finance/AgencyStatements').then((m) => ({ default: m.AgencyStatements })),
+);
+
 // ---------------------------------------------------------------------------------------
 // Agency workspace (ADR-035, flag `agency.workspace`). The agency home lists this agency's
 // own cases by stage, copies a saved roster into a new group draft, asks the insurer for a
@@ -244,6 +250,11 @@ export function AgencyHome({ me }: { me: Me }) {
         <aside className="agency-side" aria-label={t('Agency status')}>
           {data && <LicenceCard data={data} />}
           {data && <CommissionCard data={data} />}
+          {isEnabled(me, 'finance.console') && (
+            <Suspense fallback={<p role="status">{t('Loading…')}</p>}>
+              <AgencyStatements me={me} />
+            </Suspense>
+          )}
         </aside>
       </div>
     </div>
