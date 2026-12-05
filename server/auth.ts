@@ -4,6 +4,7 @@ import type { Request, Response } from 'express';
 import * as oidc from 'openid-client';
 import { Database } from './database.js';
 import { hash } from './domain.js';
+import { noteActor } from './observability.js';
 import type { Context } from '../shared/contracts.js';
 
 export const fail = (status: number, code: string, message: string): never => {
@@ -94,6 +95,7 @@ export class Auth {
       ? memberships.find((m) => m.tenant_id === selected)
       : memberships[0];
     if (!membership) fail(403, 'NO_MEMBERSHIP', 'No active membership for this workspace.');
+    noteActor(req, membership.role, session.user_id);
     return {
       userId: session.user_id,
       tenantId: membership.tenant_id,

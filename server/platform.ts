@@ -38,6 +38,7 @@ import {
   decodeCursor,
 } from './domain.js';
 import { notify } from './notifications.js';
+import { metrics } from './observability.js';
 import { openPermitAssessment } from './refunds.js';
 import { DemoPaymentSimulator, type PaymentProvider } from './payments.js';
 import type { Integrations } from './integrations.js';
@@ -1801,7 +1802,8 @@ export class Platform {
       .object({ outcome: z.enum(['success', 'failure']) })
       .strict()
       .parse(input);
-    return this.db.tx(ctx, async (db) => {
+    let settled = false;
+    const result = await this.db.tx(ctx, async (db) => {
       const initial = (
         await db.query(
           'SELECT q.case_id,p.snapshot_id FROM payments p JOIN quotes q ON q.id=p.quote_id WHERE p.id=$1',
@@ -1823,9 +1825,18 @@ export class Platform {
       const status = body.outcome === 'success' ? 'SIMULATED_SUCCEEDED' : 'SIMULATED_FAILED';
       if (p.status !== 'PENDING' && p.status !== status)
         fail(409, 'PAYMENT_TERMINAL', 'A terminal payment outcome cannot be overwritten.');
-      if (p.status === 'PENDING') await this.settlePayment(db, ctx, current, p, status);
+      if (p.status === 'PENDING') {
+        await this.settlePayment(db, ctx, current, p, status);
+        settled = true;
+      }
       return { status, synthetic: true, noCoverage: true };
     });
+    // Intent-level outcome (no attempt, so no lag); a repeat of the same outcome is not counted.
+    if (settled)
+      metrics.paymentCallbacks.inc({
+        outcome: body.outcome === 'success' ? 'succeeded' : 'failed',
+      });
+    return result;
   }
   /** The current-version payment with its case, both locked; the actor must be its purchaser. */
   private async lockedPayment(db: PoolClient, ctx: Context, paymentId: string) {
@@ -1867,7 +1878,8 @@ export class Platform {
     this.demo();
     uuid.parse(id);
     const body = z.object({ idempotencyKey: uuid }).strict().parse(input);
-    return this.db.tx(ctx, async (db) => {
+    let created = false;
+    const result = await this.db.tx(ctx, async (db) => {
       const attemptId = await this.command(
         db,
         ctx,
@@ -1936,11 +1948,15 @@ export class Platform {
             ],
           );
           await this.audit(db, ctx, current, 'payment.attempt.started.demo', p.snapshot_id);
+          created = true;
           return aid;
         },
       );
       return this.attemptRow(db, attemptId);
     });
+    // Counted after commit; an idempotent replay returns the first attempt and is not counted.
+    if (created) metrics.paymentAttemptsStarted.inc();
+    return result;
   }
   /** One attempt as its purchaser sees it; a PENDING attempt past expiry reads EXPIRED. */
   async paymentAttempt(ctx: Context, id: string) {
@@ -1973,7 +1989,8 @@ export class Platform {
       .parse(input);
     if (!this.paymentProvider.synthetic)
       fail(409, 'NOT_SIMULATED', 'Only the demonstration provider can be simulated.');
-    return this.db.tx(ctx, async (db) => {
+    let recorded: { outcome: string; lagSeconds: number } | undefined;
+    const result = await this.db.tx(ctx, async (db) => {
       const link = (await db.query('SELECT payment_id FROM payment_attempts WHERE id=$1', [id]))
         .rows[0];
       if (!link) fail(404, 'NOT_FOUND', 'Payment attempt was not found.');
@@ -1985,9 +2002,12 @@ export class Platform {
         )
       ).rows[0];
       const target = { success: 'SUCCEEDED', failure: 'FAILED', expire: 'EXPIRED' }[body.outcome];
-      if (a.status === 'PENDING' && a.effective_status === 'EXPIRED')
+      const lagSeconds = (Date.now() - new Date(a.created_at).getTime()) / 1000;
+      if (a.status === 'PENDING' && a.effective_status === 'EXPIRED') {
         await db.query("UPDATE payment_attempts SET status='EXPIRED' WHERE id=$1", [id]);
-      else if (a.status === 'PENDING') {
+        recorded = { outcome: 'expired', lagSeconds };
+      } else if (a.status === 'PENDING') {
+        recorded = { outcome: target.toLowerCase(), lagSeconds };
         if (target === 'SUCCEEDED' && p.status !== 'PENDING')
           fail(409, 'PAYMENT_TERMINAL', 'This payment already has an outcome.');
         await db.query(
@@ -2017,6 +2037,11 @@ export class Platform {
         );
       return { ...after, noCoverage: true };
     });
+    if (recorded) {
+      metrics.paymentCallbacks.inc({ outcome: recorded.outcome });
+      metrics.paymentCallbackLag.observe({}, recorded.lagSeconds);
+    }
+    return result;
   }
   async bind(ctx: Context, id: string, input: unknown) {
     roles(ctx, ['customer', 'submitter']);

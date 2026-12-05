@@ -43,15 +43,9 @@ export const pilotEventBatch = z
  */
 export class Pseudonymiser {
   private readonly key: Buffer;
-  constructor(dataKeyBase64: string) {
+  constructor(dataKeyBase64: string, label = 'etravel-pilot-analytics-v1') {
     this.key = Buffer.from(
-      hkdfSync(
-        'sha256',
-        Buffer.from(dataKeyBase64, 'base64'),
-        Buffer.alloc(0),
-        'etravel-pilot-analytics-v1',
-        32,
-      ),
+      hkdfSync('sha256', Buffer.from(dataKeyBase64, 'base64'), Buffer.alloc(0), label, 32),
     );
   }
   actor(userId: string) {

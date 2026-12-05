@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { metricsToken } from './observability.js';
 import { loadIntegrationSettings, type IntegrationSettings } from './integrations.js';
 export type Config = {
   databaseUrl: string;
@@ -11,6 +12,8 @@ export type Config = {
   uploadDir: string;
   /** Synthetic insurer response target in minutes (ADR-034); demonstration only. */
   insurerSlaMinutes: number;
+  /** Bearer token for GET /api/v1/metrics (ADR-048); unset or under 32 characters = off. */
+  metricsToken?: string;
   /** External integration modes requested by deployment configuration (ADR-047). */
   integrations: IntegrationSettings;
 };
@@ -60,6 +63,7 @@ export function loadConfig(): Config {
     port: Number(process.env.PORT ?? 4180),
     uploadDir: process.env.UPLOAD_DIR ?? '.local/objects',
     insurerSlaMinutes: slaMinutes(process.env.INSURER_SLA_MINUTES),
+    metricsToken: metricsToken(process.env.METRICS_TOKEN),
     integrations,
   };
 }
