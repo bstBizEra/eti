@@ -14,7 +14,23 @@ const config = loadConfig(),
   source = new URL(config.databaseUrl);
 const disposable =
   process.env.NODE_ENV === 'test' && /^\/etravel_check_\d+_[0-9a-f]+$/.test(source.pathname);
-if (
+// Staging drill (ADR-049): run by an operator against the synthetic-only staging cluster with
+// the migrator identity. Read-only on the source; the copy is a disposable database on the same
+// cluster that is dropped afterwards. Never production: config.production refuses below.
+const staging = process.env.RESTORE_DRILL_TARGET === 'staging';
+if (staging) {
+  if (
+    config.production ||
+    process.env.ETRAVEL_ENVIRONMENT !== 'staging' ||
+    ['127.0.0.1', 'localhost'].includes(source.hostname) ||
+    source.pathname !== '/etravel' ||
+    source.searchParams.get('sslmode') !== 'verify-full' ||
+    !source.searchParams.get('sslrootcert')
+  )
+    throw new Error(
+      'Staging restore drill requires ETRAVEL_ENVIRONMENT=staging, NODE_ENV other than production and a DATABASE_URL for the etravel database with sslmode=verify-full and sslrootcert.',
+    );
+} else if (
   config.production ||
   source.hostname !== '127.0.0.1' ||
   (!disposable && (source.port !== '55438' || source.pathname !== '/etravel'))
@@ -37,7 +53,8 @@ if (!/^etravel_restore_\d+_[0-9a-f]{8}$/.test(name))
 const target = new URL(source);
 target.pathname = '/' + name;
 const adminUrl = new URL(source);
-adminUrl.pathname = '/postgres';
+// Managed clusters (DigitalOcean) expose `defaultdb` as the maintenance database.
+adminUrl.pathname = staging ? '/defaultdb' : '/postgres';
 const bin =
   process.env.PG_BIN ??
   (process.platform === 'win32' ? 'C:\\laragon\\bin\\postgresql\\postgresql-17.10\\bin' : '');
@@ -53,7 +70,17 @@ const command = (tool: string, args: string[]) =>
     {
       stdio: 'pipe',
       windowsHide: true,
-      env: { ...process.env, PGPASSWORD: decodeURIComponent(source.password) },
+      env: {
+        ...process.env,
+        PGPASSWORD: decodeURIComponent(source.password),
+        // pg_dump/pg_restore get host, port and user as arguments; carry the URL's TLS policy.
+        ...(source.searchParams.get('sslmode')
+          ? { PGSSLMODE: source.searchParams.get('sslmode')! }
+          : {}),
+        ...(source.searchParams.get('sslrootcert')
+          ? { PGSSLROOTCERT: source.searchParams.get('sslrootcert')! }
+          : {}),
+      },
     },
   );
 const admin = new pg.Pool({ connectionString: adminUrl.href });
@@ -267,5 +294,5 @@ if (observedHeldSession === false)
   throw new Error('Test target session was not observed during cleanup.');
 if (completedTables !== undefined)
   console.log(
-    `PASS: isolated restore matched ${completedTables} tables, retained the non-bypass runtime role and decrypted ${checkedEncryptedPayloads} payload${checkedEncryptedPayloads === 1 ? '' : 's'}${disposable ? ' including an owner-scoped synthetic case with denied foreign-owner and foreign-tenant reads' : ''}.`,
+    `PASS: ${staging ? 'staging' : 'isolated'} restore matched ${completedTables} tables, retained the non-bypass runtime role and decrypted ${checkedEncryptedPayloads} payload${checkedEncryptedPayloads === 1 ? '' : 's'}${disposable ? ' including an owner-scoped synthetic case with denied foreign-owner and foreign-tenant reads' : ''}.`,
   );
