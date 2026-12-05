@@ -10,10 +10,15 @@ export const auditLabel = (action: string) => {
       const code = part.toUpperCase();
       const known = label(code);
       if (known !== code.replaceAll('_', ' ').toLowerCase()) return known;
-      return part
-        .replaceAll('_', ' ')
-        .replace(/\bdemo\b/g, 'demonstration')
-        .replace(/^teletour$/i, 'TeleTour');
+      return (
+        part
+          .replaceAll('_', ' ')
+          .replace(/\bdemo\b/g, 'demonstration')
+          .replace(/^teletour$/i, 'TeleTour')
+          // Admin console actions (ADR-033).
+          .replace(/^pii$/, 'personal data')
+          .replace(/^role (staff|finance)$/, 'role set to $1')
+      );
     })
     .join(' · ');
   return text.charAt(0).toUpperCase() + text.slice(1);

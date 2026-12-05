@@ -222,11 +222,14 @@ try {
         [randomUUID(), user, tenant, scope, code, label, version],
       );
     }
-    // eTravel operations accounts (roles from migration 014): the only roles that may write
-    // the hospital directory (ADR-029). They hold no case access.
+    // eTravel operations accounts (roles from migration 014): admin and staff are the only roles
+    // that may write the hospital directory (ADR-029). They hold no case access.
     for (const [user, role, display] of [
       ['00000000-0000-4000-8000-000000002901', 'admin', 'Anousone · eTravel admin'],
       ['00000000-0000-4000-8000-000000002902', 'staff', 'Souk · eTravel staff'],
+      // Admin console (ADR-033): a second admin for four-eyes approval and a finance member.
+      ['00000000-0000-4000-8000-000000002903', 'admin', 'Chanthala · second eTravel admin'],
+      ['00000000-0000-4000-8000-000000002904', 'finance', 'Vanh · eTravel finance'],
     ]) {
       await client.query(
         "INSERT INTO users(id,issuer,subject,name) VALUES($1,'local-development',$2,$3) ON CONFLICT DO NOTHING",
