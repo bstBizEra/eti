@@ -19,6 +19,8 @@ npm run release -- disable --ring 5 --all --operator <name> --reason "<why>" --a
 
 **Manifest version 2.** Ring 0 also needs `hosting-contract` (ADR-002) and `identity-broker` (ADR-016, staff MFA); ring 2 also needs `lao-wording` and `sms-gateway` (ADR-025) and now includes `traveller.public-verify`. The pilot has two stages. Stage 2a is a no-coverage trial: ring 2 flags on for a consenting cohort of up to 50 travellers while every integration stays `synthetic` or `off`. Stage 2b (real policies) switches on no new flag; it is gated by the ADR-047 live switches, each needing a signed contract reference and a reviewed live adapter (`payment.collect`, `payment.refund`, `insurer.bind`), on top of the Ministry of Finance and insurer terms.
 
+**Staging waiver (manifest version 3).** `kill-switch-rehearsal` has `"waivedIn": ["staging"]`. It cannot be rehearsed before something is on, so on staging only (`NODE_ENV=production`, `ETRAVEL_ENVIRONMENT=staging`, `--i-understand-production --environment staging`) a ring 1 enable skips that one gate. Rehearse there, record the evidence, then mark the gate met before any production enable. No other environment can be named in `waivedIn`.
+
 **Audit.** With `--apply`, `--operator` and `--reason` are required, and every rule written inserts a `feature_flag_changes` row (before/after, ring, manifest version, operator, reason, environment, run id) in the same transaction. Unchanged rules, dry runs and refusals write nothing. The table is append-only (no UPDATE, DELETE or TRUNCATE) and invisible to the runtime role. Rules changed by hand in SQL bypass gates and audit: do not.
 
 ### Release readiness: visible is not live — 5 December 2026
