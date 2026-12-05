@@ -1,0 +1,261 @@
+{
+  "version": 1,
+  "description": "eTravel ringed rollout (ADR-046). A flag may be switched on only when every gate of its ring and of all lower rings is met with evidence. Mark a gate met only in a reviewed pull request that sets status to met and links the evidence. Disabling is never gated.",
+  "rings": [
+    {
+      "ring": 0,
+      "name": "Platform baseline",
+      "scope": "tenant",
+      "flags": [],
+      "gates": [
+        {
+          "id": "environment-contract",
+          "description": "Verified environment contract for the target deployment: ETRAVEL_ENVIRONMENT, operations identity, runtime role without rule or audit write grants.",
+          "owner": "Engineering lead",
+          "status": "open",
+          "evidence": null
+        },
+        {
+          "id": "hosted-ci-green",
+          "description": "Hosted Verify eTravel run passes on the exact release commit (migrations, checks, build, restore, audit, browser).",
+          "owner": "Engineering lead",
+          "status": "open",
+          "evidence": null
+        },
+        {
+          "id": "restore-drill",
+          "description": "Backup and restore exercised on the target environment before the first production change.",
+          "owner": "Operations lead",
+          "status": "open",
+          "evidence": null
+        },
+        {
+          "id": "kill-switch-rehearsal",
+          "description": "Ring disable (--all --apply) rehearsed on staging, effect confirmed at next /me load, change rows present in feature_flag_changes.",
+          "owner": "Operations lead",
+          "status": "open",
+          "evidence": null
+        },
+        {
+          "id": "monitoring",
+          "description": "Alerting and dashboards for the target environment are live with a named on-call (ADR-048).",
+          "owner": "Operations lead",
+          "status": "open",
+          "evidence": null
+        }
+      ]
+    },
+    {
+      "ring": 1,
+      "name": "Staff dogfood",
+      "scope": "role",
+      "roles": ["staff", "admin", "finance"],
+      "flags": ["admin.console", "rules.config", "ui.notifications"],
+      "gates": [
+        {
+          "id": "dogfood-plan",
+          "description": "Named operations staff, duration and exit criteria for the dogfood are written down.",
+          "owner": "Product owner",
+          "status": "open",
+          "evidence": null
+        },
+        {
+          "id": "admin-audit-review",
+          "description": "Admin console audit trail (admin_audit_events) reviewed on staging for the dogfood actions.",
+          "owner": "Engineering lead",
+          "status": "open",
+          "evidence": null
+        },
+        {
+          "id": "rules-change-control",
+          "description": "Rules configuration change control (who drafts, who approves, rollback) agreed for the dogfood period.",
+          "owner": "Product owner",
+          "status": "open",
+          "evidence": null
+        },
+        {
+          "id": "notification-copy",
+          "description": "Notification wording reviewed in Lao and English, including the synthetic/demonstration notice.",
+          "owner": "Product owner",
+          "status": "open",
+          "evidence": null
+        }
+      ]
+    },
+    {
+      "ring": 2,
+      "name": "Traveller pilot",
+      "scope": "tenant",
+      "flags": ["traveller.app", "traveller.signin", "pilot.analytics", "platform.uploads"],
+      "gates": [
+        {
+          "id": "pilot-exit-criteria",
+          "description": "Phase 1 pilot readiness checks in docs/ENGINEERING.md measured with date, commit and evidence path.",
+          "owner": "Product owner",
+          "status": "open",
+          "evidence": null
+        },
+        {
+          "id": "analytics-retention",
+          "description": "Pilot analytics retention decided (ADR-008) and the purge schedule assigned.",
+          "owner": "Data protection owner",
+          "status": "open",
+          "evidence": null
+        },
+        {
+          "id": "signin-contract",
+          "description": "Traveller sign-in provider and account recovery contract verified for the target environment.",
+          "owner": "Engineering lead",
+          "status": "open",
+          "evidence": null
+        },
+        {
+          "id": "upload-storage",
+          "description": "Upload storage location, retention and scanning approved for identity documents.",
+          "owner": "Data protection owner",
+          "status": "open",
+          "evidence": null
+        },
+        {
+          "id": "synthetic-disclosure",
+          "description": "Traveller-facing notice that the pilot gives no real coverage or payment approved.",
+          "owner": "Product owner",
+          "status": "open",
+          "evidence": null
+        },
+        {
+          "id": "cohort-consent",
+          "description": "Pilot cohort list and participant consent recorded outside the repository.",
+          "owner": "Product owner",
+          "status": "open",
+          "evidence": null
+        }
+      ]
+    },
+    {
+      "ring": 3,
+      "name": "Partner portals",
+      "scope": "tenant",
+      "flags": [
+        "agency.workspace",
+        "insurer.workspace",
+        "teletour.v2",
+        "portal.border",
+        "portal.hospital"
+      ],
+      "gates": [
+        {
+          "id": "partner-agreements",
+          "description": "Written participation and data-sharing agreements with each partner tenant in the cohort.",
+          "owner": "Product owner",
+          "status": "open",
+          "evidence": null
+        },
+        {
+          "id": "ministry-review-order",
+          "description": "Ministry review order and SLAs for TeleTour decided (ADR-004).",
+          "owner": "Product owner",
+          "status": "open",
+          "evidence": null
+        },
+        {
+          "id": "partner-uat",
+          "description": "Partner user acceptance on staging signed off per portal.",
+          "owner": "Product owner",
+          "status": "open",
+          "evidence": null
+        },
+        {
+          "id": "partner-access-review",
+          "description": "Partner memberships and roles in the cohort reviewed for least privilege.",
+          "owner": "Engineering lead",
+          "status": "open",
+          "evidence": null
+        }
+      ]
+    },
+    {
+      "ring": 4,
+      "name": "Money",
+      "scope": "tenant",
+      "flags": ["refund.cancel", "claims", "finance.console", "support.desk"],
+      "gates": [
+        {
+          "id": "payment-contract",
+          "description": "Verified payment provider contract and settlement evidence path; synthetic money tracks replaced or explicitly accepted.",
+          "owner": "Product owner",
+          "status": "open",
+          "evidence": null
+        },
+        {
+          "id": "insurer-authority",
+          "description": "Insurer bind and claims authority evidenced for each participating insurer.",
+          "owner": "Product owner",
+          "status": "open",
+          "evidence": null
+        },
+        {
+          "id": "finance-reconciliation",
+          "description": "Finance reconciliation and two-person approval rehearsed on staging.",
+          "owner": "Product owner",
+          "status": "open",
+          "evidence": null
+        },
+        {
+          "id": "complaints-process",
+          "description": "Complaints and dispute handling process and owners agreed.",
+          "owner": "Product owner",
+          "status": "open",
+          "evidence": null
+        }
+      ]
+    },
+    {
+      "ring": 5,
+      "name": "Care",
+      "scope": "tenant",
+      "flags": ["gop", "sos.desk", "sos.live_alert"],
+      "gates": [
+        {
+          "id": "hospital-gop-agreement",
+          "description": "Guarantee of payment agreement with each participating hospital and insurer.",
+          "owner": "Product owner",
+          "status": "open",
+          "evidence": null
+        },
+        {
+          "id": "assistance-desk",
+          "description": "Staffed 24/7 assistance desk with escalation contacts verified.",
+          "owner": "Operations lead",
+          "status": "open",
+          "evidence": null
+        },
+        {
+          "id": "clinical-governance",
+          "description": "Clinical governance and medical data handling approved.",
+          "owner": "Data protection owner",
+          "status": "open",
+          "evidence": null
+        },
+        {
+          "id": "live-drill",
+          "description": "End-to-end live SOS alert drill on the target environment with the assistance desk, results recorded.",
+          "owner": "Operations lead",
+          "status": "open",
+          "evidence": null,
+          "flags": ["sos.live_alert"]
+        }
+      ]
+    }
+  ],
+  "outsideRings": [
+    {
+      "flag": "ui.portal-accent-band",
+      "reason": "Visual option awaiting design sign-off; not part of the release plan rings."
+    },
+    {
+      "flag": "traveller.public-verify",
+      "reason": "Not assigned to a ring by the release plan; ring placement PENDING the product owner."
+    }
+  ]
+}
