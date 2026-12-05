@@ -149,7 +149,8 @@ export function TourEditor({
     } else if (reviewed.current) entryInput.current?.focus();
   }, [reviewing]);
   const editable =
-    me.role === 'submitter' && (!tour || ['RETURNED', 'REJECTED'].includes(tour.status));
+    me.role === 'submitter' &&
+    (!tour || ['RETURNED', 'REJECTED'].includes(tour.status) || detail.tourNeedsResubmission);
   function generateDays() {
     const days: Application['itinerary'] = [];
     for (
@@ -208,6 +209,13 @@ export function TourEditor({
             </p>
           );
         })}
+      {detail.tourNeedsResubmission && (
+        <p className="notice" role="status">
+          {t(
+            'The roster changed after this TeleTour version was reviewed. Its review no longer applies: submit a new version for Tourism and Public Security review.',
+          )}
+        </p>
+      )}
       {me.role === 'preparer' && (
         <p>{t('Only a submitter in this workspace can submit a TeleTour version.')}</p>
       )}

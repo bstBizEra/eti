@@ -46,6 +46,14 @@ import {
   setNetwork as setInsurerNetwork,
   workspace as insurerWorkspace,
 } from './insurer.js';
+import {
+  agencyWorkspaceFlag,
+  applyEndorsement,
+  endorsements as agencyEndorsements,
+  parseRoster,
+  rosterSource,
+  workspace as agencyWorkspace,
+} from './agency.js';
 import { LocalObjectStorage, type ObjectStorage } from './storage.js';
 import {
   UploadRejected,
@@ -718,6 +726,70 @@ class Api {
   ) {
     const ctx = await this.insurerContext(req, true);
     return this.db.tx(ctx, (db) => requestEndorsement(db, ctx, this.db.config.key, id, body));
+  }
+  /**
+   * Agency workspace (ADR-035): 404 while `agency.workspace` is off for the actor, so the
+   * travel desk stays the only agency screen. Role checks repeat in server/agency.ts and
+   * RLS (migration 029). Every stage, decision and figure is synthetic.
+   */
+  private async agencyContext(req: Request, write = false) {
+    const ctx = await this.auth.context(req, write);
+    const flags = await this.db.tx(ctx, (db) => loadFlags(db, ctx));
+    if (!flags[agencyWorkspaceFlag]) fail(404, 'NOT_FOUND', 'Not found.');
+    if (this.db.config.production || !this.db.config.devLogin)
+      fail(
+        503,
+        'PARTNER_CONTRACT_REQUIRED',
+        'The agency workspace is available only in the isolated demonstration environment.',
+      );
+    return ctx;
+  }
+  @Get('agency/workspace') async agencyHome(@Req() req: Request) {
+    const ctx = await this.agencyContext(req);
+    return this.db.tx(ctx, (db) => agencyWorkspace(db, ctx, this.db.config.key, req.query));
+  }
+  @Get('agency/cases/:id/endorsements') async agencyChanges(
+    @Req() req: Request,
+    @Param('id') id: string,
+  ) {
+    const ctx = await this.agencyContext(req);
+    return this.db.tx(ctx, (db) => agencyEndorsements(db, ctx, this.db.config.key, id));
+  }
+  @Post('agency/cases/:id/endorsements') async agencyChange(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    const ctx = await this.agencyContext(req, true);
+    return this.db.tx(ctx, (db) => requestEndorsement(db, ctx, this.db.config.key, id, body));
+  }
+  @Post('agency/endorsements/:id/apply') async agencyApply(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    const ctx = await this.agencyContext(req, true);
+    return this.db.tx(ctx, (db) =>
+      applyEndorsement(
+        db,
+        ctx,
+        this.db.config.key,
+        (previous, incoming) => this.platform.groupTravellers(previous, incoming),
+        id,
+        body,
+      ),
+    );
+  }
+  @Post('agency/cases') async agencyCopy(@Req() req: Request, @Body() body: unknown) {
+    const ctx = await this.agencyContext(req, true);
+    const { application } = await this.db.tx(ctx, (db) =>
+      rosterSource(db, ctx, this.db.config.key, body),
+    );
+    return this.platform.create(ctx, application);
+  }
+  @Post('agency/manifest') async agencyManifest(@Req() req: Request, @Body() body: unknown) {
+    const ctx = await this.agencyContext(req, true);
+    return parseRoster(ctx, body);
   }
   @Get('insurer/tasks') async insurerTasks(@Req() req: Request) {
     return this.platform.insurerTasks(await this.auth.context(req));

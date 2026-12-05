@@ -187,6 +187,11 @@ export type CaseDetail = CaseSummary & {
   bind: { status: string } | null;
   provisional: { status: string; createdAt: string } | null;
   insurerTask: { status: string } | null;
+  /**
+   * An applied endorsement (ADR-035) changed the roster after the latest TeleTour version,
+   * so that approval no longer applies and a new TeleTour version needs review.
+   */
+  tourNeedsResubmission: boolean;
   /** First page of the audit trail; GET /cases/:id/audit continues from auditNextCursor. */
   audit: AuditEvent[];
   auditNextCursor: string | null;

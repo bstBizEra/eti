@@ -1638,4 +1638,110 @@ export const LO: Record<string, string> = {
   'This QR belongs to a trip whose last day has passed.':
     'QR ນີ້ເປັນຂອງການເດີນທາງທີ່ມື້ສຸດທ້າຍຜ່ານໄປແລ້ວ.',
   'Hospital visit notice recorded (demonstration)': 'ບັນທຶກແຈ້ງການມາໂຮງໝໍແລ້ວ (ສາທິດ)',
+
+  // Phase 2 step 3: agency workspace (ADR-035). DRAFT Lao, pending review by a Lao speaker.
+  'Awaiting payment': 'ລໍຖ້າການຊຳລະ',
+  'Paid (demo)': 'ຊຳລະແລ້ວ (ສາທິດ)',
+  'Insurer decision (demo)': 'ການຕັດສິນຂອງບໍລິສັດປະກັນໄພ (ສາທິດ)',
+  'Roster editable': 'ລາຍຊື່ແກ້ໄຂໄດ້',
+  'Roster locked with the submitted version': 'ລາຍຊື່ຖືກລັອກກັບສະບັບທີ່ສົ່ງແລ້ວ',
+  'Roster change awaiting the insurer': 'ການປ່ຽນລາຍຊື່ລໍຖ້າບໍລິສັດປະກັນໄພ',
+  'Roster change accepted (demo) · ready to apply': 'ການປ່ຽນລາຍຊື່ຖືກຮັບ (ສາທິດ) · ພ້ອມນຳໃຊ້',
+  'Roster changed · new TeleTour review needed': 'ລາຍຊື່ປ່ຽນແລ້ວ · ຕ້ອງກວດ TeleTour ໃໝ່',
+  Applied: 'ນຳໃຊ້ແລ້ວ',
+  'Demonstration only.': 'ສາທິດເທົ່ານັ້ນ.',
+  'Stages, insurer answers and commission figures are synthetic. Nothing here is cover, ministry approval, licence verification or a payment.':
+    'ຂັ້ນຕອນ, ຄຳຕອບຂອງບໍລິສັດປະກັນໄພ ແລະ ຕົວເລກຄ່ານາຍໜ້າແມ່ນຂໍ້ມູນຈຳລອງ. ບໍ່ມີສິ່ງໃດຢູ່ນີ້ເປັນການຄຸ້ມຄອງ, ການອະນຸມັດຈາກກະຊວງ, ການຢືນຢັນໃບອະນຸຍາດ ຫຼື ການຊຳລະເງິນ.',
+  'AGENCY WORKSPACE · DEMONSTRATION': 'ພື້ນທີ່ວຽກຂອງບໍລິສັດທ່ອງທ່ຽວ · ສາທິດ',
+  'Agency home': 'ໜ້າຫຼັກບໍລິສັດທ່ອງທ່ຽວ',
+  "Your agency's own trips by stage, group rosters and roster changes. Synthetic data only.":
+    'ການເດີນທາງຂອງບໍລິສັດທ່ານຕາມຂັ້ນຕອນ, ລາຍຊື່ກຸ່ມ ແລະ ການປ່ຽນລາຍຊື່. ຂໍ້ມູນຈຳລອງເທົ່ານັ້ນ.',
+  'Quick links': 'ລິ້ງດ່ວນ',
+  'Start a group from a manifest': 'ເລີ່ມກຸ່ມຈາກລາຍຊື່ຜູ້ໂດຍສານ',
+  'Cases by stage': 'ກໍລະນີຕາມຂັ້ນຕອນ',
+  'Filter by stage': 'ກັ່ນຕອງຕາມຂັ້ນຕອນ',
+  'All cases': 'ກໍລະນີທັງໝົດ',
+  'Your cases': 'ກໍລະນີຂອງທ່ານ',
+  'Loading agency cases…': 'ກຳລັງໂຫຼດກໍລະນີ…',
+  'Agency status': 'ສະຖານະບໍລິສັດທ່ອງທ່ຽວ',
+  'roster version': 'ສະບັບລາຍຊື່',
+  'Roster changes': 'ການປ່ຽນລາຍຊື່',
+  'Copy roster': 'ສຳເນົາລາຍຊື່',
+  'New group trip from the roster of {reference}': 'ການເດີນທາງກຸ່ມໃໝ່ຈາກລາຍຊື່ຂອງ {reference}',
+  'The {count} travellers are copied into a new draft with new dates. Add the itinerary and licences before you submit.':
+    'ຜູ້ເດີນທາງ {count} ຄົນຖືກສຳເນົາໄປຮ່າງໃໝ່ພ້ອມວັນທີໃໝ່. ເພີ່ມແຜນການເດີນທາງ ແລະ ໃບອະນຸຍາດກ່ອນສົ່ງ.',
+  'Create draft': 'ສ້າງຮ່າງ',
+  'Agency licence': 'ໃບອະນຸຍາດບໍລິສັດທ່ອງທ່ຽວ',
+  'No licence recorded': 'ບໍ່ມີໃບອະນຸຍາດທີ່ບັນທຶກ',
+  'Uploaded · not verified': 'ອັບໂຫຼດແລ້ວ · ຍັງບໍ່ໄດ້ຢືນຢັນ',
+  'Recorded · not verified': 'ບັນທຶກແລ້ວ · ຍັງບໍ່ໄດ້ຢືນຢັນ',
+  'Company licence ending': 'ໃບອະນຸຍາດບໍລິສັດລົງທ້າຍດ້ວຍ',
+  expires: 'ໝົດອາຍຸ',
+  'Licence files uploaded': 'ໄຟລ໌ໃບອະນຸຍາດທີ່ອັບໂຫຼດ',
+  'An uploaded or typed licence is not ministry verification. The verification source is not decided yet (ADR-005).':
+    'ໃບອະນຸຍາດທີ່ອັບໂຫຼດ ຫຼື ພິມໃສ່ບໍ່ແມ່ນການຢືນຢັນຈາກກະຊວງ. ແຫຼ່ງການຢືນຢັນຍັງບໍ່ໄດ້ຕັດສິນ (ADR-005).',
+  'Commission estimate': 'ການຄາດຄະເນຄ່ານາຍໜ້າ',
+  'Demonstration · no money moves · rates PENDING': 'ສາທິດ · ບໍ່ມີການໂອນເງິນ · ອັດຕາລໍຖ້າຕັດສິນ',
+  'Placeholder rate {rate}% of each paid demonstration premium. No payout is made.':
+    'ອັດຕາຊົ່ວຄາວ {rate}% ຂອງຄ່າທຳນຽມສາທິດທີ່ຊຳລະແລ້ວ. ບໍ່ມີການຈ່າຍເງິນ.',
+  'Commission estimate per paid case': 'ການຄາດຄະເນຄ່ານາຍໜ້າຕໍ່ກໍລະນີທີ່ຊຳລະແລ້ວ',
+  Estimate: 'ຄາດຄະເນ',
+  'Estimated total': 'ລວມຄາດຄະເນ',
+  'No paid demonstration cases yet.': 'ຍັງບໍ່ມີກໍລະນີສາທິດທີ່ຊຳລະແລ້ວ.',
+  'GROUP TRIP': 'ການເດີນທາງກຸ່ມ',
+  'Ask the insurer to endorse a changed roster, follow the answer and apply an accepted change as a new case version.':
+    'ຂໍໃຫ້ບໍລິສັດປະກັນໄພຮັບຮອງລາຍຊື່ທີ່ປ່ຽນ, ຕິດຕາມຄຳຕອບ ແລະ ນຳໃຊ້ການປ່ຽນທີ່ຖືກຮັບເປັນສະບັບໃໝ່ຂອງກໍລະນີ.',
+  'Next steps for the new version': 'ຂັ້ນຕອນຕໍ່ໄປສຳລັບສະບັບໃໝ່',
+  'Submit a new TeleTour version for Tourism and Public Security review. The earlier approval does not apply to the changed roster.':
+    'ສົ່ງ TeleTour ສະບັບໃໝ່ໃຫ້ທ່ອງທ່ຽວ ແລະ ປ້ອງກັນຄວາມສະຫງົບກວດ. ການອະນຸມັດກ່ອນໜ້າບໍ່ໃຊ້ກັບລາຍຊື່ທີ່ປ່ຽນ.',
+  'Then request a new demonstration quote. The earlier payment stays with the earlier version; premium adjustment rules are PENDING.':
+    'ຈາກນັ້ນຂໍໃບສະເໜີລາຄາສາທິດໃໝ່. ການຊຳລະກ່ອນໜ້າຢູ່ກັບສະບັບກ່ອນ; ກົດການປັບຄ່າທຳນຽມລໍຖ້າຕັດສິນ.',
+  'Loading roster changes…': 'ກຳລັງໂຫຼດການປ່ຽນລາຍຊື່…',
+  'Current roster': 'ລາຍຊື່ປັດຈຸບັນ',
+  'Case version': 'ສະບັບກໍລະນີ',
+  'This roster was changed by an applied endorsement. Submit a new TeleTour version for review before a new demonstration quote.':
+    'ລາຍຊື່ນີ້ຖືກປ່ຽນໂດຍການຮັບຮອງທີ່ນຳໃຊ້ແລ້ວ. ສົ່ງ TeleTour ສະບັບໃໝ່ເພື່ອກວດກ່ອນຂໍໃບສະເໜີລາຄາສາທິດໃໝ່.',
+  document: 'ເອກະສານ',
+  'Change requests': 'ຄຳຮ້ອງຂໍປ່ຽນ',
+  'Change applied (demonstration) as case version {n}. No cover is bound and no policy is issued.':
+    'ນຳໃຊ້ການປ່ຽນແລ້ວ (ສາທິດ) ເປັນສະບັບກໍລະນີ {n}. ບໍ່ມີການຄຸ້ມຄອງ ແລະ ບໍ່ມີສັນຍາປະກັນໄພຖືກອອກ.',
+  'No roster change has been requested.': 'ຍັງບໍ່ມີຄຳຮ້ອງຂໍປ່ຽນລາຍຊື່.',
+  'Change sent to the insurer (demonstration).': 'ສົ່ງການປ່ຽນໄປຫາບໍລິສັດປະກັນໄພແລ້ວ (ສາທິດ).',
+  'Only a submitter in this agency can ask for or apply a roster change.':
+    'ສະເພາະຜູ້ສົ່ງຂອງບໍລິສັດນີ້ເທົ່ານັ້ນທີ່ຂໍ ຫຼື ນຳໃຊ້ການປ່ຽນລາຍຊື່ໄດ້.',
+  'A roster change can be asked only for a paid group version with an insurer task.':
+    'ຂໍປ່ຽນລາຍຊື່ໄດ້ສະເພາະສະບັບກຸ່ມທີ່ຊຳລະແລ້ວ ແລະ ມີວຽກຂອງບໍລິສັດປະກັນໄພ.',
+  'A roster change can be asked once the insurer has accepted the case (demonstration).':
+    'ຂໍປ່ຽນລາຍຊື່ໄດ້ຫຼັງຈາກບໍລິສັດປະກັນໄພຮັບກໍລະນີແລ້ວ (ສາທິດ).',
+  'Change version {n}': 'ການປ່ຽນສະບັບ {n}',
+  sent: 'ສົ່ງເມື່ອ',
+  Added: 'ເພີ່ມ',
+  Removed: 'ເອົາອອກ',
+  "Insurer's reason": 'ເຫດຜົນຂອງບໍລິສັດປະກັນໄພ',
+  'A newer request replaced this one before a decision.': 'ຄຳຮ້ອງໃໝ່ກວ່າໄດ້ແທນອັນນີ້ກ່ອນການຕັດສິນ.',
+  'Check before you apply': 'ກວດກ່ອນນຳໃຊ້',
+  'This makes the accepted roster the case roster as a new, immutable case version {n}. The earlier quote, payment, insurer bind and TeleTour approval stay with the earlier version and are not reused.':
+    'ການນີ້ເຮັດໃຫ້ລາຍຊື່ທີ່ຖືກຮັບເປັນລາຍຊື່ຂອງກໍລະນີ ໃນສະບັບໃໝ່ທີ່ປ່ຽນແປງບໍ່ໄດ້ {n}. ໃບສະເໜີລາຄາ, ການຊຳລະ, ການຮັບປະກັນ ແລະ ການອະນຸມັດ TeleTour ກ່ອນໜ້າຢູ່ກັບສະບັບກ່ອນ ແລະ ບໍ່ຖືກນຳໃຊ້ຄືນ.',
+  'Applying…': 'ກຳລັງນຳໃຊ້…',
+  'Apply as new version': 'ນຳໃຊ້ເປັນສະບັບໃໝ່',
+  'Apply accepted change': 'ນຳໃຊ້ການປ່ຽນທີ່ຖືກຮັບ',
+  '{rows} rows added · {errors} rows with errors': 'ເພີ່ມ {rows} ແຖວ · {errors} ແຖວມີຂໍ້ຜິດພາດ',
+  'Ask for a roster change': 'ຂໍປ່ຽນລາຍຊື່',
+  'The insurer sees counts and a hash, not names. A new request replaces an undecided older one.':
+    'ບໍລິສັດປະກັນໄພເຫັນຈຳນວນ ແລະ ລະຫັດກວດສອບ, ບໍ່ເຫັນຊື່. ຄຳຮ້ອງໃໝ່ຈະແທນຄຳຮ້ອງເກົ່າທີ່ຍັງບໍ່ຕັດສິນ.',
+  'Keep on the roster': 'ເກັບໄວ້ໃນລາຍຊື່',
+  'Travellers to add': 'ຜູ້ເດີນທາງທີ່ຈະເພີ່ມ',
+  Remove: 'ເອົາອອກ',
+  'Add a traveller': 'ເພີ່ມຜູ້ເດີນທາງ',
+  'Birth date': 'ວັນເກີດ',
+  'Add to the proposed roster': 'ເພີ່ມໃສ່ລາຍຊື່ທີ່ສະເໜີ',
+  'Add travellers from a CSV manifest': 'ເພີ່ມຜູ້ເດີນທາງຈາກລາຍຊື່ CSV',
+  'Manifest CSV': 'ລາຍຊື່ CSV',
+  'Columns: name, nationality, birthDate, documentNumber. Nothing is saved until you send.':
+    'ຖັນ: name, nationality, birthDate, documentNumber. ບໍ່ມີຫຍັງຖືກບັນທຶກຈົນກວ່າທ່ານຈະສົ່ງ.',
+  'Read manifest': 'ອ່ານລາຍຊື່',
+  'Proposed roster: {to} travellers (now {from})': 'ລາຍຊື່ທີ່ສະເໜີ: {to} ຄົນ (ປັດຈຸບັນ {from})',
+  'Send change to the insurer': 'ສົ່ງການປ່ຽນໄປຫາບໍລິສັດປະກັນໄພ',
+  'The roster changed after this TeleTour version was reviewed. Its review no longer applies: submit a new version for Tourism and Public Security review.':
+    'ລາຍຊື່ປ່ຽນຫຼັງຈາກ TeleTour ສະບັບນີ້ຖືກກວດແລ້ວ. ການກວດນັ້ນບໍ່ໃຊ້ໄດ້ອີກ: ສົ່ງສະບັບໃໝ່ໃຫ້ທ່ອງທ່ຽວ ແລະ ປ້ອງກັນຄວາມສະຫງົບກວດ.',
 };
