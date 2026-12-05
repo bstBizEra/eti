@@ -95,6 +95,10 @@ function safeValue(key: string, value: unknown) {
   if (!safeLogFields.has(key)) return redacted;
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value === 'boolean' || value === null) return value;
+  // The actor is a keyed pseudonym (16 hex) made in code; the digit scrubbers would mangle
+  // one that happens to start with a run of digits, so it is checked by shape instead.
+  if (key === 'actor')
+    return typeof value === 'string' && /^[0-9a-f]{16}$/.test(value) ? value : redacted;
   if (typeof value === 'string') return scrub(value);
   return redacted;
 }
