@@ -108,6 +108,20 @@ test('ADR-048: log fields are allow-listed and string values are scrubbed', () =
   assert.equal(metricsToken(token), token);
 });
 
+test('ADR-048: a pseudonym that starts with digits is kept whole; any other actor is redacted', () => {
+  const captured: string[] = [];
+  const back = configureLogging({ level: 'debug', write: (l) => captured.push(l) });
+  try {
+    log('info', 'test.actor', { actor: '12345678901234d6' });
+    log('info', 'test.actor', { actor: secrets.phone });
+  } finally {
+    back();
+  }
+  const [digits, phone] = captured.map((l) => JSON.parse(l));
+  assert.equal(digits.actor, '12345678901234d6');
+  assert.equal(phone.actor, '[REDACTED]');
+});
+
 test('ADR-048: requests with personal data in query, body and path log none of it', async () => {
   const server = app.getHttpServer();
   const query = `email=${encodeURIComponent(secrets.email)}&passport=${secrets.passport}&token=${secrets.token}`;
