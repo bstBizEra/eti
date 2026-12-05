@@ -1,0 +1,152 @@
+/* Hospital/clinic portal v1 (ADR-038). Loaded with the lazy portal chunk only. Builds on the
+   phone-first traveller shell (traveller.css): one column, no fixed widths, Lao wraps. */
+.hospital-portal {
+  /* No bottom tab bar in this portal. */
+  padding-bottom: var(--space-xl);
+}
+.hospital-portal .eyebrow {
+  display: block;
+  margin-top: var(--space-sm);
+}
+.hospital-form {
+  display: grid;
+  gap: var(--space-md);
+  margin-bottom: var(--space-lg);
+}
+.hospital-form h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.hospital-form .field {
+  margin: 0;
+}
+.hospital-form textarea {
+  width: 100%;
+  min-height: 64px;
+  resize: vertical;
+}
+.hospital-facility {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.hospital-facility svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--accent);
+}
+.hospital-field-error {
+  margin: 0;
+  color: var(--status-danger-fg);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.hospital-result {
+  display: grid;
+  gap: var(--space-md);
+  margin-bottom: var(--space-lg);
+}
+.hospital-result > h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.hospital-result > h2:focus {
+  outline: none;
+}
+.hospital-result > h2:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.hospital-result .public-facts {
+  margin: 0;
+}
+.hospital-statuses {
+  display: grid;
+  gap: var(--space-sm);
+  margin: 0;
+}
+.hospital-status {
+  display: grid;
+  gap: var(--space-xs);
+  padding: var(--space-md);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+.hospital-status dt {
+  color: var(--muted);
+  font-size: 14px;
+}
+.hospital-status dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs) var(--space-sm);
+  margin: 0;
+}
+.hospital-status strong {
+  font-size: 16px;
+}
+.hospital-demo-tag {
+  display: inline-block;
+  padding: 2px var(--space-sm);
+  border-radius: 999px;
+  border: 1px solid var(--status-demo-outline);
+  background: var(--status-demo-bg);
+  color: var(--status-demo-fg);
+  font-size: 13px;
+  font-weight: 600;
+}
+.hospital-scanner {
+  display: grid;
+  gap: var(--space-sm);
+}
+.hospital-scanner video {
+  width: 100%;
+  max-height: 50vh;
+  border-radius: var(--radius-md);
+  background: var(--ink);
+}
+.hospital-notices h2 {
+  margin: 0 0 var(--space-sm);
+  font-size: 18px;
+}
+.hospital-notices ul {
+  display: grid;
+  gap: var(--space-sm);
+  margin: 0 0 var(--space-lg);
+  padding: 0;
+  list-style: none;
+}
+.hospital-notices li {
+  display: grid;
+  gap: 2px;
+  padding: var(--space-md);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  font-size: 15px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.hospital-notices li span {
+  color: var(--muted);
+}
+.hospital-notices .hospital-note {
+  color: var(--ink);
+}
+.hospital-later {
+  margin-top: var(--space-lg);
+}
+/* Lao running text at least 15px (ADR-032), labels and tags never under 12px. */
+.hospital-portal:lang(lo) :is(.hospital-status dt, .hospital-field-error, .hospital-facility) {
+  font-size: 15px;
+  line-height: 1.6;
+}
+.hospital-portal:lang(lo) .hospital-demo-tag {
+  font-size: 15px;
+}

@@ -358,6 +358,8 @@ export const notificationKinds = [
   'application.submitted',
   'quote.offered',
   'insurer.prereview.queued',
+  // A hospital recorded a synthetic visit notice (ADR-038). Never a claim or guarantee.
+  'hospital.notice.recorded',
   // TeleTour upgrade (ADR-036, migration 030); written by database functions only.
   'teletour.returned',
   'teletour.rejected',

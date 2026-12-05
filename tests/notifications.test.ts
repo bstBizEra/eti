@@ -55,8 +55,20 @@ test('notification query accepts a bounded limit and nothing unknown', () => {
 });
 
 test('notification kinds match the migration list', async () => {
-  const { readFileSync } = await import('node:fs');
-  // Migration 030 (TeleTour upgrade) redefines the kind list.
-  const sql = readFileSync('server/migrations/030_teletour_v2.sql', 'utf8');
-  for (const kind of notificationKinds) assert.ok(sql.includes(`'${kind}'`), kind);
+  const { readFileSync, readdirSync } = await import('node:fs');
+  // The latest migration that (re)defines the kind CHECK holds the current list (016, then
+  // later migrations that drop and re-add notifications_kind_check).
+  const latest = readdirSync('server/migrations')
+    .filter((f) => /^\d+_.*\.sql$/.test(f))
+    .sort()
+    .map((f) => readFileSync('server/migrations/' + f, 'utf8'))
+    .filter((sql) =>
+      /CREATE TABLE notifications\b|ADD CONSTRAINT notifications_kind_check/.test(sql),
+    )
+    .at(-1)!;
+  const list = latest.slice(
+    latest.search(/kind text NOT NULL CHECK|ADD CONSTRAINT notifications_kind_check/),
+  );
+  const kinds = list.slice(0, list.indexOf('))')).match(/'[a-z.]+'/g) ?? [];
+  assert.deepEqual(kinds.map((k) => k.slice(1, -1)).sort(), [...notificationKinds].sort());
 });
