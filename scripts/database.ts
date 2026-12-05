@@ -6,6 +6,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { config as dotenv } from 'dotenv';
 import { migrate } from '../server/migrations.js';
+import { seedBorder } from './border-seed.js';
 
 const command = process.argv[2];
 if (!['setup', 'migrate', 'seed', 'stop'].includes(command))
@@ -222,6 +223,8 @@ try {
         [randomUUID(), user, tenant, scope, code, label, version],
       );
     }
+    // Border officer app (ADR-037): a second checkpoint officer and expected crossings.
+    await seedBorder(client);
     // eTravel operations accounts (roles from migration 014): the only roles that may write
     // the hospital directory (ADR-029). They hold no case access.
     for (const [user, role, display] of [
