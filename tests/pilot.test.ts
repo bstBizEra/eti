@@ -292,11 +292,11 @@ test('pilot CLI: dry run by default, explicit apply, unknown flags and bad ids r
   // The allow-list is the flags of the manifest rings (release/rings.json).
   assert.ok(pilotFlags.includes('traveller.app') && pilotFlags.includes('pilot.analytics'));
   assert.ok(pilotFlags.includes('traveller.signin'));
-  for (const outside of ['ui.portal-accent-band', 'traveller.public-verify'])
-    refusal(
-      () => parseArgs(['enable', '--flags', outside, '--tenants', t1], {}, met),
-      /Unknown pilot flag/,
-    );
+  assert.ok(pilotFlags.includes('traveller.public-verify'));
+  refusal(
+    () => parseArgs(['enable', '--flags', 'ui.portal-accent-band', '--tenants', t1], {}, met),
+    /Unknown pilot flag/,
+  );
   // ui.notifications is in the role-scoped staff ring: a tenant cohort alone is refused.
   refusal(
     () => parseArgs(['enable', '--flags', 'ui.notifications', '--tenants', t1], {}, met),
