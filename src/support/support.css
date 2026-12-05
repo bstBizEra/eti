@@ -1,0 +1,237 @@
+/* Support tickets, desk and insurer complaints (ADR-045). Loaded with the lazy support chunks
+   only. Phone-first for tickets (one column, wraps at 320px, body text 15px or more); the desk
+   is desktop-first with two columns from 1100px. */
+.support {
+  display: grid;
+  gap: var(--space-lg);
+  min-width: 0;
+}
+.support h1 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.support h2 {
+  margin: 0 0 var(--space-md);
+  font-size: 18px;
+}
+.support-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-lg);
+  padding: var(--space-md) var(--space-lg);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--status-pending-fg);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 15px;
+}
+.support .support-notice {
+  margin-bottom: 0;
+}
+.support-notice p {
+  margin: 0;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.support-notice svg {
+  flex: none;
+  margin-top: 2px;
+}
+.support-form {
+  display: grid;
+  gap: var(--space-md);
+  min-width: 0;
+}
+.support-form .field {
+  display: grid;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+.support-form textarea,
+.support-form select,
+.support-form input[type='file'] {
+  width: 100%;
+  max-width: 100%;
+  font-size: 16px;
+}
+.support-form small,
+.support-hint {
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.support-hint {
+  margin: 0;
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-sm);
+  background: var(--status-info-bg);
+  color: var(--status-info-fg);
+}
+.support-check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-height: var(--control-min);
+  font-size: 15px;
+}
+.support-check input {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+.support-new h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+.support-list ul,
+.support-thread ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-sm);
+}
+.support-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  padding: var(--space-md);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+.support-list li a {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  min-height: var(--control-min);
+  align-content: center;
+  color: var(--ink);
+  text-decoration: none;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.support-list li a strong {
+  color: var(--brand);
+  text-decoration: underline;
+}
+.support-empty {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  color: var(--muted);
+  font-size: 15px;
+}
+.support-facts {
+  display: grid;
+  gap: var(--space-sm);
+  margin: 0 0 var(--space-md);
+}
+.support-facts div {
+  display: grid;
+  gap: 2px;
+}
+.support-facts dt {
+  font-size: 13px;
+  color: var(--muted);
+}
+.support-facts dd {
+  margin: 0;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.support-thread li {
+  padding: var(--space-md);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  min-width: 0;
+}
+.support-thread li.from-desk {
+  border-left: 4px solid var(--brand);
+}
+.support-thread li.internal {
+  border: 1px dashed var(--status-pending-fg);
+  background: var(--status-pending-bg);
+}
+.support-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: 0 0 var(--space-xs);
+  font-size: 13px;
+  color: var(--muted);
+}
+.support-body {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.support-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+}
+.support-actions p {
+  flex: 1 1 100%;
+  margin: 0;
+  font-size: 15px;
+}
+.support-desk .panel > h2 {
+  margin-top: 0;
+}
+.support-desk-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-md);
+  margin-bottom: var(--space-md);
+}
+.support-desk-head h2 {
+  margin: 0;
+}
+.support-desk-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-md);
+}
+.support-desk-filters .field {
+  min-width: min(100%, 11rem);
+}
+.support-desk-grid {
+  display: grid;
+  gap: var(--space-lg);
+}
+@media (min-width: 1100px) {
+  .support-desk-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+    align-items: start;
+  }
+}
+.support-desk-column {
+  display: grid;
+  gap: var(--space-lg);
+  min-width: 0;
+}
+.support-desk time.overdue {
+  color: var(--danger);
+  font-weight: 600;
+}
+.support-routing {
+  border-left: 4px solid var(--status-info-fg);
+}
+.support-desk .support-form .button {
+  justify-self: start;
+}

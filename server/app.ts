@@ -205,6 +205,25 @@ import {
   withdrawGop,
 } from './gop.js';
 import type { PoolClient } from 'pg';
+import {
+  assertSupportDesk,
+  assertTicketRequester,
+  deskAssign,
+  deskMove,
+  deskNote,
+  deskQueue as supportDeskQueue,
+  deskReply,
+  deskTicket,
+  insurerComplaints,
+  linkOptions,
+  myTickets,
+  openTicket,
+  requestRefundReview,
+  requesterMove,
+  requesterReply,
+  ticketDetail,
+} from './supportDesk.js';
+import { supportDeskFlag } from '../shared/support.js';
 
 @Catch()
 class Errors implements ExceptionFilter {
@@ -1464,6 +1483,119 @@ class Api {
   @Post('support/requests') async createSupport(@Req() req: Request, @Body() body: unknown) {
     const ctx = await this.supportContext(req, true);
     return this.db.tx(ctx, (db) => createSupportRequest(db, ctx, body, this.db.config.key));
+  }
+  /**
+   * Disputes and support (ADR-045): 404 while `support.desk` is off for the actor (rollout
+   * switch); 403 for a role outside the side named here; the desk also needs an operations
+   * tenant. RLS, the ticket insert policy and `support_ticket_guard` repeat every check.
+   */
+  private async ticket<T>(
+    req: Request,
+    write: boolean,
+    side: 'requester' | 'desk' | 'insurer',
+    run: (db: PoolClient, ctx: Context, uploads: boolean) => Promise<T>,
+  ) {
+    const ctx = await this.auth.context(req, write);
+    const flags = await this.db.tx(ctx, (db) => loadFlags(db, ctx));
+    if (!flags[supportDeskFlag]) fail(404, 'NOT_FOUND', 'Not found.');
+    if (side === 'requester') assertTicketRequester(ctx);
+    else if (side === 'desk') assertSupportDesk(ctx);
+    else if (ctx.role !== 'insurer')
+      fail(403, 'ROLE_DENIED', 'Only an insurer reads complaints routed to it.');
+    const uploads = flags[uploadFlag] === true && !!this.storage.objects;
+    return this.db.tx(ctx, async (db) => {
+      if (side === 'desk') await assertOperationsTenant(db);
+      return run(db, ctx, uploads);
+    });
+  }
+  @Get('support/tickets') supportTickets(@Req() req: Request) {
+    return this.ticket(req, false, 'requester', (db) => myTickets(db));
+  }
+  @Get('support/linkable') supportLinkable(@Req() req: Request) {
+    return this.ticket(req, false, 'requester', (db, ctx) => linkOptions(db, ctx));
+  }
+  @Post('support/tickets') supportOpen(@Req() req: Request, @Body() body: unknown) {
+    return this.ticket(req, true, 'requester', (db, ctx, uploads) =>
+      openTicket(db, ctx, this.db.config.key, body, uploads),
+    );
+  }
+  @Post('support/refund-review') supportRefundReview(@Req() req: Request, @Body() body: unknown) {
+    return this.ticket(req, true, 'requester', (db, ctx, uploads) =>
+      requestRefundReview(db, ctx, this.db.config.key, body, uploads),
+    );
+  }
+  @Get('support/tickets/:id') supportTicket(@Req() req: Request, @Param('id') id: string) {
+    return this.ticket(req, false, 'requester', (db, ctx, uploads) =>
+      ticketDetail(db, ctx, this.db.config.key, id, uploads),
+    );
+  }
+  @Post('support/tickets/:id/messages') supportReply(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.ticket(req, true, 'requester', (db, ctx, uploads) =>
+      requesterReply(db, ctx, this.db.config.key, id, body, uploads),
+    );
+  }
+  @Post('support/tickets/:id/reopen') supportReopen(@Req() req: Request, @Param('id') id: string) {
+    return this.ticket(req, true, 'requester', (db, ctx, uploads) =>
+      requesterMove(db, ctx, this.db.config.key, id, 'open', uploads),
+    );
+  }
+  @Post('support/tickets/:id/close') supportClose(@Req() req: Request, @Param('id') id: string) {
+    return this.ticket(req, true, 'requester', (db, ctx, uploads) =>
+      requesterMove(db, ctx, this.db.config.key, id, 'closed', uploads),
+    );
+  }
+  @Get('support/desk/tickets') supportDesk(@Req() req: Request) {
+    return this.ticket(req, false, 'desk', (db, ctx) => supportDeskQueue(db, ctx, req.query));
+  }
+  @Get('support/desk/tickets/:id') supportDeskTicket(@Req() req: Request, @Param('id') id: string) {
+    return this.ticket(req, false, 'desk', (db, ctx) =>
+      deskTicket(db, ctx, this.db.config.key, id),
+    );
+  }
+  /** Runs a desk action, then returns the ticket as the desk now sees it. */
+  private deskAction(
+    req: Request,
+    id: string,
+    act: (db: PoolClient, ctx: Context) => Promise<void>,
+  ) {
+    return this.ticket(req, true, 'desk', async (db, ctx) => {
+      await act(db, ctx);
+      return deskTicket(db, ctx, this.db.config.key, id);
+    });
+  }
+  @Post('support/desk/tickets/:id/assign') supportAssign(
+    @Req() req: Request,
+    @Param('id') id: string,
+  ) {
+    return this.deskAction(req, id, (db, ctx) => deskAssign(db, ctx, id));
+  }
+  @Post('support/desk/tickets/:id/reply') supportDeskReply(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.deskAction(req, id, (db, ctx) => deskReply(db, ctx, this.db.config.key, id, body));
+  }
+  @Post('support/desk/tickets/:id/notes') supportDeskNote(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.deskAction(req, id, (db, ctx) => deskNote(db, ctx, this.db.config.key, id, body));
+  }
+  @Post('support/desk/tickets/:id/status') supportDeskStatus(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.deskAction(req, id, (db, ctx) => deskMove(db, ctx, id, body));
+  }
+  @Get('insurer/complaints') supportInsurerComplaints(@Req() req: Request) {
+    return this.ticket(req, false, 'insurer', (db) => insurerComplaints(db));
   }
   // Border officer phone app (ADR-037). 404 while `portal.border` is off for the actor
   // (rollout switch), 403 for any role but border; RLS limits rows to the officer's
