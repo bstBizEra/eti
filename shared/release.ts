@@ -38,6 +38,11 @@ export const releaseGateSchema = z
     evidence: z.string().trim().min(1).max(500).nullable(),
     /** When set, the gate guards only these flags of its ring (e.g. the SOS live drill). */
     flags: z.array(flagKey).min(1).optional(),
+    /**
+     * Environments where this gate does not block an enable. Only staging can be named, so a
+     * production enable always needs every gate (the kill-switch rehearsal needs something on).
+     */
+    waivedIn: z.array(z.literal('staging')).length(1).optional(),
   })
   .strict()
   .refine((g) => (g.status === 'met' ? !!g.evidence : g.evidence === null), {
@@ -95,15 +100,17 @@ export const ringOf = (manifest: ReleaseManifest, flag: string) =>
 
 /**
  * Gates that block switching these flags on: every gate of each flag's ring and of all lower
- * rings that is not met with evidence. A gate limited to some flags counts only for those.
+ * rings that is not met with evidence. A gate limited to some flags counts only for those; a
+ * gate waived in the confirmed environment (staging only) does not count there.
  */
-export function unmetGates(manifest: ReleaseManifest, flags: string[]) {
+export function unmetGates(manifest: ReleaseManifest, flags: string[], environment?: string) {
   const top = Math.max(-1, ...flags.map((f) => ringOf(manifest, f)?.ring ?? -1));
   const unmet: { ring: number; gate: ReleaseGate }[] = [];
   for (const ring of manifest.rings) {
     if (ring.ring > top) break;
     for (const gate of ring.gates) {
       if (gate.flags && !gate.flags.some((f) => flags.includes(f))) continue;
+      if (environment === 'staging' && gate.waivedIn?.includes('staging')) continue;
       if (gate.status !== 'met' || !gate.evidence?.trim()) unmet.push({ ring: ring.ring, gate });
     }
   }
