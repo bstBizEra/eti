@@ -200,7 +200,8 @@ export class Platform {
       return insurerTaskView(task);
     });
   }
-  private groupTravellers(previous: Traveller[], incoming: Traveller[]) {
+  /** Keeps membership ids for unchanged travellers; also used by agency endorsement apply. */
+  groupTravellers(previous: Traveller[], incoming: Traveller[]) {
     const known = new Set(previous.map((row) => row.membershipId).filter(Boolean));
     const prior = new Map(previous.map((row) => [row.membershipId, row]));
     const identity = (row: Traveller) =>
@@ -423,6 +424,24 @@ export class Platform {
         [caseId],
       )
     ).rows[0];
+  }
+  /**
+   * True when the case's current insurance snapshot came from an applied endorsement
+   * (ADR-035, migration 029) and `tour` was reviewed for a different insured set.
+   */
+  private async tourSuperseded(
+    db: PoolClient,
+    row: Pick<CaseRow, 'current_snapshot'>,
+    tour: { insured_hash: string } | null | undefined,
+  ) {
+    if (!tour || !row.current_snapshot) return false;
+    const amended = (
+      await db.query(
+        'SELECT s.insured_hash FROM agency_endorsement_applications a JOIN snapshots s ON s.id=a.to_snapshot WHERE a.to_snapshot=$1',
+        [row.current_snapshot],
+      )
+    ).rows[0];
+    return Boolean(amended && amended.insured_hash !== tour.insured_hash);
   }
   private async financial(db: PoolClient, snapshotId: string | null) {
     return (
@@ -809,6 +828,7 @@ export class Platform {
         bind,
         provisional,
         insurerTask,
+        tourNeedsResubmission: await this.tourSuperseded(db, row, tourRow),
         audit: audit.items,
         auditNextCursor: audit.nextCursor,
         errors: validateInsuranceSubmission(p),
@@ -1166,7 +1186,12 @@ export class Platform {
           fail(409, 'VERSION_CONFLICT', 'TeleTour version changed. Refresh before submitting.');
         if (prior) {
           const decisions = await this.decisions(db, prior.id);
-          if (!['RETURNED', 'REJECTED'].includes(this.tourStatus(decisions)))
+          // An applied endorsement (ADR-035) changed the insured roster after this TeleTour
+          // version: its review no longer applies, so a new version must go through review.
+          if (
+            !['RETURNED', 'REJECTED'].includes(this.tourStatus(decisions)) &&
+            !(await this.tourSuperseded(db, row, prior))
+          )
             fail(409, 'TOUR_FROZEN', 'Current TeleTour version is under review or approved.');
         }
         const financial = await this.financial(db, row.current_snapshot);

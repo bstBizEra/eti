@@ -71,6 +71,10 @@ const InsurerWorkspace = lazy(() =>
 );
 // Insurer work queue (ADR-034), same bundle, shown only while `insurer.workspace` is on.
 const InsurerDesk = lazy(() => import('./Insurer').then((m) => ({ default: m.InsurerDesk })));
+// Agency workspace (ADR-035), its own bundle, shown only while `agency.workspace` is on.
+const agency = () => import('./Agency');
+const AgencyHome = lazy(() => agency().then((m) => ({ default: m.AgencyHome })));
+const AgencyCase = lazy(() => agency().then((m) => ({ default: m.AgencyCase })));
 // The inbox panel loads on first open; only the bell lives in the entry bundle.
 // The phone-first traveller app (ADR-024) is its own bundle, loaded only when its flag is on.
 const traveller = () => import('./traveller/TravellerApp');
@@ -666,6 +670,7 @@ export function App() {
       </LanguageContext.Provider>
     );
   const groupOperator = me.role === 'preparer' || me.role === 'submitter';
+  const agencyWorkspace = groupOperator && isEnabled(me, 'agency.workspace');
   const servicePages: Record<string, { title: string; message: string }> = {
     refund: {
       title: 'Refund',
@@ -810,7 +815,11 @@ export function App() {
           { id: 'reviews', name: t('Review queue'), icon: ListChecks },
         ]
       : [
-          { id: 'overview', name: t('Overview'), icon: LayoutDashboard },
+          {
+            id: 'overview',
+            name: agencyWorkspace ? t('Agency home') : t('Overview'),
+            icon: LayoutDashboard,
+          },
           {
             id: 'applications',
             name: t('Insure Application'),
@@ -838,6 +847,7 @@ export function App() {
             {nav.map((n) => {
               const active =
                 route === n.id ||
+                (n.id === 'overview' && agencyWorkspace && route.startsWith('agency/')) ||
                 (n.id === 'settings' && route === 'profile') ||
                 (n.id === 'applications' && (route === 'new' || route.startsWith('case/'))) ||
                 (n.id === 'tele-tour' && (route === 'new/tour' || route.startsWith('tour/')));
@@ -1020,6 +1030,10 @@ export function App() {
                 )
               ) : route.startsWith('verify/') ? (
                 <Verification token={route.slice(7)} me={me} />
+              ) : agencyWorkspace && route === 'overview' ? (
+                <AgencyHome key={`${me.userId}:${me.tenantId}`} me={me} />
+              ) : agencyWorkspace && route.startsWith('agency/') ? (
+                <AgencyCase key={route} me={me} caseId={route.slice(7)} />
               ) : reviewer ? (
                 reviewPage?.key === `${me.userId}:${me.tenantId}:${me.role}` &&
                 reviewPage.status === reviewStatus &&

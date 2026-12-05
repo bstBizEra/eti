@@ -1,0 +1,627 @@
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import request from 'supertest';
+import type { INestApplication } from '@nestjs/common';
+import { createApp } from '../server/app.js';
+import { loadConfig } from '../server/config.js';
+import { Database } from '../server/database.js';
+import { insuredHash } from '../server/domain.js';
+import type { AgencyEndorsements, AgencyWorkspace } from '../shared/agency.js';
+import type { Application, CaseDetail, InsurerWorkspace } from '../shared/contracts.js';
+
+// Agency workspace (ADR-035, migration 029). Agencies, a traveller and an insurer user are
+// made per run; the insurer user joins the seeded demonstration insurer tenant A. Tourism and
+// security are the seeded reviewers. Every value is synthetic.
+let app: INestApplication, db: Database;
+const origin = 'http://127.0.0.1:5180';
+const flag = 'agency.workspace';
+const insurerTenantA = '00000000-0000-4000-8000-000000000201';
+const ids = {
+  agency: randomUUID(),
+  otherAgency: randomUUID(),
+  darkAgency: randomUUID(),
+  traveller: randomUUID(),
+  submitter: randomUUID(),
+  preparer: randomUUID(),
+  otherSubmitter: randomUUID(),
+  darkSubmitter: randomUUID(),
+  customer: randomUUID(),
+  insurer: randomUUID(),
+};
+const rules: string[] = [];
+type Actor = { agent: ReturnType<typeof request.agent>; csrf: string; tenant: string };
+let agency: Actor, preparer: Actor, otherAgency: Actor, darkAgency: Actor, customer: Actor;
+let insurer: Actor, tourism: Actor, security: Actor;
+
+async function signIn(userId: string): Promise<Actor> {
+  const agent = request.agent(app.getHttpServer());
+  await agent.post('/api/v1/auth/dev').set('Origin', origin).send({ userId }).expect(201);
+  const { body } = await agent.get('/api/v1/me').expect(200);
+  return { agent, csrf: body.csrf, tenant: body.tenantId };
+}
+const call = (a: Actor, method: 'get' | 'post', path: string, body?: unknown) => {
+  const r = a.agent[method]('/api/v1' + path)
+    .set('Origin', origin)
+    .set('X-CSRF-Token', a.csrf)
+    .set('X-Tenant-ID', a.tenant);
+  return body === undefined ? r : r.send(body as object);
+};
+const traveller = (n: number) => ({
+  name: `Specimen Agency Traveller ${n}`,
+  nationality: 'LA',
+  birthDate: '1990-01-01',
+  documentNumber: `TEST-AGY-${n}-${randomUUID().slice(0, 6)}`,
+});
+const groupDraft = (travellers = [traveller(1), traveller(2)]): Application => ({
+  kind: 'group',
+  destination: 'Luang Prabang',
+  startDate: '2026-12-01',
+  endDate: '2026-12-01',
+  travellers,
+  itinerary: [
+    {
+      date: '2026-12-01',
+      route: 'Vientiane to Luang Prabang',
+      meals: 'Lunch',
+      stay: 'Guesthouse',
+      shopping: 'None',
+    },
+  ],
+  companyLicence: { number: 'TEST-COMPANY', expiresOn: '2027-01-01' },
+  guideLicence: { number: 'TEST-GUIDE', expiresOn: '2027-01-01' },
+});
+const tourPayload = (c: { payload: Application }): Application => ({
+  ...c.payload,
+  entryPoint: 'Wattay airport',
+  exitPoint: 'Friendship Bridge',
+  vehicleLicence: undefined,
+  vehicles: [
+    {
+      number: 'TEST-CAR',
+      expiresOn: '2027-01-01',
+      capacity: 20,
+      travellerIds: c.payload.travellers.map((row) => row.membershipId!),
+    },
+  ],
+});
+const detail = async (a: Actor, id: string) =>
+  (await call(a, 'get', `/cases/${id}`).expect(200)).body as CaseDetail;
+
+async function submitInsurance(a: Actor, c: { id: string; version: number }) {
+  return (
+    await call(a, 'post', `/cases/${c.id}/submit`, {
+      expectedVersion: c.version,
+      idempotencyKey: randomUUID(),
+      attested: true,
+    }).expect(201)
+  ).body as CaseDetail;
+}
+/** Quotes the current version with insurer A, accepts and pays it (synthetic). */
+async function pay(a: Actor, caseId: string) {
+  const quote = (
+    await call(a, 'post', `/cases/${caseId}/quotes`, {
+      productId: 'gold-demo',
+      insurerId: 'demo-a',
+    }).expect(201)
+  ).body.quotes[0];
+  await call(a, 'post', `/quotes/${quote.id}/accept`, {
+    termsVersion: quote.termsVersion,
+    accepted: true,
+  }).expect(201);
+  const payment = (
+    await call(a, 'post', `/quotes/${quote.id}/payment`, {
+      idempotencyKey: randomUUID(),
+      method: 'card',
+    }).expect(201)
+  ).body;
+  await call(a, 'post', `/payments/${payment.id}/simulate`, { outcome: 'success' }).expect(201);
+  return quote as { id: string; amountMinor: number };
+}
+async function paidGroup(a: Actor) {
+  const created = (await call(a, 'post', '/cases', groupDraft()).expect(201)).body as CaseDetail;
+  const submitted = await submitInsurance(a, created);
+  const quote = await pay(a, created.id);
+  return { ...submitted, quote };
+}
+async function insurerQueue() {
+  return (await call(insurer, 'get', '/insurer/workspace').expect(200)).body as InsurerWorkspace;
+}
+/** Insurer A decides the newest open item of a case (synthetic). */
+async function insurerDecides(reference: string, outcome: string, reason = '') {
+  const item = (await insurerQueue()).items
+    .filter((i) => i.caseReference === reference && i.current)
+    .sort((a, b) => b.setVersion - a.setVersion)[0];
+  assert.ok(item, 'insurer sees the current version');
+  await call(insurer, 'post', '/insurer/workspace/decisions', {
+    taskId: item.taskId,
+    setVersion: item.setVersion,
+    insuredHash: item.insuredHash,
+    outcome,
+    reason,
+    idempotencyKey: randomUUID(),
+  }).expect(201);
+  return item;
+}
+const propose = (a: Actor, caseId: string, travellers: unknown[]) =>
+  call(a, 'post', `/agency/cases/${caseId}/endorsements`, {
+    travellers,
+    idempotencyKey: randomUUID(),
+  });
+const changes = async (a: Actor, caseId: string) =>
+  (await call(a, 'get', `/agency/cases/${caseId}/endorsements`).expect(200))
+    .body as AgencyEndorsements;
+const home = async (a: Actor, query = '') =>
+  (await call(a, 'get', '/agency/workspace' + query).expect(200)).body as AgencyWorkspace;
+
+before(async () => {
+  const config = loadConfig();
+  if (
+    config.production ||
+    !['localhost', '127.0.0.1'].includes(new URL(config.databaseUrl).hostname)
+  )
+    throw new Error('Tests require an isolated local synthetic database.');
+  app = await createApp({ ...config, origin, devLogin: true });
+  db = app.get(Database);
+  for (const [id, name, kind] of [
+    [ids.agency, 'Agency test agency', 'operator'],
+    [ids.otherAgency, 'Agency test other agency', 'operator'],
+    [ids.darkAgency, 'Agency test dark agency', 'operator'],
+    [ids.traveller, 'Agency test traveller', 'individual'],
+  ])
+    await db.pool.query('INSERT INTO organisations(id,name,kind) VALUES($1,$2,$3)', [
+      id,
+      name,
+      kind,
+    ]);
+  for (const [user, tenant, role] of [
+    [ids.submitter, ids.agency, 'submitter'],
+    [ids.preparer, ids.agency, 'preparer'],
+    [ids.otherSubmitter, ids.otherAgency, 'submitter'],
+    [ids.darkSubmitter, ids.darkAgency, 'submitter'],
+    [ids.customer, ids.traveller, 'customer'],
+    [ids.insurer, insurerTenantA, 'insurer'],
+  ]) {
+    await db.pool.query(
+      "INSERT INTO users(id,issuer,subject,name) VALUES($1,'local-development',$2,'Agency test user')",
+      [user, user],
+    );
+    await db.pool.query('INSERT INTO memberships(user_id,tenant_id,role) VALUES($1,$2,$3)', [
+      user,
+      tenant,
+      role,
+    ]);
+  }
+  // The agency flag is on for every tenant here except the dark agency's (and the seeded
+  // tourism agency, for its wrong-role check). The insurer queue is on for insurer A.
+  for (const [key, tenant] of [
+    [flag, ids.agency],
+    [flag, ids.otherAgency],
+    [flag, ids.traveller],
+    [flag, insurerTenantA],
+    [flag, '00000000-0000-4000-8000-000000000103'],
+    ['insurer.workspace', insurerTenantA],
+  ])
+    rules.push(
+      (
+        await db.pool.query(
+          'INSERT INTO feature_flag_rules(id,flag_key,tenant_id,enabled) VALUES($1,$2,$3,true) ON CONFLICT (flag_key,tenant_id,role) DO UPDATE SET enabled=true RETURNING id',
+          [randomUUID(), key, tenant],
+        )
+      ).rows[0].id,
+    );
+  agency = await signIn(ids.submitter);
+  preparer = await signIn(ids.preparer);
+  otherAgency = await signIn(ids.otherSubmitter);
+  darkAgency = await signIn(ids.darkSubmitter);
+  customer = await signIn(ids.customer);
+  insurer = await signIn(ids.insurer);
+  tourism = await signIn('00000000-0000-4000-8000-000000000003');
+  security = await signIn('00000000-0000-4000-8000-000000000004');
+});
+after(async () => {
+  if (db) await db.pool.query('DELETE FROM feature_flag_rules WHERE id=ANY($1::uuid[])', [rules]);
+  await app?.close();
+});
+
+test('agency workspace is dark by default and the travel desk is unchanged', async () => {
+  const me = (await call(darkAgency, 'get', '/me').expect(200)).body;
+  assert.equal(me.flags[flag], false);
+  await call(darkAgency, 'get', '/agency/workspace').expect(404);
+  await call(darkAgency, 'post', '/agency/cases', {
+    sourceCaseId: randomUUID(),
+    startDate: '2026-12-01',
+    endDate: '2026-12-02',
+  }).expect(404);
+  await call(darkAgency, 'post', `/agency/endorsements/${randomUUID()}/apply`, {
+    expectedCaseVersion: 1,
+    idempotencyKey: randomUUID(),
+  }).expect(404);
+  // The travel desk still lists, creates and shows group cases as before.
+  const created = (await call(darkAgency, 'post', '/cases', groupDraft()).expect(201)).body;
+  await call(darkAgency, 'get', '/cases').expect(200);
+  const shown = await detail(darkAgency, created.id);
+  assert.equal(shown.tourNeedsResubmission, false);
+  assert.equal(shown.status, 'DRAFT');
+});
+
+test('wrong roles are refused; preparers read but never change', async () => {
+  for (const actor of [customer, insurer, tourism]) {
+    await call(actor, 'get', '/agency/workspace').expect(403);
+    await call(actor, 'get', `/agency/cases/${randomUUID()}/endorsements`).expect(403);
+    await call(actor, 'post', `/agency/endorsements/${randomUUID()}/apply`, {
+      expectedCaseVersion: 1,
+      idempotencyKey: randomUUID(),
+    }).expect(403);
+    await call(actor, 'post', '/agency/manifest', { csv: 'name' }).expect(403);
+  }
+  const group = await paidGroup(agency);
+  assert.ok((await home(preparer)).items.some((i) => i.id === group.id));
+  const view = await changes(preparer, group.id);
+  assert.equal(view.blocked, 'ROLE');
+  await propose(preparer, group.id, [traveller(9)]).expect(403);
+  await call(preparer, 'post', `/agency/endorsements/${randomUUID()}/apply`, {
+    expectedCaseVersion: group.version,
+    idempotencyKey: randomUUID(),
+  }).expect(403);
+});
+
+test('agency home: own cases by stage, filters, commission estimate and licence status', async () => {
+  const draft = (await call(agency, 'post', '/cases', groupDraft()).expect(201)).body;
+  const submitted = await submitInsurance(
+    agency,
+    (await call(agency, 'post', '/cases', groupDraft()).expect(201)).body,
+  );
+  const paid = await paidGroup(agency);
+  const decided = await paidGroup(agency);
+  await insurerDecides(decided.reference, 'accept');
+  // Another agency's case never shows here, and this agency's never shows there.
+  const foreign = (await call(otherAgency, 'post', '/cases', groupDraft()).expect(201)).body;
+
+  const ws = await home(agency);
+  const stageOf = (id: string) => ws.items.find((i) => i.id === id)?.stage;
+  assert.equal(stageOf(draft.id), 'draft');
+  assert.equal(stageOf(submitted.id), 'submitted');
+  assert.equal(stageOf(paid.id), 'paid');
+  assert.equal(stageOf(decided.id), 'insurer_decision');
+  assert.equal(stageOf(foreign.id), undefined);
+  assert.ok(!(await home(otherAgency)).items.some((i) => i.id === draft.id));
+  for (const stage of ['draft', 'submitted', 'paid', 'insurer_decision'] as const)
+    assert.ok(ws.counts[stage] >= 1, stage);
+  assert.equal(
+    Object.values(ws.counts).reduce((a, b) => a + b, 0),
+    ws.total,
+  );
+  assert.equal(ws.items.find((i) => i.id === draft.id)?.rosterStatus, 'editable');
+  assert.equal(ws.items.find((i) => i.id === paid.id)?.rosterStatus, 'locked');
+  assert.equal(ws.items.find((i) => i.id === paid.id)?.travellerCount, 2);
+
+  const drafts = await home(agency, '?stage=draft');
+  assert.ok(drafts.items.length >= 1);
+  assert.ok(drafts.items.every((i) => i.stage === 'draft'));
+  const byReference = await home(agency, '?q=' + paid.reference.slice(-8).toLowerCase());
+  assert.deepEqual(
+    byReference.items.map((i) => i.id),
+    [paid.id],
+  );
+  await call(agency, 'get', '/agency/workspace?stage=everything').expect(400);
+
+  // Commission: a synthetic estimate per paid case, never a payout.
+  const line = ws.commission.lines.find((l) => l.caseId === paid.id)!;
+  assert.equal(line.paidAmountMinor, paid.quote.amountMinor);
+  assert.equal(line.estimateMinor, Math.floor((paid.quote.amountMinor * 1000) / 10000));
+  assert.equal(ws.commission.synthetic, true);
+  assert.equal(ws.commission.noMoneyMoves, true);
+  assert.ok(!ws.commission.lines.some((l) => l.caseId === draft.id));
+  // Licence: a typed number is recorded, never verified.
+  assert.equal(ws.licence.status, 'RECORDED_UNVERIFIED');
+  assert.equal(ws.licence.companyLicenceEnding, 'ANY');
+  assert.ok(!JSON.stringify(ws).includes('TEST-COMPANY'), 'licence number is not repeated');
+  assert.ok(!JSON.stringify(ws).includes('TEST-AGY'), 'no document numbers on the dashboard');
+});
+
+test('a new group draft copies a saved roster with new dates', async () => {
+  const source = (await call(agency, 'post', '/cases', groupDraft()).expect(201)).body;
+  const copy = (
+    await call(agency, 'post', '/agency/cases', {
+      sourceCaseId: source.id,
+      startDate: '2027-01-10',
+      endDate: '2027-01-12',
+    }).expect(201)
+  ).body as CaseDetail;
+  assert.equal(copy.status, 'DRAFT');
+  assert.equal(copy.startDate, '2027-01-10');
+  assert.equal(copy.travellerCount, 2);
+  assert.deepEqual(copy.payload.itinerary, []);
+  assert.equal(insuredHash(copy.payload.travellers), insuredHash(source.payload.travellers));
+  assert.notEqual(
+    copy.payload.travellers[0].membershipId,
+    source.payload.travellers[0].membershipId,
+  );
+  // Another agency's roster is not found, and dates must be in order.
+  await call(otherAgency, 'post', '/agency/cases', {
+    sourceCaseId: source.id,
+    startDate: '2027-01-10',
+    endDate: '2027-01-12',
+  }).expect(404);
+  await call(agency, 'post', '/agency/cases', {
+    sourceCaseId: source.id,
+    startDate: '2027-01-12',
+    endDate: '2027-01-10',
+  }).expect(400);
+  // The manifest parser is the travel desk's; nothing is stored.
+  const parsed = (
+    await call(agency, 'post', '/agency/manifest', {
+      csv: 'name,nationality,birthDate,documentNumber\nSpecimen Csv Traveller,LA,1990-01-01,TEST-CSV-1\n',
+    }).expect(201)
+  ).body;
+  assert.equal(parsed.rows.length, 1);
+  assert.equal(parsed.errorCount, 0);
+});
+
+test('endorsements: propose, see the insurer answer, apply once as a new case version', async () => {
+  const group = await paidGroup(agency);
+  const before = await detail(agency, group.id);
+  // No change before the insurer accepted the bind.
+  assert.equal((await changes(agency, group.id)).blocked, 'BIND_NOT_ACCEPTED');
+  await insurerDecides(group.reference, 'accept');
+  assert.equal((await changes(agency, group.id)).blocked, null);
+  // Other agencies neither read nor change this case.
+  await call(otherAgency, 'get', `/agency/cases/${group.id}/endorsements`).expect(404);
+  await propose(otherAgency, group.id, [traveller(5)]).expect(404);
+
+  const kept = before.payload.travellers.map(({ membershipId: _m, ...row }) => row);
+  // Version 2 is declined with a reason; applying it is refused.
+  await propose(agency, group.id, [...kept, traveller(3)]).expect(201);
+  await insurerDecides(group.reference, 'decline', 'Synthetic: roster change too late');
+  let view = await changes(agency, group.id);
+  const declined = view.requests.find((r) => r.setVersion === 2)!;
+  assert.equal(declined.status, 'declined');
+  assert.equal(declined.reason, 'Synthetic: roster change too late');
+  assert.equal(declined.canApply, false);
+  await call(agency, 'post', `/agency/endorsements/${declined.id}/apply`, {
+    expectedCaseVersion: before.version,
+    idempotencyKey: randomUUID(),
+  }).expect(409);
+
+  // Version 3 is superseded by version 4 before any decision.
+  await propose(agency, group.id, [kept[0], traveller(4)]).expect(201);
+  const newcomer = traveller(6);
+  await propose(agency, group.id, [kept[0], newcomer]).expect(201);
+  view = await changes(agency, group.id);
+  assert.equal(view.requests.find((r) => r.setVersion === 3)?.status, 'superseded');
+  const v4 = view.requests.find((r) => r.setVersion === 4)!;
+  assert.equal(v4.status, 'pending');
+  assert.deepEqual(v4.added, [newcomer.name]);
+  assert.deepEqual(v4.removed, [kept[1].name]);
+  // Pending: not applicable yet.
+  const pending = await call(agency, 'post', `/agency/endorsements/${v4.id}/apply`, {
+    expectedCaseVersion: before.version,
+    idempotencyKey: randomUUID(),
+  }).expect(409);
+  assert.equal(pending.body.error.code, 'ENDORSEMENT_NOT_ACCEPTED');
+  // A referral keeps it open; then the insurer accepts it.
+  await insurerDecides(group.reference, 'refer', 'Synthetic: confirm the new traveller');
+  assert.equal((await changes(agency, group.id)).requests[0].status, 'referred');
+  await insurerDecides(group.reference, 'accept');
+  view = await changes(agency, group.id);
+  assert.equal(view.requests[0].status, 'accepted');
+  assert.equal(view.requests[0].canApply, true);
+  // The superseded version 3 can never be applied.
+  const stale = await call(
+    agency,
+    'post',
+    `/agency/endorsements/${view.requests.find((r) => r.setVersion === 3)!.id}/apply`,
+    { expectedCaseVersion: before.version, idempotencyKey: randomUUID() },
+  ).expect(409);
+  assert.equal(stale.body.error.code, 'STALE_VERSION');
+  // A stale case version is refused.
+  const conflict = await call(agency, 'post', `/agency/endorsements/${v4.id}/apply`, {
+    expectedCaseVersion: before.version + 1,
+    idempotencyKey: randomUUID(),
+  }).expect(409);
+  assert.equal(conflict.body.error.code, 'VERSION_CONFLICT');
+  // Another agency cannot apply it.
+  await call(otherAgency, 'post', `/agency/endorsements/${v4.id}/apply`, {
+    expectedCaseVersion: before.version,
+    idempotencyKey: randomUUID(),
+  }).expect(404);
+
+  // Two concurrent applies with different keys: exactly one wins.
+  const keys = [randomUUID(), randomUUID()];
+  const raced = await Promise.all(
+    keys.map((key) =>
+      call(agency, 'post', `/agency/endorsements/${v4.id}/apply`, {
+        expectedCaseVersion: before.version,
+        idempotencyKey: key,
+      }),
+    ),
+  );
+  assert.deepEqual(raced.map((r) => r.status).sort(), [201, 409]);
+  const winner = raced.findIndex((r) => r.status === 201);
+  const won = raced[winner];
+  assert.equal(won.body.noCoverage, true);
+  assert.equal(won.body.reviewRequired, true);
+  assert.equal(won.body.caseVersion, before.version + 1);
+  // The same key again returns the same result and changes nothing.
+  const again = await call(agency, 'post', `/agency/endorsements/${v4.id}/apply`, {
+    expectedCaseVersion: before.version,
+    idempotencyKey: keys[winner],
+  }).expect(201);
+  assert.deepEqual(again.body, won.body);
+  // A fresh key is refused: the change is already applied.
+  const twice = await call(agency, 'post', `/agency/endorsements/${v4.id}/apply`, {
+    expectedCaseVersion: before.version + 1,
+    idempotencyKey: randomUUID(),
+  }).expect(409);
+  assert.equal(twice.body.error.code, 'ALREADY_APPLIED');
+
+  // The case is a new immutable version: new snapshot, hash and roster version, with no
+  // quote, payment or bind carried from the paid version.
+  const after = await detail(agency, group.id);
+  assert.equal(after.version, before.version + 1);
+  assert.equal(after.rosterVersion, before.rosterVersion + 1);
+  assert.notEqual(after.snapshotId, before.snapshotId);
+  assert.equal(won.body.snapshotId, after.snapshotId);
+  assert.equal(won.body.insuredHash, insuredHash([kept[0], newcomer]));
+  assert.equal(after.travellerCount, 2);
+  assert.deepEqual(
+    after.payload.travellers.map((t) => t.name),
+    [kept[0].name, newcomer.name],
+  );
+  // The unchanged traveller keeps their membership (and QR identity).
+  assert.equal(after.payload.travellers[0].membershipId, before.payload.travellers[0].membershipId);
+  assert.deepEqual(after.quotes, []);
+  assert.deepEqual(after.payments, []);
+  assert.equal(after.bind, null);
+  assert.equal(after.insurerTask, null);
+  assert.equal(after.insuranceStage, 'NOT_STARTED');
+  assert.equal(after.demoBindReady, false);
+  assert.ok(after.audit.some((e) => e.action === 'insurer.endorsement.applied.demo'));
+  view = await changes(agency, group.id);
+  assert.equal(view.requests[0].status, 'applied');
+  assert.equal(view.requests[0].canApply, false);
+  assert.equal(view.reviewRequired, true);
+  assert.equal(view.applied[0].toCaseVersion, after.version);
+  // A further change needs a new paid version first.
+  assert.equal(view.blocked, 'NOT_BOUND');
+  const ws = await home(agency);
+  const item = ws.items.find((i) => i.id === group.id)!;
+  assert.equal(item.stage, 'submitted');
+  assert.equal(item.rosterStatus, 'review_needed');
+  // The earlier paid version keeps its synthetic payment for the commission estimate.
+  assert.ok(ws.commission.lines.some((l) => l.caseId === group.id));
+  // Row-level security: the applied record is visible to the agency only.
+  const visible = async (actor: Actor) =>
+    db.tx(
+      { userId: actor === insurer ? ids.insurer : ids.otherSubmitter, tenantId: actor.tenant },
+      async (c) =>
+        Number(
+          (
+            await c.query('SELECT count(*) FROM agency_endorsement_applications WHERE case_id=$1', [
+              group.id,
+            ])
+          ).rows[0].count,
+        ),
+    );
+  assert.equal(await visible(insurer), 0);
+  assert.equal(await visible(otherAgency), 0);
+  assert.equal(
+    await db.tx({ userId: ids.submitter, tenantId: ids.agency }, async (c) =>
+      Number(
+        (
+          await c.query('SELECT count(*) FROM agency_endorsement_applications WHERE case_id=$1', [
+            group.id,
+          ])
+        ).rows[0].count,
+      ),
+    ),
+    1,
+  );
+});
+
+test('RLS refuses an applied record for an undecided request, even from a submitter', async () => {
+  const group = await paidGroup(agency);
+  await insurerDecides(group.reference, 'accept');
+  const proposed = (await propose(agency, group.id, [traveller(7)]).expect(201)).body;
+  const current = await detail(agency, group.id);
+  // Written straight to the database as the runtime role: the policy, not the API, refuses.
+  await assert.rejects(
+    db.tx({ userId: ids.submitter, tenantId: ids.agency }, (c) =>
+      c.query(
+        `INSERT INTO agency_endorsement_applications(id,endorsement_id,task_id,case_id,tenant_id,
+          from_snapshot,to_snapshot,from_case_version,to_case_version,insured_hash,idempotency_key,
+          request_hash,applied_by) VALUES($1,$2,$3,$4,$5,$6,$10,1,2,$7,$8,'x',$9)`,
+        [
+          randomUUID(),
+          proposed.id,
+          proposed.taskId,
+          group.id,
+          ids.agency,
+          current.snapshotId,
+          proposed.insuredHash,
+          randomUUID(),
+          ids.submitter,
+          randomUUID(),
+        ],
+      ),
+    ),
+    /row-level security/,
+  );
+});
+
+test('an applied change to a TeleTour group needs a new TeleTour review before any bind', async () => {
+  const created = (await call(agency, 'post', '/cases', groupDraft()).expect(201)).body;
+  const toured = (
+    await call(agency, 'post', `/cases/${created.id}/teletour`, {
+      expectedVersion: 0,
+      idempotencyKey: randomUUID(),
+      attested: true,
+      payload: tourPayload(created),
+    }).expect(201)
+  ).body as CaseDetail;
+  const insurance = await submitInsurance(agency, toured);
+  const quote = await pay(agency, insurance.id);
+  const decision = {
+    snapshotHash: toured.tour!.snapshotHash,
+    outcome: 'DEMO_APPROVED',
+    reason: 'Synthetic reviewed permit',
+  };
+  await call(tourism, 'post', `/reviews/${toured.tour!.snapshotId}/decisions`, decision).expect(
+    201,
+  );
+  await call(security, 'post', `/reviews/${toured.tour!.snapshotId}/decisions`, decision).expect(
+    201,
+  );
+  await call(agency, 'post', `/cases/${insurance.id}/simulate-bind`, {
+    quoteId: quote.id,
+    idempotencyKey: randomUUID(),
+    outcome: 'confirm',
+  }).expect(201);
+  const bound = await detail(agency, insurance.id);
+  assert.equal(bound.bind?.status, 'SIMULATED_CONFIRMED');
+  assert.equal(bound.tourNeedsResubmission, false);
+  // Without an applied change an approved TeleTour version stays frozen.
+  await call(agency, 'post', `/cases/${insurance.id}/teletour`, {
+    expectedVersion: 1,
+    idempotencyKey: randomUUID(),
+    attested: true,
+    payload: tourPayload(bound),
+  }).expect(409);
+
+  await insurerDecides(bound.reference, 'accept');
+  const kept = bound.payload.travellers.map(({ membershipId: _m, ...row }) => row);
+  await propose(agency, insurance.id, [...kept, traveller(8)]).expect(201);
+  await insurerDecides(bound.reference, 'accept');
+  const request = (await changes(agency, insurance.id)).requests[0];
+  await call(agency, 'post', `/agency/endorsements/${request.id}/apply`, {
+    expectedCaseVersion: bound.version,
+    idempotencyKey: randomUUID(),
+  }).expect(201);
+
+  const amended = await detail(agency, insurance.id);
+  assert.equal(amended.tourNeedsResubmission, true);
+  assert.equal(amended.demoBindReady, false, 'the old TeleTour approval is never reused');
+  assert.equal(amended.bind, null, 'the old bind is never reused');
+  assert.equal(amended.travellerCount, 3);
+  // A new TeleTour version for the new roster goes back to review.
+  const resubmitted = (
+    await call(agency, 'post', `/cases/${insurance.id}/teletour`, {
+      expectedVersion: 1,
+      idempotencyKey: randomUUID(),
+      attested: true,
+      payload: tourPayload(amended),
+    }).expect(201)
+  ).body as CaseDetail;
+  assert.equal(resubmitted.tour?.version, 2);
+  assert.equal(resubmitted.tour?.status, 'TOURISM_REVIEW');
+  // Paid again (synthetic), the new version still cannot bind until that review approves it.
+  const quote2 = await pay(agency, insurance.id);
+  const refused = await call(agency, 'post', `/cases/${insurance.id}/simulate-bind`, {
+    quoteId: quote2.id,
+    idempotencyKey: randomUUID(),
+    outcome: 'confirm',
+  }).expect(409);
+  assert.equal(refused.body.error.code, 'PERMIT_REVIEW_REQUIRED');
+  assert.equal(resubmitted.tourNeedsResubmission, false);
+});

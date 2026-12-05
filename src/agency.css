@@ -1,0 +1,289 @@
+/* Agency workspace (ADR-035). Loaded with the agency bundle only. Cases left and licence and
+ * commission cards right on wide screens; one column on phones. No fixed widths, so Lao
+ * text wraps at 320px. */
+.agency-desk {
+  --accent: var(--portal-agency);
+  min-width: 0;
+}
+.agency-desk .notice {
+  font-size: 14px;
+}
+.agency-section-title {
+  font-size: 18px;
+  margin: var(--space-lg) 0 var(--space-md);
+}
+.agency-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-md);
+}
+.agency-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  min-height: 44px;
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+.agency-links a:hover {
+  border-color: var(--portal-agency);
+}
+.agency-stages {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+  gap: var(--space-sm);
+}
+.agency-stages button {
+  display: grid;
+  gap: var(--space-2xs);
+  justify-items: start;
+  min-height: 72px;
+  padding: var(--space-md);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.agency-stages button strong {
+  font-size: 24px;
+  line-height: 1.1;
+}
+.agency-stages button span {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.agency-stages button.active {
+  border-color: var(--portal-agency);
+  box-shadow: inset 0 -3px 0 var(--portal-agency);
+}
+.agency-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr);
+  gap: var(--space-xl);
+  align-items: start;
+}
+.agency-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-md);
+  align-items: flex-end;
+  margin-bottom: var(--space-md);
+}
+.agency-filters .field {
+  flex: 1 1 160px;
+  min-width: 0;
+  margin: 0;
+}
+.agency-case-list,
+.agency-requests,
+.agency-roster-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.agency-case,
+.agency-request {
+  display: grid;
+  gap: var(--space-sm);
+  padding: var(--space-lg);
+  margin-bottom: var(--space-md);
+}
+.agency-case p,
+.agency-request p,
+.agency-card p {
+  margin: 0;
+}
+.agency-case-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  align-items: center;
+  justify-content: space-between;
+}
+.agency-case-head h3 {
+  margin: 0;
+  font-size: 16px;
+}
+.agency-case-ref {
+  font-weight: 700;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.agency-case-meta,
+.agency-roster {
+  font-size: 14px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.agency-roster.endorsement_ready,
+.agency-roster.review_needed {
+  color: var(--ink);
+  font-weight: 600;
+}
+.agency-case-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+.agency-side {
+  display: grid;
+  gap: var(--space-md);
+}
+.agency-card {
+  display: grid;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: var(--space-lg);
+}
+.agency-card h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  margin: 0;
+  font-size: 17px;
+}
+.agency-warning {
+  font-weight: 650;
+  color: var(--status-pending-fg, var(--ink));
+}
+.agency-commission {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.agency-commission th,
+.agency-commission td {
+  padding: var(--space-xs) var(--space-2xs);
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.agency-commission td {
+  text-align: right;
+  overflow-wrap: normal;
+}
+.agency-copy {
+  display: grid;
+  gap: var(--space-md);
+}
+.agency-copy h3 {
+  margin: 0;
+  font-size: 17px;
+}
+.agency-roster-list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-md);
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-sm) 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.agency-reason {
+  padding: var(--space-sm) var(--space-md);
+  border-left: 3px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.agency-check {
+  display: grid;
+  gap: var(--space-sm);
+  padding: var(--space-md);
+  border: 1px solid var(--portal-agency);
+  border-radius: var(--radius-sm);
+}
+.agency-check h4 {
+  margin: 0;
+}
+.agency-hash {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+.agency-request > .button,
+.agency-propose > .button {
+  justify-self: start;
+}
+.agency-propose {
+  display: grid;
+  gap: var(--space-md);
+}
+.agency-propose h2,
+.agency-propose h3 {
+  margin: 0;
+}
+.agency-propose fieldset {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: var(--space-md);
+  margin: 0;
+  display: grid;
+  gap: var(--space-sm);
+  min-width: 0;
+}
+.agency-propose fieldset > .button {
+  justify-self: start;
+}
+.agency-propose legend {
+  font-weight: 650;
+}
+.agency-check-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  min-height: 44px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.agency-check-row input {
+  width: 20px;
+  height: 20px;
+  margin: 2px 0 0;
+  flex: none;
+  accent-color: var(--portal-agency);
+}
+.agency-csv summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  font-weight: 600;
+}
+.agency-csv textarea {
+  width: 100%;
+  font-family: inherit;
+}
+.agency-summary {
+  font-weight: 650;
+}
+.agency-next ol {
+  padding-left: var(--space-lg);
+}
+@media (max-width: 900px) {
+  .agency-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* Lao running text stays at least 15px on phones (UX rule for Lao wrapping). */
+:lang(lo) .agency-case-meta,
+:lang(lo) .agency-roster,
+:lang(lo) .agency-stages button span,
+:lang(lo) .agency-commission,
+:lang(lo) .agency-desk .notice {
+  font-size: 15px;
+}
+.agency-desk .section-title {
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-md);
+}
+.agency-desk .section-title h2 {
+  flex: 1 1 auto;
+}
