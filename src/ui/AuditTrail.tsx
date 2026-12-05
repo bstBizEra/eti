@@ -22,12 +22,18 @@ export function AuditTrail({
   me,
   initial,
   title = t('Audit trail'),
+  endpoint = `/cases/${caseId}/audit`,
+  filters = true,
 }: {
   caseId: string;
   me: Pick<Me, 'csrf' | 'tenantId'>;
   /** Unfiltered first page already delivered with the case, so the first view needs no request. */
   initial?: AuditPage;
   title?: string;
+  /** Page source; the admin console reads its own trail and a case's (ADR-033). */
+  endpoint?: string;
+  /** False hides the action-group filter, for a feed whose actions are not case groups. */
+  filters?: boolean;
 }) {
   const [group, setGroup] = useState<AuditGroup | ''>(''),
     [items, setItems] = useState(initial?.items ?? []),
@@ -48,7 +54,7 @@ export function AuditTrail({
     if (cursor) query.set('cursor', cursor);
     if (filter) query.set('group', filter);
     const page = await api<AuditPage>(
-      `/cases/${caseId}/audit${query.toString() ? `?${query}` : ''}`,
+      `${endpoint}${query.toString() ? `?${query}` : ''}`,
       me,
       'GET',
       undefined,
@@ -105,7 +111,7 @@ export function AuditTrail({
       request.current = null;
     };
     // Reload when the case or its delivered first page changes, not on every render.
-  }, [caseId, initial?.items, initial?.nextCursor, me.tenantId]);
+  }, [caseId, endpoint, initial?.items, initial?.nextCursor, me.tenantId]);
 
   useEffect(() => {
     if (focusIndex.current === null) return;
@@ -118,22 +124,26 @@ export function AuditTrail({
     <section className="audit-trail" aria-labelledby={headingId}>
       <div className="audit-trail-head">
         <h3 id={headingId}>{title}</h3>
-        <label htmlFor={filterId}>{t('Show')}</label>
-        <select
-          id={filterId}
-          value={group}
-          onChange={(event) => {
-            const value = event.target.value as AuditGroup | '';
-            setGroup(value);
-            void showFirstPage(value);
-          }}
-        >
-          {(['', ...auditGroupIds] as const).map((id) => (
-            <option key={id} value={id}>
-              {auditGroupLabel(id)}
-            </option>
-          ))}
-        </select>
+        {filters && (
+          <>
+            <label htmlFor={filterId}>{t('Show')}</label>
+            <select
+              id={filterId}
+              value={group}
+              onChange={(event) => {
+                const value = event.target.value as AuditGroup | '';
+                setGroup(value);
+                void showFirstPage(value);
+              }}
+            >
+              {(['', ...auditGroupIds] as const).map((id) => (
+                <option key={id} value={id}>
+                  {auditGroupLabel(id)}
+                </option>
+              ))}
+            </select>
+          </>
+        )}
       </div>
       <p className="audit-trail-status" role="status">
         {state === 'loading'
@@ -160,6 +170,7 @@ export function AuditTrail({
             <li key={event.id} tabIndex={-1}>
               <strong>{auditLabel(event.action)}</strong>
               <span className="audit-trail-meta">
+                {event.subject && <>{event.subject} · </>}
                 {event.actor} · <time dateTime={event.createdAt}>{when(event.createdAt)}</time>
               </span>
             </li>
