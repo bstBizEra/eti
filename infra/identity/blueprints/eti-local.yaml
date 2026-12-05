@@ -1,0 +1,418 @@
+# eTI staff and partner sign-in through a local authentik broker (ADR-050). Synthetic, local only.
+# Applied automatically by the worker (mounted at /blueprints/eti). Travellers keep eTI's own
+# one-time-code sign-in (ADR-025); this broker serves staff, insurer, agency, border and hospital users.
+#
+# Policy encoded here:
+# - Accounts exist only by invitation; the address is verified by an emailed link before the
+#   account becomes active.
+# - Every eTI sign-in runs eti-authentication: password, then a TOTP code. A user without a
+#   TOTP device must enrol one before the flow can finish. Application passwords are not accepted.
+# - Enrollment and recovery never sign the user in; they must then pass password + TOTP, so
+#   neither path skips MFA. Recovery never re-activates a disabled account.
+# - The eTI application only answers authorization requests that use S256 PKCE.
+# - eTI grants no workspace from this broker: workspace membership is granted in eTI by an admin.
+version: 1
+metadata:
+  name: eTI local broker
+  labels:
+    blueprints.goauthentik.io/description: eTI OIDC provider with invitation enrollment, recovery and required TOTP
+context:
+  redirect_uri: http://127.0.0.1:4180/api/v1/auth/callback
+entries:
+  # Default flows this blueprint reuses.
+  - model: authentik_blueprints.metaapplyblueprint
+    attrs:
+      identifiers:
+        name: Default - Provider authorization flow (implicit consent)
+      required: true
+  - model: authentik_blueprints.metaapplyblueprint
+    attrs:
+      identifiers:
+        name: Default - Provider invalidation flow
+      required: true
+  - model: authentik_blueprints.metaapplyblueprint
+    attrs:
+      identifiers:
+        name: System - OAuth2 Provider - Scopes
+      required: true
+
+  # Password rule shared by enrollment and recovery.
+  - model: authentik_policies_password.passwordpolicy
+    id: password-policy
+    identifiers:
+      name: eti-password-policy
+    attrs:
+      password_field: password
+      length_min: 12
+      check_static_rules: true
+      check_have_i_been_pwned: false
+      check_zxcvbn: false
+      error_message: Use at least 12 characters.
+
+  # ---------------------------------------------------------------- recovery
+  - model: authentik_flows.flow
+    id: recovery-flow
+    identifiers:
+      slug: eti-recovery
+    attrs:
+      name: eTI recovery
+      title: Reset your eTI password
+      designation: recovery
+      authentication: require_unauthenticated
+  - model: authentik_stages_identification.identificationstage
+    id: recovery-identification
+    identifiers:
+      name: eti-recovery-identification
+    attrs:
+      user_fields: [email, username]
+      case_insensitive_matching: true
+      # Known and unknown addresses get the same public response.
+      pretend_user_exists: true
+      show_matched_user: false
+  - model: authentik_stages_email.emailstage
+    id: recovery-email
+    identifiers:
+      name: eti-recovery-email
+    attrs:
+      use_global_settings: true
+      subject: Reset your eTI password
+      template: email/password_reset.html
+      token_expiry: minutes=30
+      # A disabled account stays disabled after recovery.
+      activate_user_on_success: false
+  - model: authentik_stages_prompt.prompt
+    id: recovery-field-password
+    identifiers:
+      name: eti-recovery-field-password
+    attrs:
+      field_key: password
+      label: New password
+      type: password
+      required: true
+      placeholder: New password
+      placeholder_expression: false
+      order: 0
+  - model: authentik_stages_prompt.prompt
+    id: recovery-field-password-repeat
+    identifiers:
+      name: eti-recovery-field-password-repeat
+    attrs:
+      field_key: password_repeat
+      label: New password (repeat)
+      type: password
+      required: true
+      placeholder: New password (repeat)
+      placeholder_expression: false
+      order: 1
+  - model: authentik_stages_prompt.promptstage
+    id: recovery-prompt
+    identifiers:
+      name: eti-recovery-password
+    attrs:
+      fields:
+        - !KeyOf recovery-field-password
+        - !KeyOf recovery-field-password-repeat
+      validation_policies:
+        - !KeyOf password-policy
+  - model: authentik_stages_user_write.userwritestage
+    id: recovery-write
+    identifiers:
+      name: eti-recovery-write
+    attrs:
+      user_creation_mode: never_create
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf recovery-flow
+      stage: !KeyOf recovery-identification
+      order: 10
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf recovery-flow
+      stage: !KeyOf recovery-email
+      order: 20
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf recovery-flow
+      stage: !KeyOf recovery-prompt
+      order: 30
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf recovery-flow
+      stage: !KeyOf recovery-write
+      order: 40
+
+  # ------------------------------------------------------- authentication (MFA)
+  - model: authentik_flows.flow
+    id: authentication-flow
+    identifiers:
+      slug: eti-authentication
+    attrs:
+      name: eTI sign-in
+      title: Sign in to eTI
+      designation: authentication
+      authentication: require_unauthenticated
+  - model: authentik_stages_identification.identificationstage
+    id: authentication-identification
+    identifiers:
+      name: eti-authentication-identification
+    attrs:
+      user_fields: [username, email]
+      case_insensitive_matching: true
+      pretend_user_exists: true
+      show_matched_user: false
+      recovery_flow: !KeyOf recovery-flow
+  - model: authentik_stages_password.passwordstage
+    id: authentication-password
+    identifiers:
+      name: eti-authentication-password
+    attrs:
+      # Inbuilt passwords only: application passwords (TokenBackend) would skip MFA.
+      backends: [authentik.core.auth.InbuiltBackend]
+      failed_attempts_before_cancel: 5
+      failed_attempts_before_lockout: 10
+  - model: authentik_stages_authenticator_totp.authenticatortotpstage
+    id: totp-setup
+    identifiers:
+      name: eti-totp-setup
+    attrs:
+      digits: 6
+      friendly_name: eTI authenticator app
+  - model: authentik_stages_authenticator_validate.authenticatorvalidatestage
+    id: authentication-mfa
+    identifiers:
+      name: eti-authentication-mfa
+    attrs:
+      device_classes: [totp]
+      # Users without a TOTP device must enrol one here; there is no skip.
+      not_configured_action: configure
+      configuration_stages:
+        - !KeyOf totp-setup
+      # Ask for a fresh code on every sign-in.
+      last_auth_threshold: seconds=0
+  - model: authentik_stages_user_login.userloginstage
+    id: authentication-login
+    identifiers:
+      name: eti-authentication-login
+    attrs:
+      session_duration: hours=8
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf authentication-flow
+      stage: !KeyOf authentication-identification
+      order: 10
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf authentication-flow
+      stage: !KeyOf authentication-password
+      order: 20
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf authentication-flow
+      stage: !KeyOf authentication-mfa
+      order: 30
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf authentication-flow
+      stage: !KeyOf authentication-login
+      order: 100
+
+  # ------------------------------------------------- enrollment by invitation
+  - model: authentik_flows.flow
+    id: enrollment-flow
+    identifiers:
+      slug: eti-enrollment
+    attrs:
+      name: eTI invitation enrollment
+      title: Activate your eTI account
+      designation: enrollment
+      authentication: require_unauthenticated
+  - model: authentik_stages_invitation.invitationstage
+    id: enrollment-invitation
+    identifiers:
+      name: eti-enrollment-invitation
+    attrs:
+      # No invitation, no account.
+      continue_flow_without_invitation: false
+  - model: authentik_stages_prompt.prompt
+    id: enrollment-field-username
+    identifiers:
+      name: eti-enrollment-field-username
+    attrs:
+      field_key: username
+      label: Username
+      type: username
+      required: true
+      placeholder: Username
+      placeholder_expression: false
+      order: 0
+  - model: authentik_stages_prompt.prompt
+    id: enrollment-field-password
+    identifiers:
+      name: eti-enrollment-field-password
+    attrs:
+      field_key: password
+      label: Password
+      type: password
+      required: true
+      placeholder: Password
+      placeholder_expression: false
+      order: 1
+  - model: authentik_stages_prompt.prompt
+    id: enrollment-field-password-repeat
+    identifiers:
+      name: eti-enrollment-field-password-repeat
+    attrs:
+      field_key: password_repeat
+      label: Password (repeat)
+      type: password
+      required: true
+      placeholder: Password (repeat)
+      placeholder_expression: false
+      order: 2
+  - model: authentik_stages_prompt.prompt
+    id: enrollment-field-name
+    identifiers:
+      name: eti-enrollment-field-name
+    attrs:
+      field_key: name
+      label: Full name
+      type: text
+      required: true
+      placeholder: Full name
+      placeholder_expression: false
+      order: 0
+  - model: authentik_stages_prompt.prompt
+    id: enrollment-field-email
+    identifiers:
+      name: eti-enrollment-field-email
+    attrs:
+      field_key: email
+      label: Work email
+      type: email
+      required: true
+      placeholder: Work email
+      placeholder_expression: false
+      order: 1
+  - model: authentik_stages_prompt.promptstage
+    id: enrollment-credentials
+    identifiers:
+      name: eti-enrollment-credentials
+    attrs:
+      fields:
+        - !KeyOf enrollment-field-username
+        - !KeyOf enrollment-field-password
+        - !KeyOf enrollment-field-password-repeat
+      validation_policies:
+        - !KeyOf password-policy
+  - model: authentik_stages_prompt.promptstage
+    id: enrollment-details
+    identifiers:
+      name: eti-enrollment-details
+    attrs:
+      fields:
+        - !KeyOf enrollment-field-name
+        - !KeyOf enrollment-field-email
+  - model: authentik_stages_user_write.userwritestage
+    id: enrollment-write
+    identifiers:
+      name: eti-enrollment-write
+    attrs:
+      user_creation_mode: always_create
+      # Inactive until the emailed link is opened.
+      create_users_as_inactive: true
+      user_type: internal
+      user_path_template: users/eti
+  - model: authentik_stages_email.emailstage
+    id: enrollment-email
+    identifiers:
+      name: eti-enrollment-email
+    attrs:
+      use_global_settings: true
+      subject: Confirm your eTI account
+      template: email/account_confirmation.html
+      token_expiry: minutes=30
+      activate_user_on_success: true
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf enrollment-flow
+      stage: !KeyOf enrollment-invitation
+      order: 5
+    attrs:
+      evaluate_on_plan: true
+      re_evaluate_policies: true
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf enrollment-flow
+      stage: !KeyOf enrollment-credentials
+      order: 10
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf enrollment-flow
+      stage: !KeyOf enrollment-details
+      order: 15
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf enrollment-flow
+      stage: !KeyOf enrollment-write
+      order: 20
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf enrollment-flow
+      stage: !KeyOf enrollment-email
+      order: 30
+
+  # ------------------------------------------------------ OIDC provider for eTI
+  - model: authentik_providers_oauth2.oauth2provider
+    id: provider
+    identifiers:
+      name: eti-local
+    attrs:
+      client_type: confidential
+      client_id: !Env [ETI_OIDC_CLIENT_ID, eti-local]
+      client_secret: !Env ETI_OIDC_CLIENT_SECRET
+      grant_types: [authorization_code]
+      redirect_uris:
+        - matching_mode: strict
+          url: !Context redirect_uri
+          redirect_uri_type: authorization
+      authentication_flow: !KeyOf authentication-flow
+      authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
+      invalidation_flow: !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
+      property_mappings:
+        - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-openid]]
+        - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-email]]
+        - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-profile]]
+      # RS256 ID tokens; eTI verifies the signature (openid-client enableNonRepudiationChecks).
+      signing_key: !Find [authentik_crypto.certificatekeypair, [name, authentik Self-signed Certificate]]
+      issuer_mode: per_provider
+      # Stable, non-reversible subject per user; eTI binds (issuer, subject) to its user UUID.
+      sub_mode: hashed_user_id
+      include_claims_in_id_token: true
+      access_code_validity: minutes=1
+      access_token_validity: minutes=5
+  - model: authentik_policies_expression.expressionpolicy
+    id: require-s256
+    identifiers:
+      name: eti-require-s256-pkce
+    attrs:
+      expression: |
+        # Authorization requests for eTI must carry an S256 PKCE challenge.
+        http = request.http_request
+        return http is not None and http.GET.get("code_challenge_method") == "S256" and bool(http.GET.get("code_challenge"))
+  - model: authentik_core.application
+    id: application
+    identifiers:
+      slug: eti
+    attrs:
+      name: eTravel Insurance (local)
+      provider: !KeyOf provider
+      policy_engine_mode: all
+  - model: authentik_policies.policybinding
+    identifiers:
+      policy: !KeyOf require-s256
+      target: !KeyOf application
+      order: 0
+    attrs:
+      enabled: true
+      negate: false
+      timeout: 30

@@ -30,6 +30,8 @@
     "release": "tsx scripts/pilot.ts",
     "db:restore-drill": "tsx scripts/restore-drill.ts",
     "db:restore-drill:synthetic": "tsx scripts/check.ts restore",
+    "identity:init": "tsx scripts/identity-broker.ts init",
+    "identity:proof": "tsx scripts/check.ts identity",
     "staging:seed": "tsx scripts/staging-seed.ts"
   },
   "dependencies": {

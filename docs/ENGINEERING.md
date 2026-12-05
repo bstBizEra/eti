@@ -517,13 +517,114 @@ The maintained documentation is now this plan, README, project instructions, dec
 
 **Reference run on 12 November 2026:** `npm test` passed 58/58 on `f1647f7` with a disposable synthetic PostgreSQL database. Existing checks covered successful OIDC code/PKCE exchange, no self-provisioned workspace, expired and replayed state, forged token, wrong issuer/audience, CSRF and grant revocation. Broker installation, provider exchanges and the new acceptance scenarios are **NOT_RUN**.
 
+### Local broker proof: steps 1 and 2 (ADR-050) — 5 December 2026
+
+**Proposed, local implementation; owner acceptance PENDING.** Self-hosted authentik is the broker for staff and partner users: eTravel staff, insurer, agency, border and hospital users. Keycloak is the fallback. Travellers keep the eTI one-time-code sign-in (ADR-025) and do not use this broker. eTI keeps its sessions, workspace grants and RLS. `server/auth.ts` is unchanged because the proof found no defect.
+
+**What is in the repository.** `infra/identity/compose.yaml` runs these services:
+
+- authentik `2026.11.0` server and worker. The image digest is `sha256:2621c13c…5398`, the same on Docker Hub and ghcr.io.
+- An authentik-only PostgreSQL `17.12-alpine`.
+- Caddy `2.11.9-alpine`, which gives trusted local HTTPS from its own local CA.
+- Mailpit `v1.34.1`.
+
+Every image is pinned by tag and multi-architecture index digest. authentik 2025.10 and later need no Redis. Published ports bind to `127.0.0.1` only.
+
+`infra/identity/blueprints/eti-local.yaml` is applied automatically and creates:
+
+- the confidential OIDC client `eti-local`. It allows only the authorization-code grant, one strict redirect `http://127.0.0.1:4180/api/v1/auth/callback`, scopes `openid email profile`, RS256 ID tokens signed with the broker key, a per-provider issuer `https://localhost:9443/application/o/eti/` and a hashed stable subject;
+- the `eti` application with a policy that refuses authorization requests without an S256 PKCE challenge;
+- `eti-enrollment`, an invitation-only enrollment flow. A user is created inactive and activated by an emailed link;
+- `eti-recovery`, an email recovery flow;
+- `eti-authentication`, a sign-in flow: password, then a required TOTP code.
+
+`npm run identity:init` writes the gitignored `infra/identity/.env` with fresh secrets. `.env.example` holds placeholders only. `npm run identity:proof` runs `scripts/identity-proof.ts` inside `scripts/check.ts`, which gives it a disposable, seeded eTI database. The proof starts the real API on port 4180 with `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` and `OIDC_REDIRECT_URI` pointing at the broker. Only that child process trusts Caddy's root CA, through `NODE_EXTRA_CA_CERTS`. The proof drives the broker's flow executor API headlessly through eTI's own `/api/v1/auth/login` and `/api/v1/auth/callback`, then writes evidence to `.local/identity-proof/`. `tests/identity-broker.test.ts` covers:
+
+- TOTP against the RFC 6238 vectors;
+- secret generation and placeholder refusal;
+- digest pinning and loopback-only ports;
+- that the eTI settings match the blueprint redirect;
+- the blueprint invariants;
+- mail-link and cookie helpers.
+
+**Policy.**
+
+- **MFA:** every broker sign-in to eTI needs password plus TOTP. A user without a TOTP device must enrol one before the flow can finish, and a fresh code is required on every sign-in. Only inbuilt passwords are accepted, so application passwords cannot bypass MFA. A failed code is throttled; the proof shows this backoff. Ten wrong passwords lock the password until an admin unlocks it; this is configured but not exercised. WebAuthn or passkeys can be added later as a second allowed class. SMS and email OTP are not proposed for privileged access.
+- **Invite:** an authentik admin creates a single-use, expiring invitation for `eti-enrollment`. The person picks a username and a password of at least 12 characters, and confirms the address by link. Without an invitation the flow is denied. Enrollment never signs the person in, so the first eTI sign-in enrols TOTP.
+- **eTI access:** a broker account alone opens no workspace. eTI creates or reuses the `(issuer, subject)` user and answers `NO_MEMBERSHIP` until an eTI admin grants a membership. The grant is audited, as is revoking it.
+- **Disable:** deactivate the user in authentik. New broker sign-ins stop at once. Existing eTI sessions last at most 8 hours, so also revoke the eTI membership for immediate effect.
+- **Recover:** the mailed link expires in 30 minutes and works once. Known and unknown addresses get the same public answer. Recovery sets a new password but never signs the person in, so the next eTI sign-in still needs TOTP. Recovery never re-activates a disabled account. The proof shows that a disabled user can still complete a password reset, but the account stays disabled. A lost TOTP device is reset by an authentik admin after out-of-band identity checks; an owner must define that procedure.
+
+**Backup of the broker database.** The broker database holds accounts, TOTP secrets, flows and signing keys. Back it up with the eTI database and encrypt it at rest. Keep it together with `AUTHENTIK_SECRET_KEY`. The `eti-identity_data` volume holds media only. Locally, run:
+
+```powershell
+docker compose -f infra/identity/compose.yaml exec -T postgresql pg_dump -U authentik -Fc authentik > broker.dump
+```
+
+To restore, recreate the volume, run `pg_restore` with `-d authentik --clean`, then start the server and worker. Restore must keep the issuer URL, client ID and the provider's subject mode. A changed issuer or subject would make eTI create new users. A restore drill is **NOT_RUN**.
+
+**Staging and production changes.**
+
+- **Issuer:** use HTTPS on an owned domain, for example `https://id.<domain>/application/o/eti/`, with a public CA certificate. The local Caddy CA is not used.
+- **eTI settings:** set `OIDC_REDIRECT_URI` to `APP_ORIGIN/api/v1/auth/callback`; `server/config.ts` already enforces this in production. Set `AUTHENTIK_WEB__BASE_URL` to the broker origin.
+- **Clients and secrets:** each environment needs its own client, secret and broker database, kept in the host's secret store.
+- **Hosting:** host the broker with the same Lao provider and region as eTI, for identity-data residency (ADR-002 and ADR-008).
+- **Mail:** use an approved sender and SMTP relay instead of Mailpit.
+- **Monitoring:** back up and monitor the broker like eTI (ADR-048).
+- **Versions:** bump the authentik image only after reading its release notes and advisories, and re-run this proof.
+
+Steps 3 to 6 (Google, LINE, WeChat and the release gate) are unchanged.
+
+**Proof run on 5 December 2026 (sandbox, Docker Engine 29.9.3, local PostgreSQL 16; CI uses 17):** `npm run identity:proof` **PASS 19/19**. Evidence: `.local/identity-proof/evidence-*.json`. The proof showed:
+
+- discovery over trusted HTTPS with issuer, S256 and RS256;
+- enrollment without an invitation denied;
+- an invited user created inactive, then sign-in refused until the mailed link was opened;
+- a reused verification link that did not resume enrollment;
+- first sign-in forcing TOTP enrolment and rejecting a wrong code;
+- the eTI callback creating a session, with `/api/v1/me` answering `403 NO_MEMBERSHIP` and no membership row;
+- callback replay refused with `400 OIDC_STATE`;
+- no code without S256 PKCE, while the same signed-in user with S256 got a code;
+- after an admin grant, only the operations workspace opening as `staff`;
+- repeat sign-in asking for a TOTP code and returning the same eTI UUID;
+- a correct password without a code not reaching eTI;
+- recovery giving an unknown address the same response and sending no mail;
+- a disabled account unable to sign in, and still disabled after a completed recovery;
+- mailed recovery resetting the password without signing the person in, while the old password failed and the next sign-in still needed TOTP;
+- a used reset link that could not set the password again;
+- membership revocation applying to the live session.
+
+The following are **NOT_RUN**:
+
+- a browser-rendered UI walk; the proof uses the flow executor API;
+- login and recovery throttling under load;
+- expiry of a link after 30 minutes;
+- signing-key rotation;
+- backup and restore of the broker;
+- Docker Desktop on Windows;
+- any staging or real mail.
+
+Found gap: the eTI admin console cannot yet grant a membership to an existing broker-signed-in user. `POST /admin/users` creates an unlinked user, because linking is PENDING under ADR-033. The proof therefore grants through the same `operations_invite_member` function and audit row under the runtime role.
+
+**Run it on Windows (Docker Desktop).** From the repository root in PowerShell, with `npm run db:setup` already done:
+
+1. Run `npm run identity:init`.
+2. Run `docker compose -f infra/identity/compose.yaml up -d`.
+3. Wait until `docker compose -f infra/identity/compose.yaml ps` shows `server` and `worker` as `healthy`. The first start runs migrations, which take about 2 minutes.
+4. Make sure nothing else uses port 4180, so stop `npm run dev`.
+5. Run `npm run identity:proof` and expect `PASS: 19/19`.
+6. Optionally open the Mailpit UI at `http://127.0.0.1:8025` to see the messages.
+7. Run `docker compose -f infra/identity/compose.yaml down`. Add `-v` to delete the broker database.
+
+The browser does not trust the Caddy CA. To use the broker UI, import `infra/identity/.local/caddy/pki/authorities/local/root.crt` into the current user's trusted roots, and remove it afterwards.
+
 ## Remaining production requirements
 
 Refund, Claim, SOS Center and insurer hospital directory remain outside the local transactional flow. Approved intake fields, purpose-scoped access, insurer network sources, emergency escalation and provider decisions are needed before implementing those data stores or claiming service availability.
 
 | Area                    | Remaining requirement / state                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity                | Configured OIDC provider, provisioning and privilege-change audit, MFA/revocation/provider-link tests. Real provider verification `NOT_RUN`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Identity                | Local authentik broker proof PASS 19/19 (ADR-050: invitation, verified email, required TOTP, recovery, no self-provisioned workspace). Admin-console grant for an existing broker user, staging issuer and real provider verification `NOT_RUN`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | Evidence and profiles   | Versioned personal/company declarations are implemented. Private file storage, quarantine/scanning, controlled downloads and approved document policy remain. Current licences are declarations, not verified documents.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | Imports and scale       | CSV/XLSX preview and keyed import lineage support up to 1,000 rows / 512 KB locally. The user selected a 2,000,000-byte ceiling, one case of up to 10,000 travellers and explicit selected-valid-row application for the planned asynchronous import. The active preview permits explicit selected-valid-row application and retains immutable selection lineage; it still caps files at 512,000 bytes and 1,000 rows. Staging region, retention, residency, deletion and pilot workload acceptance remain open under ADR-008/009. The local 100-session, 90/s for 15 minutes synthetic probe and interval telemetry are recorded above; queue-age evidence remains open. Customer lists paginate/filter up to 10,000; officer queue walks assigned versions by cursor without a fixed page cap and filters by stage status and exact reference. Officer jurisdiction filter remains pending authority rules. |
 | Government review       | Named authorities, jurisdiction, assigned grant administration, routing policy, legal decision semantics and certified integration. Local stages are demonstration decisions only.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |

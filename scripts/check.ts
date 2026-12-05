@@ -4,10 +4,11 @@ import { randomBytes } from 'node:crypto';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import { loadConfig } from '../server/config.js';
+import { brokerCaPath } from './identity-broker.js';
 
 const mode = process.argv[2];
-if (!['api', 'browser', 'bench', 'restore', 'lighthouse'].includes(mode))
-  throw new Error('Choose api, browser, bench, restore or lighthouse checks.');
+if (!['api', 'browser', 'bench', 'restore', 'lighthouse', 'identity'].includes(mode))
+  throw new Error('Choose api, browser, bench, restore, lighthouse or identity checks.');
 if (
   mode === 'bench' &&
   (process.argv.length !== 5 ||
@@ -39,6 +40,8 @@ const env = {
   DEV_LOGIN: 'true',
   ...(mode === 'browser' ? { PORT: '4182', APP_ORIGIN: 'http://127.0.0.1:5182' } : {}),
   ...(mode === 'lighthouse' ? { PORT: '4183', APP_ORIGIN: 'http://127.0.0.1:4174' } : {}),
+  // ADR-050 local broker proof: Node trusts the broker's local CA only in this child process.
+  ...(mode === 'identity' ? { NODE_EXTRA_CA_CERTS: brokerCaPath } : {}),
 };
 let activeChild: ChildProcess | undefined,
   interrupted = 0;
@@ -91,16 +94,18 @@ try {
       process.exitCode = await run(
         mode === 'lighthouse'
           ? ['--import', 'tsx', 'scripts/lighthouse.ts']
-          : mode === 'api'
-            ? [
-                '--import',
-                'tsx',
-                '--test',
-                ...readdirSync('tests')
-                  .filter((file) => file.endsWith('.test.ts'))
-                  .map((file) => 'tests/' + file),
-              ]
-            : ['node_modules/@playwright/test/cli.js', 'test', ...process.argv.slice(3)],
+          : mode === 'identity'
+            ? ['--import', 'tsx', 'scripts/identity-proof.ts']
+            : mode === 'api'
+              ? [
+                  '--import',
+                  'tsx',
+                  '--test',
+                  ...readdirSync('tests')
+                    .filter((file) => file.endsWith('.test.ts'))
+                    .map((file) => 'tests/' + file),
+                ]
+              : ['node_modules/@playwright/test/cli.js', 'test', ...process.argv.slice(3)],
       );
   }
 } finally {

@@ -1,0 +1,13 @@
+# Trusted local HTTPS for the broker. Caddy creates its own local CA under
+# /data/caddy/pki/authorities/local/ (bind-mounted to infra/identity/.local/caddy);
+# the proof passes that root.crt to Node with NODE_EXTRA_CA_CERTS. Nothing is
+# installed into the host trust store.
+{
+	admin off
+	skip_install_trust
+}
+
+https://localhost:9443 {
+	tls internal
+	reverse_proxy server:9000
+}
