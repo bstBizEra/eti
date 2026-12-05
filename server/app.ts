@@ -173,6 +173,8 @@ import {
   addDocument as addClaimDocument,
   appealClaim,
   assertClaimInsurer,
+  billGop,
+  hospitalGopClaim,
   assertClaimTraveller,
   claimOptions,
   createClaim,
@@ -1124,6 +1126,39 @@ class Api {
     return this.gopHospital(req, true, (db, ctx, now) =>
       invoiceGop(db, ctx, this.db.config.key, id, body, now),
     );
+  }
+  /**
+   * Hospital-billed claim on the hospital's own GOP (migration 040): needs `portal.hospital`,
+   * `gop` and `claims` (404 otherwise), the hospital role, and the isolated demonstration
+   * (503 otherwise, as every claims route).
+   */
+  private async gopClaim<T>(
+    req: Request,
+    write: boolean,
+    run: (db: PoolClient, ctx: Context) => Promise<T>,
+  ) {
+    const ctx = await this.auth.context(req, write);
+    const flags = await this.db.tx(ctx, (db) => loadFlags(db, ctx));
+    if (!flags[hospitalPortalFlag] || !flags[gopFlag] || !flags[claimsFlag])
+      fail(404, 'NOT_FOUND', 'Not found.');
+    assertHospital(ctx);
+    if (this.db.config.production || !this.db.config.devLogin)
+      fail(
+        503,
+        'PARTNER_CONTRACT_REQUIRED',
+        'Claims are available only in the isolated demonstration environment.',
+      );
+    return this.db.tx(ctx, (db) => run(db, ctx));
+  }
+  @Get('hospital/gop/:id/claim') hospitalGopClaim(@Req() req: Request, @Param('id') id: string) {
+    return this.gopClaim(req, false, (db) => hospitalGopClaim(db, id));
+  }
+  @Post('hospital/gop/:id/claim') hospitalGopBill(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.gopClaim(req, true, (db, ctx) => billGop(db, ctx, this.db.config.key, id, body));
   }
   @Get('insurer/gop') insurerGops(@Req() req: Request) {
     return this.gopInsurer(req, false, (db, _ctx, now) =>

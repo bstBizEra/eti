@@ -30,6 +30,7 @@ import {
 } from '../../shared/gop';
 import { noteProblem } from '../../shared/hospital';
 import type { UploadItem } from '../../shared/contracts';
+import type { GopClaimView } from '../../shared/claims';
 import {
   GopNotice,
   SlaTimer,
@@ -423,6 +424,114 @@ function InvoiceForm({
   );
 }
 
+const claimStatusLabels: Record<string, string> = {
+  submitted: 'Sent to insurer',
+  closed: 'Closed',
+  pending: 'Awaiting decision',
+  approved: 'Approved (demo)',
+  partially_approved: 'Partly approved (demo)',
+  declined: 'Declined (demo)',
+  not_started: 'Not started',
+  payout_queued_synthetic: 'Payout queued (synthetic)',
+  paid_synthetic: 'Paid (synthetic)',
+  failed_synthetic: 'Payout failed (synthetic)',
+};
+
+/**
+ * Bill an approved guarantee as a claim (migration 040), after the invoice upload. The
+ * hospital sees only the claim's status and decision; the insurer handles it as a medical
+ * claim. Synthetic: nothing is paid to the hospital.
+ */
+function GopClaimPanel({ me, gop }: { me: Me; gop: GopRequest }) {
+  const [view, setView] = useState<GopClaimView | null>(null);
+  const [amount, setAmount] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<ApiError | null>(null);
+  const titleId = useId();
+  useEffect(() => {
+    const abort = new AbortController();
+    api<GopClaimView>(`/hospital/gop/${gop.id}/claim`, me, 'GET', undefined, abort.signal)
+      .then((v) => {
+        setView(v);
+        if (v.suggestedAmountMinor) setAmount((v.suggestedAmountMinor / 100).toFixed(2));
+      })
+      .catch((cause) => !abort.signal.aborted && setError(asError(cause)));
+    return () => abort.abort();
+  }, [gop.id, gop.invoiceStatus, me]);
+  const minor = toMinor(amount);
+  const over = !!minor && !!view?.maxAmountMinor && minor > view.maxAmountMinor;
+  const bill = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      setView(
+        await api<GopClaimView>(`/hospital/gop/${gop.id}/claim`, me, 'POST', {
+          amountMinor: minor,
+        }),
+      );
+    } catch (cause) {
+      setError(asError(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (!view && !error) return null;
+  const claim = view?.claim;
+  return (
+    <section className="gop-form" aria-labelledby={titleId}>
+      <h3 id={titleId}>{t('Claim billed on this guarantee')}</h3>
+      <p className="traveller-note">{t('Synthetic, no real payment or cover.')}</p>
+      <ErrorBox error={error} clear={() => setError(null)} />
+      {claim ? (
+        <dl className="gop-facts">
+          <div>
+            <dt>{t('Claim')}</dt>
+            <dd>
+              {claim.reference} · {usd(claim.amountClaimed)}
+            </dd>
+          </div>
+          <div>
+            <dt>{t('Insurer decision')}</dt>
+            <dd>
+              {t(claimStatusLabels[claim.decisionStatus])}
+              {claim.approvedAmount !== null && ` · ${usd(claim.approvedAmount)}`}
+            </dd>
+          </div>
+          <div>
+            <dt>{t('Money (synthetic)')}</dt>
+            <dd>{t(claimStatusLabels[claim.moneyStatus])}</dd>
+          </div>
+        </dl>
+      ) : view?.canBill ? (
+        <form onSubmit={(e) => void bill(e)} noValidate>
+          <p className="traveller-note">
+            {t(
+              'The insurer reviews it as a medical claim for the insured traveller on this guarantee. Synthetic: nothing is paid to the hospital.',
+            )}
+          </p>
+          <Field
+            label={t('Amount to bill (USD)')}
+            hint={`${t('At most the approved limit')}: ${usd(view.maxAmountMinor!)}`}
+          >
+            <input
+              inputMode="decimal"
+              required
+              autoComplete="off"
+              value={amount}
+              aria-invalid={over || undefined}
+              onChange={(e) => setAmount(e.target.value)}
+            />
+          </Field>
+          <button className="button primary" disabled={busy || !minor || over}>
+            {busy ? t('Saving…') : t('Bill this guarantee as a claim')}
+          </button>
+        </form>
+      ) : null}
+    </section>
+  );
+}
+
 /** One request: facts, the three tracks, the timer, documents, history and actions. */
 export function GopCard({
   gop,
@@ -640,6 +749,9 @@ export function GopHospitalList({
                   {open?.id === gop.id && open.form === 'invoice' && (
                     <InvoiceForm me={me} gop={gop} onDone={replace} />
                   )}
+                  {isEnabled(me, 'claims') &&
+                    ['approved', 'partially_approved'].includes(gop.decisionStatus) &&
+                    gop.invoiceStatus !== 'none' && <GopClaimPanel me={me} gop={gop} />}
                 </GopCard>
               </li>
             );

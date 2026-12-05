@@ -10,6 +10,9 @@ import {
   claimPlaceMax,
   claimQueues,
   claimTextMax,
+  gopInvoiceDocument,
+  hospitalPayoutBank,
+  hospitalPayoutLast4,
   isMedicalType,
   maskName,
   missingDocuments,
@@ -18,6 +21,7 @@ import {
   type ClaimDetail,
   type ClaimOptions,
   type ClaimSummary,
+  type GopClaimView,
   type InsurerClaimQueue,
 } from '../shared/claims.js';
 import { fail } from './auth.js';
@@ -187,7 +191,12 @@ export async function claimOptions(
   };
 }
 
-function summary(r: ClaimRow): ClaimSummary {
+type Side = 'traveller' | 'insurer';
+/** Billed amounts of a hospital-billed claim are not shown to the traveller (as ADR-042). */
+const hideAmounts = (r: ClaimRow, side: Side) =>
+  side === 'traveller' && r.source === 'hospital_billed';
+
+function summary(r: ClaimRow, side: Side): ClaimSummary {
   return {
     id: r.id,
     reference: r.reference,
@@ -196,20 +205,22 @@ function summary(r: ClaimRow): ClaimSummary {
     claimTypeLabel: r.claim_type_label,
     insuredLabel: r.insured_label,
     incidentDate: ymd(r.incident_date),
-    amountClaimed: Number(r.amount_claimed_minor),
+    amountClaimed: hideAmounts(r, side) ? null : Number(r.amount_claimed_minor),
     currency: r.currency,
     requestStatus: r.request_status,
     decisionStatus: r.decision_status,
     moneyStatus: r.money_status,
     medical: r.medical,
     source: r.source,
+    gopReference: side === 'insurer' ? (r.gop_reference ?? null) : null,
     appealOpen: r.appeal_open === true,
     updatedAt: iso(r.updated_at)!,
   };
 }
 const appealOpen = `EXISTS(SELECT 1 FROM claim_appeals a JOIN claim_decisions d ON d.id=a.decision_id
   WHERE a.claim_id=claims.id AND NOT EXISTS(SELECT 1 FROM claim_decisions d2
-   WHERE d2.claim_id=claims.id AND d2.round>d.round)) AS appeal_open`;
+   WHERE d2.claim_id=claims.id AND d2.round>d.round)) AS appeal_open,
+  (SELECT g.reference FROM gop_requests g WHERE g.id=claims.gop_id) AS gop_reference`;
 
 async function row(db: PoolClient, id: string, lock = false): Promise<ClaimRow> {
   uuid.parse(id);
@@ -226,7 +237,7 @@ async function detail(
   ctx: Context,
   key: string,
   id: string,
-  side: 'traveller' | 'insurer',
+  side: Side,
 ): Promise<ClaimDetail> {
   const r = await row(db, id);
   const documents = (
@@ -269,17 +280,23 @@ async function detail(
       .ok === true;
   const canSeeMedical = side === 'traveller' || reviewer;
   const required = r.required_documents as string[];
+  const hidden = hideAmounts(r, side);
+  // A hospital-billed claim's one required document is the GOP invoice (migration 040 policy).
+  const billed = r.source === 'hospital_billed';
   return {
-    ...summary(r),
+    ...summary(r, side),
     caseId: side === 'traveller' ? r.case_id : null,
     claimTypesVersionId: r.claim_types_version_id,
     requiredDocuments: required,
-    missingDocuments: missingDocuments(
-      required,
-      documents.map((d) => d.document),
-    ),
+    missingDocuments: billed
+      ? []
+      : missingDocuments(
+          required,
+          documents.map((d) => d.document),
+        ),
     incidentPlace: r.incident_place,
-    approvedAmount: r.approved_amount_minor === null ? null : Number(r.approved_amount_minor),
+    approvedAmount:
+      hidden || r.approved_amount_minor === null ? null : Number(r.approved_amount_minor),
     payoutBank: r.payout_bank,
     payoutLast4: r.payout_last4,
     medicalSummary:
@@ -311,7 +328,8 @@ async function detail(
       id: d.id,
       round: d.round,
       outcome: d.outcome,
-      approvedAmount: d.approved_amount_minor === null ? null : Number(d.approved_amount_minor),
+      approvedAmount:
+        hidden || d.approved_amount_minor === null ? null : Number(d.approved_amount_minor),
       reason: d.reason,
       deciderKind: d.decider_kind,
       mine: side === 'insurer' ? d.decided_by === ctx.userId : null,
@@ -332,7 +350,7 @@ export async function myClaims(db: PoolClient) {
        ORDER BY updated_at DESC LIMIT 100`,
     )
   ).rows;
-  return { items: rows.map(summary), synthetic: true as const };
+  return { items: rows.map((r) => summary(r, 'traveller')), synthetic: true as const };
 }
 
 export const travellerClaim = (db: PoolClient, ctx: Context, key: string, id: string) =>
@@ -341,6 +359,12 @@ export const travellerClaim = (db: PoolClient, ctx: Context, key: string, id: st
 async function ownClaim(db: PoolClient, ctx: Context, id: string) {
   const r = await row(db, id, true);
   if (r.owner_id !== ctx.userId) fail(404, 'NOT_FOUND', 'Claim was not found.');
+  if (r.source === 'hospital_billed')
+    fail(
+      409,
+      'HOSPITAL_BILLED',
+      'The hospital billed this claim on its guarantee of payment; the insurer handles it.',
+    );
   return r;
 }
 const invalid = (message = 'The claim is not in a state that allows this.') =>
@@ -576,7 +600,7 @@ export async function insurerQueue(db: PoolClient, ctx: Context, input: unknown)
     await db.query('SELECT actor_is_medical_reviewer($1::uuid) AS ok', [ctx.tenantId])
   ).rows[0].ok;
   return {
-    items: rows.map(summary),
+    items: rows.map((r) => summary(r, 'insurer')),
     viewer: { medicalReviewer: reviewer === true },
     synthetic: true,
   } satisfies InsurerClaimQueue;
@@ -602,6 +626,12 @@ export async function requestInformation(
   const r = await insurerClaim(db, ctx, id);
   if (!['submitted', 'resubmitted'].includes(r.request_status) || r.decision_status !== 'pending')
     invalid('Information can be requested only on a claim awaiting a decision.');
+  if (r.source === 'hospital_billed')
+    fail(
+      409,
+      'HOSPITAL_BILLED',
+      'This claim was billed by the hospital; information requests to hospitals are not available yet.',
+    );
   plainText(message, 'message');
   const messageId = randomUUID();
   await db.query(
@@ -711,4 +741,131 @@ export async function moveMoney(
     [id, next],
   );
   return detail(db, ctx, key, id, 'insurer');
+}
+
+// ---- Hospital: bill an approved guarantee of payment as a claim (migration 040) -----------
+
+const billBody = z.object({ amountMinor: z.number().int().min(1).max(100_000_000) }).strict();
+
+/** The GOP's billed claim (status and decision only) and whether it can be billed now. */
+export async function hospitalGopClaim(db: PoolClient, gopId: string): Promise<GopClaimView> {
+  uuid.parse(gopId);
+  const own = (
+    await db.query(
+      'SELECT 1 FROM gop_requests g WHERE g.id=$1 AND actor_gop_hospital(g.tenant_id,g.facility_id)',
+      [gopId],
+    )
+  ).rowCount;
+  if (!own) fail(404, 'NOT_FOUND', 'Guarantee of payment request was not found.');
+  const c = (await db.query('SELECT * FROM gop_claim_for_hospital($1)', [gopId])).rows[0];
+  const basis = c
+    ? null
+    : (
+        await db.query(
+          'SELECT approved_limit_minor,invoice_amount_minor FROM gop_claim_basis($1)',
+          [gopId],
+        )
+      ).rows[0];
+  const limit = basis ? Number(basis.approved_limit_minor) : null;
+  return {
+    claim: c
+      ? {
+          reference: c.reference,
+          requestStatus: c.request_status,
+          decisionStatus: c.decision_status,
+          moneyStatus: c.money_status,
+          amountClaimed: Number(c.amount_claimed_minor),
+          approvedAmount: c.approved_amount_minor === null ? null : Number(c.approved_amount_minor),
+          currency: c.currency,
+          createdAt: iso(c.created_at)!,
+          updatedAt: iso(c.updated_at)!,
+        }
+      : null,
+    canBill: !!basis,
+    maxAmountMinor: limit,
+    suggestedAmountMinor: basis
+      ? Math.min(limit!, Number(basis.invoice_amount_minor ?? limit))
+      : null,
+    synthetic: true,
+  };
+}
+
+/**
+ * Creates the one hospital-billed medical claim for the hospital's own approved GOP with an
+ * uploaded invoice. Insured person, policy, insurer, date and place come from the GOP
+ * (gop_claim_basis); the hospital gives only the amount, at most the approved limit.
+ */
+export async function billGop(
+  db: PoolClient,
+  ctx: Context,
+  key: string,
+  gopId: string,
+  input: unknown,
+): Promise<GopClaimView> {
+  const { amountMinor } = billBody.parse(input);
+  uuid.parse(gopId);
+  const own = (
+    await db.query(
+      'SELECT id FROM gop_requests g WHERE g.id=$1 AND actor_gop_hospital(g.tenant_id,g.facility_id) FOR UPDATE',
+      [gopId],
+    )
+  ).rowCount;
+  if (!own) fail(404, 'NOT_FOUND', 'Guarantee of payment request was not found.');
+  if ((await db.query('SELECT 1 FROM gop_claim_for_hospital($1)', [gopId])).rowCount)
+    fail(409, 'CLAIM_EXISTS', 'This guarantee was already billed as a claim.');
+  const b = (
+    await db.query(
+      "SELECT *,to_char(admission_date,'YYYY-MM-DD') AS admission_day FROM gop_claim_basis($1)",
+      [gopId],
+    )
+  ).rows[0];
+  if (!b)
+    fail(
+      409,
+      'GOP_NOT_BILLABLE',
+      'Bill a guarantee only after it is approved and its invoice is uploaded.',
+    );
+  if (amountMinor > Number(b.approved_limit_minor))
+    fail(422, 'AMOUNT_OVER_LIMIT', 'The amount billed cannot exceed the approved limit.');
+  const types = await activeClaimTypes(db);
+  const type = types.types.find((t) => t.code === 'medical');
+  if (!type) fail(422, 'CLAIM_TYPE_UNKNOWN', 'The current claim types have no medical type.');
+  const app = decrypt<Application>(b.payload, `${b.case_tenant_id}:${b.case_id}`, key);
+  const traveller = app.travellers[Number(b.traveller_index)];
+  try {
+    await db.query(
+      `INSERT INTO claims(id,reference,tenant_id,case_id,owner_id,traveller_index,insured_label,
+        insurer_tenant_id,insurer_id,case_reference,claim_type,claim_type_label,claim_types_version_id,
+        required_documents,medical,incident_date,incident_place,amount_claimed_minor,currency,
+        payout_bank,payout_last4,source,gop_id)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'medical',$11,$12,$13,true,$14,$15,$16,'USD',$17,$18,
+        'hospital_billed',$19)`,
+      [
+        randomUUID(),
+        'CLM-' + randomBytes(4).toString('hex').toUpperCase(),
+        b.case_tenant_id,
+        b.case_id,
+        b.owner_id,
+        b.traveller_index,
+        maskName(traveller?.name ?? '?'),
+        b.insurer_tenant_id,
+        b.insurer_id,
+        b.case_reference,
+        type!.label,
+        types.versionId,
+        JSON.stringify([gopInvoiceDocument]),
+        b.admission_day,
+        b.place,
+        amountMinor,
+        hospitalPayoutBank,
+        hospitalPayoutLast4,
+        gopId,
+      ],
+    );
+  } catch (error) {
+    if ((error as { constraint?: string }).constraint === 'claims_one_per_gop')
+      fail(409, 'CLAIM_EXISTS', 'This guarantee was already billed as a claim.');
+    throw error;
+  }
+  return hospitalGopClaim(db, gopId);
 }
