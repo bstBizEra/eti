@@ -88,7 +88,7 @@ const sharedTrip = (p: Application) => ({
   destinationPlace: p.destinationPlace,
   travellers: p.travellers,
 });
-const demoInsurerTenants: Record<string, string> = Object.fromEntries(
+export const demoInsurerTenants: Record<string, string> = Object.fromEntries(
   ['a', 'b', 'c', 'd', 'e'].map((letter, index) => [
     `demo-${letter}`,
     `00000000-0000-4000-8000-${String(index + 201).padStart(12, '0')}`,
@@ -1628,7 +1628,9 @@ export class Platform {
       if (insurerTenant) {
         const taskId = randomUUID();
         await db.query(
-          "INSERT INTO insurer_tasks(id,case_id,tenant_id,insurer_tenant_id,snapshot_id,quote_id,payment_id,insurer_id,case_reference,product_name,traveller_count,amount_minor,currency,status) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'PRE_REVIEW_DEMO')",
+          // The insured-set hash of the paid quote travels with the task (ADR-034), because
+          // the insurer cannot read the agency's quotes or snapshots.
+          "INSERT INTO insurer_tasks(id,case_id,tenant_id,insurer_tenant_id,snapshot_id,quote_id,payment_id,insurer_id,case_reference,product_name,traveller_count,amount_minor,currency,status,insured_hash) SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'PRE_REVIEW_DEMO',q.insured_hash FROM quotes q WHERE q.id=$6",
           [
             taskId,
             current.id,
