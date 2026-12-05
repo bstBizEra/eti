@@ -412,6 +412,13 @@
   background: var(--status-success-bg);
   color: var(--status-success-fg);
 }
+/* A demonstration network mark (ADR-034): outlined like every demo state, never success. */
+.facility-tag.network {
+  border-color: var(--status-demo-outline);
+  background: var(--status-demo-bg);
+  color: var(--status-demo-fg);
+  border-style: dashed;
+}
 /* SOS v1 (ADR-030): big thumb targets, plain warning first, no promise of a response. */
 .traveller-sos {
   display: grid;
