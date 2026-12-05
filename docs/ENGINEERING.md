@@ -19,6 +19,25 @@ npm run release -- disable --ring 5 --all --operator <name> --reason "<why>" --a
 
 **Audit.** With `--apply`, `--operator` and `--reason` are required, and every rule written inserts a `feature_flag_changes` row (before/after, ring, manifest version, operator, reason, environment, run id) in the same transaction. Unchanged rules, dry runs and refusals write nothing. The table is append-only (no UPDATE, DELETE or TRUNCATE) and invisible to the runtime role. Rules changed by hand in SQL bypass gates and audit: do not.
 
+### Release readiness: visible is not live — 5 December 2026
+
+ADR-047, no migration, no flag change. A feature flag only shows a feature; `server/integrations.ts` decides whether an external integration is `synthetic`, `off` or `live`. Live needs `ETRAVEL_LIVE_INTEGRATIONS=<name>` plus `<NAME>_CONTRACT_REF` (signed contract) and a live adapter in code; none exists, so `loadConfig` refuses every live request at startup. Operations read the modes at `GET /api/v1/admin/integrations` (admin console roles, operations tenant; contract references shown only as present/absent).
+
+| Integration          | Mode today (dev / production) | A live adapter needs                                                                                       |
+| -------------------- | ----------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `payment.collect`    | synthetic / off               | Bank or LaoQR acquirer contract, EMVCo/LAPNet LaoQR format, signed idempotent callbacks (ADR-007, ADR-027) |
+| `payment.refund`     | synthetic / synthetic         | Refund and reversal contract and money movement API (ADR-007, ADR-027, ADR-040)                            |
+| `payment.settlement` | synthetic / synthetic         | Settlement file or API contract and reconciled ledger (ADR-007, ADR-027, ADR-044)                          |
+| `otp.sms`            | synthetic / off               | SMS gateway contract and sign-in decision (ADR-016)                                                        |
+| `otp.email`          | synthetic / off               | Email sender contract and sign-in decision (ADR-016)                                                       |
+| `storage.objects`    | synthetic / off               | S3-compatible provider in Laos, keys, versioning, retention (ADR-023, ADR-002, ADR-008)                    |
+| `storage.scanner`    | off / off                     | Malware scanner and its database identity to set `scan_status` (ADR-023)                                   |
+| `maps`               | synthetic / synthetic         | Map and directions provider and data terms (ADR-029)                                                       |
+| `insurer.bind`       | synthetic / off               | Insurer bind API, package approval and delegation (ADR-006, ADR-011)                                       |
+| `sos.paging`         | off / off                     | Staffed, contracted emergency desk and paging channel (ADR-043)                                            |
+
+Evidence: `tests/integrations.test.ts` (defaults, refusals, production smoke environment), `tests/admin.test.ts` (endpoint authorization). Known gap: the `synthetic: true` labels in responses are literal types; they stay correct because live mode cannot start, and must be revisited together with the first live adapter.
+
 ### Phase 2 step 4: TeleTour contract upgrade — 5 December 2026
 
 ADR-036, migration 030, flag `teletour.v2` (default off; with it off TeleTour behaves exactly as before). Requirement → change → test:
