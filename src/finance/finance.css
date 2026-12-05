@@ -1,0 +1,163 @@
+/* Finance screens (ADR-044). Loaded with the lazy finance chunks only. Desktop-first in the
+   console; the agency statements are phone-first. No fixed widths (Lao wraps at 320px), body
+   text at least 15px on phones; colours come from tokens.css so dark mode follows. */
+.finance-screen,
+.finance-agency {
+  display: grid;
+  gap: var(--space-lg);
+  min-width: 0;
+}
+.finance-notice {
+  display: grid;
+  gap: 4px;
+  font-size: 15px;
+  margin: 0;
+}
+.finance-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+.finance-tabs a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-min);
+  padding: 0 var(--space-md);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+  text-decoration: none;
+  font-weight: 600;
+}
+.finance-tabs a[aria-current='page'] {
+  border-color: var(--brand);
+  background: var(--status-info-bg);
+  color: var(--brand);
+}
+.finance-screen .panel > h2,
+.finance-agency .panel > h2 {
+  margin-top: 0;
+  font-size: 18px;
+}
+.finance-table {
+  width: 100%;
+  /* Below this width the table scrolls inside its focusable region, not the page. */
+  min-width: 36rem;
+  border-collapse: collapse;
+  text-align: left;
+}
+.finance-table th,
+.finance-table td {
+  padding: var(--space-sm);
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.finance-table th {
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 600;
+}
+.finance-table .finance-amount {
+  text-align: right;
+  white-space: nowrap;
+}
+.finance-table a,
+.finance-link {
+  color: var(--brand);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.finance-table .badge {
+  white-space: normal;
+}
+.finance-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: var(--space-md);
+  align-items: end;
+}
+.finance-form textarea {
+  min-height: 8rem;
+  width: 100%;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 14px;
+}
+.finance-form .finance-wide {
+  grid-column: 1 / -1;
+}
+.finance-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  align-items: center;
+}
+.finance-actions .button {
+  white-space: normal;
+}
+.finance-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: var(--space-md);
+  margin: 0;
+}
+.finance-totals dt {
+  font-size: 13px;
+  color: var(--muted);
+}
+.finance-totals dd {
+  margin: var(--space-2xs) 0 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.finance-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm) var(--space-lg);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.finance-agency .finance-statement {
+  display: grid;
+  gap: var(--space-sm);
+  min-width: 0;
+}
+.finance-agency .finance-statement + .finance-statement {
+  border-top: 1px solid var(--line);
+  padding-top: var(--space-md);
+}
+.finance-agency h3 {
+  margin: 0;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+.finance-agency p {
+  margin: 0;
+}
+@media (max-width: 640px) {
+  .finance-agency,
+  .finance-screen {
+    font-size: 15px;
+  }
+}
+:lang(lo) .finance-table td,
+:lang(lo) .finance-notice,
+:lang(lo) .finance-agency {
+  font-size: 15px;
+}
+.finance-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-sm);
+}
+.finance-lines li {
+  display: grid;
+  gap: 2px;
+  padding-bottom: var(--space-sm);
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}

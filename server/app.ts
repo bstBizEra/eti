@@ -49,6 +49,7 @@ import {
 import {
   agencyWorkspaceFlag,
   applyEndorsement,
+  assertAgency,
   endorsements as agencyEndorsements,
   parseRoster,
   rosterSource,
@@ -167,6 +168,22 @@ import {
   withdrawRefund,
 } from './refunds.js';
 import { demoInsurerTenants } from './platform.js';
+import { financeFlag } from '../shared/finance.js';
+import {
+  assertFinanceReader,
+  createStatement,
+  financeParties,
+  importDetail as financeImportDetail,
+  importSettlement,
+  ledger as financeLedger,
+  ledgerCsv,
+  listExceptions as financeExceptions,
+  listImports as financeImports,
+  listStatements,
+  resolveException as financeResolve,
+  statementAction,
+  statementDetail,
+} from './finance.js';
 import type { Context, FeatureFlags } from '../shared/contracts.js';
 import { claimsFlag } from '../shared/claims.js';
 import {
@@ -786,6 +803,135 @@ class Api {
         return refundMoney(db, ctx, id, body);
       },
     );
+  }
+  /**
+   * Finance screens (ADR-044): 404 while `admin.console` or `finance.console` is off for the
+   * actor, 403 for any role but finance/admin or a tenant that is not an operations
+   * organisation, 503 outside the isolated demonstration. RLS, the finance_* functions and
+   * guard triggers repeat the role, tenant, four-eyes and immutability checks. Synthetic only.
+   */
+  private async finance<T>(
+    req: Request,
+    write: boolean,
+    run: (db: PoolClient, ctx: Context) => Promise<T>,
+  ) {
+    const ctx = await this.auth.context(req, write);
+    const flags = await this.db.tx(ctx, (db) => loadFlags(db, ctx));
+    if (!flags[adminConsoleFlag] || !flags[financeFlag]) fail(404, 'NOT_FOUND', 'Not found.');
+    assertFinanceReader(ctx);
+    this.financeDemoOnly();
+    return this.db.tx(ctx, async (db) => {
+      await assertOperationsTenant(db);
+      return run(db, ctx);
+    });
+  }
+  private financeDemoOnly() {
+    if (this.db.config.production || !this.db.config.devLogin)
+      fail(
+        503,
+        'PARTNER_CONTRACT_REQUIRED',
+        'Finance screens are available only in the isolated demonstration environment.',
+      );
+  }
+  @Get('admin/finance/parties') financePartyList(@Req() req: Request) {
+    return this.finance(req, false, (db) => financeParties(db));
+  }
+  @Get('admin/finance/reconciliations') financeImportList(@Req() req: Request) {
+    return this.finance(req, false, (db) => financeImports(db));
+  }
+  @Post('admin/finance/reconciliations') financeImport(@Req() req: Request, @Body() body: unknown) {
+    return this.finance(req, true, (db, ctx) => importSettlement(db, ctx, body));
+  }
+  @Get('admin/finance/reconciliations/:id') financeImportView(
+    @Req() req: Request,
+    @Param('id') id: string,
+  ) {
+    return this.finance(req, false, (db) => financeImportDetail(db, id));
+  }
+  @Get('admin/finance/exceptions') financeExceptionList(@Req() req: Request) {
+    return this.finance(req, false, (db) => financeExceptions(db));
+  }
+  @Post('admin/finance/exceptions/:id/resolve') financeExceptionResolve(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.finance(req, true, (db, ctx) => financeResolve(db, ctx, id, body));
+  }
+  @Get('admin/finance/ledger') financeLedgerView(@Req() req: Request) {
+    return this.finance(req, false, (db) => financeLedger(db));
+  }
+  @Get('admin/finance/ledger.csv') async financeLedgerCsv(
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    const csv = ledgerCsv(await this.finance(req, false, (db) => financeLedger(db)));
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader(
+      'Content-Disposition',
+      'attachment; filename="synthetic-refund-payout-ledger.csv"',
+    );
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'no-store');
+    res.end(csv);
+  }
+  @Get('admin/finance/statements') financeStatements(@Req() req: Request) {
+    return this.finance(req, false, (db, ctx) => listStatements(db, ctx, req.query));
+  }
+  @Post('admin/finance/statements') financeDraft(@Req() req: Request, @Body() body: unknown) {
+    return this.finance(req, true, (db, ctx) => createStatement(db, ctx, body));
+  }
+  @Get('admin/finance/statements/:id') financeStatement(
+    @Req() req: Request,
+    @Param('id') id: string,
+  ) {
+    return this.finance(req, false, (db, ctx) => statementDetail(db, ctx, id));
+  }
+  @Post('admin/finance/statements/:id/action') financeStatementAction(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.finance(req, true, (db, ctx) => statementAction(db, ctx, id, body));
+  }
+  /** An insurer's own approved settlement statements, read-only (ADR-044). */
+  private async insurerFinance(req: Request) {
+    const ctx = await this.auth.context(req, false);
+    const flags = await this.db.tx(ctx, (db) => loadFlags(db, ctx));
+    if (!flags[financeFlag]) fail(404, 'NOT_FOUND', 'Not found.');
+    if (ctx.role !== 'insurer') fail(403, 'ROLE_DENIED', 'Your role cannot read this.');
+    this.financeDemoOnly();
+    return ctx;
+  }
+  @Get('insurer/finance/statements') async insurerStatements(@Req() req: Request) {
+    const ctx = await this.insurerFinance(req);
+    return this.db.tx(ctx, (db) => listStatements(db, ctx, {}, 'insurer_settlement'));
+  }
+  @Get('insurer/finance/statements/:id') async insurerStatement(
+    @Req() req: Request,
+    @Param('id') id: string,
+  ) {
+    const ctx = await this.insurerFinance(req);
+    return this.db.tx(ctx, (db) => statementDetail(db, ctx, id, 'insurer_settlement'));
+  }
+  /** An agency's own approved commission statements, read-only, in /agency (ADR-044). */
+  private async agencyFinance(req: Request) {
+    const ctx = await this.agencyContext(req);
+    const flags = await this.db.tx(ctx, (db) => loadFlags(db, ctx));
+    if (!flags[financeFlag]) fail(404, 'NOT_FOUND', 'Not found.');
+    assertAgency(ctx);
+    return ctx;
+  }
+  @Get('agency/finance/statements') async agencyStatements(@Req() req: Request) {
+    const ctx = await this.agencyFinance(req);
+    return this.db.tx(ctx, (db) => listStatements(db, ctx, {}, 'agency_commission'));
+  }
+  @Get('agency/finance/statements/:id') async agencyStatement(
+    @Req() req: Request,
+    @Param('id') id: string,
+  ) {
+    const ctx = await this.agencyFinance(req);
+    return this.db.tx(ctx, (db) => statementDetail(db, ctx, id, 'agency_commission'));
   }
   @Get('health/live') live() {
     return {

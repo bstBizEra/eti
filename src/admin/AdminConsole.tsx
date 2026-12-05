@@ -4,6 +4,7 @@
 import { lazy, Suspense, useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
 import {
   AlertTriangle,
+  Landmark,
   Globe2,
   RotateCcw,
   History,
@@ -47,6 +48,13 @@ const RefundMoney = lazy(() =>
   import('../refund/RefundMoney').then((m) => ({ default: m.RefundMoney })),
 );
 const refundsOn = (me: Me) => isEnabled(me, 'refund.cancel');
+// Finance screens (ADR-044): their own lazy chunk while `finance.console` is on, for finance
+// and admin only. The flag key matches `financeFlag` in shared/finance.ts.
+const FinanceScreens = lazy(() =>
+  import('../finance/FinanceScreens').then((m) => ({ default: m.FinanceScreens })),
+);
+const financeOn = (me: Me) =>
+  (me.role === 'finance' || me.role === 'admin') && isEnabled(me, 'finance.console');
 // Support desk (ADR-045): its own lazy chunk while `support.desk` is on, admin and staff only.
 const SupportDesk = lazy(() =>
   import('../support/SupportDesk').then((m) => ({ default: m.SupportDesk })),
@@ -101,6 +109,7 @@ export function AdminConsole(props: Props) {
     { id: 'products', name: t('Product versions'), icon: PackageSearch },
     ...(rulesOn(me) ? [{ id: 'rules', name: t('Rules'), icon: Scale }] : []),
     ...(refundsOn(me) ? [{ id: 'refunds', name: t('Refunds'), icon: RotateCcw }] : []),
+    ...(financeOn(me) ? [{ id: 'finance', name: t('Finance'), icon: Landmark }] : []),
   ];
   let screen: ReactNode;
   if (route.startsWith('case/')) screen = <CaseView me={me} id={route.slice(5)} />;
@@ -142,6 +151,12 @@ export function AdminConsole(props: Props) {
         <RefundMoney me={me} />
       </Suspense>
     );
+  else if (financeOn(me) && (route === 'finance' || route.startsWith('finance/')))
+    screen = (
+      <Suspense fallback={<p role="status">{t('Loading…')}</p>}>
+        <FinanceScreens me={me} route={route} />
+      </Suspense>
+    );
   else screen = <Exceptions me={me} />;
   return (
     <div className="shell admin-console" lang={lao ? 'lo' : 'en'} data-portal="admin">
@@ -156,11 +171,13 @@ export function AdminConsole(props: Props) {
             const active =
               route === n.id ||
               (n.id === 'sos' && route.startsWith('sos/')) ||
+              (n.id === 'finance' && route.startsWith('finance/')) ||
               (n.id === 'support' && route.startsWith('support/')) ||
               (n.id === 'overview' &&
                 (route.startsWith('case/') ||
                   (!route.startsWith('sos/') &&
                     !route.startsWith('support/') &&
+                    !(financeOn(me) && route.startsWith('finance/')) &&
                     !nav.some((x) => x.id === route))));
             return (
               <a

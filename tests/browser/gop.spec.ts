@@ -189,6 +189,8 @@ test('hospital requests, insurer decides with a timer, traveller sees status onl
       width: 390,
       height: 844,
     });
+    // Wait for the sign-in to finish before navigating, or the navigation can cancel it.
+    await expect(traveller.getByRole('navigation', { name: 'Traveller navigation' })).toBeVisible();
     await traveller.goto(`/app#case/${trip.caseId}`);
     const section = traveller.locator('section', {
       has: traveller.getByRole('heading', { name: 'Hospital guarantee of payment' }),
