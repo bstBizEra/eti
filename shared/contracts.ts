@@ -268,6 +268,83 @@ export type InsurerTask = {
   createdAt: string;
 };
 /**
+ * Insurer workspace (ADR-034, flag `insurer.workspace`). One work item is one insured-set
+ * version of a paid group case assigned to this insurer: version 1 is the bind after the
+ * synthetic payment, versions 2+ are endorsement requests (for example a roster change).
+ * Every decision is a SYNTHETIC demonstration: it binds no cover and issues no ePolicy.
+ * Items carry counts and hashes only, never traveller names or document numbers.
+ */
+export const insurerOutcomes = ['accept', 'decline', 'refer'] as const;
+export type InsurerOutcome = (typeof insurerOutcomes)[number];
+export type InsurerDecisionOutcome = 'ACCEPTED_DEMO' | 'DECLINED_DEMO' | 'REFERRED_DEMO';
+export type InsurerDecision = {
+  id: string;
+  outcome: InsurerDecisionOutcome;
+  reason: string;
+  setVersion: number;
+  insuredHash: string;
+  decidedAt: string;
+  synthetic: true;
+};
+export type InsurerWorkItem = {
+  /** The task id for a bind, the endorsement id for an endorsement. */
+  id: string;
+  taskId: string;
+  kind: 'bind' | 'endorse';
+  caseReference: string;
+  insurerId: string;
+  productName: string;
+  travellerCount: number;
+  /** Traveller count of the version before this endorsement; null for a bind. */
+  previousTravellerCount: number | null;
+  amountMinor: number;
+  currency: string;
+  setVersion: number;
+  insuredHash: string;
+  /** When this version reached the insurer (the SLA clock starts here). */
+  receivedAt: string;
+  /** False once a newer version of the same task exists: it can no longer be decided. */
+  current: boolean;
+  /** Final decision, else the latest referral, else null. */
+  decision: InsurerDecision | null;
+  /** Every decision on this version, oldest first. */
+  history: InsurerDecision[];
+};
+export type InsurerWorkspace = {
+  /** Configurable synthetic response target in minutes (INSURER_SLA_MINUTES). */
+  slaMinutes: number;
+  serverTime: string;
+  items: InsurerWorkItem[];
+};
+export const insurerDecisionInput = z
+  .object({
+    taskId: z.string().uuid(),
+    setVersion: z.number().int().min(1),
+    insuredHash: z.string().min(1).max(128),
+    outcome: z.enum(insurerOutcomes),
+    reason: z.string().trim().max(500).default(''),
+    idempotencyKey: z.string().uuid(),
+  })
+  .strict()
+  .superRefine((value, ctx) => {
+    if (value.outcome !== 'accept' && value.reason.length < 5)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['reason'],
+        message: 'Give a reason of at least 5 characters to decline or refer.',
+      });
+  });
+export type InsurerNetworkFacility = {
+  facilityId: string;
+  nameEn: string;
+  nameLo: string;
+  kind: FacilityKind;
+  province: FacilityPlace;
+  district: FacilityPlace;
+  inNetwork: boolean;
+};
+export type InsurerNetwork = { insurerId: string; items: InsurerNetworkFacility[] };
+/**
  * In-app notifications (ADR-022). Informational only: a notification never approves,
  * pays for, binds or confirms anything. Text is chosen by `titleKey` on the client;
  * `params` carries display values only (the case reference), never personal data.
@@ -449,6 +526,11 @@ export type Facility = {
   latitude: number | null;
   longitude: number | null;
   insurerNetworks: string[];
+  /**
+   * Insurer workspace only (ADR-034, flag `insurer.workspace`): names of the actor's trip
+   * insurers that marked this facility in their demonstration network. Not verified cover.
+   */
+  demoNetworks?: string[];
   source: string;
   verifiedOn: string | null;
   active: boolean;
