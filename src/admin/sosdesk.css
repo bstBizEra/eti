@@ -1,0 +1,112 @@
+/* SOS desk console (ADR-043). Loaded with the lazy desk chunk only. Desktop-first: the case
+   view has two columns from 1100px and stacks on tablets and phones. */
+.sos-desk-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-lg);
+  padding: var(--space-md) var(--space-lg);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--danger);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--ink);
+}
+.sos-desk-banner p {
+  margin: 0;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.sos-desk-banner svg {
+  flex: none;
+  margin-top: 2px;
+}
+.sos-desk-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-md);
+  margin-bottom: var(--space-md);
+}
+.sos-desk-head h2 {
+  margin: 0;
+}
+.sos-desk-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-md);
+}
+.sos-desk-filters .field {
+  min-width: min(100%, 12rem);
+}
+.sos-desk-grid {
+  display: grid;
+  gap: var(--space-lg);
+}
+@media (min-width: 1100px) {
+  .sos-desk-grid {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+.sos-desk-column {
+  display: grid;
+  gap: var(--space-lg);
+  min-width: 0;
+}
+.sos-desk .panel > h2 {
+  margin-top: 0;
+}
+.sos-desk-form {
+  display: grid;
+  gap: var(--space-sm);
+  margin-top: var(--space-lg);
+  max-width: 40rem;
+}
+.sos-desk-form .button {
+  justify-self: start;
+}
+.sos-desk .map-unavailable {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: var(--space-md);
+  border-radius: var(--radius-md);
+  border: 1px dashed var(--line);
+  font-size: 15px;
+  line-height: 1.5;
+}
+.sos-desk .map-unavailable p {
+  margin: 0;
+}
+.sos-desk .map-unavailable svg {
+  flex: none;
+}
+.sos-desk-coords {
+  font-variant-numeric: tabular-nums;
+}
+.sos-desk-log {
+  list-style: none;
+  margin: var(--space-lg) 0 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-md);
+}
+.sos-desk-log li {
+  padding-bottom: var(--space-md);
+  border-bottom: 1px solid var(--line);
+}
+.sos-desk-log p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.sos-desk-note {
+  margin-top: var(--space-xs) !important;
+  white-space: pre-wrap;
+}
+.sos-desk:lang(lo) .sos-desk-log,
+.sos-desk :lang(lo) .sos-desk-log {
+  font-size: 15px;
+}

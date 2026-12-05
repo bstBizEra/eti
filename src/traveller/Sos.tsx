@@ -11,7 +11,9 @@ import {
 } from 'lucide-react';
 import type { CaseSummary } from '../../shared/contracts';
 import { emergencyNumbers } from '../../shared/emergencyNumbers';
-import type { Me } from '../lib';
+import { api, type Me } from '../lib';
+import { isEnabled } from '../flags';
+import { sosDeskFlag, type SosMyCase, type SosStatus } from '../../shared/sos';
 import { getLang, t } from '../i18n';
 import { focusTrip, localDate } from './tripPhase';
 import {
@@ -206,6 +208,53 @@ function ShareLocation({ reference }: { reference: string | null }) {
   );
 }
 
+const drillStatus = (s: SosStatus) =>
+  t(
+    {
+      open: 'Open',
+      acknowledged: 'Acknowledged',
+      responder_assigned: 'Responder assigned',
+      escalated: 'Escalated',
+      resolved: 'Resolved',
+    }[s],
+  );
+
+/**
+ * Desk drills linked to this traveller (ADR-043), shown only while `sos.desk` is on for them
+ * and only when one exists. Status only, each labelled as a drill: nobody is coming.
+ */
+function DrillStatus({ me }: { me: Me }) {
+  const [items, setItems] = useState<SosMyCase[]>([]);
+  useEffect(() => {
+    const abort = new AbortController();
+    api<{ items: SosMyCase[] }>('/sos/my-cases', me, 'GET', undefined, abort.signal)
+      .then((r) => setItems(r.items))
+      .catch(() => setItems([]));
+    return () => abort.abort();
+  }, [me.userId, me.tenantId]);
+  if (items.length === 0) return null;
+  return (
+    <section className="sos-card" aria-labelledby="sos-drill-title">
+      <h2 id="sos-drill-title">{t('Desk drill status (testing)')}</h2>
+      <p className="sos-help">
+        {t(
+          'Drill only. These are training cases for the eTravel desk. Nobody is sent to help and your SOS is not monitored.',
+        )}
+      </p>
+      <ul className="sos-drills">
+        {items.map((item) => (
+          <li key={item.reference}>
+            <strong>
+              {item.drill ? t('Drill') : 'SOS'} {item.reference}
+            </strong>{' '}
+            · {drillStatus(item.status)}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 const bloodTypes = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 
 /** Optional medical ID kept only in this browser, per signed-in user; never sent to eTravel. */
@@ -349,7 +398,8 @@ function MedicalIdCard({ userId }: { userId: string }) {
 /**
  * SOS v1 (ADR-030). No 24/7 desk exists, so this screen never promises a response: it puts
  * emergency numbers one tap away, prepares an SMS the traveller sends themselves, and shows
- * an optional on-device medical ID. Nothing on this screen calls the eTravel server.
+ * an optional on-device medical ID. The only server call is the desk drill status, made
+ * only while `sos.desk` is on (ADR-043); the live alert (`sos.live_alert`) is not offered.
  */
 export function TravellerSos({
   me,
@@ -428,6 +478,8 @@ export function TravellerSos({
       </a>
 
       <MedicalIdCard key={me.userId} userId={me.userId} />
+
+      {isEnabled(me, sosDeskFlag) && <DrillStatus me={me} />}
     </div>
   );
 }

@@ -17,6 +17,8 @@ export const auditLabel = (action: string) => {
           .replace(/^teletour$/i, 'TeleTour')
           // Admin console actions (ADR-033).
           .replace(/^pii$/, 'personal data')
+          // SOS desk drills (ADR-043).
+          .replace(/^sos$/, 'SOS desk')
           .replace(/^role (staff|finance)$/, 'role set to $1')
       );
     })
