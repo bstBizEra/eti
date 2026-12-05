@@ -302,6 +302,13 @@ try {
         "INSERT INTO rule_set_versions(id,tenant_id,kind,version,body,note,created_by) VALUES($1,'00000000-0000-4000-8000-000000002900',$2,1,$3,'Seeded synthetic placeholder draft','00000000-0000-4000-8000-000000002902') ON CONFLICT DO NOTHING",
         [randomUUID(), kind, JSON.stringify(syntheticRuleDefaults[kind])],
       );
+    // Guarantee of payment (ADR-042): which demo insurer tenant answers GOP requests for each
+    // placeholder brand. Local seed only; no production route exists.
+    for (const [index, letter] of ['a', 'b', 'c', 'd', 'e'].entries())
+      await client.query(
+        'INSERT INTO gop_insurer_routes(insurer_id,insurer_tenant_id) VALUES($1,$2) ON CONFLICT DO NOTHING',
+        [`demo-${letter}`, `00000000-0000-4000-8000-${String(index + 201).padStart(12, '0')}`],
+      );
     // Hospital finder sample rows (ADR-029). Clearly synthetic: invented names marked
     // "(sample)", phone numbers with the unassigned 00 area code, rough positions near
     // province centres. They are not real facility, opening-hours or network claims.

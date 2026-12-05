@@ -2,7 +2,7 @@
 // `portal.hospital` flag on downloads it. Phone-first, one column, synthetic data only.
 // The card shows a masked name, trip dates and three separate synthetic statuses; it never
 // proves coverage. A visit notice never guarantees payment or opens a claim.
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { lazy, Suspense, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import {
   Building2,
   CalendarX2,
@@ -16,6 +16,8 @@ import {
 import { api, ApiError, date, type Me } from '../lib';
 import { Brand, ErrorBox, Field } from '../components';
 import { t } from '../i18n';
+import { isEnabled } from '../flags';
+import type { GopRequest } from '../../shared/gop';
 import { StateMessage } from '../traveller/StateMessage';
 import {
   coverCheckPurposes,
@@ -31,6 +33,11 @@ import {
 } from '../../shared/hospital';
 import '../traveller/traveller.css';
 import './hospital.css';
+
+// Guarantee of payment (ADR-042): its own lazy chunk, downloaded only while `gop` is on.
+const gopModule = () => import('./GopHospital');
+const GopRequestForm = lazy(() => gopModule().then((m) => ({ default: m.GopRequestForm })));
+const GopHospitalList = lazy(() => gopModule().then((m) => ({ default: m.GopHospitalList })));
 
 const purposeLabels: Record<CoverCheckPurpose, string> = {
   admission: 'Admission',
@@ -312,6 +319,8 @@ export function HospitalPortal({
   const [error, setError] = useState<ApiError | null>(null);
   const [result, setResult] = useState<CoverCheckResult | null>(null);
   const [scanning, setScanning] = useState(false);
+  const [gopAdded, setGopAdded] = useState<GopRequest | null>(null);
+  const gop = isEnabled(me, 'gop');
   const resultHeading = useRef<HTMLHeadingElement>(null);
   const canScan = typeof window !== 'undefined' && !!barcodeDetector() && !!navigator.mediaDevices;
   useEffect(() => {
@@ -529,6 +538,22 @@ export function HospitalPortal({
                         'Three separate synthetic records. None of them is insurance coverage. Names are partly hidden; document numbers and medical data are never shown.',
                       )}
                     </p>
+                    {gop && result.card.validity === 'VALID' && (
+                      <Suspense
+                        fallback={
+                          <p className="panel" role="status">
+                            {t('Loading…')}
+                          </p>
+                        }
+                      >
+                        <GopRequestForm
+                          key={'gop-' + result.checkId}
+                          me={me}
+                          checkId={result.checkId}
+                          onCreated={setGopAdded}
+                        />
+                      </Suspense>
+                    )}
                     {result.card.validity !== 'CANNOT_CONFIRM' && (
                       <NoticeForm
                         key={result.checkId}
@@ -544,11 +569,23 @@ export function HospitalPortal({
               </section>
             )}
             <NoticeList notices={home.notices} lao={lao} />
-            <p className="traveller-note hospital-later">
-              {t(
-                'Guarantee of payment, claims and invoices come later. Nothing here promises payment.',
-              )}
-            </p>
+            {gop ? (
+              <Suspense
+                fallback={
+                  <p className="panel" role="status">
+                    {t('Loading…')}
+                  </p>
+                }
+              >
+                <GopHospitalList me={me} lao={lao} added={gopAdded} />
+              </Suspense>
+            ) : (
+              <p className="traveller-note hospital-later">
+                {t(
+                  'Guarantee of payment, claims and invoices come later. Nothing here promises payment.',
+                )}
+              </p>
+            )}
           </>
         )}
       </main>

@@ -76,6 +76,10 @@ const Verification = lazy(() =>
 const InsurerWorkspace = lazy(() =>
   import('./Insurer').then((m) => ({ default: m.InsurerWorkspace })),
 );
+// Guarantee of payment queue (ADR-042), its own chunk, shown only while `gop` is on.
+const InsurerGopQueue = lazy(() =>
+  import('./insurer/GopQueue').then((m) => ({ default: m.InsurerGopQueue })),
+);
 // Insurer work queue (ADR-034), same bundle, shown only while `insurer.workspace` is on.
 const InsurerDesk = lazy(() => import('./Insurer').then((m) => ({ default: m.InsurerDesk })));
 // Agency workspace (ADR-035), its own bundle, shown only while `agency.workspace` is on.
@@ -1138,7 +1142,10 @@ export function App() {
                       {t('Insurer queue could not be loaded.')}
                     </div>
                   ) : (
-                    <InsurerWorkspace tasks={insurerQueue.tasks} />
+                    <>
+                      <InsurerWorkspace tasks={insurerQueue.tasks} />
+                      {isEnabled(me, 'gop') && <InsurerGopQueue me={me} />}
+                    </>
                   )
                 ) : (
                   <div className="panel loading" role="status">
