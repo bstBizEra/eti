@@ -121,8 +121,10 @@ import {
   consoleAudit,
   decideAdmin,
   endReveal,
+  grantPendingAccess,
   invite,
   listExceptions,
+  listPendingAccess,
   listUsers,
   requestAdmin,
   reveal,
@@ -438,6 +440,17 @@ class Api {
       await revoke(db, ctx, id);
       return { status: 'SAVED' };
     });
+  }
+  // Pending access for broker sign-ins (ADR-051): admin only; staff or finance, never admin.
+  @Get('admin/pending-access') adminPendingAccess(@Req() req: Request) {
+    return this.admin(req, false, ['admin'], (db) => listPendingAccess(db));
+  }
+  @Post('admin/pending-access/:id/grant') adminGrantAccess(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.admin(req, true, ['admin'], (db, ctx) => grantPendingAccess(db, ctx, id, body));
   }
   @Post('admin/users/:id/admin-requests') adminRequest(
     @Req() req: Request,

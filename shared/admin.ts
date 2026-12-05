@@ -79,3 +79,22 @@ export type AdminRoleRequest = {
   decidedByName: string | null;
 };
 export type AdminUsers = { members: AdminMember[]; requests: AdminRoleRequest[] };
+
+/** A person who signed in through the sign-in broker and has no workspace yet (ADR-051). */
+export type AdminPendingAccess = {
+  userId: string;
+  name: string;
+  /** ISO times of the first and latest broker sign-in; null for older accounts. */
+  firstSignInAt: string | null;
+  lastSignInAt: string | null;
+};
+export type AdminPendingAccessList = {
+  items: AdminPendingAccess[];
+  /** False while no OIDC issuer is configured: nobody can be pending. */
+  signInConfigured: boolean;
+};
+export type AdminGrantResult = {
+  userId: string;
+  role: AssignableRole;
+  status: 'GRANTED' | 'ALREADY_GRANTED';
+};

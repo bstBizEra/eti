@@ -9,6 +9,8 @@ import {
   stuckAfterHours,
   type AdminCase,
   type AdminExceptionQueue,
+  type AdminGrantResult,
+  type AdminPendingAccessList,
   type AdminTraveller,
   type AdminUsers,
 } from '../shared/admin.js';
@@ -28,6 +30,7 @@ const inviteBody = z
   .object({ name: z.string().trim().min(2).max(160), role: z.enum(assignableRoles) })
   .strict();
 const roleBody = z.object({ role: z.enum(assignableRoles) }).strict();
+const grantBody = roleBody;
 const requestBody = z.object({ reason: reasonText }).strict();
 const decisionBody = z.object({ approve: z.boolean() }).strict();
 const auditQuery = z
@@ -366,4 +369,77 @@ export async function decideAdmin(db: PoolClient, ctx: Context, id: string, inpu
   await audit(db, ctx, approve ? 'role.admin_approved' : 'role.admin_rejected', {
     targetUserId: request.target_user_id,
   });
+}
+
+/**
+ * The configured sign-in broker (ADR-050/051). Read from server configuration on each call,
+ * never from a client; null while OIDC is not configured, so nobody is pending.
+ */
+const brokerIssuer = () => process.env.OIDC_ISSUER || null;
+const iso = (value: Date | null) => (value ? new Date(value).toISOString() : null);
+
+/**
+ * People who signed in through the broker and hold no membership anywhere (ADR-051). Display
+ * name and sign-in times only: no issuer subject, token or e-mail (the users table keeps none).
+ */
+export async function listPendingAccess(db: PoolClient): Promise<AdminPendingAccessList> {
+  const issuer = brokerIssuer();
+  const rows = issuer
+    ? (
+        await db.query(
+          'SELECT user_id AS "userId",name,first_signin_at,last_signin_at FROM operations_pending_access($1)',
+          [issuer],
+        )
+      ).rows
+    : [];
+  return {
+    items: rows.map((r) => ({
+      userId: r.userId,
+      name: r.name,
+      firstSignInAt: iso(r.first_signin_at),
+      lastSignInAt: iso(r.last_signin_at),
+    })),
+    signInConfigured: issuer !== null,
+  };
+}
+
+/**
+ * Gives a pending broker user a staff or finance membership in the selected operations
+ * tenant through operations_invite_member (migration 027), audited as member.access_granted.
+ * Admin is not offered: it still needs the four-eyes request (ADR-033). Idempotent: a repeat
+ * for the same role answers ALREADY_GRANTED and writes nothing.
+ */
+export async function grantPendingAccess(
+  db: PoolClient,
+  ctx: Context,
+  userId: string,
+  input: unknown,
+): Promise<AdminGrantResult> {
+  const { role } = grantBody.parse(input);
+  uuid.parse(userId);
+  // Serialises concurrent grants for one user, so two clicks make one membership.
+  await db.query("SELECT pg_advisory_xact_lock(hashtextextended('operations.grant:'||$1,0))", [
+    userId,
+  ]);
+  const status = (
+    await db.query('SELECT operations_access_status($1,$2) AS status', [userId, brokerIssuer()])
+  ).rows[0]?.status as string | null;
+  if (status === 'unknown') fail(404, 'NOT_FOUND', 'User was not found.');
+  if (status === 'not_oidc')
+    fail(409, 'NOT_BROKER_USER', 'Only people who signed in through the sign-in broker qualify.');
+  if (status === 'member') {
+    // RLS: an operations admin reads memberships of the selected tenant only.
+    const own = (
+      await db.query(
+        "SELECT role,active FROM memberships WHERE user_id=$1 AND tenant_id::text=current_setting('app.tenant_id',true)",
+        [userId],
+      )
+    ).rows[0] as { role: string; active: boolean } | undefined;
+    if (own?.active && own.role === role) return { userId, role, status: 'ALREADY_GRANTED' };
+    fail(409, 'ALREADY_MEMBER', 'This person already has a workspace. Manage it under Members.');
+  }
+  if (status !== 'pending') fail(403, 'ROLE_DENIED', 'Your role cannot perform this action.');
+  await db.query('SELECT operations_invite_member($1,$2)', [userId, role]);
+  await audit(db, ctx, 'member.access_granted', { targetUserId: userId });
+  return { userId, role, status: 'GRANTED' };
 }
