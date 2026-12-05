@@ -66,6 +66,12 @@ export function tabForRoute(route: string): TravellerTab {
   )
     return 'me';
   if (route === 'me' || route === 'profile' || route === 'settings') return 'me';
-  if (route === 'help' || route.startsWith('help/')) return 'me';
+  if (
+    route === 'help' ||
+    route.startsWith('help/') ||
+    route === 'support' ||
+    route.startsWith('support/')
+  )
+    return 'me';
   return 'home';
 }

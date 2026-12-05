@@ -18,6 +18,7 @@ import {
   ListChecks,
   RotateCcw,
   Stethoscope,
+  MessageSquareWarning,
 } from 'lucide-react';
 import type {
   InsurerDecision,
@@ -39,6 +40,10 @@ const RefundQueue = lazy(() =>
   import('./refund/RefundQueue').then((m) => ({ default: m.RefundQueue })),
 );
 // Guarantee of payment queue (ADR-042): its own lazy chunk, loaded only while `gop` is on.
+// Complaints received (ADR-045): read-only, its own lazy chunk while `support.desk` is on.
+const InsurerComplaints = lazy(() =>
+  import('./support/InsurerComplaints').then((m) => ({ default: m.InsurerComplaints })),
+);
 const InsurerGopQueue = lazy(() =>
   import('./insurer/GopQueue').then((m) => ({ default: m.InsurerGopQueue })),
 );
@@ -214,9 +219,10 @@ export function InsurerDesk({ me }: { me: Me }) {
   const claims = isEnabled(me, 'claims');
   const refunds = isEnabled(me, 'refund.cancel');
   const gop = isEnabled(me, 'gop');
-  const [view, setView] = useState<'queue' | 'network' | 'claims' | 'refunds' | 'gop'>(
-    workspace ? 'queue' : claims ? 'claims' : refunds ? 'refunds' : 'gop',
-  );
+  const complaints = isEnabled(me, 'support.desk');
+  const [view, setView] = useState<
+    'queue' | 'network' | 'claims' | 'refunds' | 'gop' | 'complaints'
+  >(workspace ? 'queue' : claims ? 'claims' : refunds ? 'refunds' : gop ? 'gop' : 'complaints');
   const tabs = [
     ...(workspace
       ? [
@@ -227,6 +233,9 @@ export function InsurerDesk({ me }: { me: Me }) {
     ...(claims ? [{ id: 'claims' as const, label: t('Claims'), icon: ClipboardPlus }] : []),
     ...(refunds ? [{ id: 'refunds' as const, label: t('Refunds'), icon: RotateCcw }] : []),
     ...(gop ? [{ id: 'gop' as const, label: t('Guarantees of payment'), icon: HandCoins }] : []),
+    ...(complaints
+      ? [{ id: 'complaints' as const, label: t('Complaints received'), icon: MessageSquareWarning }]
+      : []),
   ];
   return (
     <div className="insurer-desk">
@@ -239,14 +248,16 @@ export function InsurerDesk({ me }: { me: Me }) {
               ? t('Refunds')
               : view === 'gop'
                 ? t('Guarantees of payment')
-                : t('Insurer work queue')
+                : view === 'complaints'
+                  ? t('Complaints received')
+                  : t('Insurer work queue')
         }
         subtitle={
           view === 'claims'
             ? t(
                 'Synthetic claims for this insurer. Decisions and payouts here are demonstrations: no claim is paid and no cover is confirmed.',
               )
-            : view === 'refunds' || view === 'gop'
+            : view === 'refunds' || view === 'gop' || view === 'complaints'
               ? undefined // each queue shows its own synthetic notice
               : t(
                   'Synthetic bind and endorsement requests for this insurer. Decisions here are demonstrations: they bind no cover and issue no policy.',
@@ -284,6 +295,8 @@ export function InsurerDesk({ me }: { me: Me }) {
             <RefundQueue me={me} />
           ) : view === 'gop' ? (
             <InsurerGopQueue me={me} />
+          ) : view === 'complaints' ? (
+            <InsurerComplaints me={me} />
           ) : (
             <InsurerClaims me={me} />
           )}

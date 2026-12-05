@@ -285,6 +285,9 @@
   font-size: 12px;
   font-weight: 600;
 }
+.claim-row .claim-chip {
+  width: fit-content;
+}
 .claim-chip.warning {
   background: var(--status-pending-bg);
   color: var(--status-pending-fg);

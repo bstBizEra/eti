@@ -20,6 +20,7 @@ import {
   Settings,
   Bell,
   CircleHelp,
+  LifeBuoy,
 } from 'lucide-react';
 import type {
   CaseDetail,
@@ -121,6 +122,11 @@ const RefundRequest = lazy(() =>
   import('./refund/RefundRequest').then((m) => ({ default: m.RefundRequest })),
 );
 const ContactForm = lazy(() => help().then((m) => ({ default: m.ContactForm })));
+// Support tickets (ADR-045): their own lazy chunk, only while `support.desk` is on.
+const SupportTickets = lazy(() =>
+  import('./support/Tickets').then((m) => ({ default: m.SupportTickets })),
+);
+const supportOn = (me: Me) => isEnabled(me, 'support.desk');
 const OfflineMessage = lazy(() =>
   import('./traveller/StateMessage').then((m) => ({ default: m.OfflineMessage })),
 );
@@ -891,7 +897,25 @@ export function App() {
       screen = <PeopleScreen key={me.tenantId} me={me} busy={busy} act={act} />;
     else if (route.startsWith('claim-policy/'))
       screen = <ClaimPolicy key={route} me={me} busy={busy} act={act} token={route.slice(13)} />;
-    else if (tabRoute === 'help') screen = <HelpCentre />;
+    else if (tabRoute === 'help')
+      screen = (
+        <>
+          <HelpCentre />
+          {supportOn(me) && (
+            <a className="traveller-link-card" href="#support">
+              <LifeBuoy size={22} aria-hidden="true" />
+              <span>
+                <strong>{t('Support tickets')}</strong>
+                <span>
+                  {t('Ask about a payment, refund, claim or decision and follow the answer.')}
+                </span>
+              </span>
+            </a>
+          )}
+        </>
+      );
+    else if (supportOn(me) && (tabRoute === 'support' || tabRoute.startsWith('support/')))
+      screen = <SupportTickets key={me.tenantId} me={me} route={tabRoute} variant="traveller" />;
     else if (tabRoute === 'help/contact') screen = <ContactForm me={me} />;
     else if (tabRoute === 'me' || tabRoute === 'profile' || tabRoute === 'settings')
       screen = (
@@ -974,6 +998,9 @@ export function App() {
             : []),
           { id: 'refund', name: t('Refund'), icon: RotateCcw },
           { id: 'claim', name: t('Claim'), icon: ClipboardPlus },
+          ...(groupOperator && supportOn(me)
+            ? [{ id: 'support', name: t('Support tickets'), icon: LifeBuoy }]
+            : []),
           { id: 'sos', name: 'SOS', icon: Siren },
           { id: 'hospitals', name: t('Hospital Directory'), icon: Hospital },
           { id: 'settings', name: t('Settings'), icon: Settings },
@@ -993,6 +1020,7 @@ export function App() {
                 route === n.id ||
                 (n.id === 'overview' && agencyWorkspace && route.startsWith('agency/')) ||
                 (n.id === 'settings' && route === 'profile') ||
+                (n.id === 'support' && route.startsWith('support/')) ||
                 (n.id === 'applications' && (route === 'new' || route.startsWith('case/'))) ||
                 (n.id === 'tele-tour' && (route === 'new/tour' || route.startsWith('tour/')));
               return (
@@ -1160,7 +1188,8 @@ export function App() {
               (isEnabled(me, 'insurer.workspace') ||
                 isEnabled(me, 'claims') ||
                 isEnabled(me, 'refund.cancel') ||
-                isEnabled(me, 'gop')) ? (
+                isEnabled(me, 'gop') ||
+                supportOn(me)) ? (
                 <InsurerDesk me={me} />
               ) : insurer ? (
                 insurerQueue?.key === `${me.userId}:${me.tenantId}:${me.role}` ? (
@@ -1181,6 +1210,10 @@ export function App() {
                 )
               ) : route.startsWith('verify/') ? (
                 <Verification token={route.slice(7)} me={me} />
+              ) : groupOperator &&
+                supportOn(me) &&
+                (route === 'support' || route.startsWith('support/')) ? (
+                <SupportTickets key={me.tenantId} me={me} route={route} variant="agency" />
               ) : agencyWorkspace && route === 'overview' ? (
                 <AgencyHome key={`${me.userId}:${me.tenantId}`} me={me} />
               ) : agencyWorkspace && route.startsWith('agency/') ? (
