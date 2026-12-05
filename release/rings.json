@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "description": "eTravel ringed rollout (ADR-046). A flag may be switched on only when every gate of its ring and of all lower rings is met with evidence. Mark a gate met only in a reviewed pull request that sets status to met and links the evidence. Disabling is never gated.",
   "rings": [
     {
@@ -40,6 +40,20 @@
           "id": "monitoring",
           "description": "Alerting and dashboards for the target environment are live with a named on-call (ADR-048).",
           "owner": "Operations lead",
+          "status": "open",
+          "evidence": null
+        },
+        {
+          "id": "hosting-contract",
+          "description": "Signed hosting contract and environment for the target deployment (ADR-002): synthetic-data staging first, Lao production site chosen through the hosting RFP, with data location and backup site written down.",
+          "owner": "Operations lead",
+          "status": "open",
+          "evidence": null
+        },
+        {
+          "id": "identity-broker",
+          "description": "Staff and partner sign-in through the chosen identity broker with enforced MFA (ADR-016), tested on staging; no shared or demo accounts.",
+          "owner": "Engineering lead",
           "status": "open",
           "evidence": null
         }
@@ -86,7 +100,13 @@
       "ring": 2,
       "name": "Traveller pilot",
       "scope": "tenant",
-      "flags": ["traveller.app", "traveller.signin", "pilot.analytics", "platform.uploads"],
+      "flags": [
+        "traveller.app",
+        "traveller.signin",
+        "pilot.analytics",
+        "platform.uploads",
+        "traveller.public-verify"
+      ],
       "gates": [
         {
           "id": "pilot-exit-criteria",
@@ -127,6 +147,20 @@
           "id": "cohort-consent",
           "description": "Pilot cohort list and participant consent recorded outside the repository.",
           "owner": "Product owner",
+          "status": "open",
+          "evidence": null
+        },
+        {
+          "id": "lao-wording",
+          "description": "Lao wording of every traveller screen, message and consent text in the pilot reviewed and approved by a named Lao reviewer.",
+          "owner": "Product owner",
+          "status": "open",
+          "evidence": null
+        },
+        {
+          "id": "sms-gateway",
+          "description": "Contract and tested delivery with a Lao SMS aggregator for traveller one-time codes (ADR-025), including sender name, cost per message and failure handling.",
+          "owner": "Operations lead",
           "status": "open",
           "evidence": null
         }
@@ -252,10 +286,6 @@
     {
       "flag": "ui.portal-accent-band",
       "reason": "Visual option awaiting design sign-off; not part of the release plan rings."
-    },
-    {
-      "flag": "traveller.public-verify",
-      "reason": "Not assigned to a ring by the release plan; ring placement PENDING the product owner."
     }
   ]
 }

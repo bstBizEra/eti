@@ -70,7 +70,17 @@ test('release manifest: rings 0-5 as planned, every gate open, flags exist in th
     [
       [0, 'tenant', []],
       [1, 'role', ['admin.console', 'rules.config', 'ui.notifications']],
-      [2, 'tenant', ['traveller.app', 'traveller.signin', 'pilot.analytics', 'platform.uploads']],
+      [
+        2,
+        'tenant',
+        [
+          'traveller.app',
+          'traveller.signin',
+          'pilot.analytics',
+          'platform.uploads',
+          'traveller.public-verify',
+        ],
+      ],
       [
         3,
         'tenant',
@@ -96,8 +106,13 @@ test('release manifest: rings 0-5 as planned, every gate open, flags exist in th
   assert.deepEqual(manifest.rings[5].gates.find((g) => g.id === 'live-drill')?.flags, [
     'sos.live_alert',
   ]);
+  // Version 2 gates: hosting and staff sign-in before anything, Lao wording and SMS before the pilot.
+  assert.equal(manifest.version, 2);
+  const gateIds = (ring: number) => manifest.rings[ring].gates.map((g) => g.id);
+  for (const id of ['hosting-contract', 'identity-broker']) assert.ok(gateIds(0).includes(id), id);
+  for (const id of ['lao-wording', 'sms-gateway']) assert.ok(gateIds(2).includes(id), id);
   const outside = manifest.outsideRings.map((o) => o.flag);
-  assert.ok(outside.includes('ui.portal-accent-band'));
+  assert.deepEqual(outside, ['ui.portal-accent-band']);
 
   // Every manifest flag is seeded by a migration, and every seeded flag is placed somewhere.
   const seeded = migrationFlags();
@@ -474,7 +489,7 @@ test('release audit: each written rule leaves one change row in the same transac
           row.reason,
           row.environment,
         ],
-        [null, null, true, 2, 1, 'ops.test', 'Release tool test run', 'local-test'],
+        [null, null, true, 2, manifest.version, 'ops.test', 'Release tool test run', 'local-test'],
       );
 
     // Re-run: nothing changes, no change row.
