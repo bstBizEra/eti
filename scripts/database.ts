@@ -7,6 +7,7 @@ import pg from 'pg';
 import { config as dotenv } from 'dotenv';
 import { migrate } from '../server/migrations.js';
 import { seedBorder } from './border-seed.js';
+import { ruleKinds, syntheticRuleDefaults } from '../shared/rules.js';
 
 const command = process.argv[2];
 if (!['setup', 'migrate', 'seed', 'stop'].includes(command))
@@ -289,6 +290,17 @@ try {
       await client.query(
         "INSERT INTO sos_responders(id,tenant_id,name,kind,area) VALUES($1,'00000000-0000-4000-8000-000000002900',$2,$3,$4) ON CONFLICT DO NOTHING",
         [id, name, kind, area],
+      );
+    // Rules as configuration (ADR-039): the seeded operations tenant publishes rules, and
+    // version 1 of each kind is a DRAFT of synthetic placeholder values written by staff.
+    // Nothing is approved by the seed; an approval needs a second person in the console.
+    await client.query(
+      "INSERT INTO rules_publisher(tenant_id) VALUES('00000000-0000-4000-8000-000000002900') ON CONFLICT DO NOTHING",
+    );
+    for (const kind of ruleKinds)
+      await client.query(
+        "INSERT INTO rule_set_versions(id,tenant_id,kind,version,body,note,created_by) VALUES($1,'00000000-0000-4000-8000-000000002900',$2,1,$3,'Seeded synthetic placeholder draft','00000000-0000-4000-8000-000000002902') ON CONFLICT DO NOTHING",
+        [randomUUID(), kind, JSON.stringify(syntheticRuleDefaults[kind])],
       );
     // Hospital finder sample rows (ADR-029). Clearly synthetic: invented names marked
     // "(sample)", phone numbers with the unassigned 00 area code, rough positions near

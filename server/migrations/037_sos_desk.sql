@@ -205,9 +205,11 @@ GRANT EXECUTE ON FUNCTION sos_open_drill(uuid,text,text,text,text,text,numeric,n
 
 -- Desk transitions join the console audit trail as `sos.*` actions: the action and the SOS
 -- reference only, never location, notes or reasons.
+-- Every redefinition of this CHECK lists all console audit prefixes (rules: 033, sos: 037), so
+-- the result is the same whichever of these migrations a database applies last.
 ALTER TABLE admin_audit_events DROP CONSTRAINT admin_audit_events_action_check;
 ALTER TABLE admin_audit_events ADD CONSTRAINT admin_audit_events_action_check
- CHECK(action ~ '^(member|role|pii|sos)\.[a-z_]{2,40}$');
+ CHECK(action ~ '^(member|role|pii|rules|sos)\.[a-z_]{2,40}$');
 
 -- Both ship dark (ADR-021). Nothing in this migration turns the traveller's live alert on.
 INSERT INTO feature_flags(key,description) VALUES

@@ -141,6 +141,18 @@ import {
   resolve as sosResolve,
 } from './sos.js';
 import { sosDeskFlag, sosLiveAlertFlag } from '../shared/sos.js';
+import { ruleApproverRoles, ruleAuthorRoles, rulesFlag } from '../shared/rules.js';
+import {
+  activeRules,
+  assertRuleReader,
+  createDraft,
+  decide as decideRule,
+  diffVersions,
+  editDraft,
+  getRuleVersion,
+  listRuleVersions,
+  submitDraft,
+} from './rules.js';
 import type { Context } from '../shared/contracts.js';
 import type { PoolClient } from 'pg';
 
@@ -446,6 +458,63 @@ class Api {
       'LIVE_ALERT_NOT_READY',
       'Live SOS alerts are not available yet. Call emergency services.',
     );
+  }
+  /**
+   * Rules as configuration (ADR-039): 404 while `rules.config` is off for the actor, 403
+   * for any role outside `allowed` or a non-operations tenant. RLS and the
+   * rule_set_versions trigger repeat the role, author and four-eyes checks.
+   */
+  private async rules<T>(
+    req: Request,
+    write: boolean,
+    allowed: readonly Context['role'][],
+    run: (db: PoolClient, ctx: Context) => Promise<T>,
+  ) {
+    const ctx = await this.auth.context(req, write);
+    const flags = await this.db.tx(ctx, (db) => loadFlags(db, ctx));
+    if (!flags[rulesFlag]) fail(404, 'NOT_FOUND', 'Not found.');
+    assertConsoleRole(ctx, allowed);
+    return this.db.tx(ctx, async (db) => {
+      await assertOperationsTenant(db);
+      return run(db, ctx);
+    });
+  }
+  @Get('admin/rules') rulesList(@Req() req: Request) {
+    return this.rules(req, false, consoleRoles, (db) => listRuleVersions(db, req.query));
+  }
+  @Get('admin/rules/diff') rulesDiff(@Req() req: Request) {
+    return this.rules(req, false, consoleRoles, (db) => diffVersions(db, req.query));
+  }
+  @Get('admin/rules/:id') rulesGet(@Req() req: Request, @Param('id') id: string) {
+    return this.rules(req, false, consoleRoles, (db) => getRuleVersion(db, id));
+  }
+  @Post('admin/rules') rulesCreate(@Req() req: Request, @Body() body: unknown) {
+    return this.rules(req, true, ruleAuthorRoles, (db, ctx) => createDraft(db, ctx, body));
+  }
+  @Put('admin/rules/:id') rulesEdit(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.rules(req, true, ruleAuthorRoles, (db, ctx) => editDraft(db, ctx, id, body));
+  }
+  @Post('admin/rules/:id/submit') rulesSubmit(@Req() req: Request, @Param('id') id: string) {
+    return this.rules(req, true, ruleAuthorRoles, (db, ctx) => submitDraft(db, ctx, id));
+  }
+  @Post('admin/rules/:id/decision') rulesDecide(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.rules(req, true, ruleApproverRoles, (db, ctx) => decideRule(db, ctx, id, body));
+  }
+  /** Read-only active rules for every role that uses them (ADR-039), per `ruleReaders`. */
+  @Get('rules/active') async rulesActive(@Req() req: Request) {
+    const ctx = await this.auth.context(req, false);
+    const flags = await this.db.tx(ctx, (db) => loadFlags(db, ctx));
+    if (!flags[rulesFlag]) fail(404, 'NOT_FOUND', 'Not found.');
+    assertRuleReader(ctx);
+    return this.db.tx(ctx, (db) => activeRules(db, ctx, req.query));
   }
   @Get('health/live') live() {
     return {
