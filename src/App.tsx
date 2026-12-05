@@ -49,6 +49,12 @@ import {
 } from './traveller/walletSnapshot';
 import { configureTracking, eventForRoute, track, viewportClass } from './pilot';
 import { tabForRoute } from './traveller/tripPhase';
+import {
+  clearBorderData,
+  forgetOtherBorderData,
+  readLastBorderSnapshot,
+  type BorderSnapshot,
+} from './border/borderStore';
 
 // Each portal's screens load as their own bundle, so a role downloads only what it uses.
 const NewApplication = lazy(() =>
@@ -106,6 +112,8 @@ const ContactForm = lazy(() => help().then((m) => ({ default: m.ContactForm })))
 const OfflineMessage = lazy(() =>
   import('./traveller/StateMessage').then((m) => ({ default: m.OfflineMessage })),
 );
+// Border officer phone app (ADR-037), behind `portal.border`.
+const BorderApp = lazy(() => import('./border/BorderApp').then((m) => ({ default: m.BorderApp })));
 // Signed-out QR verify page with masked data (ADR-031).
 const PublicVerification = lazy(() =>
   import('./PublicVerification').then((m) => ({ default: m.PublicVerification })),
@@ -176,6 +184,8 @@ export function App() {
     [revision, setRevision] = useState(0),
     // Offline wallet (ADR-028): a saved copy shown when /me cannot be reached; grants no access.
     [offlineWallet, setOfflineWallet] = useState<WalletSnapshot | null>(null),
+    // Offline border list (ADR-037): the saved checkpoint list when /me cannot be reached.
+    [offlineBorder, setOfflineBorder] = useState<BorderSnapshot | null>(null),
     [wallet, setWallet] = useState<WalletSnapshot | null>(null),
     [walletOffline, setWalletOffline] = useState(false),
     [publicSignIn, setPublicSignIn] = useState(false),
@@ -278,8 +288,10 @@ export function App() {
         if (e instanceof ApiError && e.status !== 401) setError(e);
         // The server could not be reached at all: show this device's saved wallet, if any,
         // in offline mode. No session or API access comes with it (ADR-028).
-        else if (!abort.signal.aborted && isNetworkFailure(e))
+        else if (!abort.signal.aborted && isNetworkFailure(e)) {
           setOfflineWallet(readLastWalletSnapshot());
+          setOfflineBorder(readLastBorderSnapshot());
+        }
       })
       .finally(() => setLoading(false));
     return () => abort.abort();
@@ -311,6 +323,9 @@ export function App() {
   useEffect(() => {
     // One account's wallet per device: signing in as anyone else removes the others.
     if (me) forgetOtherWallets(me.userId);
+    // One officer's border list and queue per device (ADR-037).
+    if (me) forgetOtherBorderData(me.role === 'border' ? me.userId : undefined);
+    if (me) setOfflineBorder(null);
     if (me) setOfflineWallet(null);
     setWallet(me ? readWalletSnapshot(me.userId) : null);
     setWalletOffline(false);
@@ -486,6 +501,9 @@ export function App() {
     // Signing out leaves no wallet on this device, even if the server cannot be reached.
     clearWalletSnapshots();
     setWallet(null);
+    // Signing out leaves no border list or queued action on the device (ADR-037).
+    clearBorderData();
+    setOfflineBorder(null);
     await act(async () => {
       let credentials: Pick<Me, 'csrf' | 'tenantId'> | null = null;
       try {
@@ -516,6 +534,29 @@ export function App() {
       <div className="initial-loading" role="status">
         {t('Opening your travel workspace…')}
       </div>
+    );
+  if (!me && offlineBorder?.list)
+    return (
+      <LanguageContext.Provider value={lao ? 'lo' : 'en'}>
+        <Suspense
+          fallback={
+            <div className="initial-loading" role="status">
+              {t('Loading…')}
+            </div>
+          }
+        >
+          <BorderApp
+            me={null}
+            initial={offlineBorder}
+            lao={lao}
+            onToggleLanguage={() => setLao(!lao)}
+            onSignOut={() => {
+              clearBorderData();
+              setOfflineBorder(null);
+            }}
+          />
+        </Suspense>
+      </LanguageContext.Provider>
     );
   if (!me && offlineWallet)
     return (
@@ -681,6 +722,27 @@ export function App() {
             clearError={() => setError(null)}
             actors={actors}
             onSwitchAccount={(id) => void login(id)}
+            onSignOut={() => void logout()}
+          />
+        </Suspense>
+      </LanguageContext.Provider>
+    );
+  if (me.role === 'border' && isEnabled(me, 'portal.border'))
+    return (
+      <LanguageContext.Provider value={lao ? 'lo' : 'en'}>
+        <Suspense
+          fallback={
+            <div className="initial-loading" role="status">
+              {t('Loading…')}
+            </div>
+          }
+        >
+          <BorderApp
+            key={me.userId + ':' + me.tenantId}
+            me={me}
+            initial={null}
+            lao={lao}
+            onToggleLanguage={() => setLao(!lao)}
             onSignOut={() => void logout()}
           />
         </Suspense>
