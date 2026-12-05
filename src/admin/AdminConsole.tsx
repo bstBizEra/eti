@@ -7,6 +7,7 @@ import {
   Globe2,
   RotateCcw,
   History,
+  LifeBuoy,
   LogOut,
   PackageSearch,
   Scale,
@@ -46,6 +47,10 @@ const RefundMoney = lazy(() =>
   import('../refund/RefundMoney').then((m) => ({ default: m.RefundMoney })),
 );
 const refundsOn = (me: Me) => isEnabled(me, 'refund.cancel');
+// Support desk (ADR-045): its own lazy chunk while `support.desk` is on, admin and staff only.
+const SupportDesk = lazy(() =>
+  import('../support/SupportDesk').then((m) => ({ default: m.SupportDesk })),
+);
 
 const when = (iso: string) =>
   new Date(iso).toLocaleString('en-GB', {
@@ -85,10 +90,12 @@ export function AdminConsole(props: Props) {
   const { me, route, lao } = props;
   const isAdmin = me.role === 'admin',
     readsAudit = me.role === 'admin' || me.role === 'staff',
-    desk = readsAudit && isEnabled(me, sosDeskFlag);
+    desk = readsAudit && isEnabled(me, sosDeskFlag),
+    support = readsAudit && isEnabled(me, 'support.desk');
   const nav = [
     { id: 'overview', name: t('Exception queue'), icon: AlertTriangle },
     ...(desk ? [{ id: 'sos', name: t('SOS desk'), icon: Siren }] : []),
+    ...(support ? [{ id: 'support', name: t('Support desk'), icon: LifeBuoy }] : []),
     ...(isAdmin ? [{ id: 'users', name: t('Users and roles'), icon: UsersRound }] : []),
     ...(readsAudit ? [{ id: 'audit', name: t('Console audit'), icon: History }] : []),
     { id: 'products', name: t('Product versions'), icon: PackageSearch },
@@ -101,6 +108,12 @@ export function AdminConsole(props: Props) {
     screen = (
       <Suspense fallback={<p role="status">{t('Loading…')}</p>}>
         <SosDesk me={me} route={route} />
+      </Suspense>
+    );
+  else if (support && (route === 'support' || route.startsWith('support/')))
+    screen = (
+      <Suspense fallback={<p role="status">{t('Loading…')}</p>}>
+        <SupportDesk me={me} route={route} />
       </Suspense>
     );
   else if (route === 'users' && isAdmin) screen = <Users me={me} />;
@@ -143,9 +156,12 @@ export function AdminConsole(props: Props) {
             const active =
               route === n.id ||
               (n.id === 'sos' && route.startsWith('sos/')) ||
+              (n.id === 'support' && route.startsWith('support/')) ||
               (n.id === 'overview' &&
                 (route.startsWith('case/') ||
-                  (!route.startsWith('sos/') && !nav.some((x) => x.id === route))));
+                  (!route.startsWith('sos/') &&
+                    !route.startsWith('support/') &&
+                    !nav.some((x) => x.id === route))));
             return (
               <a
                 key={n.id}
