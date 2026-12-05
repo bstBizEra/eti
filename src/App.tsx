@@ -102,6 +102,10 @@ const Hospitals = lazy(() =>
   import('./traveller/Hospitals').then((m) => ({ default: m.Hospitals })),
 );
 // Offline policy wallet (ADR-028); prefetched while online so it also opens offline.
+// Claims (ADR-041): its own lazy chunk, shown only while `claims` is on.
+const TravellerClaims = lazy(() =>
+  import('./traveller/Claims').then((m) => ({ default: m.TravellerClaims })),
+);
 const walletModule = () => import('./traveller/Wallet');
 const TravellerWallet = lazy(() => walletModule().then((m) => ({ default: m.TravellerWallet })));
 const OfflineWallet = lazy(() => walletModule().then((m) => ({ default: m.OfflineWallet })));
@@ -512,6 +516,8 @@ export function App() {
     // Signing out leaves no border list or queued action on the device (ADR-037).
     clearBorderData();
     setOfflineBorder(null);
+    // Claim drafts kept on this phone (ADR-041) leave with the session.
+    void import('./traveller/claimDrafts').then((m) => m.clearClaimDrafts()).catch(() => undefined);
     await act(async () => {
       let credentials: Pick<Me, 'csrf' | 'tenantId'> | null = null;
       try {
@@ -870,6 +876,11 @@ export function App() {
       screen = <RefundRequest key={route} me={me} caseId={route.slice(7)} variant="traveller" />;
     else if (tabRoute === 'sos') screen = <TravellerSos me={me} cases={cases} />;
     else if (tabRoute === 'hospitals') screen = <Hospitals me={me} cases={cases} />;
+    else if (
+      isEnabled(me, 'claims') &&
+      (tabRoute === 'claims' || tabRoute === 'claim' || tabRoute.startsWith('claims/'))
+    )
+      screen = <TravellerClaims me={me} route={tabRoute === 'claim' ? 'claims' : tabRoute} />;
     else if (tabRoute === 'claims' || tabRoute === 'claim' || tabRoute === 'refund')
       screen = <TravellerNotice title={t('Claims')} message={t(servicePages.claim.message)} />;
     else if (tabRoute === 'people')
@@ -1141,7 +1152,10 @@ export function App() {
                 </div>
               }
             >
-              {insurer && isEnabled(me, 'insurer.workspace') ? (
+              {insurer &&
+              (isEnabled(me, 'insurer.workspace') ||
+                isEnabled(me, 'claims') ||
+                isEnabled(me, 'refund.cancel')) ? (
                 <InsurerDesk me={me} />
               ) : insurer ? (
                 insurerQueue?.key === `${me.userId}:${me.tenantId}:${me.role}` ? (

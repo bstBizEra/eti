@@ -11,6 +11,7 @@ import {
 import {
   AlertTriangle,
   ArrowLeft,
+  ClipboardPlus,
   Clock,
   Hospital,
   ListChecks,
@@ -35,6 +36,10 @@ import './insurer.css';
 // `refund.cancel` is on for the insurer.
 const RefundQueue = lazy(() =>
   import('./refund/RefundQueue').then((m) => ({ default: m.RefundQueue })),
+);
+// Claims (ADR-041): a separate lazy chunk, loaded only when its tab opens.
+const InsurerClaims = lazy(() =>
+  import('./InsurerClaims').then((m) => ({ default: m.InsurerClaims })),
 );
 
 /** The read-only pre-review list: the insurer screen while `insurer.workspace` is off. */
@@ -198,46 +203,65 @@ function SlaLine({ sla, slaMinutes }: { sla: Sla; slaMinutes: number }) {
 }
 
 export function InsurerDesk({ me }: { me: Me }) {
-  const [view, setView] = useState<'queue' | 'network' | 'refunds'>('queue');
+  // `insurer.workspace` opens the queue and network; `claims` opens the claims tab (ADR-041);
+  // `refund.cancel` opens the refunds tab (ADR-040).
+  const workspace = isEnabled(me, 'insurer.workspace');
+  const claims = isEnabled(me, 'claims');
   const refunds = isEnabled(me, 'refund.cancel');
+  const [view, setView] = useState<'queue' | 'network' | 'claims' | 'refunds'>(
+    workspace ? 'queue' : claims ? 'claims' : 'refunds',
+  );
+  const tabs = [
+    ...(workspace
+      ? [
+          { id: 'queue' as const, label: t('Work queue'), icon: ListChecks },
+          { id: 'network' as const, label: t('Hospital network'), icon: Hospital },
+        ]
+      : []),
+    ...(claims ? [{ id: 'claims' as const, label: t('Claims'), icon: ClipboardPlus }] : []),
+    ...(refunds ? [{ id: 'refunds' as const, label: t('Refunds'), icon: RotateCcw }] : []),
+  ];
   return (
     <div className="insurer-desk">
       <PageHeading
         eyebrow={t('INSURER WORKSPACE · DEMONSTRATION')}
-        title={t('Insurer work queue')}
-        subtitle={t(
-          'Synthetic bind and endorsement requests for this insurer. Decisions here are demonstrations: they bind no cover and issue no policy.',
-        )}
+        title={
+          view === 'claims'
+            ? t('Claims')
+            : view === 'refunds'
+              ? t('Refunds')
+              : t('Insurer work queue')
+        }
+        subtitle={
+          view === 'claims' || view === 'refunds'
+            ? t(
+                'Synthetic claims for this insurer. Decisions and payouts here are demonstrations: no claim is paid and no cover is confirmed.',
+              )
+            : t(
+                'Synthetic bind and endorsement requests for this insurer. Decisions here are demonstrations: they bind no cover and issue no policy.',
+              )
+        }
       />
-      <div className="insurer-tabs" role="group" aria-label={t('Insurer workspace sections')}>
-        <button
-          type="button"
-          className={view === 'queue' ? 'active' : ''}
-          aria-pressed={view === 'queue'}
-          onClick={() => setView('queue')}
-        >
-          <ListChecks size={18} aria-hidden="true" /> {t('Work queue')}
-        </button>
-        <button
-          type="button"
-          className={view === 'network' ? 'active' : ''}
-          aria-pressed={view === 'network'}
-          onClick={() => setView('network')}
-        >
-          <Hospital size={18} aria-hidden="true" /> {t('Hospital network')}
-        </button>
-        {refunds && (
-          <button
-            type="button"
-            className={view === 'refunds' ? 'active' : ''}
-            aria-pressed={view === 'refunds'}
-            onClick={() => setView('refunds')}
-          >
-            <RotateCcw size={18} aria-hidden="true" /> {t('Refunds')}
-          </button>
-        )}
-      </div>
-      {view === 'refunds' && refunds ? (
+      {tabs.length > 1 && (
+        <div className="insurer-tabs" role="group" aria-label={t('Insurer workspace sections')}>
+          {tabs.map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              type="button"
+              className={view === id ? 'active' : ''}
+              aria-pressed={view === id}
+              onClick={() => setView(id)}
+            >
+              <Icon size={18} aria-hidden="true" /> {label}
+            </button>
+          ))}
+        </div>
+      )}
+      {view === 'queue' ? (
+        <Queue me={me} />
+      ) : view === 'network' ? (
+        <Network me={me} />
+      ) : (
         <Suspense
           fallback={
             <div className="panel loading" role="status">
@@ -245,12 +269,8 @@ export function InsurerDesk({ me }: { me: Me }) {
             </div>
           }
         >
-          <RefundQueue me={me} />
+          {view === 'refunds' ? <RefundQueue me={me} /> : <InsurerClaims me={me} />}
         </Suspense>
-      ) : view === 'network' ? (
-        <Network me={me} />
-      ) : (
-        <Queue me={me} />
       )}
     </div>
   );

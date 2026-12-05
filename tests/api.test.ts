@@ -1590,9 +1590,20 @@ test('inactive legacy grants and changed purchaser role cannot bypass the frozen
   }
 });
 test('QA-26 revoked membership takes effect on next request', async () => {
-  const a = await actor(6);
+  // A dedicated customer: deactivating a seeded user would sign it out of other test files
+  // running concurrently on the same database.
+  const revoked = randomUUID();
+  await db.pool.query(
+    "INSERT INTO users(id,issuer,subject,name) VALUES($1,'local-development',$2,'Synthetic revoked customer')",
+    [revoked, revoked],
+  );
+  await db.pool.query("INSERT INTO memberships(user_id,tenant_id,role) VALUES($1,$2,'customer')", [
+    revoked,
+    '00000000-0000-4000-8000-000000000106',
+  ]);
+  const a = await actorId(revoked);
   try {
-    await db.pool.query('UPDATE memberships SET active=false WHERE user_id=$1', [user(6)]);
+    await db.pool.query('UPDATE memberships SET active=false WHERE user_id=$1', [revoked]);
     await a.agent.get('/api/v1/cases').expect(403);
     assert.equal((await a.agent.get('/api/v1/auth/session').expect(200)).body.csrf, a.csrf);
     await a.agent.delete('/api/v1/auth/session').set('Origin', origin).expect(403);
@@ -1603,7 +1614,7 @@ test('QA-26 revoked membership takes effect on next request', async () => {
       .expect(200);
     await a.agent.get('/api/v1/auth/session').expect(401);
   } finally {
-    await db.pool.query('UPDATE memberships SET active=true WHERE user_id=$1', [user(6)]);
+    await db.pool.query('UPDATE memberships SET active=true WHERE user_id=$1', [revoked]);
   }
 });
 test('production configuration rejects local sign-in', () => {
