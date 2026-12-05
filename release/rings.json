@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "description": "eTravel ringed rollout (ADR-046). A flag may be switched on only when every gate of its ring and of all lower rings is met with evidence. Mark a gate met only in a reviewed pull request that sets status to met and links the evidence. Disabling is never gated.",
   "rings": [
     {
@@ -31,10 +31,11 @@
         },
         {
           "id": "kill-switch-rehearsal",
-          "description": "Ring disable (--all --apply) rehearsed on staging, effect confirmed at next /me load, change rows present in feature_flag_changes.",
+          "description": "Ring disable (--all --apply) rehearsed on staging, effect confirmed at next /me load, change rows present in feature_flag_changes. Waived on staging only, so a ring 1 flag can be switched on there to rehearse against; production still needs it met.",
           "owner": "Operations lead",
           "status": "open",
-          "evidence": null
+          "evidence": null,
+          "waivedIn": ["staging"]
         },
         {
           "id": "monitoring",
