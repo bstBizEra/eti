@@ -1,0 +1,103 @@
+# Local identity broker proof for eTI staff and partner sign-in (ADR-050, ENGINEERING.md
+# "Real sign-in plan"). LOCAL AND SYNTHETIC ONLY: no real users, mail or partner accounts.
+#
+#   npm run identity:init                              # writes infra/identity/.env (gitignored)
+#   docker compose -f infra/identity/compose.yaml up -d
+#   npm run identity:proof                             # end-to-end check through server/auth.ts
+#   docker compose -f infra/identity/compose.yaml down # add -v to delete the broker database
+#
+# Issuer: https://localhost:9443/application/o/eti/ (Caddy local CA, see Caddyfile).
+# Mail catcher UI: http://127.0.0.1:8025. Every published port binds to loopback only.
+# authentik 2025.10 and later need no Redis; PostgreSQL holds sessions, cache and tasks.
+# Images are pinned by tag and multi-architecture index digest (Docker Hub and ghcr.io
+# serve the same authentik digest). Bump tag and digest together after reading the
+# authentik release notes and security advisories.
+name: eti-identity
+
+x-authentik: &authentik
+  image: docker.io/authentik/server:2026.11.0@sha256:2621c13c611ef730d1c8bbc807bd4d7e2e786738347352f1c9cc05dcbd005398
+  restart: unless-stopped
+  depends_on:
+    postgresql:
+      condition: service_healthy
+  environment:
+    AUTHENTIK_SECRET_KEY: ${AUTHENTIK_SECRET_KEY:?run npm run identity:init}
+    # Required since 2026.x: the public URL (issuer origin) behind Caddy.
+    AUTHENTIK_WEB__BASE_URL: https://localhost:9443
+    # IPv4 listeners: the default [::] fails on hosts without IPv6 (os error 97).
+    AUTHENTIK_LISTEN__HTTP: 0.0.0.0:9000
+    AUTHENTIK_LISTEN__HTTPS: 0.0.0.0:9443
+    AUTHENTIK_LISTEN__METRICS: 0.0.0.0:9300
+    AUTHENTIK_LISTEN__LDAP: 0.0.0.0:3389
+    AUTHENTIK_LISTEN__LDAPS: 0.0.0.0:6636
+    AUTHENTIK_LISTEN__RADIUS: 0.0.0.0:1812
+    AUTHENTIK_POSTGRESQL__HOST: postgresql
+    AUTHENTIK_POSTGRESQL__NAME: authentik
+    AUTHENTIK_POSTGRESQL__USER: authentik
+    AUTHENTIK_POSTGRESQL__PASSWORD: ${PG_PASS:?run npm run identity:init}
+    AUTHENTIK_EMAIL__HOST: mailpit
+    AUTHENTIK_EMAIL__PORT: '1025'
+    AUTHENTIK_EMAIL__USE_TLS: 'false'
+    AUTHENTIK_EMAIL__USE_SSL: 'false'
+    AUTHENTIK_EMAIL__FROM: eTI identity (local) <no-reply@eti-identity.invalid>
+    AUTHENTIK_BOOTSTRAP_PASSWORD: ${AUTHENTIK_BOOTSTRAP_PASSWORD:?run npm run identity:init}
+    AUTHENTIK_BOOTSTRAP_TOKEN: ${AUTHENTIK_BOOTSTRAP_TOKEN:?run npm run identity:init}
+    AUTHENTIK_BOOTSTRAP_EMAIL: ${AUTHENTIK_BOOTSTRAP_EMAIL:-akadmin@eti-identity.invalid}
+    AUTHENTIK_DISABLE_UPDATE_CHECK: 'true'
+    AUTHENTIK_DISABLE_STARTUP_ANALYTICS: 'true'
+    AUTHENTIK_ERROR_REPORTING__ENABLED: 'false'
+    # Read by blueprints/eti-local.yaml (!Env) when the worker applies it.
+    ETI_OIDC_CLIENT_ID: ${ETI_OIDC_CLIENT_ID:-eti-local}
+    ETI_OIDC_CLIENT_SECRET: ${ETI_OIDC_CLIENT_SECRET:?run npm run identity:init}
+  volumes:
+    - data:/data
+    - ./blueprints:/blueprints/eti:ro
+
+services:
+  postgresql:
+    image: docker.io/library/postgres:17.12-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: authentik
+      POSTGRES_USER: authentik
+      POSTGRES_PASSWORD: ${PG_PASS:?run npm run identity:init}
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -d authentik -U authentik']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    volumes:
+      - database:/var/lib/postgresql/data
+
+  server:
+    <<: *authentik
+    command: server
+
+  worker:
+    <<: *authentik
+    command: worker
+
+  caddy:
+    image: docker.io/library/caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    restart: unless-stopped
+    depends_on:
+      - server
+    ports:
+      - 127.0.0.1:9443:9443
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./.local/caddy:/data/caddy
+
+  mailpit:
+    image: docker.io/axllent/mailpit:v1.34.1@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
+    restart: unless-stopped
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: '1'
+      MP_SMTP_AUTH_ALLOW_INSECURE: '1'
+    ports:
+      - 127.0.0.1:8025:8025
+
+volumes:
+  database:
+  data:

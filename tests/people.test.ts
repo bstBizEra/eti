@@ -146,7 +146,12 @@ test('saved people: CRUD, sealed storage, masked responses and version checks', 
   // Sealed at rest: neither the name nor the document number is stored in clear.
   const stored = (await db.pool.query('SELECT payload FROM saved_people WHERE id=$1', [created.id]))
     .rows[0].payload as string;
-  assert.ok(!stored.includes(doc) && !stored.includes('Anna'));
+  // The payload is base64 AES-GCM output, which can contain any 4-letter run such as "Anna" by
+  // chance; check the sealed bytes instead, where a chance match is about 1 in 4 billion.
+  assert.match(stored, /^[A-Za-z0-9+/]+=*$/);
+  const sealed = Buffer.from(stored, 'base64');
+  assert.ok(!sealed.includes(Buffer.from(doc)) && !sealed.includes(Buffer.from('Anna')));
+  assert.ok(!stored.includes(doc));
 
   // Validation: future birth dates, unknown fields and relationships are refused.
   for (const bad of [
