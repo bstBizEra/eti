@@ -167,9 +167,11 @@ REVOKE ALL ON FUNCTION rules_active_for_actor() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION rules_active_for_actor() TO etravel_runtime;
 
 -- Console audit: rule transitions join role changes and reveals in admin_audit_events.
+-- Every redefinition of this CHECK lists all console audit prefixes (rules: 033, sos: 037), so
+-- the result is the same whichever of these migrations a database applies last.
 ALTER TABLE admin_audit_events DROP CONSTRAINT admin_audit_events_action_check;
 ALTER TABLE admin_audit_events ADD CONSTRAINT admin_audit_events_action_check
- CHECK(action ~ '^(member|role|pii|rules)\.[a-z_]{2,40}$');
+ CHECK(action ~ '^(member|role|pii|rules|sos)\.[a-z_]{2,40}$');
 ALTER TABLE admin_audit_events ADD COLUMN rule_version_id uuid REFERENCES rule_set_versions(id);
 GRANT INSERT(rule_version_id) ON admin_audit_events TO etravel_runtime;
 

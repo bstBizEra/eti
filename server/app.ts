@@ -128,6 +128,19 @@ import {
   revoke,
 } from './admin.js';
 import { adminConsoleFlag, consoleRoles } from '../shared/admin.js';
+import {
+  acknowledge as sosAcknowledge,
+  addNote as sosAddNote,
+  assertDeskRole,
+  assignResponder as sosAssign,
+  deskCase,
+  deskQueue,
+  escalate as sosEscalate,
+  myCases as sosMyCases,
+  openDrill,
+  resolve as sosResolve,
+} from './sos.js';
+import { sosDeskFlag, sosLiveAlertFlag } from '../shared/sos.js';
 import { ruleApproverRoles, ruleAuthorRoles, rulesFlag } from '../shared/rules.js';
 import {
   activeRules,
@@ -339,6 +352,112 @@ class Api {
       await decideAdmin(db, ctx, id, body);
       return { status: 'SAVED' };
     });
+  }
+  /**
+   * SOS desk console (ADR-043): 404 while `sos.desk` is off for the actor, 403 for any role
+   * but admin/staff or a tenant that is not an operations organisation. RLS and the
+   * `sos_case_guard` trigger repeat the role, tenant and transition checks.
+   */
+  private async sosDesk<T>(
+    req: Request,
+    write: boolean,
+    run: (db: PoolClient, ctx: Context) => Promise<T>,
+  ) {
+    const ctx = await this.auth.context(req, write);
+    const flags = await this.db.tx(ctx, (db) => loadFlags(db, ctx));
+    if (!flags[sosDeskFlag]) fail(404, 'NOT_FOUND', 'Not found.');
+    assertDeskRole(ctx);
+    return this.db.tx(ctx, async (db) => {
+      await assertOperationsTenant(db);
+      return run(db, ctx);
+    });
+  }
+  /** Runs a desk action, then returns the case as the desk now sees it. */
+  private sosAction(
+    req: Request,
+    id: string,
+    act: (db: PoolClient, ctx: Context) => Promise<void>,
+  ) {
+    return this.sosDesk(req, true, async (db, ctx) => {
+      await act(db, ctx);
+      return deskCase(db, this.db.config.key, id);
+    });
+  }
+  @Get('sos/desk/cases') sosQueue(@Req() req: Request) {
+    return this.sosDesk(req, false, (db) => deskQueue(db, req.query));
+  }
+  @Get('sos/desk/cases/:id') sosCase(@Req() req: Request, @Param('id') id: string) {
+    return this.sosDesk(req, false, (db) => deskCase(db, this.db.config.key, id));
+  }
+  @Post('sos/desk/drills') sosDrill(@Req() req: Request, @Body() body: unknown) {
+    return this.sosDesk(req, true, async (db, ctx) => {
+      const { id } = await openDrill(db, ctx, this.db.config.key, body);
+      return deskCase(db, this.db.config.key, id);
+    });
+  }
+  @Post('sos/desk/cases/:id/acknowledge') sosAck(@Req() req: Request, @Param('id') id: string) {
+    return this.sosAction(req, id, (db, ctx) => sosAcknowledge(db, ctx, this.db.config.key, id));
+  }
+  @Post('sos/desk/cases/:id/notes') sosNote(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.sosAction(req, id, (db, ctx) => sosAddNote(db, ctx, this.db.config.key, id, body));
+  }
+  @Post('sos/desk/cases/:id/assignments') sosAssignResponder(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.sosAction(req, id, (db, ctx) => sosAssign(db, ctx, this.db.config.key, id, body));
+  }
+  @Post('sos/desk/cases/:id/escalate') sosEscalateCase(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.sosAction(req, id, (db, ctx) => sosEscalate(db, ctx, this.db.config.key, id, body));
+  }
+  @Post('sos/desk/cases/:id/resolve') sosResolveCase(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.sosAction(req, id, (db, ctx) => sosResolve(db, ctx, this.db.config.key, id, body));
+  }
+  /**
+   * A traveller's own SOS cases, status only. Rolls out with `sos.desk` (404 while off for
+   * the traveller); today only drills exist, each labelled as one.
+   */
+  @Get('sos/my-cases') async sosMine(@Req() req: Request) {
+    const ctx = await this.auth.context(req);
+    if (ctx.role !== 'customer') fail(403, 'ROLE_DENIED', 'Only a traveller has SOS cases.');
+    const flags = await this.db.tx(ctx, (db) => loadFlags(db, ctx));
+    if (!flags[sosDeskFlag]) fail(404, 'NOT_FOUND', 'Not found.');
+    return this.db.tx(ctx, (db) => sosMyCases(db));
+  }
+  /**
+   * Live alert from the traveller to the desk. Refused while `sos.live_alert` is off (always,
+   * in this release): no staffed 24/7 desk monitors alerts. Even with the flag on, nothing is
+   * created until the desk, its procedure and a migration lifting the drill-only CHECK on
+   * sos_desk_cases are accepted (ADR-043 PENDING).
+   */
+  @Post('sos/alerts') async sosAlert(@Req() req: Request) {
+    const ctx = await this.auth.context(req, true);
+    if (ctx.role !== 'customer') fail(403, 'ROLE_DENIED', 'Only a traveller can raise an SOS.');
+    const flags = await this.db.tx(ctx, (db) => loadFlags(db, ctx));
+    if (!flags[sosLiveAlertFlag])
+      fail(
+        403,
+        'LIVE_ALERT_OFF',
+        'Live SOS alerts are off: no staffed 24/7 desk monitors them. Call emergency services.',
+      );
+    fail(
+      501,
+      'LIVE_ALERT_NOT_READY',
+      'Live SOS alerts are not available yet. Call emergency services.',
+    );
   }
   /**
    * Rules as configuration (ADR-039): 404 while `rules.config` is off for the actor, 403

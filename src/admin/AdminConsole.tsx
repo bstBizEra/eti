@@ -10,9 +10,12 @@ import {
   PackageSearch,
   Scale,
   ShieldCheck,
+  Siren,
   UsersRound,
 } from 'lucide-react';
 import { api, ApiError, type Actor, type Me } from '../lib';
+import { isEnabled } from '../flags';
+import { sosDeskFlag } from '../../shared/sos';
 import { Badge, Brand, ErrorBox, PageHeading } from '../components';
 import { KpiTile } from '../ui/kit';
 import { AuditTrail } from '../ui/AuditTrail';
@@ -31,6 +34,8 @@ import {
 } from '../../shared/admin';
 import './admin.css';
 
+// SOS desk (ADR-043): its own chunk, loaded only when an admin or staff member opens it.
+const SosDesk = lazy(() => import('./SosDesk').then((m) => ({ default: m.SosDesk })));
 // Rules as configuration (ADR-039): its own lazy chunk, so zod and the editors load only
 // when the Rules screen opens. The flag key matches `rulesFlag` in shared/rules.ts.
 const RulesScreen = lazy(() => import('./RulesScreen').then((m) => ({ default: m.RulesScreen })));
@@ -73,9 +78,11 @@ type Props = {
 export function AdminConsole(props: Props) {
   const { me, route, lao } = props;
   const isAdmin = me.role === 'admin',
-    readsAudit = me.role === 'admin' || me.role === 'staff';
+    readsAudit = me.role === 'admin' || me.role === 'staff',
+    desk = readsAudit && isEnabled(me, sosDeskFlag);
   const nav = [
     { id: 'overview', name: t('Exception queue'), icon: AlertTriangle },
+    ...(desk ? [{ id: 'sos', name: t('SOS desk'), icon: Siren }] : []),
     ...(isAdmin ? [{ id: 'users', name: t('Users and roles'), icon: UsersRound }] : []),
     ...(readsAudit ? [{ id: 'audit', name: t('Console audit'), icon: History }] : []),
     { id: 'products', name: t('Product versions'), icon: PackageSearch },
@@ -83,6 +90,12 @@ export function AdminConsole(props: Props) {
   ];
   let screen: ReactNode;
   if (route.startsWith('case/')) screen = <CaseView me={me} id={route.slice(5)} />;
+  else if (desk && (route === 'sos' || route.startsWith('sos/')))
+    screen = (
+      <Suspense fallback={<p role="status">{t('Loading…')}</p>}>
+        <SosDesk me={me} route={route} />
+      </Suspense>
+    );
   else if (route === 'users' && isAdmin) screen = <Users me={me} />;
   else if (route === 'audit' && readsAudit)
     screen = (
@@ -116,8 +129,10 @@ export function AdminConsole(props: Props) {
           {nav.map((n) => {
             const active =
               route === n.id ||
+              (n.id === 'sos' && route.startsWith('sos/')) ||
               (n.id === 'overview' &&
-                (route.startsWith('case/') || !nav.some((x) => x.id === route)));
+                (route.startsWith('case/') ||
+                  (!route.startsWith('sos/') && !nav.some((x) => x.id === route))));
             return (
               <a
                 key={n.id}

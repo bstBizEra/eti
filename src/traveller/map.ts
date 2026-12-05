@@ -22,6 +22,8 @@ export type MapViewProps = {
   markers: MapMarker[];
   /** The traveller's position, only after they asked for "near me". */
   position: Position | null;
+  /** Replaces the default "use the list below" note, for screens that are not the finder. */
+  note?: string;
 };
 
 export interface MapProvider {
@@ -37,7 +39,7 @@ export const NoMapProvider: MapProvider = {
   id: 'none',
   available: false,
   // Plain createElement keeps this boundary free of JSX tooling (unit-tested under tsx).
-  render: ({ label }) =>
+  render: ({ label, note }) =>
     createElement(
       'section',
       { className: 'map-unavailable', 'aria-label': label },
@@ -45,7 +47,7 @@ export const NoMapProvider: MapProvider = {
       createElement(
         'p',
         null,
-        t('Map view is not available yet. Use the list below; it shows every facility.'),
+        note ?? t('Map view is not available yet. Use the list below; it shows every facility.'),
       ),
     ),
 };
