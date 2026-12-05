@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
+  Building2,
   Camera,
   ChevronRight,
   ClipboardPlus,
@@ -115,6 +116,15 @@ export function ClaimTracks({ claim }: { claim: ClaimSummary }) {
   );
 }
 
+/** Marks a claim the hospital billed on its guarantee of payment (migration 040). */
+export function BilledByHospital() {
+  return (
+    <span className="claim-chip">
+      <Building2 size={14} aria-hidden="true" /> {t('Billed by hospital')}
+    </span>
+  );
+}
+
 export function TravellerClaims({ me, route }: { me: Me; route: string }) {
   const sub = route.startsWith('claims/') ? route.slice(7) : '';
   if (sub === 'new' || sub.startsWith('draft/'))
@@ -185,10 +195,12 @@ function ClaimList({ me }: { me: Me }) {
                 <a className="claim-row" href={`#claims/${c.id}`}>
                   <span>
                     <strong>
-                      {c.reference} · {c.claimTypeLabel}
+                      {c.reference} · {t(c.claimTypeLabel)}
                     </strong>
+                    {c.source === 'hospital_billed' && <BilledByHospital />}
                     <span className="claim-meta">
-                      {c.caseReference} · {money(c.amountClaimed, c.currency)}
+                      {c.caseReference}
+                      {c.amountClaimed !== null && ` · ${money(c.amountClaimed, c.currency)}`}
                     </span>
                     <ClaimTracks claim={c} />
                   </span>
@@ -674,13 +686,16 @@ function ClaimView({ me, id }: { me: Me; id: string }) {
       </div>
     );
   const last = claim.decisions[claim.decisions.length - 1];
+  const billed = claim.source === 'hospital_billed';
   const canAppeal =
+    !billed &&
     !!last &&
     last.round === 1 &&
     !claim.appeal &&
     claim.moneyStatus === 'not_started' &&
     (claim.decisionStatus === 'declined' || claim.decisionStatus === 'partially_approved');
   const canWithdraw =
+    !billed &&
     ['submitted', 'needs_info', 'resubmitted'].includes(claim.requestStatus) &&
     claim.decisionStatus === 'pending';
   const asked = [...claim.messages].reverse().find((m) => m.kind === 'needs_info');
@@ -693,9 +708,15 @@ function ClaimView({ me, id }: { me: Me; id: string }) {
         {claim.reference}
       </h1>
       <p className="claim-meta">
-        {t(claim.claimTypeLabel)} · {claim.caseReference} · {date(claim.incidentDate)} ·{' '}
-        {money(claim.amountClaimed, claim.currency)}
+        {t(claim.claimTypeLabel)} · {claim.caseReference} · {date(claim.incidentDate)}
+        {claim.amountClaimed !== null && ` · ${money(claim.amountClaimed, claim.currency)}`}
       </p>
+      {billed && (
+        <p className="claim-meta">
+          <BilledByHospital />{' '}
+          {t('The hospital billed your insurer directly on its guarantee of payment.')}
+        </p>
+      )}
       <SyntheticClaimNotice />
       <ClaimTracks claim={claim} />
       <ErrorBox error={error} clear={() => setError(null)} />
@@ -764,6 +785,13 @@ function ClaimView({ me, id }: { me: Me; id: string }) {
       <section aria-labelledby="claim-documents">
         <h2 id="claim-documents">{t('Documents')}</h2>
         <ul className="claim-docs">
+          {billed && (
+            <li className="held">
+              <span>
+                <FileCheck2 size={18} aria-hidden="true" /> {t(claim.requiredDocuments[0])}
+              </span>
+            </li>
+          )}
           {claim.documents.map((d) => (
             <li key={d.id} className="held">
               <span>
@@ -783,9 +811,7 @@ function ClaimView({ me, id }: { me: Me; id: string }) {
           <dt>{t('Town or province')}</dt>
           <dd>{claim.incidentPlace}</dd>
           <dt>{t('Payout account (synthetic)')}</dt>
-          <dd>
-            {claim.payoutBank} ···· {claim.payoutLast4}
-          </dd>
+          <dd>{billed ? t(claim.payoutBank) : `${claim.payoutBank} ···· ${claim.payoutLast4}`}</dd>
           {claim.medicalSummary && (
             <>
               <dt>{t('Medical details')}</dt>
