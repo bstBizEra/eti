@@ -23,7 +23,6 @@ import {
 let app: INestApplication, dark: INestApplication;
 const origin = 'http://127.0.0.1:5180';
 const token = 'synthetic-metrics-token-' + 'x'.repeat(24);
-const user = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const lines: string[] = [];
 let restore: () => void;
 // Synthetic sensitive values that must never reach a log line.
@@ -53,6 +52,24 @@ after(async () => {
 const parsed = () => lines.map((line) => JSON.parse(line) as Record<string, unknown>);
 const accessFor = (requestId: string) =>
   parsed().find((l) => l.event === 'http.request' && l.requestId === requestId);
+/**
+ * A dedicated traveller with exactly one customer membership. The seeded user(1) also holds a
+ * preparer membership, so its sign-in role depends on which membership the database returns.
+ */
+async function newTraveller() {
+  const id = randomUUID();
+  const { pool } = app.get(Database);
+  await pool.query(
+    "INSERT INTO users(id,issuer,subject,name) VALUES($1::uuid,'local-development',$1::text,'Observability test traveller')",
+    [id],
+  );
+  await pool.query('INSERT INTO memberships(user_id,tenant_id,role) VALUES($1,$2,$3)', [
+    id,
+    '00000000-0000-4000-8000-000000000101',
+    'customer',
+  ]);
+  return id;
+}
 
 test('ADR-048: log fields are allow-listed and string values are scrubbed', () => {
   const captured: string[] = [];
@@ -139,22 +156,23 @@ test('ADR-048: x-request-id is kept only when it is a UUID', async () => {
 });
 
 test('ADR-048: access lines carry role and a pseudonym, never the user or tenant id', async () => {
+  const traveller = await newTraveller();
   const agent = request.agent(app.getHttpServer());
   await agent
     .post('/api/v1/auth/dev')
     .set('Origin', origin)
-    .send({ userId: user(1) })
+    .send({ userId: traveller })
     .expect(201);
   const me = await agent.get('/api/v1/me').expect(200);
   const line = accessFor(me.headers['x-request-id'])!;
   assert.equal(line.role, me.body.role);
   assert.match(String(line.actor), /^[0-9a-f]{16}$/);
   const all = lines.join('\n');
-  assert.ok(!all.includes(user(1)));
+  assert.ok(!all.includes(traveller));
   assert.ok(!all.includes(me.body.tenantId));
   // Different from the pilot analytics pseudonym, so logs cannot be joined to pilot_events.
   const { Pseudonymiser } = await import('../server/pilot.js');
-  assert.ok(!new Pseudonymiser(loadConfig().key).actor(user(1)).startsWith(String(line.actor)));
+  assert.ok(!new Pseudonymiser(loadConfig().key).actor(traveller).startsWith(String(line.actor)));
 });
 
 test('ADR-048: health endpoints report build and readiness without internal detail', async () => {
@@ -227,11 +245,12 @@ test('ADR-048: metrics are 404 without a token, 401 with a wrong one, 200 with t
 });
 
 test('ADR-048: domain counters move at their code points (SOS alert refused while off)', async () => {
+  const traveller = await newTraveller();
   const agent = request.agent(app.getHttpServer());
   await agent
     .post('/api/v1/auth/dev')
     .set('Origin', origin)
-    .send({ userId: user(1) })
+    .send({ userId: traveller })
     .expect(201);
   const { body } = await agent.get('/api/v1/me').expect(200);
   const before = metrics.sosAlerts.value({ result: 'refused_flag_off' });
@@ -285,11 +304,12 @@ test('ADR-048: database failures answer without detail and log only class and co
 });
 
 test('ADR-048: payment attempts and outcomes are counted once, replays are not', async () => {
+  const traveller = await newTraveller();
   const agent = request.agent(app.getHttpServer());
   await agent
     .post('/api/v1/auth/dev')
     .set('Origin', origin)
-    .send({ userId: user(1) })
+    .send({ userId: traveller })
     .expect(201);
   const me = (await agent.get('/api/v1/me').expect(200)).body;
   const call = (path: string, body: object) =>
