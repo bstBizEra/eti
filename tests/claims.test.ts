@@ -441,7 +441,13 @@ test('ADR-041: full claim journey with field, role, tenant and transition negati
     'SELECT row_to_json(e)::text AS t FROM claim_events e WHERE claim_id=$1',
     [claim.id],
   );
-  for (const r of stored.rows) assert.ok(!/sprain|invoice|4321/i.test(r.t));
+  // Strip ids and timestamps first: a random UUID or time can contain the digits 4321.
+  for (const r of stored.rows) {
+    const text = r.t
+      .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, '<id>')
+      .replace(/\d{4}-\d{2}-\d{2}T[\d:.+-]+/g, '<time>');
+    assert.ok(!/sprain|invoice|4321/i.test(text), text);
+  }
   // Medical text and messages are sealed at rest.
   const sealed = await db.pool.query(
     "SELECT (SELECT summary_cipher FROM claim_medical WHERE claim_id=$1) || string_agg(body_cipher,'') AS t FROM claim_messages WHERE claim_id=$1",
