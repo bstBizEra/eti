@@ -7,8 +7,20 @@ import { Field, Badge } from '../components';
 import { BorderPicker, PlacePicker, useLaoReferences } from '../references';
 import { t } from '../i18n';
 import { caseInsuranceStage, sharedDraftPayload } from './shared';
-export function TourEditor({ detail, me, busy, act }: ActionProps & { detail: CaseDetail }) {
+import type { TeletourCase, TeletourReadiness } from '../../shared/teletour';
+import { FieldNote, PolicyNote, ReadinessChecklist, openComments } from './TeleTour';
+export function TourEditor({
+  detail,
+  me,
+  busy,
+  act,
+  teletour = null,
+}: ActionProps & { detail: CaseDetail; teletour?: TeletourCase | null }) {
   const tour = detail.tour;
+  // teletour.v2 (ADR-036): comments pinned by reviewers and the readiness checklist.
+  const comments = openComments(teletour);
+  const [readiness, setReadiness] = useState<TeletourReadiness | null>(null);
+  const [passportDeclared, setPassportDeclared] = useState(false);
   const shared = sharedDraftPayload(detail);
   const entry =
     detail.insuranceEntry ??
@@ -117,6 +129,20 @@ export function TourEditor({ detail, me, busy, act }: ActionProps & { detail: Ca
       </nav>
     ) : null;
   useEffect(() => {
+    if (!teletour || !reviewing) return;
+    const abort = new AbortController();
+    setReadiness(null);
+    api<TeletourReadiness>(
+      `/teletour/cases/${detail.id}/readiness`,
+      me,
+      'POST',
+      { payload: p, passportValidityDeclared: passportDeclared },
+      abort.signal,
+    ).then(setReadiness, () => undefined);
+    return () => abort.abort();
+    // p is fixed while reviewing; the declaration toggles a fresh check.
+  }, [teletour, reviewing, passportDeclared, detail.id, me]);
+  useEffect(() => {
     if (reviewing) {
       reviewed.current = true;
       reviewHeading.current?.focus();
@@ -215,6 +241,8 @@ export function TourEditor({ detail, me, busy, act }: ActionProps & { detail: Ca
               onChange={(exitPoint, exitBorder) => setP({ ...p, exitPoint, exitBorder })}
             />
           </div>
+          <FieldNote comments={comments} field="entryPoint" />
+          <FieldNote comments={comments} field="exitPoint" />
           {referenceError && (
             <p className="muted" role="status">
               {t('Border references are unavailable. Enter checkpoint details manually.')}
@@ -233,6 +261,7 @@ export function TourEditor({ detail, me, busy, act }: ActionProps & { detail: Ca
               <legend>
                 {key === 'companyLicence' ? t('Company') : t('Guide')} {t('licence')}
               </legend>
+              <FieldNote comments={comments} field={key} />
               <div className="form-grid">
                 <Field label={t('Licence reference')}>
                   <input
@@ -342,6 +371,7 @@ export function TourEditor({ detail, me, busy, act }: ActionProps & { detail: Ca
               <div className="section-title">
                 <div>
                   <h3>{t('Vehicles and traveller assignments')}</h3>
+                  <FieldNote comments={comments} field="vehicles" />
                   <p className="muted">
                     {assignedCount} {t('of')} {p.travellers.length}{' '}
                     {t(
@@ -524,6 +554,7 @@ export function TourEditor({ detail, me, busy, act }: ActionProps & { detail: Ca
             <div>
               <h3>{t('Daily travel plan')}</h3>
               <p className="muted">{t('Route, meals, stay and shopping for every travel day.')}</p>
+              <FieldNote comments={comments} field="itinerary" />
             </div>
             <button type="button" className="button secondary" onClick={generateDays}>
               <CalendarDays size={16} /> {t('Generate days')}
@@ -724,6 +755,30 @@ export function TourEditor({ detail, me, busy, act }: ActionProps & { detail: Ca
               </div>
             ))}
           </div>
+          {teletour && (
+            <section className="readiness-panel" aria-labelledby="readiness-title">
+              <h4 id="readiness-title">{t('Readiness checklist')}</h4>
+              <p className="muted">
+                {t('Every item must be ready before this version can be submitted.')}
+              </p>
+              <label className="check-row">
+                <input
+                  type="checkbox"
+                  checked={passportDeclared}
+                  onChange={(event) => setPassportDeclared(event.target.checked)}
+                />
+                <span>
+                  {t('I confirm every traveller’s passport is valid at least')}{' '}
+                  {readiness?.policy.passportMarginDays ?? teletour.policy.passportMarginDays}{' '}
+                  {t(
+                    'days after the trip ends. Passport expiry dates are not stored in this system.',
+                  )}
+                </span>
+              </label>
+              <ReadinessChecklist items={readiness?.items ?? null} />
+              <PolicyNote policy={teletour.policy} />
+            </section>
+          )}
           <div className="notice" role="note">
             {t(
               'This is a local demonstration submission. Licence declarations and reviewer decisions are not government verification or a permit.',
@@ -736,7 +791,7 @@ export function TourEditor({ detail, me, busy, act }: ActionProps & { detail: Ca
             <button
               className="button primary"
               type="button"
-              disabled={busy}
+              disabled={busy || (!!teletour && !readiness?.ready)}
               onClick={() =>
                 void act(() =>
                   api(`/cases/${detail.id}/teletour`, me, 'POST', {
@@ -744,6 +799,7 @@ export function TourEditor({ detail, me, busy, act }: ActionProps & { detail: Ca
                     idempotencyKey: crypto.randomUUID(),
                     attested: true,
                     payload: p,
+                    ...(teletour ? { passportValidityDeclared: passportDeclared } : {}),
                   }),
                 )
               }
@@ -751,6 +807,11 @@ export function TourEditor({ detail, me, busy, act }: ActionProps & { detail: Ca
               {t('Confirm and submit version')} <ArrowUpRight size={16} />
             </button>
           </div>
+          {teletour && readiness && !readiness.ready && (
+            <p className="muted" role="status">
+              {t('Submit becomes available when every checklist item is ready.')}
+            </p>
+          )}
         </div>
       )}
     </section>

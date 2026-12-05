@@ -369,7 +369,7 @@ export function App() {
           if (active) setCases(result);
           if (route.startsWith('case/') || route.startsWith('tour/')) {
             const c = await api<CaseDetail>(
-              '/cases/' + route.slice(5),
+              '/cases/' + route.slice(5).split('/')[0],
               me,
               'GET',
               undefined,
@@ -1157,7 +1157,13 @@ export function App() {
                 )
               ) : route.startsWith('tour/') && groupOperator ? (
                 detail ? (
-                  <TourDetail detail={detail} me={me} busy={busy} act={act} />
+                  <TourDetail
+                    detail={detail}
+                    me={me}
+                    busy={busy}
+                    act={act}
+                    view={route.split('/')[2]}
+                  />
                 ) : (
                   <div className="panel loading" role="status">
                     {t('Loading TeleTour case…')}

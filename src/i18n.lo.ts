@@ -1224,4 +1224,91 @@ export const LO: Record<string, string> = {
   'Cannot confirm this QR': 'ບໍ່ສາມາດຢືນຢັນ QR ນີ້',
   'This code no longer matches the current trip, for example after the traveller list changed.':
     'ລະຫັດນີ້ບໍ່ກົງກັບການເດີນທາງປັດຈຸບັນອີກແລ້ວ, ເຊັ່ນ ຫຼັງຈາກລາຍຊື່ຜູ້ເດີນທາງປ່ຽນ.',
+  // Phase 2 step 4 · TeleTour contract upgrade (ADR-036). DRAFT Lao wording.
+  snapshot: 'ສຳເນົາທີ່ຖືກລັອກ',
+  Decided: 'ຕັດສິນແລ້ວ',
+  Field: 'ຊ່ອງຂໍ້ມູນ',
+  Comment: 'ຄຳເຫັນ',
+  Recorded: 'ບັນທຶກແລ້ວ',
+  'Valid from': 'ໃຊ້ໄດ້ຕັ້ງແຕ່',
+  'Valid to': 'ໃຊ້ໄດ້ຮອດ',
+  target: 'ເປົ້າໝາຍ',
+  targets: 'ເປົ້າໝາຍ',
+  Ready: 'ພ້ອມ',
+  Advisory: 'ຄຳແນະນຳ',
+  'Blocks submit': 'ກີດຂວາງການຍື່ນ',
+  'Field comments': 'ຄຳເຫັນຕາມຊ່ອງຂໍ້ມູນ',
+  'Readiness checklist': 'ລາຍການກວດຄວາມພ້ອມ',
+  'Checking readiness…': 'ກຳລັງກວດຄວາມພ້ອມ…',
+  'Every item must be ready before this version can be submitted.':
+    'ທຸກລາຍການຕ້ອງພ້ອມກ່ອນຈະຍື່ນສະບັບນີ້ໄດ້.',
+  'I confirm every traveller’s passport is valid at least':
+    'ຂ້ອຍຢືນຢັນວ່າໜັງສືຜ່ານແດນຂອງນັກທ່ອງທ່ຽວທຸກຄົນໃຊ້ໄດ້ຢ່າງໜ້ອຍ',
+  'days after the trip ends. Passport expiry dates are not stored in this system.':
+    'ມື້ ຫຼັງຈາກສິ້ນສຸດການເດີນທາງ. ລະບົບນີ້ບໍ່ເກັບວັນໝົດອາຍຸໜັງສືຜ່ານແດນ.',
+  'Submit becomes available when every checklist item is ready.':
+    'ສາມາດຍື່ນໄດ້ເມື່ອທຸກລາຍການໃນລາຍການກວດພ້ອມແລ້ວ.',
+  'Traveller roster complete': 'ລາຍຊື່ນັກທ່ອງທ່ຽວຄົບຖ້ວນ',
+  'Trip dates valid': 'ວັນທີເດີນທາງຖືກຕ້ອງ',
+  'Entry and exit checkpoints declared': 'ໄດ້ແຈ້ງດ່ານເຂົ້າ ແລະ ດ່ານອອກແລ້ວ',
+  'Company and guide licences declared': 'ໄດ້ແຈ້ງໃບອະນຸຍາດບໍລິສັດ ແລະ ໄກດ໌ແລ້ວ',
+  'Vehicles declared and every traveller assigned': 'ໄດ້ແຈ້ງພາຫະນະ ແລະ ຈັດນັກທ່ອງທ່ຽວທຸກຄົນແລ້ວ',
+  'Itinerary complete for every day': 'ແຜນການເດີນທາງຄົບທຸກມື້',
+  'Passports valid beyond the trip': 'ໜັງສືຜ່ານແດນໃຊ້ໄດ້ເກີນໄລຍະເດີນທາງ',
+  'Group insurance paid (demonstration)': 'ຈ່າຍປະກັນໄພກຸ່ມແລ້ວ (ສາທິດ)',
+  'Group insurance is not paid yet.': 'ຍັງບໍ່ໄດ້ຈ່າຍປະກັນໄພກຸ່ມ.',
+  'The trip must start today or later.': 'ການເດີນທາງຕ້ອງເລີ່ມມື້ນີ້ ຫຼື ພາຍຫຼັງ.',
+  'Traveller roster': 'ລາຍຊື່ນັກທ່ອງທ່ຽວ',
+  'Start date': 'ວັນເລີ່ມ',
+  'End date': 'ວັນສິ້ນສຸດ',
+  'Entry checkpoint': 'ດ່ານເຂົ້າ',
+  'Exit checkpoint': 'ດ່ານອອກ',
+  'Company licence': 'ໃບອະນຸຍາດບໍລິສັດ',
+  'Guide licence': 'ໃບອະນຸຍາດໄກດ໌',
+  'Vehicles and assignments': 'ພາຫະນະ ແລະ ການຈັດຄົນ',
+  'Reviewer comment': 'ຄຳເຫັນຂອງຜູ້ກວດ',
+  'Correction requested on these fields': 'ຂໍໃຫ້ແກ້ໄຂຊ່ອງຂໍ້ມູນເຫຼົ່ານີ້',
+  'Submitted versions': 'ສະບັບທີ່ຍື່ນແລ້ວ',
+  'Each submission is frozen. A change needs a new version and a new review; an earlier approval never carries over.':
+    'ການຍື່ນແຕ່ລະຄັ້ງຖືກລັອກໄວ້. ການປ່ຽນແປງຕ້ອງມີສະບັບໃໝ່ ແລະ ການກວດໃໝ່; ການອະນຸມັດກ່ອນໜ້າບໍ່ຖືກນຳມາໃຊ້ຕໍ່.',
+  'Open demonstration contract': 'ເປີດສັນຍາສາທິດ',
+  'Waiting for the earlier stage': 'ລໍຖ້າຂັ້ນຕອນກ່ອນໜ້າ',
+  'Review order': 'ລຳດັບການກວດ',
+  'Tourism first, then Public security': 'ການທ່ອງທ່ຽວກ່ອນ, ແລ້ວຈຶ່ງປ້ອງກັນຄວາມສະຫງົບ',
+  'Public security first, then Tourism': 'ປ້ອງກັນຄວາມສະຫງົບກ່ອນ, ແລ້ວຈຶ່ງການທ່ອງທ່ຽວ',
+  'Tourism and Public security in parallel': 'ການທ່ອງທ່ຽວ ແລະ ປ້ອງກັນຄວາມສະຫງົບພ້ອມກັນ',
+  'Placeholder configuration: real order and service levels await ministry decision.':
+    'ການຕັ້ງຄ່າຊົ່ວຄາວ: ລຳດັບ ແລະ ເວລາບໍລິການແທ້ ລໍຖ້າການຕັດສິນຂອງກະຊວງ.',
+  'Back to TeleTour case': 'ກັບໄປກໍລະນີ TeleTour',
+  'No demonstration contract has been recorded for this case.': 'ຍັງບໍ່ມີສັນຍາສາທິດສຳລັບກໍລະນີນີ້.',
+  'DEMONSTRATION · NOT A GOVERNMENT PERMIT · NO INSURANCE COVERAGE':
+    'ສາທິດ · ບໍ່ແມ່ນໃບອະນຸຍາດຂອງລັດ · ບໍ່ມີການຄຸ້ມຄອງປະກັນໄພ',
+  'TeleTour group contract · demonstration': 'ສັນຍາກຸ່ມ TeleTour · ສາທິດ',
+  'Contract reference QR (demonstration)': 'QR ເລກອ້າງອີງສັນຍາ (ສາທິດ)',
+  'Contract reference QR · demonstration only': 'QR ເລກອ້າງອີງສັນຍາ · ສຳລັບສາທິດເທົ່ານັ້ນ',
+  'A newer version exists. This contract belongs to an earlier version only.':
+    'ມີສະບັບໃໝ່ກວ່າ. ສັນຍານີ້ເປັນຂອງສະບັບກ່ອນໜ້າເທົ່ານັ້ນ.',
+  'Planned entry and exit': 'ດ່ານເຂົ້າ ແລະ ອອກທີ່ວາງແຜນ',
+  'Review decisions (demonstration)': 'ການຕັດສິນການກວດ (ສາທິດ)',
+  'Traveller QR codes': 'ລະຫັດ QR ນັກທ່ອງທ່ຽວ',
+  'Each code opens the dual-status check for one traveller. It shows separate insurance and TeleTour demonstration statuses.':
+    'ແຕ່ລະລະຫັດເປີດການກວດສອງສະຖານະຂອງນັກທ່ອງທ່ຽວໜຶ່ງຄົນ. ມັນສະແດງສະຖານະສາທິດປະກັນໄພ ແລະ TeleTour ແຍກກັນ.',
+  'Synthetic demonstration record. It is not issued by the Ministry of Culture and Tourism or the Ministry of Public Security and does not authorise travel, entry or exit. Licence declarations were not verified.':
+    'ບັນທຶກສາທິດທີ່ຈຳລອງ. ມັນບໍ່ໄດ້ອອກໂດຍກະຊວງຖະແຫຼງຂ່າວ ວັດທະນະທຳ ແລະ ທ່ອງທ່ຽວ ຫຼື ກະຊວງປ້ອງກັນຄວາມສະຫງົບ ແລະ ບໍ່ອະນຸຍາດການເດີນທາງ, ການເຂົ້າ ຫຼື ອອກ. ໃບອະນຸຍາດທີ່ແຈ້ງໄວ້ບໍ່ໄດ້ຮັບການກວດສອບ.',
+  'Print or save as PDF': 'ພິມ ຫຼື ບັນທຶກເປັນ PDF',
+  'The contract could not be loaded.': 'ບໍ່ສາມາດໂຫຼດສັນຍາໄດ້.',
+  'Loading contract…': 'ກຳລັງໂຫຼດສັນຍາ…',
+  'Comments on fields': 'ຄຳເຫັນຕາມຊ່ອງຂໍ້ມູນ',
+  'Pin at least one comment to the field the agency must correct. Do not include raw identity numbers.':
+    'ໃສ່ຄຳເຫັນຢ່າງໜ້ອຍໜຶ່ງລາຍການໃສ່ຊ່ອງທີ່ບໍລິສັດຕ້ອງແກ້ໄຂ. ຢ່າໃສ່ເລກເອກະສານຕົວຕົນ.',
+  'Remove comment': 'ລຶບຄຳເຫັນ',
+  'Add field comment': 'ເພີ່ມຄຳເຫັນຊ່ອງຂໍ້ມູນ',
+  'Another stage returned or rejected this version. No decision is needed.':
+    'ຂັ້ນຕອນອື່ນໄດ້ສົ່ງຄືນ ຫຼື ປະຕິເສດສະບັບນີ້ແລ້ວ. ບໍ່ຕ້ອງຕັດສິນ.',
+  'Waiting for the earlier stage to complete. You cannot decide this stage yet.':
+    'ລໍຖ້າຂັ້ນຕອນກ່ອນໜ້າໃຫ້ສຳເລັດ. ທ່ານຍັງຕັດສິນຂັ້ນຕອນນີ້ບໍ່ໄດ້.',
+  'TeleTour version returned for correction (demo)': 'ສະບັບ TeleTour ຖືກສົ່ງຄືນໃຫ້ແກ້ໄຂ (ສາທິດ)',
+  'TeleTour version rejected (demo)': 'ສະບັບ TeleTour ຖືກປະຕິເສດ (ສາທິດ)',
+  'TeleTour demonstration contract recorded · not a permit':
+    'ບັນທຶກສັນຍາສາທິດ TeleTour ແລ້ວ · ບໍ່ແມ່ນໃບອະນຸຍາດ',
 };

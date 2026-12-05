@@ -10,6 +10,7 @@ import type {
   FeatureFlags,
 } from '../shared/contracts';
 import type { InsuranceStage } from '../shared/insuranceStage';
+import type { TeletourReviewInfo } from '../shared/teletour';
 export type Me = {
   userId: string;
   tenantId: string;
@@ -33,6 +34,8 @@ export type Review = {
   /** Group insurance stage frozen when this TeleTour version was submitted; null for older versions. */
   insuranceAtSubmission: InsuranceStage | null;
   decisions: CaseDetail['decisions'];
+  /** teletour.v2 versions only (ADR-036): frozen order, SLA clocks and return comments. */
+  teletour?: TeletourReviewInfo | null;
   payload: Omit<
     Application,
     'travellers' | 'companyLicence' | 'guideLicence' | 'vehicleLicence' | 'vehicles'

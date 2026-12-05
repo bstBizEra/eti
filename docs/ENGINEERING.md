@@ -4,6 +4,17 @@ Standalone responsive web is the confirmed first channel. React + TypeScript, Ne
 
 ## Execution
 
+### Phase 2 step 4: TeleTour contract upgrade — 5 December 2026
+
+ADR-036, migration 030, flag `teletour.v2` (default off; with it off TeleTour behaves exactly as before). Requirement → change → test:
+
+- Readiness checklist blocks submit: `shared/teletour.ts` `teletourReadiness`, `server/teletour.ts` `assertReady`, checklist in `src/applications/TourEditor.tsx`. Tests: `tests/teletour.test.ts` (readiness mapping, 422 `TELETOUR_NOT_READY`), `tests/browser/teletour.spec.ts` (phone).
+- Frozen versions v1, v2…: unchanged immutable snapshots plus immutable `teletour_submissions`; history at `GET /api/v1/teletour/cases/:id`. Tests: concurrent double submit creates one version; stale-version approval refused (inactive grant, hash mismatch, definer function).
+- MoCT/MoPS queues with SLA and field-level return comments: `teletour_review_policies` (order and SLA are configuration, **PENDING ADR-004**; default = tourism then security), SLA clocks on review items, `teletour_return_comments`. Tests: wrong-order 409, comments required/allow-listed, visible only to the owning agency (RLS negative for two other tenants, forged insert refused).
+- Demonstration contract and notifications: `teletour_issue_demo_contract`, `teletour_notify_outcome`; printable `#tour/<id>/contract`. Tests: contract number/validity/hash, agency, insurer and on-route border notified, off-route border and other tenant not, runtime role cannot write contracts.
+
+Known gaps: passport expiry is declared, not checked (not stored); the insurance-paid item is advisory (ADR-017; PAYMENT_LOCK would block every resubmission); real order, SLAs, contract wording, numbering and partner visibility await owners. Nothing here is a permit or coverage.
+
 ### Phase 1 pilot: 50-traveller readiness and runbook — 3 December 2026
 
 Cross-cutting pilot tooling (ADR-032) on top of the traveller shell (ADR-024). The feature steps (sign-in, family, payment, wallet, hospitals, SOS, help) land in their own pull requests; this section is the runbook they plug into. Everything in the pilot is synthetic: demonstration accounts, demo quotes and `payment_succeeded_demo`, simulated insurer bind, no real coverage, no real payment and no monitored emergency service. Use ICAO specimen or obviously synthetic identity values only.

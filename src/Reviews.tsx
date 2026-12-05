@@ -3,6 +3,9 @@ import { ListChecks, ChevronRight, Check, ArrowLeft, FileCheck2 } from 'lucide-r
 import { api, date, type ReviewPage, type ActionProps } from './lib';
 import { Field, Badge, PageHeading } from './components';
 import { t } from './i18n';
+import { commentFields, commentFieldLabels, stageOpen } from '../shared/teletour';
+import { CommentList, StageClock, StageSlaRow } from './applications/TeleTour';
+type FieldComment = { field: string; comment: string };
 type Outcome = 'DEMO_APPROVED' | 'RETURNED' | 'REJECTED';
 const outcomeOptions = (role: string): { value: Outcome; title: string; consequence: string }[] => [
   {
@@ -47,13 +50,15 @@ export function ReviewWorkspace({
     [decisionRecorded, setDecisionRecorded] = useState(false),
     [reason, setReason] = useState(''),
     [outcome, setOutcome] = useState<Outcome | ''>(''),
-    [confirming, setConfirming] = useState(false);
+    [confirming, setConfirming] = useState(false),
+    [fieldComments, setFieldComments] = useState<FieldComment[]>([]);
   const confirmHeading = useRef<HTMLHeadingElement>(null);
   const review = reviews.find((r) => r.id === selected);
   const options = outcomeOptions(me.role);
   const chosen = options.find((o) => o.value === outcome);
   useEffect(() => {
     setReason('');
+    setFieldComments([]);
     setOutcome('');
     setConfirming(false);
   }, [selected]);
@@ -65,9 +70,14 @@ export function ReviewWorkspace({
     if (selected) detailHeading.current?.focus();
   }, [selected]);
   const decided = review?.decisions.some((d) => d.stage === me.role),
-    stageReady =
-      me.role === 'tourism' ||
-      review?.decisions.some((d) => d.stage === 'tourism' && d.outcome === 'DEMO_APPROVED');
+    // teletour.v2 versions follow their frozen order (ADR-036); others: tourism first.
+    v2 = review?.teletour ?? null,
+    closed = !!v2 && !!review?.decisions.some((d) => d.outcome !== 'DEMO_APPROVED'),
+    stageReady = v2
+      ? !closed && stageOpen(v2.order, me.role as 'tourism' | 'security', review!.decisions)
+      : me.role === 'tourism' ||
+        review?.decisions.some((d) => d.stage === 'tourism' && d.outcome === 'DEMO_APPROVED'),
+    pinComments = !!v2 && outcome === 'RETURNED';
   return (
     <>
       <PageHeading
@@ -226,9 +236,15 @@ export function ReviewWorkspace({
               <p className="fineprint">
                 {t('Snapshot:')} <code>{review.snapshotHash}</code>
               </p>
+              {v2 && <CommentList comments={v2.comments} title={t('Field comments')} />}
             </div>
             <aside className="panel decision-panel">
               <h2>{t('Your stage decision')}</h2>
+              {v2 && (
+                <p className="teletour-sla-group">
+                  <StageSlaRow info={v2} stage={me.role} />
+                </p>
+              )}
               <div className="notice">
                 <strong>{t('Demonstration review')}</strong>
                 <span>{t('This action does not record an official ministry approval.')}</span>
@@ -238,11 +254,19 @@ export function ReviewWorkspace({
                   <Check size={17} />
                   {t('An immutable decision has been recorded for this stage.')}
                 </p>
+              ) : closed ? (
+                <p>
+                  {t('Another stage returned or rejected this version. No decision is needed.')}
+                </p>
               ) : !stageReady ? (
                 <p>
-                  {t(
-                    'Waiting for the tourism stage to complete. You cannot decide this stage yet.',
-                  )}
+                  {v2
+                    ? t(
+                        'Waiting for the earlier stage to complete. You cannot decide this stage yet.',
+                      )
+                    : t(
+                        'Waiting for the tourism stage to complete. You cannot decide this stage yet.',
+                      )}
                 </p>
               ) : (
                 <form
@@ -258,6 +282,7 @@ export function ReviewWorkspace({
                         snapshotHash: review.snapshotHash,
                         outcome: chosen.value,
                         reason,
+                        ...(pinComments ? { fieldComments } : {}),
                       });
                       setConfirming(false);
                       if (page.status === 'pending') setDecisionRecorded(true);
@@ -282,6 +307,15 @@ export function ReviewWorkspace({
                           <dt>{t('Reason')}</dt>
                           <dd>{reason}</dd>
                         </div>
+                        {pinComments &&
+                          fieldComments.map((c) => (
+                            <div key={c.field}>
+                              <dt>
+                                {t(commentFieldLabels[c.field as keyof typeof commentFieldLabels])}
+                              </dt>
+                              <dd>{c.comment}</dd>
+                            </div>
+                          ))}
                       </dl>
                       <p className="fineprint">
                         {t('The decision is permanent for version')} {review.version}
@@ -333,7 +367,18 @@ export function ReviewWorkspace({
                           onChange={(e) => setReason(e.target.value)}
                         />
                       </Field>
-                      <button className="button primary full" disabled={busy}>
+                      {pinComments && (
+                        <FieldCommentEditor value={fieldComments} onChange={setFieldComments} />
+                      )}
+                      <button
+                        className="button primary full"
+                        disabled={
+                          busy ||
+                          (pinComments &&
+                            (!fieldComments.length ||
+                              fieldComments.some((c) => c.comment.trim().length < 3)))
+                        }
+                      >
                         {t('Review decision')}
                       </button>
                     </>
@@ -375,6 +420,9 @@ export function ReviewWorkspace({
                       r.decisions.find((d) => d.stage === me.role)?.outcome ?? 'AWAITING_DECISION'
                     }
                   />
+                  {r.teletour && !r.decisions.some((d) => d.outcome !== 'DEMO_APPROVED') && (
+                    <StageClock clock={r.teletour.clocks.find((c) => c.stage === me.role)!} />
+                  )}
                   <ChevronRight size={18} />
                 </button>
               ))}
@@ -421,5 +469,72 @@ export function ReviewWorkspace({
         </div>
       )}
     </>
+  );
+}
+
+/** Comments pinned to specific fields of the version being returned (teletour.v2). */
+function FieldCommentEditor({
+  value,
+  onChange,
+}: {
+  value: FieldComment[];
+  onChange: (next: FieldComment[]) => void;
+}) {
+  const unused = commentFields.filter((field) => !value.some((c) => c.field === field));
+  return (
+    <fieldset className="field-comments">
+      <legend>{t('Comments on fields')}</legend>
+      <p className="fineprint">
+        {t(
+          'Pin at least one comment to the field the agency must correct. Do not include raw identity numbers.',
+        )}
+      </p>
+      {value.map((item, index) => (
+        <div className="field-comment-row" key={index}>
+          <Field label={`${t('Field')} ${index + 1}`}>
+            <select
+              value={item.field}
+              onChange={(e) =>
+                onChange(value.map((c, i) => (i === index ? { ...c, field: e.target.value } : c)))
+              }
+            >
+              {[item.field, ...unused].map((field) => (
+                <option key={field} value={field}>
+                  {t(commentFieldLabels[field as keyof typeof commentFieldLabels])}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label={`${t('Comment')} ${index + 1}`}>
+            <textarea
+              required
+              minLength={3}
+              maxLength={500}
+              rows={3}
+              value={item.comment}
+              onChange={(e) =>
+                onChange(value.map((c, i) => (i === index ? { ...c, comment: e.target.value } : c)))
+              }
+            />
+          </Field>
+          <button
+            type="button"
+            className="button secondary"
+            onClick={() => onChange(value.filter((_, i) => i !== index))}
+          >
+            {t('Remove comment')} {index + 1}
+          </button>
+        </div>
+      ))}
+      {unused.length > 0 && (
+        <button
+          type="button"
+          className="button secondary"
+          onClick={() => onChange([...value, { field: unused[0], comment: '' }])}
+        >
+          {t('Add field comment')}
+        </button>
+      )}
+    </fieldset>
   );
 }

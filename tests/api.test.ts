@@ -16,6 +16,7 @@ import { join } from 'node:path';
 import { createServer, request as httpRequest } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { once } from 'node:events';
+import { teletourFlows } from './teletour.flows.js';
 
 let app: INestApplication, db: Database, uploadDir: string;
 const origin = 'http://127.0.0.1:5180';
@@ -3994,3 +3995,6 @@ test('public QR verify: masked, flag-gated per handle tenant, unknown and expire
     platform.publicVerifyLimiter.reset();
   }
 });
+
+// TeleTour contract upgrade (ADR-036): sequential with the queue tests above.
+teletourFlows(() => ({ app, db }));

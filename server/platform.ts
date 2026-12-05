@@ -48,6 +48,15 @@ import {
   type PublicVerification,
 } from './support.js';
 import { auditGroups, auditGroupIds, auditPageSize, type AuditPage } from '../shared/audit.js';
+import { stageOpen, teletourFlag, type StageOrder } from '../shared/teletour.js';
+import {
+  assertReady,
+  fieldCommentsSchema,
+  recordComments,
+  recordSubmission,
+  reviewInfo,
+  submissionFor,
+} from './teletour.js';
 
 const uuid = z.string().uuid();
 const auditQuery = z
@@ -409,12 +418,22 @@ export class Platform {
     if (bindStatus === 'SIMULATED_UNKNOWN') return 'BIND_UNKNOWN';
     return 'READY_FOR_QUOTE';
   }
-  private tourStatus(decisions: Decision[]): string {
+  /**
+   * TeleTour status of one version. Approved only when both stages approved; the pending
+   * stage follows the version's frozen order (default tourism, then security: ADR-036).
+   */
+  tourStatus(
+    decisions: { stage: string; outcome: string }[],
+    order: StageOrder = 'tourism_then_security',
+  ): string {
     if (decisions.some((d) => d.outcome === 'REJECTED')) return 'REJECTED';
     if (decisions.some((d) => d.outcome === 'RETURNED')) return 'RETURNED';
-    if (decisions.some((d) => d.stage === 'security' && d.outcome === 'DEMO_APPROVED'))
-      return 'DEMO_APPROVED';
-    return decisions.some((d) => d.stage === 'tourism') ? 'SECURITY_REVIEW' : 'TOURISM_REVIEW';
+    const approved = (stage: string) =>
+      decisions.some((d) => d.stage === stage && d.outcome === 'DEMO_APPROVED');
+    if (approved('tourism') && approved('security')) return 'DEMO_APPROVED';
+    if (order === 'security_then_tourism')
+      return approved('security') ? 'TOURISM_REVIEW' : 'SECURITY_REVIEW';
+    return approved('tourism') ? 'SECURITY_REVIEW' : 'TOURISM_REVIEW';
   }
   private async latestTour(db: PoolClient, caseId: string) {
     return (
@@ -746,6 +765,7 @@ export class Platform {
         : null;
       const tourRow = row.kind === 'group' ? await this.latestTour(db, id) : null;
       const tourDecisions = tourRow ? await this.decisions(db, tourRow.id) : [];
+      const tourOrder = tourRow ? (await submissionFor(db, tourRow.id))?.stage_order : undefined;
       const tourSnapshot = tourRow
         ? decrypt<Snapshot>(tourRow.payload, `${ctx.tenantId}:${tourRow.id}`, this.db.config.key)
         : null;
@@ -757,7 +777,7 @@ export class Platform {
               version: Number(tourRow.version),
               rosterVersion:
                 tourRow.roster_version === null ? null : Number(tourRow.roster_version),
-              status: this.tourStatus(tourDecisions),
+              status: this.tourStatus(tourDecisions, tourOrder),
               payload: tourSnapshot.application,
               decisions: tourDecisions,
             }
@@ -1102,6 +1122,8 @@ export class Platform {
         idempotencyKey: uuid,
         attested: z.literal(true),
         payload: applicationSchema,
+        // teletour.v2 readiness: passport expiry is not stored, so the agency declares it.
+        passportValidityDeclared: z.boolean().optional(),
       })
       .strict()
       .parse(input);
@@ -1176,6 +1198,16 @@ export class Platform {
             'PAYMENT_LOCK',
             'A paid or bound group needs a reconciliation/amendment workflow before replacing TeleTour.',
           );
+        // teletour.v2 (ADR-036): the readiness checklist blocks submit; the version then
+        // freezes the review policy it was submitted under.
+        const v2 = (await loadFlags(db, ctx))[teletourFlag]
+          ? await assertReady(
+              db,
+              body.payload,
+              row.current_snapshot,
+              body.passportValidityDeclared === true,
+            )
+          : null;
         if (prior) {
           await db.query('UPDATE review_grants SET active=false WHERE snapshot_id=$1', [prior.id]);
         }
@@ -1208,6 +1240,15 @@ export class Platform {
             row.roster_version,
           ],
         );
+        if (v2)
+          await recordSubmission(db, ctx, {
+            snapshotId,
+            caseId: id,
+            version,
+            policy: v2.policy,
+            items: v2.items,
+            payload: body.payload,
+          });
         await this.ensureVerificationHandles(
           db,
           ctx,
@@ -1368,6 +1409,8 @@ export class Platform {
         snapshotHash: row.snapshot_hash,
         insuranceAtSubmission: p.insuranceAtSubmission ?? null,
         decisions,
+        // teletour.v2 versions carry their frozen order, SLA clocks and return comments.
+        teletour: await reviewInfo(db, row.id, decisions),
       });
     }
     return result;
@@ -1381,9 +1424,12 @@ export class Platform {
         snapshotHash: z.string().length(64),
         outcome: z.enum(['DEMO_APPROVED', 'RETURNED', 'REJECTED']),
         reason: z.string().trim().min(3).max(500),
+        // teletour.v2 only: return comments pinned to fields of this version.
+        fieldComments: fieldCommentsSchema.optional(),
       })
       .strict()
       .parse(input);
+    let contract: { contractNumber: string; notified: Record<string, number> } | null = null;
     await this.db.tx(ctx, async (db) => {
       await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [id]);
       const row = (
@@ -1398,11 +1444,31 @@ export class Platform {
       const decisions = await this.decisions(db, id);
       if (decisions.some((d) => d.stage === ctx.role))
         fail(409, 'ALREADY_DECIDED', 'This stage already has an immutable decision.');
-      if (
+      // A teletour.v2 version keeps the order it was submitted under (ADR-036); older
+      // versions keep tourism first, then security.
+      const submission = row.purpose === 'teletour' ? await submissionFor(db, id) : null;
+      const stage = ctx.role as 'tourism' | 'security';
+      if (submission) {
+        if (decisions.some((d) => d.outcome !== 'DEMO_APPROVED'))
+          fail(409, 'VERSION_CLOSED', 'This version was already returned or rejected.');
+        if (!stageOpen(submission.stage_order, stage, decisions))
+          fail(409, 'STAGE_ORDER', 'The earlier review stage must complete first.');
+      } else if (
         ctx.role === 'security' &&
         !decisions.some((d) => d.stage === 'tourism' && d.outcome === 'DEMO_APPROVED')
       )
         fail(409, 'STAGE_ORDER', 'Tourism review must complete first.');
+      const comments = body.fieldComments ?? [];
+      if (comments.length && (!submission || body.outcome !== 'RETURNED'))
+        fail(
+          422,
+          'FIELD_COMMENTS_NOT_ALLOWED',
+          'Field comments apply only when returning a TeleTour version.',
+        );
+      if (submission && body.outcome === 'RETURNED' && !comments.length)
+        fail(422, 'FIELD_COMMENTS_REQUIRED', 'Pin at least one comment to a field.');
+      if (new Set(comments.map((c) => c.field)).size !== comments.length)
+        fail(422, 'FIELD_COMMENTS_DUPLICATE', 'Use one comment per field.');
       const payload = decrypt<Snapshot>(row.payload, `${row.tenant_id}:${id}`, this.db.config.key);
       if (
         body.outcome === 'DEMO_APPROVED' &&
@@ -1412,19 +1478,41 @@ export class Platform {
         ).length
       )
         fail(422, 'REVIEW_BLOCKED', 'Submission checks are unresolved.');
+      const decisionId = randomUUID();
       await db.query(
         'INSERT INTO decisions(id,snapshot_id,tenant_id,reviewer_id,stage,outcome,reason) VALUES($1,$2,$3,$4,$5,$6,$7)',
-        [randomUUID(), id, row.tenant_id, ctx.userId, ctx.role, body.outcome, body.reason],
+        [decisionId, id, row.tenant_id, ctx.userId, ctx.role, body.outcome, body.reason],
       );
-      await this.audit(
-        db,
-        ctx,
-        { id: row.case_id, tenant_id: row.tenant_id },
-        `review.${ctx.role}.${body.outcome.toLowerCase()}`,
-        id,
-      );
+      const caseRef = { id: row.case_id, tenant_id: row.tenant_id };
+      await this.audit(db, ctx, caseRef, `review.${ctx.role}.${body.outcome.toLowerCase()}`, id);
+      if (!submission) return;
+      if (body.outcome !== 'DEMO_APPROVED') {
+        await recordComments(db, ctx, {
+          snapshotId: id,
+          tenantId: row.tenant_id,
+          caseId: row.case_id,
+          decisionId,
+          stage,
+          comments,
+        });
+        await db.query('SELECT teletour_notify_outcome($1,$2)', [id, body.outcome]);
+        return;
+      }
+      if (this.tourStatus([...decisions, { stage, outcome: 'DEMO_APPROVED' }]) !== 'DEMO_APPROVED')
+        return;
+      const issued = (
+        await db.query(
+          'SELECT contract_number,agency,insurer,border FROM teletour_issue_demo_contract($1)',
+          [id],
+        )
+      ).rows[0];
+      contract = {
+        contractNumber: issued.contract_number,
+        notified: { agency: issued.agency, insurer: issued.insurer, border: issued.border },
+      };
+      await this.audit(db, ctx, caseRef, 'teletour.contract.demo_recorded', id);
     });
-    return { status: 'RECORDED', synthetic: true };
+    return { status: 'RECORDED', synthetic: true, ...(contract ? { contract } : {}) };
   }
   private async ready(db: PoolClient, ctx: Context, id: string) {
     const row = await this.row(db, id, true);

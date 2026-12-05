@@ -56,6 +56,7 @@ test('notification query accepts a bounded limit and nothing unknown', () => {
 
 test('notification kinds match the migration list', async () => {
   const { readFileSync } = await import('node:fs');
-  const sql = readFileSync('server/migrations/016_notifications.sql', 'utf8');
+  // Migration 030 (TeleTour upgrade) redefines the kind list.
+  const sql = readFileSync('server/migrations/030_teletour_v2.sql', 'utf8');
   for (const kind of notificationKinds) assert.ok(sql.includes(`'${kind}'`), kind);
 });
