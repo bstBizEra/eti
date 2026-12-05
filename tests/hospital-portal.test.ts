@@ -1,0 +1,626 @@
+// Hospital/clinic portal v1 (ADR-038, migration 032): flag gate, role and facility scope,
+// cross-tenant negatives, minimal masked cover card, audited lookups, append-only idempotent
+// notices and their fan-out to the traveller side and the case's insurer.
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import request from 'supertest';
+import type { INestApplication } from '@nestjs/common';
+import { createApp } from '../server/app.js';
+import { loadConfig } from '../server/config.js';
+import { Database } from '../server/database.js';
+import { Platform } from '../server/platform.js';
+import { hash } from '../server/domain.js';
+import { vientianeDate } from '../server/support.js';
+import type { Application } from '../shared/contracts.js';
+import { noteProblem, tokenFromReference } from '../shared/hospital.js';
+
+let app: INestApplication, db: Database;
+const origin = 'http://127.0.0.1:5180';
+const user = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const capitalHospital = user(2101),
+  riversideClinic = user(2102),
+  provincialHospital = user(2103);
+const keoId = user(3201),
+  keoTenant = user(3200),
+  vanhId = user(3211),
+  vanhTenant = user(3210);
+
+before(async () => {
+  const config = loadConfig();
+  if (
+    config.production ||
+    !['localhost', '127.0.0.1'].includes(new URL(config.databaseUrl).hostname)
+  )
+    throw new Error('Tests require an isolated local synthetic database.');
+  app = await createApp({ ...config, origin, devLogin: true });
+  db = app.get(Database);
+});
+after(async () => {
+  await app?.close();
+});
+
+type Actor = Awaited<ReturnType<typeof actor>>;
+async function actor(id: string) {
+  const agent = request.agent(app.getHttpServer());
+  await agent.post('/api/v1/auth/dev').set('Origin', origin).send({ userId: id }).expect(201);
+  const { body } = await agent.get('/api/v1/me').expect(200);
+  return { agent, csrf: body.csrf as string, tenant: body.tenantId as string, me: body };
+}
+const send = (a: Actor, path: string, body: unknown) =>
+  a.agent
+    .post('/api/v1' + path)
+    .set('Origin', origin)
+    .set('X-CSRF-Token', a.csrf)
+    .send(body);
+
+function groupDraft(): Application {
+  return {
+    kind: 'group',
+    destination: 'Luang Prabang',
+    startDate: '2026-12-01',
+    endDate: '2026-12-03',
+    travellers: [
+      {
+        name: 'Synthetic Traveller',
+        nationality: 'LA',
+        birthDate: '1990-01-01',
+        documentNumber: 'TEST-' + randomUUID().slice(0, 8),
+      },
+    ],
+    itinerary: [
+      {
+        date: '2026-12-01',
+        route: 'Vientiane to Luang Prabang',
+        meals: 'Lunch',
+        stay: 'Guesthouse',
+        shopping: 'None',
+      },
+    ],
+    companyLicence: { number: 'TEST-COMPANY', expiresOn: '2027-01-01' },
+    guideLicence: { number: 'TEST-GUIDE', expiresOn: '2027-01-01' },
+    vehicleLicence: { number: 'TEST-CAR', expiresOn: '2027-01-01', capacity: 20 },
+  };
+}
+
+/** A submitted, paid synthetic group case with an insurer A task and one QR token. */
+async function paidGroup(operator: Actor) {
+  const created = (await send(operator, '/cases', groupDraft()).expect(201)).body;
+  const group = (
+    await send(operator, `/cases/${created.id}/submit`, {
+      expectedVersion: created.version,
+      idempotencyKey: randomUUID(),
+      attested: true,
+    }).expect(201)
+  ).body;
+  const quote = (
+    await send(operator, `/cases/${group.id}/quotes`, {
+      productId: 'gold-demo',
+      insurerId: 'demo-a',
+    }).expect(201)
+  ).body.quotes[0];
+  await send(operator, `/quotes/${quote.id}/accept`, {
+    termsVersion: quote.termsVersion,
+    accepted: true,
+  }).expect(201);
+  const payment = (
+    await send(operator, `/quotes/${quote.id}/payment`, {
+      idempotencyKey: randomUUID(),
+      method: 'card',
+    }).expect(201)
+  ).body;
+  await send(operator, `/payments/${payment.id}/simulate`, { outcome: 'success' }).expect(201);
+  const token = (await send(operator, `/cases/${group.id}/verification-handles`, {}).expect(201))
+    .body.verification[0].token as string;
+  return { group, token };
+}
+
+async function withFlag<T>(tenants: string[], run: () => Promise<T>) {
+  const ids = tenants.map(() => randomUUID());
+  for (const [i, tenant] of tenants.entries())
+    await db.pool.query(
+      "INSERT INTO feature_flag_rules(id,flag_key,tenant_id,enabled) VALUES($1,'portal.hospital',$2,true)",
+      [ids[i], tenant],
+    );
+  try {
+    return await run();
+  } finally {
+    await db.pool.query('DELETE FROM feature_flag_rules WHERE id=ANY($1::uuid[])', [ids]);
+  }
+}
+
+test('note filter refuses identity-like and medical detail; references accept token or link', () => {
+  for (const note of [
+    'Passport P1234567',
+    'Phone 020 5555 1234',
+    'born 01/02/1990',
+    'contact someone@example.com',
+    'AB123456',
+  ])
+    assert.equal(noteProblem(note), 'NOTE_IDENTITY', note);
+  for (const note of ['Suspected fracture of the arm', 'High fever', 'ຜ່າຕັດ', 'Given 500 mg'])
+    assert.equal(noteProblem(note), 'NOTE_MEDICAL', note);
+  for (const note of ['Arrived with tour guide', 'Transferred by ambulance to provincial site'])
+    assert.equal(noteProblem(note), null, note);
+  const token = 'A'.repeat(43);
+  assert.equal(tokenFromReference(token), token);
+  assert.equal(tokenFromReference(` http://127.0.0.1:5180/#verify/${token} `), token);
+  for (const bad of ['', 'A'.repeat(42), 'A'.repeat(44), `https://x/#claim/${token}`])
+    assert.equal(tokenFromReference(bad), null, bad);
+});
+
+test('hospital portal is dark by default: placeholder flag off and every route 404', async () => {
+  const keo = await actor(keoId);
+  assert.equal(keo.me.role, 'hospital');
+  assert.equal(keo.me.flags['portal.hospital'], false);
+  await keo.agent.get('/api/v1/hospital/home').expect(404);
+  await send(keo, '/hospital/cover-checks', {
+    facilityId: capitalHospital,
+    reference: 'A'.repeat(43),
+    purpose: 'admission',
+  }).expect(404);
+  await send(keo, '/hospital/notices', {}).expect(404);
+  // The pre-existing refusals for planned roles are unchanged.
+  for (const path of ['/cases', '/reviews', '/insurer/tasks', '/wallet'])
+    await keo.agent.get('/api/v1' + path).expect(403);
+  // Nothing was recorded while off.
+  assert.equal(
+    (await db.pool.query('SELECT count(*) FROM hospital_cover_checks WHERE actor_id=$1', [keoId]))
+      .rows[0].count,
+    '0',
+  );
+});
+
+test('cover check: facility-scoped, audited with purpose, minimal masked card, no identity', async () => {
+  const operator = await actor(user(2)),
+    keo = await actor(keoId),
+    vanh = await actor(vanhId),
+    insurerA = await actor(user(8));
+  const { group, token } = await paidGroup(operator);
+  const traveller = group.payload.travellers[0];
+  const platform = app.get(Platform);
+  const realNow = platform.now;
+  platform.now = () => new Date('2026-12-02T05:00:00Z');
+  try {
+    await withFlag([keoTenant, vanhTenant], async () => {
+      const home = (await keo.agent.get('/api/v1/hospital/home').expect(200)).body;
+      assert.deepEqual(
+        home.facilities.map((f: { id: string }) => f.id),
+        [capitalHospital],
+      );
+      assert.equal(home.demonstration, true);
+      const before = Number(
+        (
+          await db.pool.query('SELECT count(*) FROM hospital_cover_checks WHERE actor_id=$1', [
+            keoId,
+          ])
+        ).rows[0].count,
+      );
+      const res = await send(keo, '/hospital/cover-checks', {
+        facilityId: capitalHospital,
+        reference: `${origin}/#verify/${token}`,
+        purpose: 'admission',
+      }).expect(201);
+      assert.equal(res.headers['cache-control'], 'no-store');
+      const check = res.body;
+      assert.equal(check.outcome, 'FOUND');
+      assert.equal(check.noCoverage, true);
+      assert.equal(check.demonstration, true);
+      assert.deepEqual(check.card, {
+        validity: 'VALID',
+        maskedName: 'S*** T***',
+        trip: { startDate: '2026-12-01', endDate: '2026-12-03' },
+        insurer: { status: 'AWAITING_INSURER' },
+        payment: { status: 'SIMULATED_SUCCEEDED' },
+        ePolicy: { status: 'EPOLICY_NOT_ISSUED' },
+      });
+      assert.deepEqual(Object.keys(check).sort(), [
+        'card',
+        'checkId',
+        'checkedAt',
+        'demonstration',
+        'facilityId',
+        'noCoverage',
+        'outcome',
+        'purpose',
+      ]);
+      const text = JSON.stringify(check);
+      for (const secret of [
+        traveller.name,
+        'Synthetic',
+        traveller.documentNumber,
+        traveller.birthDate,
+        traveller.membershipId,
+        group.reference,
+        group.id,
+        'Luang Prabang',
+        'nationality',
+        'documentNumber',
+        'birthDate',
+        token,
+      ])
+        assert.ok(!text.includes(secret), `cover check leaks ${secret}`);
+
+      // Audit: the lookup is recorded with its purpose, and the case trail shows it.
+      const audit = (
+        await db.pool.query('SELECT * FROM hospital_cover_checks WHERE id=$1', [check.checkId])
+      ).rows[0];
+      assert.equal(audit.actor_id, keoId);
+      assert.equal(audit.tenant_id, keoTenant);
+      assert.equal(audit.facility_id, capitalHospital);
+      assert.equal(audit.purpose, 'admission');
+      assert.equal(audit.outcome, 'FOUND');
+      assert.equal(audit.case_id, group.id);
+      const trail = (await operator.agent.get(`/api/v1/cases/${group.id}/audit`).expect(200)).body
+        .items;
+      assert.ok(
+        trail.some(
+          (e: { action: string; actor: string }) =>
+            e.action === 'hospital.cover_check.admission.demo' &&
+            e.actor === 'Keo · hospital desk (sample)',
+        ),
+      );
+
+      // Unknown and malformed references are recorded too and reveal nothing.
+      for (const reference of ['B'.repeat(43), 'not a reference']) {
+        const miss = (
+          await send(keo, '/hospital/cover-checks', {
+            facilityId: capitalHospital,
+            reference,
+            purpose: 'outpatient_visit',
+          }).expect(201)
+        ).body;
+        assert.equal(miss.outcome, 'NOT_FOUND');
+        assert.equal(miss.card, null);
+      }
+      assert.equal(
+        Number(
+          (
+            await db.pool.query('SELECT count(*) FROM hospital_cover_checks WHERE actor_id=$1', [
+              keoId,
+            ])
+          ).rows[0].count,
+        ),
+        before + 3,
+      );
+
+      // Cross-facility: Keo does not act for the clinic or the provincial hospital.
+      for (const facilityId of [riversideClinic, provincialHospital])
+        await send(keo, '/hospital/cover-checks', {
+          facilityId,
+          reference: token,
+          purpose: 'admission',
+        })
+          .expect(403)
+          .expect(({ body }) => assert.equal(body.error.code, 'FACILITY_DENIED'));
+      assert.equal(
+        Number(
+          (
+            await db.pool.query('SELECT count(*) FROM hospital_cover_checks WHERE actor_id=$1', [
+              keoId,
+            ])
+          ).rows[0].count,
+        ),
+        before + 3,
+        'a refused lookup records nothing',
+      );
+      // Validation: unknown purpose, extra fields.
+      for (const bad of [
+        { facilityId: capitalHospital, reference: token, purpose: 'claim' },
+        { facilityId: capitalHospital, reference: token, purpose: 'admission', name: 'x' },
+      ])
+        await send(keo, '/hospital/cover-checks', bad).expect(400);
+      // Cross-tenant: Keo cannot select Vanh's hospital tenant.
+      await keo.agent
+        .get('/api/v1/hospital/home')
+        .set('X-Tenant-ID', vanhTenant)
+        .expect(403)
+        .expect(({ body }) => assert.equal(body.error.code, 'NO_MEMBERSHIP'));
+      // Vanh reads nothing of Keo's lookups, at the API and RLS layers.
+      const vanhHome = (await vanh.agent.get('/api/v1/hospital/home').expect(200)).body;
+      assert.deepEqual(
+        vanhHome.facilities.map((f: { id: string }) => f.id),
+        [provincialHospital],
+      );
+      await db.tx({ userId: vanhId, tenantId: vanhTenant }, async (client) => {
+        assert.equal(
+          (await client.query('SELECT 1 FROM hospital_cover_checks WHERE id=$1', [check.checkId]))
+            .rowCount,
+          0,
+        );
+        // The definer function refuses a facility the actor does not act for.
+        await assert.rejects(
+          client.query("SELECT * FROM hospital_cover_lookup($1,$2,'admission')", [
+            capitalHospital,
+            hash(token),
+          ]),
+          /FACILITY_DENIED/,
+        );
+      });
+      // The runtime role cannot write lookups directly or change them.
+      await db.tx({ userId: keoId, tenantId: keoTenant }, async (client) => {
+        await client.query('SAVEPOINT direct');
+        await assert.rejects(
+          client.query(
+            "INSERT INTO hospital_cover_checks(id,tenant_id,facility_id,actor_id,purpose,outcome) VALUES($1,$2,$3,$4,'admission','NOT_FOUND')",
+            [randomUUID(), keoTenant, capitalHospital, keoId],
+          ),
+          /permission denied/,
+        );
+        await client.query('ROLLBACK TO SAVEPOINT direct');
+        await assert.rejects(
+          client.query("UPDATE hospital_cover_checks SET purpose='follow_up' WHERE id=$1", [
+            check.checkId,
+          ]),
+          /permission denied/,
+        );
+      });
+      // Wrong roles: flag on in their tenants, still refused.
+      await withFlag([operator.tenant, insurerA.tenant], async () => {
+        for (const other of [operator, insurerA]) {
+          await other.agent.get('/api/v1/hospital/home').expect(403);
+          await send(other, '/hospital/cover-checks', {
+            facilityId: capitalHospital,
+            reference: token,
+            purpose: 'admission',
+          }).expect(403);
+          await db.tx({ userId: user(2), tenantId: operator.tenant }, async (client) =>
+            assert.rejects(
+              client.query("SELECT * FROM hospital_cover_lookup($1,$2,'admission')", [
+                capitalHospital,
+                hash(token),
+              ]),
+              /FACILITY_DENIED/,
+            ),
+          );
+        }
+      });
+      // A hospital role holds facilities only through a hospital membership.
+      await assert.rejects(
+        db.pool.query(
+          'INSERT INTO facility_staff(user_id,tenant_id,facility_id) VALUES($1,$2,$3)',
+          [user(2), operator.tenant, capitalHospital],
+        ),
+        /Only a hospital membership/,
+      );
+      await assert.rejects(
+        db.pool.query("UPDATE memberships SET role='staff' WHERE user_id=$1 AND tenant_id=$2", [
+          keoId,
+          keoTenant,
+        ]),
+        /Deactivate facility assignments/,
+      );
+    });
+  } finally {
+    platform.now = realNow;
+  }
+});
+
+test('visit notices: append-only, idempotent, filtered, fanned out to traveller and insurer', async () => {
+  const operator = await actor(user(2)),
+    unrelated = await actor(user(5)),
+    keo = await actor(keoId),
+    vanh = await actor(vanhId),
+    insurerA = await actor(user(8)),
+    insurerB = await actor(user(9));
+  const { group, token } = await paidGroup(operator);
+  const traveller = group.payload.travellers[0];
+  const platform = app.get(Platform);
+  const realNow = platform.now;
+  platform.now = () => new Date('2026-12-02T05:00:00Z');
+  const today = vientianeDate(platform.now());
+  try {
+    await withFlag([keoTenant, vanhTenant], async () => {
+      const check = (
+        await send(keo, '/hospital/cover-checks', {
+          facilityId: capitalHospital,
+          reference: token,
+          purpose: 'emergency_attendance',
+        }).expect(201)
+      ).body;
+      const notice = {
+        checkId: check.checkId,
+        visitDate: today,
+        reason: 'emergency_attendance',
+        note: 'Arrived with tour guide',
+        idempotencyKey: randomUUID(),
+      };
+      // Refusals first: identity-like or medical notes, dates outside the window, a foreign
+      // or missing check, extra fields.
+      for (const [bad, code] of [
+        [{ ...notice, note: 'Passport P1234567' }, 'NOTE_IDENTITY'],
+        [{ ...notice, note: 'Suspected fracture' }, 'NOTE_MEDICAL'],
+        [{ ...notice, visitDate: '2026-12-03' }, 'VISIT_DATE'],
+        [{ ...notice, visitDate: '2026-10-01' }, 'VISIT_DATE'],
+        [{ ...notice, reason: 'claim' }, 'VALIDATION_ERROR'],
+        [{ ...notice, note: 'x'.repeat(141) }, 'VALIDATION_ERROR'],
+        [{ ...notice, diagnosis: 'x' }, 'VALIDATION_ERROR'],
+      ] as const)
+        await send(keo, '/hospital/notices', { ...bad, idempotencyKey: randomUUID() })
+          .expect(400)
+          .expect(({ body }) => assert.equal(body.error.code, code));
+      await send(keo, '/hospital/notices', { ...notice, checkId: randomUUID() })
+        .expect(409)
+        .expect(({ body }) => assert.equal(body.error.code, 'CHECK_REQUIRED'));
+      // Another hospital cannot use Keo's lookup (RLS hides it).
+      await send(vanh, '/hospital/notices', { ...notice, idempotencyKey: randomUUID() })
+        .expect(409)
+        .expect(({ body }) => assert.equal(body.error.code, 'CHECK_REQUIRED'));
+      // A NOT_FOUND lookup cannot carry a notice.
+      const miss = (
+        await send(keo, '/hospital/notices', {
+          ...notice,
+          checkId: (
+            await send(keo, '/hospital/cover-checks', {
+              facilityId: capitalHospital,
+              reference: 'C'.repeat(43),
+              purpose: 'admission',
+            }).expect(201)
+          ).body.checkId,
+          idempotencyKey: randomUUID(),
+        }).expect(409)
+      ).body;
+      assert.equal(miss.error.code, 'CHECK_REQUIRED');
+
+      const created = (await send(keo, '/hospital/notices', notice).expect(201)).body;
+      assert.equal(created.reason, 'emergency_attendance');
+      assert.equal(created.visitDate, today);
+      assert.equal(created.note, 'Arrived with tour guide');
+      assert.equal(created.facility.id, capitalHospital);
+      assert.equal(created.demonstration, true);
+      // Same key and input: the first notice again, nothing new. Different input: conflict.
+      const again = (await send(keo, '/hospital/notices', notice).expect(200)).body;
+      assert.equal(again.id, created.id);
+      await send(keo, '/hospital/notices', { ...notice, reason: 'admission' })
+        .expect(409)
+        .expect(({ body }) => assert.equal(body.error.code, 'IDEMPOTENCY_CONFLICT'));
+      assert.equal(
+        (await db.pool.query('SELECT count(*) FROM hospital_notices WHERE case_id=$1', [group.id]))
+          .rows[0].count,
+        '1',
+      );
+      // Sealed at rest; append-only even for the migration identity.
+      const stored = (
+        await db.pool.query('SELECT * FROM hospital_notices WHERE id=$1', [created.id])
+      ).rows[0];
+      assert.ok(!stored.note_cipher.includes('tour guide'));
+      await assert.rejects(
+        db.pool.query("UPDATE hospital_notices SET reason='admission' WHERE id=$1", [created.id]),
+        /Immutable record/,
+      );
+      await assert.rejects(
+        db.pool.query('DELETE FROM hospital_notices WHERE id=$1', [created.id]),
+        /Immutable record/,
+      );
+      await db.tx({ userId: keoId, tenantId: keoTenant }, async (client) => {
+        await client.query('SAVEPOINT write');
+        await assert.rejects(
+          client.query("UPDATE hospital_notices SET reason='admission' WHERE id=$1", [created.id]),
+          /permission denied/,
+        );
+        await client.query('ROLLBACK TO SAVEPOINT write');
+        // A notice cannot point at a case its lookup did not find.
+        const other = await paidGroupId();
+        await assert.rejects(
+          client.query(
+            `INSERT INTO hospital_notices(id,tenant_id,facility_id,author_id,check_id,case_id,case_tenant_id,
+              membership_id,visit_date,reason,idempotency_key,request_hash)
+             VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'admission',$10,$11)`,
+            [
+              randomUUID(),
+              keoTenant,
+              capitalHospital,
+              keoId,
+              check.checkId,
+              other,
+              operator.tenant,
+              traveller.membershipId,
+              today,
+              randomUUID(),
+              'a'.repeat(64),
+            ],
+          ),
+          /row-level security/,
+        );
+      });
+
+      // Hospital side: the notice shows at Keo's facility only.
+      const keoHome = (await keo.agent.get('/api/v1/hospital/home').expect(200)).body;
+      assert.ok(keoHome.notices.some((n: { id: string }) => n.id === created.id));
+      assert.ok(keoHome.checksToday >= 2);
+      const vanhHome = (await vanh.agent.get('/api/v1/hospital/home').expect(200)).body;
+      assert.ok(!vanhHome.notices.some((n: { id: string }) => n.id === created.id));
+      await db.tx({ userId: vanhId, tenantId: vanhTenant }, async (client) =>
+        assert.equal(
+          (await client.query('SELECT 1 FROM hospital_notices WHERE id=$1', [created.id])).rowCount,
+          0,
+        ),
+      );
+      const homeText = JSON.stringify(keoHome);
+      for (const secret of [traveller.name, traveller.documentNumber, group.reference, group.id])
+        assert.ok(!homeText.includes(secret), `hospital home leaks ${secret}`);
+
+      // Traveller side: the case owner sees the notice and gets an inbox entry.
+      const ownView = (
+        await operator.agent.get(`/api/v1/cases/${group.id}/hospital-notices`).expect(200)
+      ).body;
+      assert.deepEqual(
+        ownView.items.map((n: { id: string; note: string }) => [n.id, n.note]),
+        [[created.id, 'Arrived with tour guide']],
+      );
+      await unrelated.agent.get(`/api/v1/cases/${group.id}/hospital-notices`).expect(404);
+      await keo.agent.get(`/api/v1/cases/${group.id}/hospital-notices`).expect(403);
+      const ownInbox = (await operator.agent.get('/api/v1/notifications').expect(200)).body.items;
+      const ownNote = ownInbox.find(
+        (n: { kind: string; caseId: string }) =>
+          n.kind === 'hospital.notice.recorded' && n.caseId === group.id,
+      );
+      assert.ok(ownNote);
+      assert.deepEqual(ownNote.params, { reference: group.reference });
+      assert.equal(ownNote.titleKey, 'notifications.hospital.notice.recorded');
+
+      // Insurer side: insurer A holds the pre-review task, insurer B does not.
+      const task = (await insurerA.agent.get('/api/v1/insurer/tasks').expect(200)).body.find(
+        (t: { caseReference: string }) => t.caseReference === group.reference,
+      );
+      const insurerView = (
+        await insurerA.agent.get(`/api/v1/insurer/tasks/${task.id}/hospital-notices`).expect(200)
+      ).body;
+      assert.deepEqual(
+        insurerView.items.map((n: { id: string }) => n.id),
+        [created.id],
+      );
+      await insurerB.agent.get(`/api/v1/insurer/tasks/${task.id}/hospital-notices`).expect(404);
+      await operator.agent.get(`/api/v1/insurer/tasks/${task.id}/hospital-notices`).expect(403);
+      const inboxOf = async (a: Actor) =>
+        (await a.agent.get('/api/v1/notifications?limit=50').expect(200)).body.items.filter(
+          (n: { kind: string; params: { reference?: string } }) =>
+            n.kind === 'hospital.notice.recorded' && n.params.reference === group.reference,
+        );
+      const insurerNotes = await inboxOf(insurerA);
+      assert.equal(insurerNotes.length, 1);
+      assert.equal(insurerNotes[0].caseId, null);
+      assert.equal((await inboxOf(insurerB)).length, 0);
+      assert.equal((await inboxOf(keo)).length, 0);
+      assert.equal((await inboxOf(unrelated)).length, 0);
+      await db.tx({ userId: user(9), tenantId: insurerB.tenant }, async (client) =>
+        assert.equal(
+          (await client.query('SELECT 1 FROM hospital_notices WHERE id=$1', [created.id])).rowCount,
+          0,
+        ),
+      );
+      // Readers never see identity fields.
+      for (const body of [ownView, insurerView]) {
+        const text = JSON.stringify(body);
+        for (const secret of [traveller.name, traveller.documentNumber, traveller.birthDate])
+          assert.ok(!text.includes(secret), `notice view leaks ${secret}`);
+      }
+      // Fan-out is idempotent and only for the author's own notice.
+      await db.tx({ userId: keoId, tenantId: keoTenant }, async (client) => {
+        await client.query('SELECT hospital_notice_fanout($1)', [created.id]);
+      });
+      assert.equal((await inboxOf(insurerA)).length, 1);
+      assert.equal(
+        (
+          await db.pool.query(
+            "SELECT count(*) FROM audit_events WHERE case_id=$1 AND action='hospital.notice.recorded.demo'",
+            [group.id],
+          )
+        ).rows[0].count,
+        '1',
+      );
+      await db.tx({ userId: vanhId, tenantId: vanhTenant }, async (client) =>
+        assert.rejects(
+          client.query('SELECT hospital_notice_fanout($1)', [created.id]),
+          /NOTICE_NOT_FOUND/,
+        ),
+      );
+    });
+  } finally {
+    platform.now = realNow;
+  }
+
+  async function paidGroupId() {
+    return (await send(operator, '/cases', groupDraft()).expect(201)).body.id as string;
+  }
+});

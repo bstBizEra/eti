@@ -1224,4 +1224,62 @@ export const LO: Record<string, string> = {
   'Cannot confirm this QR': 'ບໍ່ສາມາດຢືນຢັນ QR ນີ້',
   'This code no longer matches the current trip, for example after the traveller list changed.':
     'ລະຫັດນີ້ບໍ່ກົງກັບການເດີນທາງປັດຈຸບັນອີກແລ້ວ, ເຊັ່ນ ຫຼັງຈາກລາຍຊື່ຜູ້ເດີນທາງປ່ຽນ.',
+  // Phase 2 step 6: hospital/clinic portal v1 (ADR-038). DRAFT Lao, pending native review.
+  'The camera could not be opened. Type or paste the QR reference.':
+    'ບໍ່ສາມາດເປີດກ້ອງໄດ້. ພິມ ຫຼື ວາງເລກອ້າງອີງ QR.',
+  'Camera view for the QR code': 'ພາບຈາກກ້ອງສຳລັບລະຫັດ QR',
+  'Stop camera': 'ປິດກ້ອງ',
+  'Demonstration · not coverage': 'ສາທິດ · ບໍ່ແມ່ນການຄຸ້ມຄອງ',
+  'Request failed.': 'ຄຳຮ້ອງບໍ່ສຳເລັດ.',
+  'Visit notice recorded': 'ບັນທຶກແຈ້ງການມາໂຮງໝໍແລ້ວ',
+  'The traveller side and the insurer handling this trip, if any, see it in the app. It is not a guarantee of payment or a claim.':
+    'ຝ່າຍນັກທ່ອງທ່ຽວ ແລະ ບໍລິສັດປະກັນໄພທີ່ຮັບຜິດຊອບການເດີນທາງນີ້ (ຖ້າມີ) ຈະເຫັນມັນໃນແອັບ. ມັນບໍ່ແມ່ນການຮັບປະກັນການຈ່າຍເງິນ ຫຼື ການຮຽກຮ້ອງຄ່າສິນໄໝ.',
+  'Record a visit notice': 'ບັນທຶກແຈ້ງການມາໂຮງໝໍ',
+  'Notices cannot be changed or deleted after they are recorded.':
+    'ແຈ້ງການບໍ່ສາມາດແກ້ໄຂ ຫຼື ລຶບໄດ້ຫຼັງຈາກບັນທຶກແລ້ວ.',
+  'Visit date': 'ວັນທີມາໂຮງໝໍ',
+  'Short note (optional)': 'ໝາຍເຫດສັ້ນ (ບໍ່ບັງຄັບ)',
+  'No names, document numbers, contact details or medical details.':
+    'ບໍ່ໃສ່ຊື່, ເລກເອກະສານ, ຂໍ້ມູນຕິດຕໍ່ ຫຼື ລາຍລະອຽດທາງການແພດ.',
+  'Remove names, document numbers, dates of birth and contact details from the note.':
+    'ກະລຸນາລຶບຊື່, ເລກເອກະສານ, ວັນເດືອນປີເກີດ ແລະ ຂໍ້ມູນຕິດຕໍ່ອອກຈາກໝາຍເຫດ.',
+  'Remove medical details from the note. Record only the visit and its reason category.':
+    'ກະລຸນາລຶບລາຍລະອຽດທາງການແພດອອກຈາກໝາຍເຫດ. ບັນທຶກແຕ່ການມາ ແລະ ປະເພດເຫດຜົນເທົ່ານັ້ນ.',
+  'Record notice': 'ບັນທຶກແຈ້ງການ',
+  'Recent visit notices': 'ແຈ້ງການມາໂຮງໝໍລ່າສຸດ',
+  'Synthetic data only. A status here is not insurance coverage, a payment or a guarantee of payment.':
+    'ຂໍ້ມູນຈຳລອງເທົ່ານັ້ນ. ສະຖານະຢູ່ນີ້ບໍ່ແມ່ນການຄຸ້ມຄອງປະກັນໄພ, ການຈ່າຍເງິນ ຫຼື ການຮັບປະກັນການຈ່າຍເງິນ.',
+  'Hospital portal': 'ປະຕູໂຮງໝໍ',
+  'Check a traveller': 'ກວດນັກທ່ອງທ່ຽວ',
+  'No facility is assigned to this account': 'ບັນຊີນີ້ຍັງບໍ່ໄດ້ຜູກກັບສະຖານພະຍາບານ',
+  'Ask eTravel to link your account to your hospital or clinic.':
+    'ຂໍໃຫ້ eTravel ເຊື່ອມບັນຊີຂອງທ່ານກັບໂຮງໝໍ ຫຼື ຄລີນິກຂອງທ່ານ.',
+  Facility: 'ສະຖານພະຍາບານ',
+  'Traveller QR reference': 'ເລກອ້າງອີງ QR ຂອງນັກທ່ອງທ່ຽວ',
+  'Scan the QR on the traveller’s phone, or type or paste its link or code.':
+    'ສະແກນ QR ຢູ່ໂທລະສັບຂອງນັກທ່ອງທ່ຽວ, ຫຼື ພິມ ຫຼື ວາງລິ້ງ ຫຼື ລະຫັດຂອງມັນ.',
+  'Scan QR with camera': 'ສະແກນ QR ດ້ວຍກ້ອງ',
+  'Purpose of this check': 'ຈຸດປະສົງຂອງການກວດນີ້',
+  'Every check is recorded with its purpose.': 'ທຸກການກວດຖືກບັນທຶກພ້ອມຈຸດປະສົງ.',
+  'Check status': 'ກວດສະຖານະ',
+  Result: 'ຜົນ',
+  'No traveller matches this reference. Check the code with the traveller. This check was recorded.':
+    'ບໍ່ມີນັກທ່ອງທ່ຽວກົງກັບເລກອ້າງອີງນີ້. ກວດລະຫັດກັບນັກທ່ອງທ່ຽວ. ການກວດນີ້ຖືກບັນທຶກແລ້ວ.',
+  'Insurer outcome': 'ຜົນຈາກບໍລິສັດປະກັນໄພ',
+  'Three separate synthetic records. None of them is insurance coverage. Names are partly hidden; document numbers and medical data are never shown.':
+    'ສາມບັນທຶກຈຳລອງແຍກກັນ. ບໍ່ມີອັນໃດເປັນການຄຸ້ມຄອງປະກັນໄພ. ຊື່ຖືກເຊື່ອງບາງສ່ວນ; ເລກເອກະສານ ແລະ ຂໍ້ມູນທາງການແພດບໍ່ເຄີຍສະແດງ.',
+  'Guarantee of payment, claims and invoices come later. Nothing here promises payment.':
+    'ການຮັບປະກັນການຈ່າຍເງິນ, ການຮຽກຮ້ອງ ແລະ ໃບແຈ້ງໜີ້ຈະມາພາຍຫຼັງ. ບໍ່ມີຫຍັງຢູ່ນີ້ສັນຍາວ່າຈະຈ່າຍເງິນ.',
+  Admission: 'ນອນໂຮງໝໍ',
+  'Outpatient visit': 'ກວດແບບຄົນເຈັບນອກ',
+  'Emergency attendance': 'ມາຫ້ອງສຸກເສີນ',
+  'Follow-up visit': 'ມາກວດຕິດຕາມ',
+  'Transfer to another facility': 'ສົ່ງຕໍ່ໄປສະຖານພະຍາບານອື່ນ',
+  'Cannot confirm': 'ບໍ່ສາມາດຢືນຢັນ',
+  'Traveller found': 'ພົບນັກທ່ອງທ່ຽວ',
+  'This QR matches the current version of a trip that has not ended.':
+    'QR ນີ້ກົງກັບສະບັບປັດຈຸບັນຂອງການເດີນທາງທີ່ຍັງບໍ່ສິ້ນສຸດ.',
+  'This QR belongs to a trip whose last day has passed.':
+    'QR ນີ້ເປັນຂອງການເດີນທາງທີ່ມື້ສຸດທ້າຍຜ່ານໄປແລ້ວ.',
+  'Hospital visit notice recorded (demonstration)': 'ບັນທຶກແຈ້ງການມາໂຮງໝໍແລ້ວ (ສາທິດ)',
 };

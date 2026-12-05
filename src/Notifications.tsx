@@ -11,6 +11,7 @@ const titles: Record<NotificationItem['titleKey'], string> = {
   'notifications.application.submitted': 'Application submitted',
   'notifications.quote.offered': 'Demonstration quote ready',
   'notifications.insurer.prereview.queued': 'Sent for demonstration insurer pre-review',
+  'notifications.hospital.notice.recorded': 'Hospital visit notice recorded (demonstration)',
 };
 /** English source text for a title key; unknown keys get a neutral fallback, never raw data. */
 export const notificationTitle = (key: string) =>

@@ -69,7 +69,22 @@ import { uploadMaxBytes } from '../shared/contracts.js';
 import { createHash } from 'node:crypto';
 import { products } from '../shared/products.js';
 import { loadConfig, type Config } from './config.js';
-import { createSupportRequest, listSupportRequests, supportFlag } from './support.js';
+import {
+  WindowLimiter,
+  createSupportRequest,
+  listSupportRequests,
+  supportFlag,
+} from './support.js';
+import {
+  assertHospital,
+  caseNotices,
+  coverCheckInput,
+  coverResult,
+  createNotice,
+  hospitalHome,
+  hospitalPortalFlag,
+  recordLookup,
+} from './hospital.js';
 
 @Catch()
 class Errors implements ExceptionFilter {
@@ -162,6 +177,19 @@ class Api {
     assertTraveller(ctx);
     return ctx;
   }
+  /**
+   * Hospital portal v1 (ADR-038): 404 while `portal.hospital` is off for the actor (rollout
+   * switch), 403 for any role but hospital. Facility scope comes from facility_staff and RLS.
+   */
+  private async hospitalContext(req: Request, write = false) {
+    const ctx = await this.auth.context(req, write);
+    const flags = await this.db.tx(ctx, (db) => loadFlags(db, ctx));
+    if (!flags[hospitalPortalFlag]) fail(404, 'NOT_FOUND', 'Not found.');
+    assertHospital(ctx);
+    return ctx;
+  }
+  /** Cover checks per hospital user per minute; the QR token space is not guessable anyway. */
+  readonly hospitalLookups = new WindowLimiter(30, 60_000);
   @Get('health/live') live() {
     return {
       status: 'ok',
@@ -431,6 +459,78 @@ class Api {
   ) {
     const ctx = await this.peopleContext(req, true);
     return this.db.tx(ctx, (db) => revokeClaimLink(db, id));
+  }
+  @Get('hospital/home') async hospitalHome(@Req() req: Request) {
+    const ctx = await this.hospitalContext(req);
+    return this.db.tx(ctx, (db) => hospitalHome(db, this.db.config.key));
+  }
+  // Every lookup is recorded with its purpose before any status is read (audit first).
+  @Post('hospital/cover-checks') async coverCheck(@Req() req: Request, @Body() body: unknown) {
+    const ctx = await this.hospitalContext(req, true);
+    const input = coverCheckInput.parse(body);
+    if (!this.hospitalLookups.take(ctx.userId))
+      fail(429, 'RATE_LIMIT', 'Too many checks. Try again shortly.');
+    const lookup = await this.db
+      .tx(ctx, (db) => recordLookup(db, input))
+      .catch((error: { message?: string }) => {
+        if (error?.message === 'FACILITY_DENIED')
+          fail(403, 'FACILITY_DENIED', 'Your account does not act for this facility.');
+        throw error;
+      });
+    const verification =
+      lookup.outcome === 'FOUND' && lookup.tokenHash
+        ? await this.platform.readVerificationAs(
+            { tenantId: lookup.case_tenant_id!, ownerId: lookup.owner_id! },
+            lookup.tokenHash,
+          )
+        : null;
+    return coverResult(input, lookup, verification, this.platform.now());
+  }
+  @Post('hospital/notices') async hospitalNotice(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+    @Body() body: unknown,
+  ) {
+    const ctx = await this.hospitalContext(req, true);
+    const { notice, created } = await this.db.tx(ctx, (db) =>
+      createNotice(db, ctx, this.db.config.key, body, this.platform.now()),
+    );
+    if (!created) res.status(200);
+    return notice;
+  }
+  // Notices about a case: the traveller side through the case policy, an insurer through its
+  // pre-review task. Read-only, not flag-gated: rows exist only where a hospital recorded one.
+  @Get('cases/:id/hospital-notices') async caseHospitalNotices(
+    @Req() req: Request,
+    @Param('id') id: string,
+  ) {
+    const ctx = await this.auth.context(req);
+    if (!['customer', 'preparer', 'submitter'].includes(ctx.role))
+      fail(403, 'ROLE_DENIED', 'Your role cannot perform this action.');
+    return this.db.tx(ctx, async (db) => {
+      z.string().uuid().parse(id);
+      if (!(await db.query('SELECT 1 FROM cases WHERE id=$1', [id])).rowCount)
+        fail(404, 'NOT_FOUND', 'Application was not found.');
+      return caseNotices(db, id, this.db.config.key);
+    });
+  }
+  @Get('insurer/tasks/:id/hospital-notices') async insurerHospitalNotices(
+    @Req() req: Request,
+    @Param('id') id: string,
+  ) {
+    const ctx = await this.auth.context(req);
+    if (ctx.role !== 'insurer') fail(403, 'ROLE_DENIED', 'Your role cannot perform this action.');
+    return this.db.tx(ctx, async (db) => {
+      z.string().uuid().parse(id);
+      const task = (
+        await db.query('SELECT case_id FROM insurer_tasks WHERE id=$1 AND insurer_tenant_id=$2', [
+          id,
+          ctx.tenantId,
+        ])
+      ).rows[0];
+      if (!task) fail(404, 'NOT_FOUND', 'Insurer task was not found.');
+      return caseNotices(db, task.case_id, this.db.config.key);
+    });
   }
   @Get('cases') async list(@Req() req: Request) {
     return this.platform.list(await this.auth.context(req));

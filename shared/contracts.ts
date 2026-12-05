@@ -276,6 +276,8 @@ export const notificationKinds = [
   'application.submitted',
   'quote.offered',
   'insurer.prereview.queued',
+  // A hospital recorded a synthetic visit notice (ADR-038). Never a claim or guarantee.
+  'hospital.notice.recorded',
 ] as const;
 export type NotificationKind = (typeof notificationKinds)[number];
 export type NotificationItem = {

@@ -2246,7 +2246,16 @@ export class Platform {
       noCoverage: true,
       noPermit: true,
     };
-    return { statuses, traveller, trip, kind: row.kind as string };
+    return {
+      statuses,
+      traveller,
+      trip,
+      kind: row.kind as string,
+      // Raw synthetic outcomes, kept apart for views that show them separately (ADR-038).
+      matching: Boolean(matching),
+      paymentStatus: (payment?.status as string | undefined) ?? null,
+      bindStatus: (bind?.status as string | undefined) ?? null,
+    };
   }
   async verify(ctx: Context, token: unknown) {
     roles(ctx, ['customer', 'preparer', 'submitter']);
@@ -2293,6 +2302,17 @@ export class Platform {
       // individual wallet QR codes (ADR-028).
       if (!result || result.kind !== 'group') return notFound();
       return publicView(result, vientianeDate(this.now()));
+    });
+  }
+  /**
+   * Hospital cover check (ADR-038): reads one QR handle under its case owner's RLS context in a
+   * read-only transaction, as public verify does. The caller has already confirmed the actor
+   * acts for a facility and recorded the lookup (hospital_cover_lookup).
+   */
+  async readVerificationAs(scope: { tenantId: string; ownerId: string }, tokenHash: string) {
+    return this.db.tx({ userId: scope.ownerId, tenantId: scope.tenantId }, async (db) => {
+      await db.query('SET LOCAL transaction_read_only = on');
+      return this.verificationFor(db, scope.tenantId, tokenHash);
     });
   }
   async preview(ctx: Context, input: unknown) {

@@ -99,6 +99,10 @@ const ContactForm = lazy(() => help().then((m) => ({ default: m.ContactForm })))
 const OfflineMessage = lazy(() =>
   import('./traveller/StateMessage').then((m) => ({ default: m.OfflineMessage })),
 );
+// Hospital/clinic portal v1 (ADR-038): its own chunk, only for hospital staff with the flag.
+const HospitalPortal = lazy(() =>
+  import('./hospital/HospitalPortal').then((m) => ({ default: m.HospitalPortal })),
+);
 // Signed-out QR verify page with masked data (ADR-031).
 const PublicVerification = lazy(() =>
   import('./PublicVerification').then((m) => ({ default: m.PublicVerification })),
@@ -647,6 +651,27 @@ export function App() {
           eTravel Insurance <span>{t('Thoughtful travel starts with clear information.')}</span>
         </footer>
       </div>
+    );
+  // While `portal.hospital` is off the hospital role keeps the planned placeholder below.
+  if (me.role === 'hospital' && isEnabled(me, 'portal.hospital'))
+    return (
+      <LanguageContext.Provider value={lao ? 'lo' : 'en'}>
+        <Suspense
+          fallback={
+            <div className="initial-loading" role="status">
+              {t('Loading…')}
+            </div>
+          }
+        >
+          <HospitalPortal
+            me={me}
+            lao={lao}
+            busy={busy}
+            onToggleLanguage={() => setLao(!lao)}
+            onSignOut={() => void logout()}
+          />
+        </Suspense>
+      </LanguageContext.Provider>
     );
   if (!workspaceReady(me.role))
     return (
