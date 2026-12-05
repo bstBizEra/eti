@@ -358,6 +358,10 @@ export const notificationKinds = [
   'application.submitted',
   'quote.offered',
   'insurer.prereview.queued',
+  // TeleTour upgrade (ADR-036, migration 030); written by database functions only.
+  'teletour.returned',
+  'teletour.rejected',
+  'teletour.approved',
 ] as const;
 export type NotificationKind = (typeof notificationKinds)[number];
 export type NotificationItem = {
