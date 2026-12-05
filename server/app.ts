@@ -79,6 +79,14 @@ import { products } from '../shared/products.js';
 import { loadConfig, type Config } from './config.js';
 import { createSupportRequest, listSupportRequests, supportFlag } from './support.js';
 import {
+  applyBorderAction,
+  assertBorder,
+  borderFlag,
+  checkRecordedAt,
+  expectedArrivals,
+  parseBorderSync,
+} from './border.js';
+import {
   adminCase,
   assertConsoleRole,
   assertOperationsTenant,
@@ -683,6 +691,30 @@ class Api {
   @Post('support/requests') async createSupport(@Req() req: Request, @Body() body: unknown) {
     const ctx = await this.supportContext(req, true);
     return this.db.tx(ctx, (db) => createSupportRequest(db, ctx, body, this.db.config.key));
+  }
+  // Border officer phone app (ADR-037). 404 while `portal.border` is off for the actor
+  // (rollout switch), 403 for any role but border; RLS limits rows to the officer's
+  // authority tenant and checkpoints.
+  private async borderContext(req: Request, write = false) {
+    const ctx = await this.auth.context(req, write);
+    const flags = await this.db.tx(ctx, (db) => loadFlags(db, ctx));
+    if (!flags[borderFlag]) fail(404, 'NOT_FOUND', 'Not found.');
+    assertBorder(ctx);
+    return ctx;
+  }
+  @Get('border/arrivals') async borderArrivals(@Req() req: Request) {
+    const ctx = await this.borderContext(req);
+    return this.db.tx(ctx, (db) => expectedArrivals(db, ctx));
+  }
+  @Post('border/sync') @HttpCode(200) async borderSync(@Req() req: Request, @Body() body: unknown) {
+    const ctx = await this.borderContext(req, true);
+    const actions = parseBorderSync(body);
+    checkRecordedAt(actions);
+    const results = [];
+    // One transaction per action: a conflict on one never rolls back the others.
+    for (const action of actions)
+      results.push(await this.db.tx(ctx, (db) => applyBorderAction(db, ctx, action)));
+    return { results, synthetic: true };
   }
   @Post('cases/:id/verification-handles') async prepareVerification(
     @Req() req: Request,
