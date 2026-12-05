@@ -9,6 +9,15 @@ import { caseInsuranceStage } from './shared';
 import { GroupVerification } from './GroupVerification';
 import { DraftEditor } from './DraftEditor';
 import { TourEditor } from './TourEditor';
+import { isEnabled } from '../flags';
+import { teletourFlag, type TeletourCase } from '../../shared/teletour';
+import {
+  CommentList,
+  ContractView,
+  VersionHistory,
+  openComments,
+  useTeletourCase,
+} from './TeleTour';
 const insuranceNext: Record<InsuranceStage, string> = {
   NOT_STARTED: 'Choose an insurer and package, then pay for the group.',
   QUOTE_ACCEPTED: 'Quote accepted. Complete payment for the group.',
@@ -39,7 +48,38 @@ function GroupInsuranceReadiness({ detail: d }: { detail: CaseDetail }) {
     </section>
   );
 }
-export function TourDetail({ detail: d, me, busy, act }: ActionProps & { detail: CaseDetail }) {
+export function TourDetail(props: ActionProps & { detail: CaseDetail; view?: string }) {
+  // teletour.v2 (ADR-036): version history, field comments, readiness and contract view.
+  return isEnabled(props.me, teletourFlag) && props.detail.kind === 'group' ? (
+    <TourDetailV2 {...props} />
+  ) : (
+    <TourDetailBody {...props} teletour={null} />
+  );
+}
+function TourDetailV2(props: ActionProps & { detail: CaseDetail; view?: string }) {
+  const d = props.detail;
+  const { data, failed } = useTeletourCase(
+    props.me,
+    d.id,
+    `${d.version}:${d.tour?.version ?? 0}:${d.tour?.status ?? ''}:${d.updatedAt}`,
+  );
+  if (props.view === 'contract')
+    return data ? (
+      <ContractView detail={d} data={data} />
+    ) : (
+      <div className="panel loading" role="status">
+        {failed ? t('The contract could not be loaded.') : t('Loading contract…')}
+      </div>
+    );
+  return <TourDetailBody {...props} teletour={data} />;
+}
+function TourDetailBody({
+  detail: d,
+  me,
+  busy,
+  act,
+  teletour,
+}: ActionProps & { detail: CaseDetail; teletour: TeletourCase | null }) {
   const [insurerId, setInsurerId] = useState('');
   const [productId, setProductId] = useState('gold-demo');
   if (d.kind !== 'group') {
@@ -82,6 +122,13 @@ export function TourDetail({ detail: d, me, busy, act }: ActionProps & { detail:
         </p>
       </div>
       <GroupInsuranceReadiness detail={d} />
+      {teletour && (
+        <CommentList
+          comments={openComments(teletour)}
+          title={t('Correction requested on these fields')}
+        />
+      )}
+      {teletour && <VersionHistory data={teletour} caseId={d.id} />}
       {sharedEditable && (
         <details className="shared-editor-details" open={d.travellerCount === 0}>
           <summary>{t('Edit shared trip and travellers')}</summary>
@@ -118,6 +165,7 @@ export function TourDetail({ detail: d, me, busy, act }: ActionProps & { detail:
           me={me}
           busy={busy}
           act={act}
+          teletour={teletour}
         />
       ) : (
         <div className="panel" role="status">
