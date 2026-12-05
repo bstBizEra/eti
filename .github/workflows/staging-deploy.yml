@@ -1,0 +1,122 @@
+# eTravel staging deploy (ADR-049). Synthetic sample data only. Manual dispatch from main only;
+# never runs on push or pull_request. The `staging` GitHub environment requires a reviewer.
+#
+# Secrets (environment `staging`): DIGITALOCEAN_ACCESS_TOKEN, STAGING_APP_ID.
+# Variables (environment `staging`): STAGING_REGISTRY_NAME, STAGING_DOMAIN.
+# Database credentials are not GitHub secrets: the migrator URL lives only in the app's
+# PRE_DEPLOY `migrate` job and the runtime URL only in the `api` service (infra/staging).
+name: Deploy staging (synthetic)
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'deploy = build, push and roll out; build-only = push the image only (first setup)'
+        type: choice
+        options: [deploy, build-only]
+        default: deploy
+      rollback_sha:
+        description: 'Optional: full 40-hex commit of an image already in the registry to roll back to (skips the build)'
+        type: string
+        required: false
+        default: ''
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: staging-deploy
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    environment: staging
+    env:
+      DO_API: https://api.digitalocean.com/v2
+      IMAGE: registry.digitalocean.com/${{ vars.STAGING_REGISTRY_NAME }}/eti
+      ORIGIN: https://${{ vars.STAGING_DOMAIN }}
+      ROLLBACK_SHA: ${{ inputs.rollback_sha }}
+    steps:
+      - name: Refuse anything but main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "Staging deploys run from main only (got $GITHUB_REF)." >&2
+          exit 1
+      - name: Choose the commit
+        id: commit
+        run: |
+          if [ -n "$ROLLBACK_SHA" ]; then
+            [[ "$ROLLBACK_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo 'rollback_sha must be 40 lowercase hex characters.' >&2; exit 1; }
+            echo "sha=$ROLLBACK_SHA" >> "$GITHUB_OUTPUT"
+          else
+            echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Require a green hosted Verify eTravel run for the commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          conclusion=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$SHA&status=completed&per_page=20" \
+            --jq '[.workflow_runs[] | select(.event == "push")][0].conclusion')
+          if [ "$conclusion" != success ]; then
+            echo "No successful push run of Verify eTravel for $SHA (got '${conclusion:-none}')." >&2
+            exit 1
+          fi
+          echo "Hosted Verify eTravel passed for $SHA."
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        if: inputs.rollback_sha == ''
+      - name: Short-lived registry credentials
+        env:
+          DIGITALOCEAN_ACCESS_TOKEN: ${{ secrets.DIGITALOCEAN_ACCESS_TOKEN }}
+        run: |
+          export DOCKER_CONFIG="$RUNNER_TEMP/docker"
+          mkdir -p "$DOCKER_CONFIG"
+          curl --fail --silent --show-error -H "Authorization: Bearer $DIGITALOCEAN_ACCESS_TOKEN" \
+            "$DO_API/registry/docker-credentials?read_write=true&expiry_seconds=1800" > "$DOCKER_CONFIG/config.json"
+          echo "DOCKER_CONFIG=$DOCKER_CONFIG" >> "$GITHUB_ENV"
+      - name: Build and push the image
+        if: inputs.rollback_sha == ''
+        env:
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          docker build --build-arg GIT_SHA="$SHA" --tag "$IMAGE:$SHA" .
+          docker push "$IMAGE:$SHA"
+      - name: Move the staging tag
+        env:
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          docker buildx imagetools create --tag "$IMAGE:staging" "$IMAGE:$SHA"
+          docker buildx imagetools inspect "$IMAGE:staging"
+      - name: Deploy (PRE_DEPLOY job migrates with the migrator identity, then the api rolls)
+        if: inputs.mode == 'deploy'
+        env:
+          DIGITALOCEAN_ACCESS_TOKEN: ${{ secrets.DIGITALOCEAN_ACCESS_TOKEN }}
+          APP_ID: ${{ secrets.STAGING_APP_ID }}
+        run: |
+          auth=(-H "Authorization: Bearer $DIGITALOCEAN_ACCESS_TOKEN" -H 'Content-Type: application/json')
+          deployment=$(curl --fail --silent --show-error "${auth[@]}" -X POST \
+            -d '{"force_build":false}' "$DO_API/apps/$APP_ID/deployments" | jq -r '.deployment.id')
+          echo "Deployment $deployment started."
+          for attempt in $(seq 1 120); do
+            phase=$(curl --fail --silent --show-error "${auth[@]}" \
+              "$DO_API/apps/$APP_ID/deployments/$deployment" | jq -r '.deployment.phase')
+            echo "phase=$phase"
+            case "$phase" in
+              ACTIVE) exit 0 ;;
+              ERROR|CANCELED|SUPERSEDED) echo "Deployment $deployment ended in $phase; the previous version keeps serving." >&2; exit 1 ;;
+            esac
+            sleep 15
+          done
+          echo 'Deployment did not finish within 30 minutes.' >&2
+          exit 1
+      - name: Check readiness, commit and no-coverage mode
+        if: inputs.mode == 'deploy'
+        env:
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          curl --fail --silent --show-error --max-time 10 "$ORIGIN/api/v1/health/ready" | jq -e '.status == "ok"'
+          live=$(curl --fail --silent --show-error --max-time 10 "$ORIGIN/api/v1/health/live")
+          echo "$live" | jq .
+          echo "$live" | jq -e --arg sha "$SHA" '.status == "ok" and .gitSha == $sha and .mode == "live" and .noCoverage == true'
+          catalogue=$(curl --fail --silent --show-error --max-time 10 "$ORIGIN/api/v1/catalogue")
+          echo "$catalogue" | jq -e '.synthetic == false and (.products | length) == 0'
+          echo "PASS: staging serves $SHA in production mode with no coverage and no demonstration catalogue."
