@@ -12,6 +12,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   ClipboardPlus,
+  HandCoins,
   Clock,
   Hospital,
   ListChecks,
@@ -36,6 +37,10 @@ import './insurer.css';
 // `refund.cancel` is on for the insurer.
 const RefundQueue = lazy(() =>
   import('./refund/RefundQueue').then((m) => ({ default: m.RefundQueue })),
+);
+// Guarantee of payment queue (ADR-042): its own lazy chunk, loaded only while `gop` is on.
+const InsurerGopQueue = lazy(() =>
+  import('./insurer/GopQueue').then((m) => ({ default: m.InsurerGopQueue })),
 );
 // Claims (ADR-041): a separate lazy chunk, loaded only when its tab opens.
 const InsurerClaims = lazy(() =>
@@ -208,8 +213,9 @@ export function InsurerDesk({ me }: { me: Me }) {
   const workspace = isEnabled(me, 'insurer.workspace');
   const claims = isEnabled(me, 'claims');
   const refunds = isEnabled(me, 'refund.cancel');
-  const [view, setView] = useState<'queue' | 'network' | 'claims' | 'refunds'>(
-    workspace ? 'queue' : claims ? 'claims' : 'refunds',
+  const gop = isEnabled(me, 'gop');
+  const [view, setView] = useState<'queue' | 'network' | 'claims' | 'refunds' | 'gop'>(
+    workspace ? 'queue' : claims ? 'claims' : refunds ? 'refunds' : 'gop',
   );
   const tabs = [
     ...(workspace
@@ -220,6 +226,7 @@ export function InsurerDesk({ me }: { me: Me }) {
       : []),
     ...(claims ? [{ id: 'claims' as const, label: t('Claims'), icon: ClipboardPlus }] : []),
     ...(refunds ? [{ id: 'refunds' as const, label: t('Refunds'), icon: RotateCcw }] : []),
+    ...(gop ? [{ id: 'gop' as const, label: t('Guarantees of payment'), icon: HandCoins }] : []),
   ];
   return (
     <div className="insurer-desk">
@@ -230,16 +237,20 @@ export function InsurerDesk({ me }: { me: Me }) {
             ? t('Claims')
             : view === 'refunds'
               ? t('Refunds')
-              : t('Insurer work queue')
+              : view === 'gop'
+                ? t('Guarantees of payment')
+                : t('Insurer work queue')
         }
         subtitle={
-          view === 'claims' || view === 'refunds'
+          view === 'claims'
             ? t(
                 'Synthetic claims for this insurer. Decisions and payouts here are demonstrations: no claim is paid and no cover is confirmed.',
               )
-            : t(
-                'Synthetic bind and endorsement requests for this insurer. Decisions here are demonstrations: they bind no cover and issue no policy.',
-              )
+            : view === 'refunds' || view === 'gop'
+              ? undefined // each queue shows its own synthetic notice
+              : t(
+                  'Synthetic bind and endorsement requests for this insurer. Decisions here are demonstrations: they bind no cover and issue no policy.',
+                )
         }
       />
       {tabs.length > 1 && (
@@ -269,7 +280,13 @@ export function InsurerDesk({ me }: { me: Me }) {
             </div>
           }
         >
-          {view === 'refunds' ? <RefundQueue me={me} /> : <InsurerClaims me={me} />}
+          {view === 'refunds' ? (
+            <RefundQueue me={me} />
+          ) : view === 'gop' ? (
+            <InsurerGopQueue me={me} />
+          ) : (
+            <InsurerClaims me={me} />
+          )}
         </Suspense>
       )}
     </div>

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { bandFor, insurers, products } from '../../shared/products';
 import { ArrowUpRight, Check, ArrowLeft, AlertCircle, Download, LockKeyhole } from 'lucide-react';
 import type { CaseDetail, ImportPage } from '../../shared/contracts';
@@ -12,6 +12,12 @@ import { DraftEditor } from './DraftEditor';
 import { AuditTrail } from '../ui/AuditTrail';
 import { MobilePayment } from './MobilePayment';
 import { ResultStatus } from './ResultStatus';
+import { isEnabled } from '../flags';
+
+// Hospital guarantee of payment on the traveller's timeline (ADR-042): own chunk, `gop` only.
+const GopTimeline = lazy(() =>
+  import('../traveller/GopTimeline').then((m) => ({ default: m.GopTimeline })),
+);
 export function ApplicationDetail({
   detail: d,
   me,
@@ -825,6 +831,11 @@ export function ApplicationDetail({
                   <p role="alert">{t('Could not load older import previews. Try again.')}</p>
                 )}
               </>
+            )}
+            {traveller && me.role === 'customer' && isEnabled(me, 'gop') && (
+              <Suspense fallback={null}>
+                <GopTimeline me={me} caseId={d.id} />
+              </Suspense>
             )}
             <AuditTrail
               caseId={d.id}

@@ -159,7 +159,7 @@ export function PageHeading({
 }: {
   eyebrow: string;
   title: string;
-  subtitle: string;
+  subtitle?: string;
   action?: ReactNode;
   headingLanguage?: string;
 }) {
@@ -170,7 +170,7 @@ export function PageHeading({
           {eyebrow}
         </span>
         <h1 lang={headingLanguage}>{title}</h1>
-        <p>{subtitle}</p>
+        {subtitle && <p>{subtitle}</p>}
       </div>
       {action}
     </div>

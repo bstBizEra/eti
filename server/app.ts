@@ -187,6 +187,23 @@ import {
   travellerClaim,
   withdrawClaim,
 } from './claims.js';
+import {
+  assertGopInsurer,
+  closeGop,
+  createGop,
+  decideGop,
+  gopFlag,
+  hospitalGopList,
+  insurerGop,
+  insurerGopList,
+  invoiceGop,
+  reconcileGop,
+  replyGop,
+  requestInfoGop,
+  submitGop,
+  travellerGop,
+  withdrawGop,
+} from './gop.js';
 import type { PoolClient } from 'pg';
 
 @Catch()
@@ -1020,6 +1037,145 @@ class Api {
   ) {
     const ctx = await this.peopleContext(req, true);
     return this.db.tx(ctx, (db) => revokeClaimLink(db, id));
+  }
+  /**
+   * Guarantee of payment (ADR-042). Hospital side: 404 unless both `portal.hospital` and `gop`
+   * are on for the actor, 403 for any role but hospital. Insurer side: 404 while `gop` is off,
+   * 403 for any role but insurer, 503 outside the isolated demonstration (synthetic decisions,
+   * ADR-011 guard). RLS and gop_request_guard (migration 036) repeat every check.
+   */
+  private async gopHospital<T>(
+    req: Request,
+    write: boolean,
+    run: (db: PoolClient, ctx: Context, now: Date) => Promise<T>,
+  ) {
+    const ctx = await this.auth.context(req, write);
+    const flags = await this.db.tx(ctx, (db) => loadFlags(db, ctx));
+    if (!flags[hospitalPortalFlag] || !flags[gopFlag]) fail(404, 'NOT_FOUND', 'Not found.');
+    assertHospital(ctx);
+    return this.db.tx(ctx, (db) => run(db, ctx, this.platform.now()));
+  }
+  private async gopInsurer<T>(
+    req: Request,
+    write: boolean,
+    run: (db: PoolClient, ctx: Context, now: Date) => Promise<T>,
+  ) {
+    const ctx = await this.auth.context(req, write);
+    const flags = await this.db.tx(ctx, (db) => loadFlags(db, ctx));
+    if (!flags[gopFlag]) fail(404, 'NOT_FOUND', 'Not found.');
+    assertGopInsurer(ctx);
+    if (this.db.config.production || !this.db.config.devLogin)
+      fail(
+        503,
+        'PARTNER_CONTRACT_REQUIRED',
+        'Guarantee decisions are available only in the isolated demonstration environment.',
+      );
+    return this.db.tx(ctx, (db) => run(db, ctx, this.platform.now()));
+  }
+  @Get('hospital/gop') hospitalGops(@Req() req: Request) {
+    return this.gopHospital(req, false, (db, _ctx, now) =>
+      hospitalGopList(db, this.db.config.key, now),
+    );
+  }
+  @Post('hospital/gop') async hospitalGopCreate(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+    @Body() body: unknown,
+  ) {
+    const { gop, created } = await this.gopHospital(req, true, (db, ctx, now) =>
+      createGop(db, ctx, this.db.config.key, body, now),
+    );
+    if (!created) res.status(200);
+    return gop;
+  }
+  @Post('hospital/gop/:id/submit') hospitalGopSubmit(@Req() req: Request, @Param('id') id: string) {
+    return this.gopHospital(req, true, (db, ctx, now) =>
+      submitGop(db, ctx, this.db.config.key, id, now),
+    );
+  }
+  @Post('hospital/gop/:id/reply') hospitalGopReply(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.gopHospital(req, true, (db, ctx, now) =>
+      replyGop(db, ctx, this.db.config.key, id, body, now),
+    );
+  }
+  @Post('hospital/gop/:id/withdraw') hospitalGopWithdraw(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.gopHospital(req, true, (db, ctx, now) =>
+      withdrawGop(db, ctx, this.db.config.key, id, body ?? {}, now),
+    );
+  }
+  @Post('hospital/gop/:id/close') hospitalGopClose(@Req() req: Request, @Param('id') id: string) {
+    return this.gopHospital(req, true, (db, _ctx, now) =>
+      closeGop(db, this.db.config.key, id, now),
+    );
+  }
+  @Post('hospital/gop/:id/invoice') hospitalGopInvoice(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.gopHospital(req, true, (db, ctx, now) =>
+      invoiceGop(db, ctx, this.db.config.key, id, body, now),
+    );
+  }
+  @Get('insurer/gop') insurerGops(@Req() req: Request) {
+    return this.gopInsurer(req, false, (db, _ctx, now) =>
+      insurerGopList(db, this.db.config.key, now),
+    );
+  }
+  @Get('insurer/gop/:id') insurerGopOne(@Req() req: Request, @Param('id') id: string) {
+    return this.gopInsurer(req, false, (db, _ctx, now) =>
+      insurerGop(db, this.db.config.key, id, now),
+    );
+  }
+  @Post('insurer/gop/:id/decision') insurerGopDecision(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.gopInsurer(req, true, (db, ctx, now) =>
+      decideGop(db, ctx, this.db.config.key, id, body, now),
+    );
+  }
+  @Post('insurer/gop/:id/info-request') insurerGopInfo(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.gopInsurer(req, true, (db, ctx, now) =>
+      requestInfoGop(db, ctx, this.db.config.key, id, body, now),
+    );
+  }
+  @Post('insurer/gop/:id/reconcile') insurerGopReconcile(
+    @Req() req: Request,
+    @Param('id') id: string,
+  ) {
+    return this.gopInsurer(req, true, (db, _ctx, now) =>
+      reconcileGop(db, this.db.config.key, id, now),
+    );
+  }
+  /**
+   * The traveller's view of guarantee requests on their own case: status, hospital and dates
+   * only. 404 while `gop` is off for the traveller; 403 for any role but a traveller.
+   */
+  @Get('cases/:id/gop') async caseGop(@Req() req: Request, @Param('id') id: string) {
+    const ctx = await this.auth.context(req);
+    if (ctx.role !== 'customer') fail(403, 'ROLE_DENIED', 'Your role cannot perform this action.');
+    const flags = await this.db.tx(ctx, (db) => loadFlags(db, ctx));
+    if (!flags[gopFlag]) fail(404, 'NOT_FOUND', 'Not found.');
+    return this.db.tx(ctx, async (db) => {
+      z.string().uuid().parse(id);
+      if (!(await db.query('SELECT 1 FROM cases WHERE id=$1', [id])).rowCount)
+        fail(404, 'NOT_FOUND', 'Application was not found.');
+      return travellerGop(db, id);
+    });
   }
   @Get('hospital/home') async hospitalHome(@Req() req: Request) {
     const ctx = await this.hospitalContext(req);

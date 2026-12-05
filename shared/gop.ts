@@ -1,0 +1,179 @@
+// Hospital guarantee of payment (GOP) contract (ADR-042, migration 036). Shared by the API
+// and the lazy GOP screens. No runtime dependencies, so web chunks do not pull in zod.
+//
+// SYNTHETIC ONLY. A GOP here is never a real guarantee, payment promise or claim payment:
+// no hospital billing agreement, insurer GOP authority or limits exist yet (ADR-042 PENDING).
+import type { GopThresholds } from './rules.js';
+
+/** Feature flag for every GOP route and screen (default off, ADR-021). The hospital screens
+ * also need `portal.hospital`. */
+export const gopFlag = 'gop';
+
+export const gopUrgencies = ['emergency', 'planned'] as const;
+export type GopUrgency = (typeof gopUrgencies)[number];
+
+/** Coarse synthetic category only: there is no free-text diagnosis anywhere. */
+export const gopCategories = [
+  'accident_injury',
+  'acute_illness',
+  'infection',
+  'surgical_procedure',
+  'observation',
+  'other',
+] as const;
+export type GopCategory = (typeof gopCategories)[number];
+
+export const gopDocumentKinds = [
+  'admission_note',
+  'cost_estimate',
+  'medical_report',
+  'invoice',
+  'other',
+] as const;
+export type GopDocumentKind = (typeof gopDocumentKinds)[number];
+
+export const gopRequestStatuses = [
+  'draft',
+  'submitted',
+  'info_requested',
+  'resubmitted',
+  'closed',
+  'withdrawn',
+] as const;
+export type GopRequestStatus = (typeof gopRequestStatuses)[number];
+export const gopDecisionStatuses = [
+  'pending',
+  'approved',
+  'partially_approved',
+  'declined',
+] as const;
+export type GopDecisionStatus = (typeof gopDecisionStatuses)[number];
+export type GopInvoiceStatus = 'none' | 'invoice_uploaded' | 'reconciled_synthetic';
+export type GopReviewTier = 'standard' | 'review' | 'senior';
+export type GopEventKind =
+  | 'created'
+  | 'submitted'
+  | 'info_requested'
+  | 'resubmitted'
+  | 'approved'
+  | 'partially_approved'
+  | 'declined'
+  | 'withdrawn'
+  | 'invoice_uploaded'
+  | 'reconciled'
+  | 'closed'
+  | 'message';
+
+export const gopLimits = {
+  /** Estimated cost and invoice, in minor units (US cents): USD 1 to USD 1 000 000. */
+  minMinor: 100,
+  maxMinor: 100_000_000,
+  admissionPastDays: 30,
+  messageMax: 500,
+  reasonMax: 300,
+  labelMax: 60,
+  documentsMax: 10,
+} as const;
+
+/** Decision target hours for a request of this urgency under a thresholds rule. */
+export const gopSlaHours = (rule: GopThresholds, urgency: GopUrgency) =>
+  urgency === 'emergency' ? rule.emergencySlaHours : rule.decisionSlaHours;
+
+/**
+ * Review tier for an estimate (minor units) under a thresholds rule (whole USD): below
+ * `autoReviewBelow` the standard queue, at or above `seniorReviewAbove` senior review, else
+ * full review. A tier routes work; it never approves anything by itself.
+ */
+export function gopReviewTier(rule: GopThresholds, estimatedMinor: number): GopReviewTier {
+  if (estimatedMinor >= rule.seniorReviewAbove * 100) return 'senior';
+  if (estimatedMinor < rule.autoReviewBelow * 100) return 'standard';
+  return 'review';
+}
+
+export type GopSla = {
+  /** `waiting_hospital` while information is requested (the insurer clock is paused). */
+  state: 'running' | 'overdue' | 'waiting_hospital' | 'decided' | 'not_submitted' | 'stopped';
+  dueAt: string | null;
+  hours: number | null;
+  ruleSource: 'approved' | 'synthetic_default' | null;
+  ruleVersionId: string | null;
+  ruleVersion: number | null;
+};
+
+export type GopDocument = {
+  id: string;
+  kind: GopDocumentKind;
+  uploadId: string | null;
+  referenceLabel: string | null;
+  mediaType: string | null;
+  byteSize: number | null;
+  createdAt: string;
+};
+
+export type GopEvent = {
+  id: string;
+  kind: GopEventKind;
+  side: 'hospital' | 'insurer';
+  /** Decrypted message text for `message` events, shown only to the hospital and insurer. */
+  message: string | null;
+  createdAt: string;
+};
+
+/** A request as the hospital or the routed insurer sees it. */
+export type GopRequest = {
+  id: string;
+  reference: string;
+  facility: { id: string; nameEn: string; nameLo: string };
+  admissionDate: string;
+  urgency: GopUrgency;
+  category: GopCategory;
+  estimatedCostMinor: number;
+  currency: 'USD';
+  requestStatus: GopRequestStatus;
+  decisionStatus: GopDecisionStatus;
+  invoiceStatus: GopInvoiceStatus;
+  reviewTier: GopReviewTier | null;
+  approvedLimitMinor: number | null;
+  decisionReason: string | null;
+  decidedAt: string | null;
+  dischargeDate: string | null;
+  invoiceAmountMinor: number | null;
+  reconciledAmountMinor: number | null;
+  sla: GopSla;
+  submittedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  documents: GopDocument[];
+  events: GopEvent[];
+  synthetic: true;
+  notAGuarantee: true;
+};
+
+export type GopList = { items: GopRequest[]; serverTime: string; synthetic: true };
+
+/** What the traveller sees: status only, no medical category, amounts, documents or text. */
+export type GopTravellerItem = {
+  id: string;
+  reference: string;
+  facility: { nameEn: string; nameLo: string };
+  admissionDate: string;
+  dischargeDate: string | null;
+  requestStatus: Exclude<GopRequestStatus, 'draft'>;
+  outcome: 'pending' | 'approved' | 'declined';
+  submittedAt: string;
+  decidedAt: string | null;
+  updatedAt: string;
+};
+export type GopTravellerList = { items: GopTravellerItem[]; synthetic: true; notAGuarantee: true };
+
+/** SLA state at `now` (ms) for a request. */
+export function gopSlaState(
+  r: Pick<GopRequest, 'requestStatus' | 'decisionStatus'> & { dueAt: string | null },
+  now: number,
+): GopSla['state'] {
+  if (r.decisionStatus !== 'pending') return 'decided';
+  if (r.requestStatus === 'draft') return 'not_submitted';
+  if (r.requestStatus === 'withdrawn' || r.requestStatus === 'closed') return 'stopped';
+  if (r.requestStatus === 'info_requested') return 'waiting_hospital';
+  return r.dueAt && Date.parse(r.dueAt) < now ? 'overdue' : 'running';
+}
