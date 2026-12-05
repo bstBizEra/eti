@@ -32,6 +32,8 @@ import {
   type AdminExceptionKind,
   type AdminExceptionQueue,
   type AdminMember,
+  type AdminGrantResult,
+  type AdminPendingAccessList,
   type AdminUsers,
   type AssignableRole,
 } from '../../shared/admin';
@@ -642,6 +644,7 @@ function Users({ me }: { me: Me }) {
           </ul>
         </section>
       )}
+      <PendingAccess me={me} onGranted={reload} />
       <section className="panel admin-table-panel" aria-labelledby="members-heading">
         <h2 id="members-heading">{t('Members')}</h2>
         {!data && !error && <p role="status">{t('Loading…')}</p>}
@@ -812,6 +815,133 @@ function Users({ me }: { me: Me }) {
         </form>
       </section>
     </>
+  );
+}
+
+/**
+ * People who signed in through the sign-in broker but have no workspace yet (ADR-051). An
+ * admin grants staff or finance here; admin itself still goes through a second admin.
+ */
+function PendingAccess({ me, onGranted }: { me: Me; onGranted: () => void }) {
+  const { data, error, setError, reload } = useApi<AdminPendingAccessList>(
+    me,
+    '/admin/pending-access',
+  );
+  const [roles, setRoles] = useState<Record<string, AssignableRole>>({}),
+    [working, setWorking] = useState(false),
+    [notice, setNotice] = useState('');
+  async function grant(userId: string, name: string) {
+    setWorking(true);
+    setNotice('');
+    try {
+      const result = await api<AdminGrantResult>(
+        `/admin/pending-access/${userId}/grant`,
+        me,
+        'POST',
+        { role: roles[userId] ?? 'staff' },
+      );
+      setNotice(
+        (result.status === 'ALREADY_GRANTED'
+          ? t('{name} already had this access.')
+          : t('Access granted to {name}.')
+        ).replace('{name}', name),
+      );
+      reload();
+      onGranted();
+    } catch (e) {
+      setError(e as ApiError);
+    } finally {
+      setWorking(false);
+    }
+  }
+  return (
+    <section className="panel admin-table-panel" aria-labelledby="pending-access-heading">
+      <h2 id="pending-access-heading">{t('Pending access')}</h2>
+      <p className="fineprint">
+        {t(
+          'People who signed in through the sign-in service but have no workspace yet. Grant staff or finance; admin needs a second admin.',
+        )}
+      </p>
+      <ErrorBox error={error} clear={() => setError(null)} />
+      <p className="admin-notice" role="status">
+        {notice}
+      </p>
+      {!data && !error && <p role="status">{t('Loading…')}</p>}
+      {data && !data.signInConfigured && (
+        <p className="muted">{t('Sign-in service is not configured here.')}</p>
+      )}
+      {data && data.signInConfigured && data.items.length === 0 && (
+        <p className="muted">{t('Nobody is waiting for access.')}</p>
+      )}
+      {data && data.items.length > 0 && (
+        <div
+          className="table-scroll"
+          tabIndex={0}
+          role="region"
+          aria-label={t('Pending access table')}
+        >
+          <table className="admin-table">
+            <thead>
+              <tr>
+                <th scope="col">{t('Name')}</th>
+                <th scope="col">{t('First sign-in')}</th>
+                <th scope="col">{t('Last sign-in')}</th>
+                <th scope="col">{t('Role')}</th>
+                <th scope="col">{t('Actions')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.items.map((p) => (
+                <tr key={p.userId}>
+                  <td>{p.name}</td>
+                  <td>
+                    {p.firstSignInAt ? (
+                      <time dateTime={p.firstSignInAt}>{when(p.firstSignInAt)}</time>
+                    ) : (
+                      '—'
+                    )}
+                  </td>
+                  <td>
+                    {p.lastSignInAt ? (
+                      <time dateTime={p.lastSignInAt}>{when(p.lastSignInAt)}</time>
+                    ) : (
+                      '—'
+                    )}
+                  </td>
+                  <td>
+                    <select
+                      aria-label={`${t('Role for')} ${p.name}`}
+                      value={roles[p.userId] ?? 'staff'}
+                      disabled={working}
+                      onChange={(e) =>
+                        setRoles((r) => ({ ...r, [p.userId]: e.target.value as AssignableRole }))
+                      }
+                    >
+                      {assignableRoles.map((r) => (
+                        <option key={r} value={r}>
+                          {roleLabel(r)}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                  <td>
+                    <button
+                      type="button"
+                      className="button primary"
+                      disabled={working}
+                      onClick={() => void grant(p.userId, p.name)}
+                      aria-label={`${t('Grant access to')} ${p.name}`}
+                    >
+                      {t('Grant')}
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   );
 }
 

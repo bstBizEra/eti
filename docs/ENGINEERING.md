@@ -40,6 +40,10 @@ ADR-047, no migration, no flag change. A feature flag only shows a feature; `ser
 
 Evidence: `tests/integrations.test.ts` (defaults, refusals, production smoke environment), `tests/admin.test.ts` (endpoint authorization). Known gap: the `synthetic: true` labels in responses are literal types; they stay correct because live mode cannot start, and must be revisited together with the first live adapter.
 
+### Pending access for broker sign-ins — 5 December 2026
+
+ADR-051, migration 042, no flag change. A person who signs in through the OIDC broker for the first time gets an eTI user and no membership (`NO_MEMBERSHIP`). Operations admins now see them under Admin console → Users → Pending access (`GET /api/v1/admin/pending-access`: display name, first and last sign-in, user id; no subject, token or e-mail) and grant staff or finance (`POST /api/v1/admin/pending-access/:id/grant`), which calls `operations_invite_member` and audits `member.access_granted`. Admin still goes through the four-eyes request. Same gating as the console: `admin.console`, admin role, operations tenant, runtime role with RLS unchanged. Pending means "signed in through the configured `OIDC_ISSUER` and no membership row in any tenant"; a revoked member is restored under Members, not here. Rollback: revert the code; the two new columns and functions are additive and unused by older code. Tests: `tests/pending-access.test.ts` (list, grant, idempotency and concurrency, refusals, role, tenant and flag negatives, runtime-role functions, audit row).
+
 ### Release readiness: production observability — 5 December 2026
 
 ADR-048, no migration, no new dependency, no flag change. Provider-neutral: logs go to stdout as JSON lines and metrics are Prometheus text, so any host log shipper and Prometheus-compatible scraper can use them on day one. Code: `server/observability.ts`; wiring in `server/app.ts`, `server/main.ts`, `server/auth.ts` (role for the access line) and the domain code points. Tests: `tests/observability.test.ts`.
