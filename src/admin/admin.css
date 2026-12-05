@@ -98,3 +98,130 @@
 .admin-console:lang(lo) .admin-table td {
   font-size: 15px;
 }
+/* Rules as configuration (ADR-039). Phone-safe: rows wrap, tables scroll in their region. */
+.rules-placeholder {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  margin: 0 0 var(--space-lg);
+  padding: var(--space-md) var(--space-lg);
+  border: 1px solid var(--status-pending-fg);
+  border-left-width: 4px;
+  border-radius: var(--radius-sm);
+  background: var(--status-pending-bg);
+  color: var(--status-pending-fg);
+  overflow-wrap: anywhere;
+}
+.rules-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-lg);
+}
+.rules-kinds .button,
+.rules-screen .admin-actions .button {
+  white-space: normal;
+  text-align: left;
+}
+.rules-new {
+  margin-bottom: var(--space-md);
+}
+.rules-screen tr[aria-current='true'] td {
+  background: var(--status-info-bg);
+}
+.rules-editor,
+.rules-decision {
+  display: grid;
+  gap: var(--space-md);
+  margin-top: var(--space-lg);
+}
+.rules-group {
+  display: grid;
+  gap: var(--space-md);
+  margin: 0;
+  padding: var(--space-md);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  min-width: 0;
+}
+.rules-group legend {
+  padding: 0 var(--space-xs);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.rules-group > .button,
+.rules-editor > .button {
+  justify-self: start;
+}
+.rules-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: var(--space-md);
+  align-items: end;
+}
+.rules-row > .button {
+  justify-self: start;
+}
+.rules-check {
+  display: flex;
+  gap: var(--space-sm);
+  align-items: center;
+  min-height: var(--control-min);
+}
+.rules-check input {
+  width: 20px;
+  height: 20px;
+}
+.rules-view {
+  display: grid;
+  gap: var(--space-sm);
+  margin: var(--space-lg) 0 0;
+}
+.rules-view > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: var(--space-xs) var(--space-lg);
+  padding-bottom: var(--space-sm);
+  border-bottom: 1px solid var(--line);
+}
+.rules-view dt {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.rules-view dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.rules-copy,
+.rules-preview,
+.rules-json {
+  margin-top: var(--space-lg);
+}
+.rules-json pre {
+  max-width: 100%;
+  overflow: auto;
+  font-size: 13px;
+  padding: var(--space-md);
+  background: var(--status-neutral-bg);
+  border-radius: var(--radius-sm);
+}
+.rules-diff th[scope='row'] {
+  font-size: inherit;
+  color: var(--ink);
+  font-weight: 600;
+}
+.rules-diff .rules-before {
+  background: var(--status-danger-bg);
+  color: var(--status-danger-fg);
+}
+.rules-diff .rules-after {
+  background: var(--status-success-bg);
+  color: var(--status-success-fg);
+}
+.admin-console:lang(lo) .rules-screen {
+  font-size: 15px;
+}
+.rules-screen .admin-table .button {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}

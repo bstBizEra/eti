@@ -1,13 +1,14 @@
 // Admin console v1 for eTravel staff (ADR-033). Loaded lazily, only for admin, staff and
 // finance when `admin.console` is on. Desktop-first; tables scroll inside their own box on
 // narrow screens. Every list is synthetic demonstration data; nothing here is live cover.
-import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
 import {
   AlertTriangle,
   Globe2,
   History,
   LogOut,
   PackageSearch,
+  Scale,
   ShieldCheck,
   UsersRound,
 } from 'lucide-react';
@@ -29,6 +30,11 @@ import {
   type AssignableRole,
 } from '../../shared/admin';
 import './admin.css';
+
+// Rules as configuration (ADR-039): its own lazy chunk, so zod and the editors load only
+// when the Rules screen opens. The flag key matches `rulesFlag` in shared/rules.ts.
+const RulesScreen = lazy(() => import('./RulesScreen').then((m) => ({ default: m.RulesScreen })));
+const rulesOn = (me: Me) => me.flags['rules.config'] === true;
 
 const when = (iso: string) =>
   new Date(iso).toLocaleString('en-GB', {
@@ -73,6 +79,7 @@ export function AdminConsole(props: Props) {
     ...(isAdmin ? [{ id: 'users', name: t('Users and roles'), icon: UsersRound }] : []),
     ...(readsAudit ? [{ id: 'audit', name: t('Console audit'), icon: History }] : []),
     { id: 'products', name: t('Product versions'), icon: PackageSearch },
+    ...(rulesOn(me) ? [{ id: 'rules', name: t('Rules'), icon: Scale }] : []),
   ];
   let screen: ReactNode;
   if (route.startsWith('case/')) screen = <CaseView me={me} id={route.slice(5)} />;
@@ -90,6 +97,12 @@ export function AdminConsole(props: Props) {
       </section>
     );
   else if (route === 'products') screen = <Products />;
+  else if (route === 'rules' && rulesOn(me))
+    screen = (
+      <Suspense fallback={<p role="status">{t('Loading…')}</p>}>
+        <RulesScreen me={me} />
+      </Suspense>
+    );
   else screen = <Exceptions me={me} />;
   return (
     <div className="shell admin-console" lang={lao ? 'lo' : 'en'} data-portal="admin">

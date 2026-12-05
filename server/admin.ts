@@ -235,7 +235,7 @@ export async function consoleAudit(db: PoolClient, input: unknown): Promise<Audi
   values.push(limit + 1);
   const rows = (
     await db.query(
-      `SELECT a.id,a.action,a.created_at AS "createdAt",u.name AS actor,coalesce(t.name,a.case_reference) AS subject,to_char(a.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_at FROM admin_audit_events a JOIN users u ON u.id=a.actor_id LEFT JOIN users t ON t.id=a.target_user_id WHERE ${where} ORDER BY a.created_at DESC,a.id DESC LIMIT $${values.length}`,
+      `SELECT a.id,a.action,a.created_at AS "createdAt",u.name AS actor,coalesce(t.name,a.case_reference,replace(r.kind,'_',' ')||' v'||r.version) AS subject,to_char(a.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_at FROM admin_audit_events a JOIN users u ON u.id=a.actor_id LEFT JOIN users t ON t.id=a.target_user_id LEFT JOIN rule_set_versions r ON r.id=a.rule_version_id WHERE ${where} ORDER BY a.created_at DESC,a.id DESC LIMIT $${values.length}`,
       values,
     )
   ).rows;
