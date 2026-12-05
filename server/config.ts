@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { metricsToken } from './observability.js';
 export type Config = {
   databaseUrl: string;
   key: string;
@@ -10,6 +11,8 @@ export type Config = {
   uploadDir: string;
   /** Synthetic insurer response target in minutes (ADR-034); demonstration only. */
   insurerSlaMinutes: number;
+  /** Bearer token for GET /api/v1/metrics (ADR-048); unset or under 32 characters = off. */
+  metricsToken?: string;
 };
 export function loadConfig(): Config {
   const production = process.env.NODE_ENV === 'production';
@@ -55,6 +58,7 @@ export function loadConfig(): Config {
     port: Number(process.env.PORT ?? 4180),
     uploadDir: process.env.UPLOAD_DIR ?? '.local/objects',
     insurerSlaMinutes: slaMinutes(process.env.INSURER_SLA_MINUTES),
+    metricsToken: metricsToken(process.env.METRICS_TOKEN),
   };
 }
 

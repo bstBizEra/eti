@@ -1,5 +1,6 @@
 import type { PoolClient } from 'pg';
 import type { Context, FeatureFlags } from '../shared/contracts.js';
+import { metrics } from './observability.js';
 
 export type FlagDefinition = { key: string; defaultEnabled: boolean };
 export type FlagRule = {
@@ -43,6 +44,14 @@ export function resolveFlags(
 
 /** Reads flags inside a runtime-role transaction; RLS hides other tenants' rules. */
 export async function loadFlags(db: PoolClient, actor: Pick<Context, 'tenantId' | 'role'>) {
+  try {
+    return await readFlags(db, actor);
+  } catch (error) {
+    metrics.flagErrors.inc();
+    throw error;
+  }
+}
+async function readFlags(db: PoolClient, actor: Pick<Context, 'tenantId' | 'role'>) {
   const flags = (
     await db.query<FlagDefinition>(
       'SELECT key,default_enabled AS "defaultEnabled" FROM feature_flags ORDER BY key',

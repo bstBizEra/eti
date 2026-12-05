@@ -7,6 +7,7 @@ import { fail } from './auth.js';
 import type { Config } from './config.js';
 import type { Database } from './database.js';
 import { encrypt } from './domain.js';
+import { metrics } from './observability.js';
 
 /**
  * Traveller one-time-code sign-in and self-registration (ADR-025).
@@ -185,6 +186,7 @@ export class Otp {
     if (!issued)
       fail(429, 'OTP_RATE_LIMIT', 'Too many codes were requested. Wait 15 minutes and try again.');
     const delivery = await sender.send({ channel, destination, code, expiresAt: issued! });
+    metrics.otpSends.inc({ channel });
     return {
       status: 'CODE_SENT',
       expiresInSeconds: otpPolicy.ttlSeconds,

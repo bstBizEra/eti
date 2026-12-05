@@ -21,7 +21,6 @@ import { NestFactory } from '@nestjs/core';
 import express, { type Request, type Response } from 'express';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
-import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { ZodError, z } from 'zod';
 import { Database } from './database.js';
@@ -243,6 +242,15 @@ import {
   ticketDetail,
 } from './supportDesk.js';
 import { supportDeskFlag } from '../shared/support.js';
+import {
+  buildInfo,
+  errorClass,
+  errorCode,
+  log,
+  metrics,
+  metricsEndpoint,
+  requestObserver,
+} from './observability.js';
 
 @Catch()
 class Errors implements ExceptionFilter {
@@ -283,13 +291,11 @@ class Errors implements ExceptionFilter {
           'The request could not be completed. Retry or contact support with the request ID.',
       },
     });
-    console.error(
-      JSON.stringify({
-        event: 'request.failed',
-        requestId: res.getHeader('x-request-id'),
-        code: code ?? 'UNKNOWN',
-      }),
-    );
+    log('error', 'request.failed', {
+      requestId: res.getHeader('x-request-id'),
+      errorClass: errorClass(error),
+      code: errorCode(error),
+    });
   }
 }
 
@@ -480,6 +486,7 @@ class Api {
   @Post('sos/desk/drills') sosDrill(@Req() req: Request, @Body() body: unknown) {
     return this.sosDesk(req, true, async (db, ctx) => {
       const { id } = await openDrill(db, ctx, this.db.config.key, body);
+      metrics.sosDrills.inc();
       return deskCase(db, this.db.config.key, id);
     });
   }
@@ -650,12 +657,15 @@ class Api {
     const ctx = await this.auth.context(req, true);
     if (ctx.role !== 'customer') fail(403, 'ROLE_DENIED', 'Only a traveller can raise an SOS.');
     const flags = await this.db.tx(ctx, (db) => loadFlags(db, ctx));
-    if (!flags[sosLiveAlertFlag])
+    if (!flags[sosLiveAlertFlag]) {
+      metrics.sosAlerts.inc({ result: 'refused_flag_off' });
       fail(
         403,
         'LIVE_ALERT_OFF',
         'Live SOS alerts are off: no staffed 24/7 desk monitors them. Call emergency services.',
       );
+    }
+    metrics.sosAlerts.inc({ result: 'not_ready' });
     fail(
       501,
       'LIVE_ALERT_NOT_READY',
@@ -934,15 +944,25 @@ class Api {
     return this.db.tx(ctx, (db) => statementDetail(db, ctx, id, 'agency_commission'));
   }
   @Get('health/live') live() {
+    const build = buildInfo();
     return {
       status: 'ok',
       mode: this.db.config.production ? 'live' : 'demonstration',
       noCoverage: true,
+      version: build.version,
+      gitSha: build.gitSha,
     };
   }
-  @Get('health/ready') async ready() {
-    await this.db.tx(undefined, async (db) => db.query('SELECT 1'));
-    return { status: 'ok' };
+  /** Database round trip at the runtime role. A failure answers 503 with no internal detail. */
+  @Get('health/ready') async ready(@Res({ passthrough: true }) res: Response) {
+    try {
+      await this.db.tx(undefined, async (db) => db.query('SELECT 1'));
+      return { status: 'ok' };
+    } catch (error) {
+      log('error', 'health.not_ready', { errorClass: errorClass(error), code: errorCode(error) });
+      res.status(503);
+      return { status: 'unavailable' };
+    }
   }
   @Get('catalogue') catalogue() {
     return {
@@ -1124,9 +1144,11 @@ class Api {
       throw error;
     }
     try {
-      return await this.db.tx(ctx, (db) =>
+      const recorded = await this.db.tx(ctx, (db) =>
         recordUpload(db, ctx, { ...query, mediaType: mediaType!, ...stored }),
       );
+      metrics.uploadsReceived.inc();
+      return recorded;
     } catch (error) {
       // No row, no object: remove the bytes that were stored for this request.
       await objects.delete(stored.key).catch(() => undefined);
@@ -1938,9 +1960,12 @@ export async function createApp(config: Config = loadConfig()) {
       },
     }),
   );
+  // Request id (an incoming x-request-id is kept only when it is a UUID), access line and
+  // HTTP metrics (ADR-048). Logs carry a keyed pseudonym of the user, never the id.
+  const logActor = new Pseudonymiser(config.key, 'etravel-log-actor-v1');
+  app.use(requestObserver((userId) => logActor.actor(userId)));
   const buckets = new Map<string, { count: number; until: number }>();
   app.use((req: Request, res: Response, next: () => void) => {
-    res.setHeader('x-request-id', randomUUID());
     if (req.path.startsWith('/api/')) res.setHeader('Cache-Control', 'no-store');
     const now = Date.now(),
       key = req.ip ?? 'unknown';
@@ -1960,6 +1985,8 @@ export async function createApp(config: Config = loadConfig()) {
     }
     next();
   });
+  // Prometheus text at GET /api/v1/metrics; 404 unless METRICS_TOKEN is configured.
+  app.use(metricsEndpoint(config.metricsToken, database.pool));
   app.use(cookieParser());
   app.use(express.json({ limit: '1mb' }));
   // Nest wraps body-parser errors in HttpExceptions before filters run, so answer them here.
