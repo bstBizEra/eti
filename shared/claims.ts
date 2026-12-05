@@ -126,13 +126,19 @@ export type ClaimSummary = {
   claimTypeLabel: string;
   insuredLabel: string;
   incidentDate: string;
-  amountClaimed: number;
+  /**
+   * Null for the traveller on a hospital-billed claim: like the GOP itself (ADR-042), billed
+   * amounts are not shown to the traveller until the owner decides otherwise.
+   */
+  amountClaimed: number | null;
   currency: string;
   requestStatus: ClaimRequestStatus;
   decisionStatus: ClaimDecisionStatus;
   moneyStatus: ClaimMoneyStatus;
   medical: boolean;
   source: ClaimSource;
+  /** The guarantee of payment of a hospital-billed claim; for the insurer only, else null. */
+  gopReference: string | null;
   appealOpen: boolean;
   updatedAt: string;
 };
@@ -162,6 +168,37 @@ export type ClaimDetail = ClaimSummary & {
 export type InsurerClaimQueue = {
   items: ClaimSummary[];
   viewer: { medicalReviewer: boolean };
+  synthetic: true;
+};
+
+/**
+ * Hospital-billed claims (migration 040): the GOP invoice satisfies the one required
+ * document, and the (synthetic) payee is the hospital. The insert policy checks both values.
+ */
+export const gopInvoiceDocument = 'Hospital invoice (guarantee of payment)';
+export const hospitalPayoutBank = 'Paid to the hospital (synthetic)';
+export const hospitalPayoutLast4 = '0000';
+
+/** What the hospital sees of the claim billed on its own GOP: status and decision only. */
+export type GopBilledClaim = {
+  reference: string;
+  requestStatus: ClaimRequestStatus;
+  decisionStatus: ClaimDecisionStatus;
+  moneyStatus: ClaimMoneyStatus;
+  amountClaimed: number;
+  approvedAmount: number | null;
+  currency: string;
+  createdAt: string;
+  updatedAt: string;
+};
+export type GopClaimView = {
+  claim: GopBilledClaim | null;
+  /** The GOP can be billed now: approved or partly approved, invoice uploaded, no claim yet. */
+  canBill: boolean;
+  /** The approved limit (USD minor units) when the GOP can be billed. */
+  maxAmountMinor: number | null;
+  /** Suggested amount: the lower of the invoice and the approved limit. */
+  suggestedAmountMinor: number | null;
   synthetic: true;
 };
 

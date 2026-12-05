@@ -2278,6 +2278,21 @@ export const LO: Record<string, string> = {
   '{hours} h target · synthetic default rule': 'ເປົ້າໝາຍ {hours} ຊມ · ກົດຕັ້ງຕົ້ນສົມມຸດ',
   '{open} awaiting a decision · {overdue} overdue': '{open} ລໍຖ້າການຕັດສິນ · {overdue} ເກີນກຳນົດ',
   '{time} left to decide': 'ເຫຼືອ {time} ເພື່ອຕັດສິນ',
+  // Phase 3 GOP-claims link (migration 040, ADR-041/ADR-042). DRAFT Lao, pending review by a
+  // Lao speaker.
+  'Billed by hospital': 'ໂຮງໝໍເກັບເງິນໂດຍກົງ',
+  'The hospital billed your insurer directly on its guarantee of payment.':
+    'ໂຮງໝໍໄດ້ເກັບເງິນຈາກບໍລິສັດປະກັນໄພຂອງທ່ານໂດຍກົງ ຕາມການຄ້ຳປະກັນການຈ່າຍເງິນ.',
+  'Hospital invoice (guarantee of payment)': 'ໃບແຈ້ງໜີ້ໂຮງໝໍ (ການຄ້ຳປະກັນການຈ່າຍເງິນ)',
+  'Paid to the hospital (synthetic)': 'ຈ່າຍໃຫ້ໂຮງໝໍ (ສົມມຸດ)',
+  Source: 'ແຫຼ່ງທີ່ມາ',
+  'Filed by traveller': 'ຍື່ນໂດຍນັກທ່ອງທ່ຽວ',
+  'Claim billed on this guarantee': 'ການຮຽກຮ້ອງທີ່ເກັບເງິນຕາມການຄ້ຳປະກັນນີ້',
+  'The insurer reviews it as a medical claim for the insured traveller on this guarantee. Synthetic: nothing is paid to the hospital.':
+    'ບໍລິສັດປະກັນໄພຈະພິຈາລະນາເປັນການຮຽກຮ້ອງທາງການແພດ ສຳລັບນັກທ່ອງທ່ຽວທີ່ມີປະກັນໃນການຄ້ຳປະກັນນີ້. ສົມມຸດ: ບໍ່ມີການຈ່າຍເງິນໃຫ້ໂຮງໝໍ.',
+  'Amount to bill (USD)': 'ຈຳນວນເງິນທີ່ຈະເກັບ (USD)',
+  'At most the approved limit': 'ບໍ່ເກີນວົງເງິນທີ່ອະນຸມັດ',
+  'Bill this guarantee as a claim': 'ເກັບເງິນການຄ້ຳປະກັນນີ້ເປັນການຮຽກຮ້ອງ',
   // Phase 3 step 7 support (ADR-045): DRAFT Lao, pending review by a Lao speaker.
   'A claim appeal is open with the insurer; it is the formal path.':
     'ການອຸທອນການເຄມຢູ່ກັບບໍລິສັດປະກັນໄພ; ນີ້ແມ່ນຊ່ອງທາງທາງການ.',

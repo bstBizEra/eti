@@ -121,13 +121,16 @@ export function InsurerClaims({ me }: { me: Me }) {
                           <Stethoscope size={14} aria-hidden="true" /> {t('Medical')}
                         </span>
                       )}
+                      {c.source === 'hospital_billed' && (
+                        <span className="claim-chip">{t('Billed by hospital')}</span>
+                      )}
                       {c.appealOpen && c.decisionStatus === 'pending' && (
                         <span className="claim-chip warning">{t('Appeal')}</span>
                       )}
                     </span>
                     <span className="insurer-row-meta">
                       {t(c.claimTypeLabel)} · {c.caseReference} · {c.insuredLabel} ·{' '}
-                      {money(c.amountClaimed, c.currency)}
+                      {money(c.amountClaimed ?? 0, c.currency)}
                     </span>
                     <ClaimTracks claim={c} />
                   </button>
@@ -225,6 +228,12 @@ function InsurerClaimDetail({
       <p className="claim-meta">
         {t(claim.claimTypeLabel)} · {claim.caseReference} · {t('Insured')} {claim.insuredLabel}
       </p>
+      <p className="claim-meta">
+        {t('Source')}:{' '}
+        {claim.source === 'hospital_billed'
+          ? `${t('Billed by hospital')}${claim.gopReference ? ` · ${claim.gopReference}` : ''}`
+          : t('Filed by traveller')}
+      </p>
       <ClaimTracks claim={claim} />
       {done && (
         <p className="claim-status" role="status">
@@ -238,7 +247,7 @@ function InsurerClaimDetail({
           {date(claim.incidentDate)} · {claim.incidentPlace}
         </dd>
         <dt>{t('Amount claimed')}</dt>
-        <dd>{money(claim.amountClaimed, claim.currency)}</dd>
+        <dd>{money(claim.amountClaimed ?? 0, claim.currency)}</dd>
         <dt>{t('Payout account (synthetic)')}</dt>
         <dd>
           {claim.payoutBank} ···· {claim.payoutLast4}
@@ -379,7 +388,7 @@ function InsurerClaimDetail({
           </button>
         </form>
       )}
-      {awaiting && !claim.appealOpen && (
+      {awaiting && !claim.appealOpen && claim.source !== 'hospital_billed' && (
         <div className="claim-ask">
           <Field label={t('Ask the traveller for information')}>
             <textarea rows={2} value={message} onChange={(e) => setMessage(e.target.value)} />

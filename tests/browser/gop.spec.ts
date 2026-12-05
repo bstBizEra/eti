@@ -213,6 +213,48 @@ test('hospital requests, insurer decides with a timer, traveller sees status onl
     await decided.getByRole('button', { name: 'Send invoice' }).click();
     await expect(decided.locator('.gop-tracks').getByText('Invoice sent')).toBeVisible();
     expect(await axe(hospital)).toEqual([]);
+
+    // With `claims` on too (migration 040): bill the guarantee as a claim, at most the limit.
+    await withTenantFlag('claims', hospitalTenant, () =>
+      withTenantFlag('claims', insurerBTenant, () =>
+        withTenantFlag('claims', travellerTenant, async () => {
+          await hospital.reload();
+          const card = hospital.locator('.gop-card').first();
+          const panel = card.locator('section', {
+            has: hospital.getByRole('heading', { name: 'Claim billed on this guarantee' }),
+          });
+          await expect(panel.getByLabel('Amount to bill (USD)')).toHaveValue('1000.00');
+          await panel.getByRole('button', { name: 'Bill this guarantee as a claim' }).click();
+          await expect(panel.getByText(/^CLM-[0-9A-F]{8} · \$1,000\.00$/)).toBeVisible();
+          const reference = (await panel.getByText(/^CLM-/).innerText()).slice(0, 12);
+          await expect(panel.getByText('Awaiting decision')).toBeVisible();
+          expect(await axe(hospital)).toEqual([]);
+          expect(await fitsWidth(hospital)).toBe(true);
+          await panel.screenshot({ path: info.outputPath('gop-claim-hospital-phone.png') });
+
+          // Traveller: on the claims list, marked as billed by the hospital, no amounts.
+          await traveller.goto('/app#claims');
+          await traveller.reload(); // a hash change alone keeps the flags loaded before
+          const row = traveller.locator('.claim-row', { hasText: reference });
+          await expect(row.getByText('Billed by hospital')).toBeVisible();
+          await expect(row).toBeVisible();
+          expect(await row.innerText()).not.toContain('$');
+          expect(await axe(traveller)).toEqual([]);
+          expect(await fitsWidth(traveller)).toBe(true);
+          await traveller.screenshot({
+            path: info.outputPath('gop-claim-traveller-phone.png'),
+            fullPage: true,
+          });
+
+          // Insurer B: the claims queue shows the source.
+          await insurer.reload();
+          await insurer.getByRole('button', { name: 'Claims', exact: true }).click();
+          await expect(
+            insurer.locator('.insurer-row', { hasText: reference }).getByText('Billed by hospital'),
+          ).toBeVisible();
+        }),
+      ),
+    );
     for (const page of [hospital, insurer, traveller]) await page.context().close();
   });
 });
