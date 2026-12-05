@@ -302,6 +302,26 @@ try {
         "INSERT INTO rule_set_versions(id,tenant_id,kind,version,body,note,created_by) VALUES($1,'00000000-0000-4000-8000-000000002900',$2,1,$3,'Seeded synthetic placeholder draft','00000000-0000-4000-8000-000000002902') ON CONFLICT DO NOTHING",
         [randomUUID(), kind, JSON.stringify(syntheticRuleDefaults[kind])],
       );
+    // Claims (ADR-041): two medical reviewers in Demo Insurer A. Insurer A's existing member
+    // stays a claims handler (no medical capability); two reviewers allow an appeal to be
+    // decided by a different reviewer.
+    for (const [user, display] of [
+      ['00000000-0000-4000-8000-000000003502', 'Pim · Insurer A medical reviewer'],
+      ['00000000-0000-4000-8000-000000003503', 'Seng · Insurer A second medical reviewer'],
+    ]) {
+      await client.query(
+        "INSERT INTO users(id,issuer,subject,name) VALUES($1,'local-development',$2,$3) ON CONFLICT DO NOTHING",
+        [user, user, display],
+      );
+      await client.query(
+        "INSERT INTO memberships(user_id,tenant_id,role) VALUES($1,'00000000-0000-4000-8000-000000000201','insurer') ON CONFLICT DO NOTHING",
+        [user],
+      );
+      await client.query(
+        "INSERT INTO claim_medical_reviewers(insurer_tenant_id,user_id) VALUES('00000000-0000-4000-8000-000000000201',$1) ON CONFLICT DO NOTHING",
+        [user],
+      );
+    }
     // Hospital finder sample rows (ADR-029). Clearly synthetic: invented names marked
     // "(sample)", phone numbers with the unassigned 00 area code, rough positions near
     // province centres. They are not real facility, opening-hours or network claims.

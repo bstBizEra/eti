@@ -1,5 +1,22 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { AlertTriangle, ArrowLeft, Clock, Hospital, ListChecks, Stethoscope } from 'lucide-react';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  ClipboardPlus,
+  Clock,
+  Hospital,
+  ListChecks,
+  Stethoscope,
+} from 'lucide-react';
 import type {
   InsurerDecision,
   InsurerNetwork,
@@ -11,7 +28,13 @@ import type {
 import { PageHeading, Badge, Field, ErrorBox, useLanguage } from './components';
 import { api, ApiError, money, type Me } from './lib';
 import { t } from './i18n';
+import { isEnabled } from './flags';
 import './insurer.css';
+
+// Claims (ADR-041): a separate lazy chunk, loaded only when its tab opens.
+const InsurerClaims = lazy(() =>
+  import('./InsurerClaims').then((m) => ({ default: m.InsurerClaims })),
+);
 
 /** The read-only pre-review list: the insurer screen while `insurer.workspace` is off. */
 export function InsurerWorkspace({ tasks }: { tasks: InsurerTask[] }) {
@@ -174,35 +197,64 @@ function SlaLine({ sla, slaMinutes }: { sla: Sla; slaMinutes: number }) {
 }
 
 export function InsurerDesk({ me }: { me: Me }) {
-  const [view, setView] = useState<'queue' | 'network'>('queue');
+  // `insurer.workspace` opens the queue and network; `claims` opens the claims tab (ADR-041).
+  const workspace = isEnabled(me, 'insurer.workspace');
+  const claims = isEnabled(me, 'claims');
+  const [view, setView] = useState<'queue' | 'network' | 'claims'>(workspace ? 'queue' : 'claims');
+  const tabs = [
+    ...(workspace
+      ? [
+          { id: 'queue' as const, label: t('Work queue'), icon: ListChecks },
+          { id: 'network' as const, label: t('Hospital network'), icon: Hospital },
+        ]
+      : []),
+    ...(claims ? [{ id: 'claims' as const, label: t('Claims'), icon: ClipboardPlus }] : []),
+  ];
   return (
     <div className="insurer-desk">
       <PageHeading
         eyebrow={t('INSURER WORKSPACE · DEMONSTRATION')}
-        title={t('Insurer work queue')}
-        subtitle={t(
-          'Synthetic bind and endorsement requests for this insurer. Decisions here are demonstrations: they bind no cover and issue no policy.',
-        )}
+        title={view === 'claims' ? t('Claims') : t('Insurer work queue')}
+        subtitle={
+          view === 'claims'
+            ? t(
+                'Synthetic claims for this insurer. Decisions and payouts here are demonstrations: no claim is paid and no cover is confirmed.',
+              )
+            : t(
+                'Synthetic bind and endorsement requests for this insurer. Decisions here are demonstrations: they bind no cover and issue no policy.',
+              )
+        }
       />
-      <div className="insurer-tabs" role="group" aria-label={t('Insurer workspace sections')}>
-        <button
-          type="button"
-          className={view === 'queue' ? 'active' : ''}
-          aria-pressed={view === 'queue'}
-          onClick={() => setView('queue')}
+      {tabs.length > 1 && (
+        <div className="insurer-tabs" role="group" aria-label={t('Insurer workspace sections')}>
+          {tabs.map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              type="button"
+              className={view === id ? 'active' : ''}
+              aria-pressed={view === id}
+              onClick={() => setView(id)}
+            >
+              <Icon size={18} aria-hidden="true" /> {label}
+            </button>
+          ))}
+        </div>
+      )}
+      {view === 'queue' ? (
+        <Queue me={me} />
+      ) : view === 'network' ? (
+        <Network me={me} />
+      ) : (
+        <Suspense
+          fallback={
+            <div className="panel loading" role="status">
+              {t('Loading…')}
+            </div>
+          }
         >
-          <ListChecks size={18} aria-hidden="true" /> {t('Work queue')}
-        </button>
-        <button
-          type="button"
-          className={view === 'network' ? 'active' : ''}
-          aria-pressed={view === 'network'}
-          onClick={() => setView('network')}
-        >
-          <Hospital size={18} aria-hidden="true" /> {t('Hospital network')}
-        </button>
-      </div>
-      {view === 'queue' ? <Queue me={me} /> : <Network me={me} />}
+          <InsurerClaims me={me} />
+        </Suspense>
+      )}
     </div>
   );
 }
