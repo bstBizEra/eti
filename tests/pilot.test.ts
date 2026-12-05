@@ -20,6 +20,7 @@ import {
   summary,
 } from '../scripts/pilot.js';
 import { eventForRoute, viewportClass } from '../src/pilot.js';
+import { metManifest, withTestFlags } from './fixtures/release.js';
 import { installabilityFailures, pages, slow3g } from '../scripts/lighthouse.js';
 
 const origin = 'http://127.0.0.1:5180';
@@ -261,30 +262,52 @@ const t2 = '00000000-0000-4000-8000-000000000101';
 const refusal = (fn: () => unknown, message: RegExp) =>
   assert.throws(fn, (e: unknown) => e instanceof PilotRefused && message.test(e.message));
 
+// The repository manifest keeps every gate open (ADR-046); these tests use a copy with gates met.
+const met = metManifest();
+
 test('pilot CLI: dry run by default, explicit apply, unknown flags and bad ids refused', () => {
-  const dry = parseArgs(['enable', '--flags', 'traveller.app', '--tenants', `${t1},${t2},${t1}`]);
+  const dry = parseArgs(
+    ['enable', '--flags', 'traveller.app', '--tenants', `${t1},${t2},${t1}`],
+    {},
+    met,
+  );
   assert.equal(dry.apply, false);
   assert.deepEqual(dry.tenants, [t1, t2], 'duplicates collapse');
   assert.equal(dry.max, defaultMaxTenants);
   assert.equal(
-    parseArgs(['enable', '--flags=traveller.app', `--tenants=${t1}`, '--apply']).apply,
+    parseArgs(
+      [
+        'enable',
+        '--flags=traveller.app',
+        `--tenants=${t1}`,
+        '--operator=ops.test',
+        '--reason=Pilot cohort test',
+        '--apply',
+      ],
+      {},
+      met,
+    ).apply,
     true,
   );
-  assert.deepEqual(pilotFlags, ['traveller.app', 'pilot.analytics']);
+  // The allow-list is the flags of the manifest rings (release/rings.json).
+  assert.ok(pilotFlags.includes('traveller.app') && pilotFlags.includes('pilot.analytics'));
+  assert.ok(pilotFlags.includes('traveller.signin'));
+  for (const outside of ['ui.portal-accent-band', 'traveller.public-verify'])
+    refusal(
+      () => parseArgs(['enable', '--flags', outside, '--tenants', t1], {}, met),
+      /Unknown pilot flag/,
+    );
+  // ui.notifications is in the role-scoped staff ring: a tenant cohort alone is refused.
   refusal(
-    () => parseArgs(['enable', '--flags', 'traveller.signin', '--tenants', t1]),
-    /Unknown pilot flag/,
+    () => parseArgs(['enable', '--flags', 'ui.notifications', '--tenants', t1], {}, met),
+    /role-scoped: name --roles/,
   );
   refusal(
-    () => parseArgs(['enable', '--flags', 'ui.notifications', '--tenants', t1]),
-    /Unknown pilot flag/,
-  );
-  refusal(
-    () => parseArgs(['enable', '--flags', 'traveller.app', '--tenants', 'everyone']),
+    () => parseArgs(['enable', '--flags', 'traveller.app', '--tenants', 'everyone'], {}, met),
     /Not a tenant id/,
   );
-  refusal(() => parseArgs(['enable', '--flags', 'traveller.app']), /Name the cohort/);
-  refusal(() => parseArgs(['enable', '--tenants', t1]), /at least one flag/);
+  refusal(() => parseArgs(['enable', '--flags', 'traveller.app'], {}, met), /Name the cohort/);
+  refusal(() => parseArgs(['enable', '--tenants', t1], {}, met), /at least one flag/);
   refusal(
     () =>
       parseArgs(['enable', '--flags', 'traveller.app', '--tenants', t1, '--apply', '--dry-run']),
@@ -295,19 +318,16 @@ test('pilot CLI: dry run by default, explicit apply, unknown flags and bad ids r
     /Unknown option/,
   );
   refusal(() => parseArgs(['wipe']), /Usage/);
-  // Later steps extend the allow-list in one place.
+  // Ring flags beyond the original two are accepted once their gates are met.
   assert.deepEqual(
-    parseArgs(['enable', '--flags', 'traveller.signin', '--tenants', t1], {}, [
-      ...pilotFlags,
-      'traveller.signin',
-    ]).flags,
+    parseArgs(['enable', '--flags', 'traveller.signin', '--tenants', t1], {}, met).flags,
     ['traveller.signin'],
   );
   // A tenants file allows comments and blank lines.
   const fromFile = parseArgs(
     ['disable', '--flags', 'traveller.app', '--tenants-file', 'cohort.txt'],
     {},
-    pilotFlags,
+    undefined,
     () => `# pilot cohort\n${t1}  # Dao\n\n${t2.toUpperCase()}\n`,
   );
   assert.deepEqual(fromFile.tenants, [t1, t2]);
@@ -319,12 +339,15 @@ test('pilot CLI: cohort cap and production guard', () => {
     (_, i) => `00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`,
   );
   refusal(
-    () => parseArgs(['enable', '--flags', 'traveller.app', '--tenants', many.join(',')]),
+    () => parseArgs(['enable', '--flags', 'traveller.app', '--tenants', many.join(',')], {}, met),
     /exceed the cohort cap of 60/,
   );
   assert.equal(
-    parseArgs(['enable', '--flags', 'traveller.app', '--tenants', many.join(','), '--max', '61'])
-      .max,
+    parseArgs(
+      ['enable', '--flags', 'traveller.app', '--tenants', many.join(','), '--max', '61'],
+      {},
+      met,
+    ).max,
     61,
   );
   refusal(
@@ -357,9 +380,14 @@ test('pilot CLI: cohort cap and production guard', () => {
     /production/,
   );
   assert.equal(
-    parseArgs([...args, '--i-understand-production', '--environment', 'pilot-vte'], prod)
+    parseArgs([...args, '--i-understand-production', '--environment', 'pilot-vte'], prod, met)
       .tenants[0],
     t1,
+  );
+  // With every guard passed, the repository manifest's open gates still refuse the enable.
+  refusal(
+    () => parseArgs([...args, '--i-understand-production', '--environment', 'pilot-vte'], prod),
+    /Release gate\(s\) not met/,
   );
 });
 
@@ -406,7 +434,7 @@ test('pilot CLI: production refusal happens before any database connection', asy
 
 test('pilot CLI: idempotent tenant-scoped writes, dry run writes nothing, cap counts the cohort', async () => {
   const flag = `test.pilot-${randomUUID().slice(0, 8)}`;
-  const allowed = [flag];
+  const allowed = withTestFlags(2, [flag, 'test.absent']);
   const tenants = [randomUUID(), randomUUID(), randomUUID()];
   await db.pool.query("INSERT INTO feature_flags(key,description) VALUES($1,'pilot CLI test')", [
     flag,
@@ -440,13 +468,13 @@ test('pilot CLI: idempotent tenant-scoped writes, dry run writes nothing, cap co
         list.join(','),
         '--max',
         String(max),
-        ...(apply ? ['--apply'] : []),
+        ...(apply ? ['--operator', 'ops.test', '--reason', 'pilot CLI test', '--apply'] : []),
       ],
       {},
       allowed,
     );
   try {
-    const dry = await runPilot(client, opts('enable', tenants.slice(0, 2), false), allowed);
+    const dry = await runPilot(client, opts('enable', tenants.slice(0, 2), false));
     assert.equal(dry.written, 0);
     assert.deepEqual(
       dry.plan.rows.map((r) => r.action),
@@ -455,7 +483,7 @@ test('pilot CLI: idempotent tenant-scoped writes, dry run writes nothing, cap co
     assert.match(summary(opts('enable', tenants.slice(0, 2), false), dry.plan, 0), /DRY RUN/);
     assert.equal((await rules()).length, 0, 'a dry run writes nothing');
 
-    const applied = await runPilot(client, opts('enable', tenants.slice(0, 2), true), allowed);
+    const applied = await runPilot(client, opts('enable', tenants.slice(0, 2), true));
     assert.equal(applied.written, 2);
     const first = await rules();
     assert.deepEqual(
@@ -470,7 +498,7 @@ test('pilot CLI: idempotent tenant-scoped writes, dry run writes nothing, cap co
       'only tenant-scoped rules',
     );
 
-    const again = await runPilot(client, opts('enable', tenants.slice(0, 2), true), allowed);
+    const again = await runPilot(client, opts('enable', tenants.slice(0, 2), true));
     assert.equal(again.written, 0);
     assert.deepEqual(
       again.plan.rows.map((r) => r.action),
@@ -483,33 +511,23 @@ test('pilot CLI: idempotent tenant-scoped writes, dry run writes nothing, cap co
 
     // Two already on + one more would be three: over a cap of two.
     await assert.rejects(
-      runPilot(client, opts('enable', [tenants[2]], true, 2), allowed),
+      runPilot(client, opts('enable', [tenants[2]], true, 2)),
       /over the cap of 2/,
     );
     assert.equal((await rules()).length, 2, 'a refused run writes nothing');
 
-    const off = await runPilot(client, opts('disable', [tenants[0]], true), allowed);
+    const off = await runPilot(client, opts('disable', [tenants[0]], true));
     assert.equal(off.written, 1);
     assert.deepEqual(off.plan.cohortAfter, { [flag]: 1 });
     assert.deepEqual((await rules()).map((r) => r.enabled).sort(), [false, true]);
-    const status = await runPilot(
-      client,
-      parseArgs(['status', '--flags', flag], {}, allowed),
-      allowed,
-    );
+    const status = await runPilot(client, parseArgs(['status', '--flags', flag], {}, allowed));
     assert.equal(status.plan.status?.length, 2);
 
-    await assert.rejects(
-      runPilot(client, opts('enable', [randomUUID()], true), allowed),
-      /Unknown tenant/,
-    );
+    await assert.rejects(runPilot(client, opts('enable', [randomUUID()], true)), /Unknown tenant/);
     await assert.rejects(
       runPilot(
         client,
-        parseArgs(['enable', '--flags', 'test.absent', '--tenants', tenants[0]], {}, [
-          'test.absent',
-        ]),
-        ['test.absent'],
+        parseArgs(['enable', '--flags', 'test.absent', '--tenants', tenants[0]], {}, allowed),
       ),
       /not defined in this database/,
     );

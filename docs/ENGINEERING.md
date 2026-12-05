@@ -4,6 +4,21 @@ Standalone responsive web is the confirmed first channel. React + TypeScript, Ne
 
 ## Execution
 
+### Release rollout: rings, gates and audited switches — 5 December 2026
+
+ADR-046, migration 041. The ring manifest `release/rings.json` (schema `shared/release.ts`) lists rings 0-5, their flags, scope (ring 1 by role: `staff`, `admin`, `finance`; rings 2-5 by tenant cohort) and gate items. Every gate starts `open`; nothing is switched on by this change and no flag default or rule changed. `npm run release` and `npm run pilot` run the same script (`scripts/pilot.ts`).
+
+```sh
+npm run release -- status --ring 2                                      # gates, rules, last 20 changes
+npm run release -- enable --ring 2 --tenants-file cohort.txt            # dry run (default)
+npm run release -- enable --ring 1 --roles staff,admin --operator <name> --reason "<why, 10-500 chars>" --apply
+npm run release -- disable --ring 5 --all --operator <name> --reason "<why>" --apply   # kill switch
+```
+
+**Gates.** An enable is refused unless every gate of the flag's ring and of all lower rings is met with evidence; `sos.live_alert` also needs the ring-5 `live-drill` gate. Disable is never gated. **To mark a gate met:** open a pull request that edits only that gate in `release/rings.json`, setting `"status": "met"` and `"evidence"` to a link (CI run, evidence file under `docs/evidence/`, signed decision) and, if the gate list or ring changes, bumping `version`; the gate owner or product owner approves the PR. Never mark a gate met without evidence, and run the CLI only from a checkout of reviewed `main`.
+
+**Audit.** With `--apply`, `--operator` and `--reason` are required, and every rule written inserts a `feature_flag_changes` row (before/after, ring, manifest version, operator, reason, environment, run id) in the same transaction. Unchanged rules, dry runs and refusals write nothing. The table is append-only (no UPDATE, DELETE or TRUNCATE) and invisible to the runtime role. Rules changed by hand in SQL bypass gates and audit: do not.
+
 ### Release readiness: visible is not live — 5 December 2026
 
 ADR-047, no migration, no flag change. A feature flag only shows a feature; `server/integrations.ts` decides whether an external integration is `synthetic`, `off` or `live`. Live needs `ETRAVEL_LIVE_INTEGRATIONS=<name>` plus `<NAME>_CONTRACT_REF` (signed contract) and a live adapter in code; none exists, so `loadConfig` refuses every live request at startup. Operations read the modes at `GET /api/v1/admin/integrations` (admin console roles, operations tenant; contract references shown only as present/absent).
@@ -38,19 +53,19 @@ Known gaps: passport expiry is declared, not checked (not stored); the insurance
 
 Cross-cutting pilot tooling (ADR-032) on top of the traveller shell (ADR-024). The feature steps (sign-in, family, payment, wallet, hospitals, SOS, help) land in their own pull requests; this section is the runbook they plug into. Everything in the pilot is synthetic: demonstration accounts, demo quotes and `payment_succeeded_demo`, simulated insurer bind, no real coverage, no real payment and no monitored emergency service. Use ICAO specimen or obviously synthetic identity values only.
 
-**Flags (all default off, ADR-021).** `traveller.app` (shell, migration 018) and `pilot.analytics` (funnel events, migration 026). Later Phase 1 steps add their own flags (for example `traveller.signin`) and append them to `pilotFlags` in `scripts/pilot.ts`; the CLI refuses any flag not on that list.
+**Flags (all default off, ADR-021).** `traveller.app` (shell, migration 018) and `pilot.analytics` (funnel events, migration 026). Since ADR-046 the allowed flags are those of the ring manifest `release/rings.json` (ring 2 holds the traveller pilot flags), and an enable is refused until the ring gates are met; see "Release rollout" above.
 
 **Cohort setup.** Put the pilot tenant ids in a file, one per line (`#` comments allowed), then:
 
 ```sh
 npm run pilot -- enable --flags traveller.app,pilot.analytics --tenants-file cohort.txt   # dry run: prints the plan
-npm run pilot -- enable --flags traveller.app,pilot.analytics --tenants-file cohort.txt --apply
+npm run pilot -- enable --flags traveller.app,pilot.analytics --tenants-file cohort.txt --operator <name> --reason "<why>" --apply
 npm run pilot -- status --flags traveller.app,pilot.analytics
 ```
 
 The CLI uses `DATABASE_URL` (the migration/operations identity; the runtime role cannot write rules). It writes only tenant-scoped rules (never a role-wide or global rule), refuses unknown flags and tenant ids, refuses an enable that would leave more than `--max` tenants (default 60, hard ceiling 500) in a flag's cohort, and leaves rules already in the wanted state untouched, so re-running is safe. Dry run is the default; only `--apply` writes, inside one transaction under an advisory lock. With `NODE_ENV=production` it refuses unless `--i-understand-production` is given and `--environment <name>` equals that deployment's `ETRAVEL_ENVIRONMENT`. Flag changes have no in-app audit trail yet (ADR-021): keep the printed summary with the change ticket.
 
-**Rollback.** `npm run pilot -- disable --flags traveller.app,pilot.analytics --tenants-file cohort.txt --apply` writes explicit `enabled=false` tenant rules (never capped), so the cohort is back on the travel desk at their next `/me` load and stops sending events. No deploy or data change is needed; events already stored stay until purged.
+**Rollback.** `npm run pilot -- disable --flags traveller.app,pilot.analytics --tenants-file cohort.txt --operator <name> --reason "<why>" --apply` writes explicit `enabled=false` tenant rules (never capped), so the cohort is back on the travel desk at their next `/me` load and stops sending events. No deploy or data change is needed; events already stored stay until purged.
 
 **Funnel analytics.** Screens call `track(event, props)` from `src/pilot.ts`; it does nothing unless `pilot.analytics` is on for the actor. The traveller shell already emits `app_opened` (once per page load), `trip_started` (insurance form `#new`), `sos_opened`, `hospital_list_opened` and `wallet_opened` / `wallet_opened_offline` from route changes in `src/App.tsx` (`eventForRoute`), so a feature that adds its route gets its event; `quote_viewed`, `payment_started`, `payment_succeeded_demo` and `help_opened` are allow-listed for the feature PRs to call. Events batch in memory (≤ 20, flushed after 4 s, when full, or with `sendBeacon` when the page is hidden) and are dropped on failure; nothing is stored on the phone. `POST /api/v1/events` answers 204 and stores nothing while the flag is off; otherwise 400 for an unknown event, an unknown property or a value outside its enum or range (properties are only `lang`, `online`, `standalone`, `viewport`, `tab`, `travellers` 1–50 and `elapsed_s` 0–86400: no free text, names, document or phone numbers, coordinates), 429 past 60 events per actor per minute (per API process), and an INSERT-only row in `pilot_events` with the tenant id and an HMAC-SHA256 pseudonym of the user id (key derived by HKDF from `DATA_ENCRYPTION_KEY`, label `etravel-pilot-analytics-v1`). RLS: insert only in the selected tenant where the actor is an active member; the runtime role has no SELECT, UPDATE or DELETE. A beacon may carry the CSRF token and tenant in the body; they are checked like the headers.
 
