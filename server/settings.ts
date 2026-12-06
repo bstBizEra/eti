@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import type { Context, FeatureFlags } from '../shared/contracts.js';
@@ -10,7 +10,11 @@ import {
   secretChangesSchema,
   settingDefaults,
   settingSecretNames,
+  logoMaxBytes,
+  type InsurerPartners,
+  type InsurerPortalList,
   type LiveSettingSection,
+  type SettingAsset,
   type PublicContacts,
   type SecretStatus,
   type SettingDiff,
@@ -22,6 +26,7 @@ import { revealMinutes, stuckAfterHours } from '../shared/admin.js';
 import { claimLinkHours, savedPeopleLimit, uploadMaxBytes } from '../shared/contracts.js';
 import { fail } from './auth.js';
 import { encrypt } from './domain.js';
+import { brokerIssuer } from './admin.js';
 
 // Admin Settings (ADR-060, migration 049). Every function runs in a runtime-role transaction
 // for the actor. RLS and the setting_versions trigger repeat the role, tenant, author and
@@ -72,7 +77,13 @@ const shape = (r: Record<string, unknown>, secrets: SecretStatus[] = []): Settin
     retiredAt: iso(r.retiredAt as Date | null),
   }) as SettingVersion;
 
-async function audit(db: PoolClient, ctx: Context, action: string, id: string, reason?: string) {
+async function audit(
+  db: PoolClient,
+  ctx: Context,
+  action: string,
+  id: string | null,
+  reason?: string,
+) {
   await db.query(
     'INSERT INTO admin_audit_events(id,tenant_id,actor_id,action,setting_version_id,reason) VALUES($1,$2,$3,$4,$5,$6)',
     [randomUUID(), ctx.tenantId, ctx.userId, `settings.${action}`, id, reason ?? null],
@@ -186,6 +197,7 @@ export async function editSettingDraft(
   if (current.revision !== expectedRevision)
     fail(409, 'STALE_REVISION', 'This draft changed since you opened it. Reload and try again.');
   const parsed = parseSettingBody(current.section, body);
+  await checkReferences(db, current.section, parsed);
   await db.query('UPDATE setting_versions SET body=$2,note=$3 WHERE id=$1', [
     id,
     JSON.stringify(parsed),
@@ -212,7 +224,7 @@ export async function submitSettingDraft(db: PoolClient, ctx: Context, id: strin
   const current = await version(db, id, true);
   if (current.status !== 'draft') fail(409, 'NOT_DRAFT', 'This version was already submitted.');
   assertAuthor(ctx, current);
-  parseSettingBody(current.section, current.body);
+  await checkReferences(db, current.section, parseSettingBody(current.section, current.body));
   await db.query("UPDATE setting_versions SET status='submitted',submitted_by=$2 WHERE id=$1", [
     id,
     ctx.userId,
@@ -239,6 +251,8 @@ async function lockSection(db: PoolClient, id: string): Promise<LiveSettingSecti
 }
 
 async function approve(db: PoolClient, ctx: Context, v: SettingVersion, reason?: string) {
+  // The section is locked (lockSection), so the active version cannot change under this check.
+  await checkReferences(db, v.section, parseSettingBody(v.section, v.body));
   const retired = (
     await db.query(
       "UPDATE setting_versions SET status='retired' WHERE section=$1 AND status='approved' AND tenant_id::text=current_setting('app.tenant_id',true) RETURNING id",
@@ -402,4 +416,179 @@ export async function systemSettings(db: PoolClient, flags: FeatureFlags): Promi
     changedBy:
       'Feature flags change only through the release tool (npm run release, ADR-046). Limits change only through a reviewed code change.',
   };
+}
+
+// ---------------------------------------------------------------------------------------
+// Insurer partners (ADR-062, migration 051).
+
+/**
+ * Cross-row rules a zod schema cannot see. For insurer partners: every portal is an insurer
+ * organisation, every logo was uploaded here, and no brand the directory serves today
+ * disappears or loses its portal (existing quotes, claims and refunds route by brand; a
+ * partner that should stop selling is suspended instead).
+ */
+async function checkReferences(db: PoolClient, section: LiveSettingSection, body: unknown) {
+  if (section !== 'insurer_partners') return;
+  const { insurers } = body as InsurerPartners;
+  const portals = new Set(
+    (await db.query<{ id: string }>('SELECT id FROM operations_insurer_organisations()')).rows.map(
+      (r) => r.id,
+    ),
+  );
+  for (const p of insurers)
+    if (p.tenantId && !portals.has(p.tenantId))
+      fail(422, 'PORTAL_UNKNOWN', `${p.name.en}: choose an existing insurer portal.`);
+  const logos = insurers.map((p) => p.logo).filter((l): l is string => !!l);
+  if (logos.length) {
+    const found = new Set(
+      (
+        await db.query<{ sha256: string }>(
+          "SELECT sha256 FROM setting_assets WHERE sha256=ANY($1::text[]) AND tenant_id::text=current_setting('app.tenant_id',true)",
+          [logos],
+        )
+      ).rows.map((r) => r.sha256),
+    );
+    for (const p of insurers)
+      if (p.logo && !found.has(p.logo))
+        fail(422, 'LOGO_UNKNOWN', `${p.name.en}: upload the logo again.`);
+  }
+  const inUse = (
+    await db.query<{ insurer_id: string }>(
+      'SELECT insurer_id FROM operations_insurer_brands_in_use()',
+    )
+  ).rows.map((r) => r.insurer_id);
+  for (const id of inUse) {
+    const after = insurers.find((p) => p.id === id);
+    if (!after)
+      fail(
+        422,
+        'INSURER_IN_USE',
+        `${id} is on existing quotes. Suspend it instead of removing it.`,
+      );
+    if (!after!.tenantId)
+      fail(
+        422,
+        'INSURER_IN_USE',
+        `${after!.name.en} answers existing policies and needs a portal.`,
+      );
+  }
+}
+
+/** Insurer organisations an admin can route a brand to, with their active insurer members. */
+export async function listInsurerPortals(db: PoolClient): Promise<InsurerPortalList> {
+  return {
+    items: (
+      await db.query<{ id: string; name: string; members: number }>(
+        'SELECT id,name,members FROM operations_insurer_organisations()',
+      )
+    ).rows,
+  };
+}
+
+const portalBody = z.object({ name: z.string().trim().min(2).max(120) }).strict();
+/**
+ * "Create portal": a new insurer organisation. Nothing routes to it until an insurer
+ * partners version naming it is approved by a second person.
+ */
+export async function createInsurerPortal(db: PoolClient, ctx: Context, input: unknown) {
+  const { name } = portalBody.parse(input);
+  const id = randomUUID();
+  await db.query('SELECT operations_create_insurer_portal($1,$2)', [id, name]);
+  await audit(db, ctx, 'portal_created', null, `Insurer portal created: ${name}`);
+  return { id, name, members: 0 };
+}
+
+const portalMemberBody = z.object({ userId: uuid }).strict();
+/**
+ * Gives a pending broker sign-in the insurer role in one portal (migration 051), audited as
+ * member.insurer_granted. The person must hold no membership anywhere yet.
+ */
+export async function grantInsurerAccess(
+  db: PoolClient,
+  ctx: Context,
+  tenantId: string,
+  input: unknown,
+) {
+  uuid.parse(tenantId);
+  const { userId } = portalMemberBody.parse(input);
+  await db.query("SELECT pg_advisory_xact_lock(hashtextextended('operations.grant:'||$1,0))", [
+    userId,
+  ]);
+  const status = (
+    await db.query('SELECT operations_access_status($1,$2) AS status', [userId, brokerIssuer()])
+  ).rows[0]?.status as string | null;
+  if (status === 'unknown') fail(404, 'NOT_FOUND', 'User was not found.');
+  if (status === 'not_oidc')
+    fail(409, 'NOT_BROKER_USER', 'Only people who signed in through the sign-in broker qualify.');
+  if (status === 'member') fail(409, 'ALREADY_MEMBER', 'This person already has a workspace.');
+  if (status !== 'pending') fail(403, 'ROLE_DENIED', 'Your role cannot perform this action.');
+  const portals = await listInsurerPortals(db);
+  const portal = portals.items.find((p) => p.id === tenantId);
+  if (!portal) fail(404, 'NOT_FOUND', 'Insurer portal was not found.');
+  await db.query('SELECT operations_grant_insurer_access($1,$2,$3)', [
+    userId,
+    tenantId,
+    brokerIssuer(),
+  ]);
+  await db.query(
+    'INSERT INTO admin_audit_events(id,tenant_id,actor_id,action,target_user_id,reason) VALUES($1,$2,$3,$4,$5,$6)',
+    [
+      randomUUID(),
+      ctx.tenantId,
+      ctx.userId,
+      'member.insurer_granted',
+      userId,
+      `Insurer portal access: ${portal!.name}`,
+    ],
+  );
+  return { userId, tenantId, status: 'GRANTED' as const };
+}
+
+const assetBody = z.object({ dataBase64: z.string().max(Math.ceil((logoMaxBytes * 4) / 3) + 8) });
+/** PNG, JPEG or WebP by magic bytes; anything else (SVG, HTML, GIF) is refused. */
+export function sniffImage(bytes: Buffer): SettingAsset['mime'] | null {
+  if (bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])))
+    return 'image/png';
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'image/jpeg';
+  if (
+    bytes.subarray(0, 4).toString('latin1') === 'RIFF' &&
+    bytes.subarray(8, 12).toString('latin1') === 'WEBP'
+  )
+    return 'image/webp';
+  return null;
+}
+
+/** Stores a logo by its sha256 (idempotent: the same bytes give the same id). */
+export async function uploadSettingAsset(
+  db: PoolClient,
+  ctx: Context,
+  input: unknown,
+): Promise<SettingAsset> {
+  const { dataBase64 } = assetBody.parse(input);
+  const bytes = Buffer.from(dataBase64, 'base64');
+  if (bytes.length < 32 || bytes.length > logoMaxBytes)
+    fail(422, 'ASSET_SIZE', 'Use an image of at most 150 KB.');
+  const mime = sniffImage(bytes);
+  if (!mime) fail(422, 'ASSET_TYPE', 'Use a PNG, JPEG or WebP image.');
+  const sha256 = createHash('sha256').update(bytes).digest('hex');
+  const inserted = (
+    await db.query(
+      'INSERT INTO setting_assets(sha256,tenant_id,mime,bytes,created_by) VALUES($1,$2,$3,$4,$5) ON CONFLICT (sha256) DO NOTHING RETURNING sha256',
+      [sha256, ctx.tenantId, mime, bytes, ctx.userId],
+    )
+  ).rowCount;
+  if (inserted) await audit(db, ctx, 'asset_uploaded', null, `Logo uploaded: ${sha256}`);
+  return { sha256, mime: mime!, bytes: bytes.length };
+}
+
+/** A publisher asset for the public GET, or 404. */
+export async function publicSettingAsset(db: PoolClient, sha: string) {
+  if (!/^[0-9a-f]{64}$/.test(sha)) fail(404, 'NOT_FOUND', 'Not found.');
+  const row = (
+    await db.query<{ mime: string; bytes: Buffer }>('SELECT mime,bytes FROM setting_asset($1)', [
+      sha,
+    ])
+  ).rows[0];
+  if (!row) fail(404, 'NOT_FOUND', 'Not found.');
+  return row!;
 }

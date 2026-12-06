@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { groupCheckoutPaySchema } from '../shared/groupCheckout.js';
-import { insurers, products } from '../shared/products.js';
+import { products } from '../shared/products.js';
 import { fail } from './auth.js';
 import type { CaseDetail, Context } from '../shared/contracts.js';
 import type { Platform } from './platform.js';
@@ -27,8 +27,8 @@ export class GroupCheckout {
     const body = groupCheckoutPaySchema.parse(input);
     if (!products.some((p) => p.id === body.productId))
       fail(404, 'PRODUCT_NOT_FOUND', 'Product is unavailable.');
-    if (!insurers.some((i) => i.id === body.insurerId))
-      fail(404, 'INSURER_NOT_FOUND', 'Placeholder insurer is unavailable.');
+    // Before any step: an unknown or inactive insurer changes nothing (ADR-062).
+    await this.platform.assertInsurerQuotable(ctx, body.insurerId);
     const key = (step: string) => stepKey(body.idempotencyKey, step);
 
     let d = await this.platform.detail(ctx, caseId);

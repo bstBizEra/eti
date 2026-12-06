@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
-import { bandFor, insurers, products } from '../../shared/products';
+import { bandFor, products } from '../../shared/products';
+import { useInsurers } from '../insurers';
 import { ArrowUpRight, Check, ArrowLeft, AlertCircle, Download, LockKeyhole } from 'lucide-react';
 import type { CaseDetail, ImportPage } from '../../shared/contracts';
 import { api, label, money, date, destinationLabel, shownStatus, type ActionProps } from '../lib';
@@ -30,6 +31,7 @@ export function ApplicationDetail({
   traveller?: boolean;
 }) {
   // shortcut: draft plan choice is local until quoted; persist it when approved product terms exist.
+  const insurers = useInsurers();
   const [attested, setAttested] = useState(false),
     [accepted, setAccepted] = useState(false),
     [paymentMethod, setPaymentMethod] = useState<'card' | 'lao_qr'>('lao_qr'),

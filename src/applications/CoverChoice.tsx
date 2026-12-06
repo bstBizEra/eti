@@ -1,5 +1,6 @@
 import { type ReactNode } from 'react';
-import { bandFor, travelDays, insurers, products, suggestedProduct } from '../../shared/products';
+import { bandFor, travelDays, products, suggestedProduct } from '../../shared/products';
+import { insurerLogoUrl, useInsurers } from '../insurers';
 import { Sparkles } from 'lucide-react';
 import { money } from '../lib';
 import { t } from '../i18n';
@@ -27,6 +28,8 @@ export function CoverChoice({
   suggest?: boolean;
 }) {
   const suggestion = suggest ? suggestedProduct(startDate, endDate) : null;
+  // Only active partners can be chosen (insurer directory, ADR-062).
+  const insurers = useInsurers().filter((i) => i.status === 'active');
   const selectedProduct = products.find((product) => product.id === productId);
   const band = bandFor(productId, startDate, endDate);
   const days = travelDays(startDate, endDate);
@@ -45,9 +48,19 @@ export function CoverChoice({
                 checked={insurerId === insurer.id}
                 onChange={() => onInsurerChange(insurer.id)}
               />
-              <span className="insurer-mark" aria-hidden="true">
-                {insurer.mark}
-              </span>
+              {insurer.logo ? (
+                <img
+                  className="insurer-mark"
+                  src={insurerLogoUrl(insurer.logo)}
+                  alt=""
+                  width={32}
+                  height={32}
+                />
+              ) : (
+                <span className="insurer-mark" aria-hidden="true">
+                  {insurer.mark}
+                </span>
+              )}
               <span>{insurerName(insurer.name)}</span>
             </label>
           ))}

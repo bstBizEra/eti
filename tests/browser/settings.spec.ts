@@ -138,6 +138,74 @@ test('settings: sign-in provider secrets are write-only and need a second approv
   });
 });
 
+const png1x1 = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  'base64',
+);
+
+test('settings: an admin onboards an insurer with a portal and logo; a second admin approves', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'Desktop journey.');
+  const name = `Synthetic Mekong ${Math.random().toString(36).slice(2, 6)}`;
+  await both(async () => {
+    await signIn(page, 'Anousone · eTravel admin');
+    await expect(page.getByRole('heading', { name: 'Exception queue', level: 1 })).toBeVisible();
+    await page.getByRole('link', { name: 'Settings' }).click();
+    await page.getByRole('button', { name: 'Insurer partners and portals' }).click();
+    await expect(page.getByRole('region', { name: 'Insurer partners' }).first()).toBeVisible();
+    await page.getByRole('button', { name: 'Edit insurer partners' }).click();
+    await expect(
+      page.getByText('Draft created. Change the values, save, then submit for approval.'),
+    ).toBeVisible();
+
+    await page.getByLabel('New insurer name').fill(name);
+    await page.getByRole('button', { name: 'Add insurer' }).click();
+    const card = page.getByRole('group', { name: new RegExp(name) });
+    await expect(card).toBeVisible();
+    // Active needs a portal: explained, and the draft cannot be saved yet.
+    await card.getByRole('combobox', { name: /^Status/ }).selectOption('active');
+    await expect(
+      card.getByText('An active insurer needs a portal.', { exact: false }),
+    ).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Save draft' })).toBeDisabled();
+    await card.getByRole('button', { name: `Create portal for ${name}` }).click();
+    await expect(card.getByLabel('Portal (insurer workspace)')).not.toHaveValue('');
+    await card.getByLabel('Logo (PNG, JPEG or WebP, at most 150 KB)').setInputFiles({
+      name: 'logo.png',
+      mimeType: 'image/png',
+      buffer: png1x1,
+    });
+    await expect(card.getByRole('img', { name: `${name} logo` })).toBeVisible();
+    await card.getByLabel('Insurer hotline').fill('+856 21 777 000');
+    await card.getByLabel('Contact name').fill('Partner desk');
+    await page.getByRole('button', { name: 'Save draft' }).click();
+    await expect(page.getByText('Draft saved.')).toBeVisible();
+    expect(await axe(page)).toEqual([]);
+    await page.getByRole('button', { name: 'Submit for approval' }).click();
+    await expect(page.getByRole('button', { name: /Approve version/ })).toHaveCount(0);
+
+    await page.getByLabel('Demonstration account').selectOption({
+      label: 'Chanthala · second eTravel admin',
+    });
+    await expect(page.getByRole('heading', { name: 'Exception queue', level: 1 })).toBeVisible();
+    await page.getByRole('link', { name: 'Settings' }).click();
+    await page.getByRole('button', { name: 'Insurer partners and portals' }).click();
+    await page.getByRole('button', { name: /Approve version/ }).click();
+    await expect(page.getByText('Approved. This version is now active.')).toBeVisible();
+    const table = page.getByRole('region', { name: 'Insurer partners' }).first();
+    await expect(table.getByRole('row', { name: new RegExp(name) })).toContainText('Active');
+    await expect(page.getByRole('region', { name: 'Insurer portals table' })).toContainText(name);
+    expect(await axe(page)).toEqual([]);
+
+    // Signed out, the public directory lists it without the partner contact.
+    const pub = await page.request.get('/api/v1/insurers');
+    const listed = JSON.stringify(await pub.json());
+    expect(listed).toContain(name);
+    expect(listed).not.toContain('Partner desk');
+  });
+});
+
 test('settings on a phone: stacked sections, readable for finance', async ({ page }, info) => {
   test.skip(info.project.name !== 'mobile', 'Phone layout check.');
   await both(async () => {

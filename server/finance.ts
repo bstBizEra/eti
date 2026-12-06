@@ -5,7 +5,6 @@ import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import type { Context } from '../shared/contracts.js';
 import { demoCommissionRateBps } from '../shared/agency.js';
-import { insurers } from '../shared/products.js';
 import {
   exceptionResolutions,
   financeApprovers,
@@ -31,7 +30,7 @@ import {
   type StatementList,
 } from '../shared/finance.js';
 import { fail } from './auth.js';
-import { demoInsurerTenants } from './platform.js';
+import { insurerDirectory } from './insurerDirectory.js';
 
 // Finance screens (ADR-044, migration 038). Every function runs inside a runtime-role
 // transaction; RLS, the guard triggers and the finance_* SECURITY DEFINER read functions
@@ -537,9 +536,9 @@ function statementView(row: Row, ctx: Context): Statement {
 export async function financeParties(db: PoolClient): Promise<FinanceParties> {
   const agencies = (await db.query('SELECT id,name FROM finance_agencies()')).rows;
   return {
-    insurers: insurers
-      .filter((i) => demoInsurerTenants[i.id])
-      .map((i) => ({ id: i.id, name: i.name })),
+    insurers: (await insurerDirectory(db)).insurers
+      .filter((i) => i.tenantId)
+      .map((i) => ({ id: i.id, name: i.name.en })),
     agencies: agencies.map((a) => ({ id: a.id, name: a.name })),
     commissionRateBps: demoCommissionRateBps,
   };
@@ -563,11 +562,11 @@ export async function createStatement(
   const body = statementInput.parse(input);
   let partyTenant: string, partyName: string, insurerId: string | null, rateBps: number | null;
   if (body.kind === 'insurer_settlement') {
-    const brand = insurers.find((i) => i.id === body.party);
-    const tenant = demoInsurerTenants[body.party];
+    const brand = (await insurerDirectory(db)).insurers.find((i) => i.id === body.party);
+    const tenant = brand?.tenantId;
     if (!brand || !tenant) fail(404, 'NOT_FOUND', 'Insurer was not found.');
-    partyTenant = tenant;
-    partyName = brand!.name;
+    partyTenant = tenant!;
+    partyName = brand!.name.en;
     insurerId = brand!.id;
     rateBps = null;
   } else {

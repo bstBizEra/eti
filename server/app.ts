@@ -175,7 +175,7 @@ import {
   submitRefund,
   withdrawRefund,
 } from './refunds.js';
-import { demoInsurerTenants } from './platform.js';
+import { insurerDirectory, publicInsurers } from './insurerDirectory.js';
 import { financeFlag } from '../shared/finance.js';
 import {
   assertFinanceReader,
@@ -258,8 +258,13 @@ import {
   settingsFlag,
 } from '../shared/settings.js';
 import {
+  createInsurerPortal,
   createSettingDraft,
   decideSetting,
+  grantInsurerAccess,
+  listInsurerPortals,
+  publicSettingAsset,
+  uploadSettingAsset,
   diffSettingVersions,
   editSettingDraft,
   getSettingVersion,
@@ -854,6 +859,55 @@ class Api {
       decideSetting(db, ctx, id, body),
     );
   }
+  // Insurer partners (ADR-062): portals (insurer organisations) and logo uploads.
+  @Get('admin/settings/portals') settingsPortals(@Req() req: Request) {
+    return this.settings(req, false, settingReaderRoles, (db) => listInsurerPortals(db));
+  }
+  @Post('admin/settings/portals') settingsPortalCreate(@Req() req: Request, @Body() body: unknown) {
+    return this.settings(req, true, settingAuthorRoles, (db, ctx) =>
+      createInsurerPortal(db, ctx, body),
+    );
+  }
+  @Post('admin/settings/portals/:id/members') settingsPortalMember(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.settings(req, true, settingAuthorRoles, (db, ctx) =>
+      grantInsurerAccess(db, ctx, id, body),
+    );
+  }
+  @Post('admin/settings/assets') settingsAsset(@Req() req: Request, @Body() body: unknown) {
+    return this.settings(req, true, settingAuthorRoles, (db, ctx) =>
+      uploadSettingAsset(db, ctx, body),
+    );
+  }
+  /** A settings image (insurer logo) by its sha256; immutable, so cached for a year. */
+  @Get('settings/assets/:sha') async settingsAssetGet(
+    @Param('sha') sha: string,
+    @Res() res: Response,
+  ) {
+    const asset = await this.db.tx(undefined, async (db) => {
+      await db.query('SET LOCAL transaction_read_only = on');
+      return publicSettingAsset(db, sha);
+    });
+    res.setHeader('Content-Type', asset.mime);
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+    res.send(asset.bytes);
+  }
+  /**
+   * The insurer directory (ADR-062): approved insurer partners, public fields only, or the
+   * synthetic A-E placeholders until a version is approved. Signed-out readable.
+   */
+  @Get('insurers') insurers(@Res({ passthrough: true }) res: Response) {
+    res.setHeader('Cache-Control', 'public, max-age=60');
+    return this.db.tx(undefined, async (db) => {
+      await db.query('SET LOCAL transaction_read_only = on');
+      return publicInsurers(await insurerDirectory(db));
+    });
+  }
   /**
    * Signed-out public contacts (ADR-060): the hotline and support details printed on the
    * ePolicy and traveller screens. Every field is null until an approved version sets it.
@@ -892,14 +946,14 @@ class Api {
     @Param('id') id: string,
     @Body() body: unknown,
   ) {
-    return this.refund(req, true, assertRefundRequester, (db, ctx, flags) =>
+    return this.refund(req, true, assertRefundRequester, async (db, ctx, flags) =>
       createRefund(
         db,
         ctx,
         this.db.config.key,
         id,
         body,
-        demoInsurerTenants,
+        (await insurerDirectory(db)).tenants,
         !!flags[uploadFlag] && !!this.storage.objects,
       ),
     );
