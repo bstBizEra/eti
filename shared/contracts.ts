@@ -189,7 +189,8 @@ export type CaseDetail = CaseSummary & {
   /**
    * The group case's insurer task (migration 011) with the insurer's own answer on the bind
    * version when the insurer workspace (ADR-034) recorded one. `insurerDecides` is true while
-   * `insurer.workspace` is on for the case's insurer: the agency then cannot pick an outcome
+   * `insurer.workspace` is on for both the agency and the case's insurer: the agency then
+   * cannot pick an outcome
    * itself and only records the insurer's final answer on the case (ADR-034 amendment).
    */
   insurerTask: {

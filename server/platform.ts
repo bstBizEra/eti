@@ -330,16 +330,22 @@ export class Platform {
     };
   }
   /**
-   * Whether `insurer.workspace` is on for the case's insurer, resolved in that insurer
-   * tenant's flag scope (flag rules hold no case or personal data). While it is on, the
-   * insurer answers in its own workspace and the agency cannot pick the outcome itself.
+   * Whether the insurer answers this case in its own workspace: `insurer.workspace` is on
+   * both for the acting agency (its side of the partner-portal ring) and for the case's
+   * insurer, the latter resolved in that insurer tenant's flag scope (flag rules hold no case
+   * or personal data). Then the agency cannot pick the outcome itself.
    */
   private async insurerDecides(ctx: Context, insurerTenantId: string) {
-    return this.db.tx({ userId: ctx.userId, tenantId: insurerTenantId }, async (db) => {
-      await db.query('SET LOCAL transaction_read_only = on');
-      const flags = await loadFlags(db, { tenantId: insurerTenantId, role: 'insurer' });
-      return flags[insurerWorkspaceFlagKey] === true;
-    });
+    const read = (scope: Pick<Context, 'userId' | 'tenantId'>, role: Context['role']) =>
+      this.db.tx(scope, async (db) => {
+        await db.query('SET LOCAL transaction_read_only = on');
+        const flags = await loadFlags(db, { tenantId: scope.tenantId, role });
+        return flags[insurerWorkspaceFlagKey] === true;
+      });
+    return (
+      (await read(ctx, ctx.role)) &&
+      (await read({ userId: ctx.userId, tenantId: insurerTenantId }, 'insurer'))
+    );
   }
   private async outbox(db: PoolClient, row: CaseRow, event: string, resourceId: string) {
     await db.query(

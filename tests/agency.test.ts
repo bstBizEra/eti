@@ -201,6 +201,8 @@ before(async () => {
     [flag, insurerTenantA],
     [flag, '00000000-0000-4000-8000-000000000103'],
     ['insurer.workspace', insurerTenantA],
+    // The agency's side of the insurer workspace: its cases show the insurer's own answer.
+    ['insurer.workspace', ids.agency],
   ])
     rules.push(
       (
