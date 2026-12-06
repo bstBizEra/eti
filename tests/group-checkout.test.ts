@@ -54,6 +54,7 @@ const traveller = (n: number) => ({
   nationality: 'LA',
   birthDate: '1990-01-01',
   documentNumber: `TEST-GC-${n}-${randomUUID().slice(0, 6)}`,
+  gender: n % 2 ? ('F' as const) : ('M' as const),
 });
 const groupDraft = (count = 3): Application => ({
   kind: 'group',
@@ -305,6 +306,21 @@ test('an empty roster or an individual application cannot be paid here', async (
   ).expect(403);
 });
 
+test('every traveller needs a gender before the group can be paid', async () => {
+  const draft = (
+    await call(agency, 'post', '/cases', {
+      ...groupDraft(2),
+      travellers: [traveller(1), { ...traveller(2), gender: undefined }],
+    }).expect(201)
+  ).body as CaseDetail;
+  const r = await call(agency, 'post', `/group-checkout/cases/${draft.id}/pay`, payBody(draft));
+  assert.equal(r.status, 422);
+  assert.equal(r.body.error.code, 'GENDER_REQUIRED');
+  const after = (await call(agency, 'get', `/cases/${draft.id}`).expect(200)).body as CaseDetail;
+  assert.equal(after.status, 'DRAFT');
+  assert.equal(after.payments.length, 0);
+});
+
 test('shared helpers: price, roster paste and step keys', () => {
   const price = groupPrice('gold-demo', '2026-12-07', '2026-12-11', 4)!;
   assert.deepEqual(price, {
@@ -333,6 +349,18 @@ test('shared helpers: price, roster paste and step keys', () => {
   assert.equal(
     parseRoster('A One,LA,1990-01-01,TEST-1\nB Two,LA,1990-01-01,TEST-2', 1).errors.length,
     1,
+  );
+  // Optional fifth column: gender as M, F or X, the English words or the Lao words.
+  const genders = parseRoster(
+    'A One,LA,1990-01-01,TEST-1,male\nB Two,LA,1990-01-01,TEST-2,F\nC Three,LA,1990-01-01,TEST-3,ຍິງ\nD Four,LA,1990-01-01,TEST-4\nE Five,LA,1990-01-01,TEST-5,maybe',
+  );
+  assert.deepEqual(
+    genders.travellers.map((t) => t.gender),
+    ['M', 'F', 'F', undefined],
+  );
+  assert.deepEqual(
+    genders.errors.map((e) => e.line),
+    [5],
   );
   const key = randomUUID();
   assert.equal(stepKey(key, 'payment'), stepKey(key, 'payment'));

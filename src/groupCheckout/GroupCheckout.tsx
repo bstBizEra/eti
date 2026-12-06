@@ -13,7 +13,7 @@ import {
   UsersRound,
 } from 'lucide-react';
 import type { Application, CaseDetail, DestinationPlace, Traveller } from '../../shared/contracts';
-import { travellerSchema } from '../../shared/contracts';
+import { travellerGenders, travellerSchema, type TravellerGender } from '../../shared/contracts';
 import {
   groupPrice,
   groupReceipt,
@@ -88,8 +88,7 @@ export function GroupCheckout({ me, busy, act, caseId }: ActionProps & { caseId?
 
   const receipt = detail ? groupReceipt(detail) : null;
   const price = groupPrice(productId, trip.startDate, trip.endDate, roster.length);
-  const rosterValid =
-    roster.length > 0 && roster.every((r) => travellerSchema.safeParse(r).success);
+  const rosterValid = roster.length > 0 && roster.every(complete);
   const canPay = me.role === 'submitter';
 
   if (loadError)
@@ -472,6 +471,15 @@ function TripStep({
   );
 }
 
+/** Gender labels, as on a travel document. */
+export const genderLabel: Record<TravellerGender, string> = {
+  M: 'Male (M)',
+  F: 'Female (F)',
+  X: 'Unspecified (X)',
+};
+/** A roster row the checkout can pay for: valid, and with the gender the ePolicy shows. */
+const complete = (r: Traveller) => travellerSchema.safeParse(r).success && !!r.gender;
+
 function RosterEditor({
   roster,
   onChange,
@@ -486,7 +494,7 @@ function RosterEditor({
   const [pasteErrors, setPasteErrors] = useState<{ line: number; message: string }[]>([]);
   const set = (i: number, patch: Partial<Traveller>) =>
     onChange(roster.map((r, j) => (j === i ? { ...r, ...patch } : r)));
-  const invalid = useMemo(() => roster.map((r) => !travellerSchema.safeParse(r).success), [roster]);
+  const invalid = useMemo(() => roster.map((r) => !complete(r)), [roster]);
   return (
     <div className="gc-roster">
       <p className="muted" role="status">
@@ -501,6 +509,7 @@ function RosterEditor({
               <th scope="col">#</th>
               <th scope="col">{t('Full name')}</th>
               <th scope="col">{t('Nationality')}</th>
+              <th scope="col">{t('Gender')}</th>
               <th scope="col">{t('Date of birth')}</th>
               <th scope="col">{t('Travel document number')}</th>
               <th scope="col">
@@ -531,6 +540,25 @@ function RosterEditor({
                     disabled={disabled}
                     onChange={(code) => set(i, { nationality: code })}
                   />
+                </td>
+                <td data-label={t('Gender')}>
+                  <select
+                    aria-label={`${t('Gender')} ${i + 1}`}
+                    value={r.gender ?? ''}
+                    disabled={disabled}
+                    onChange={(e) =>
+                      set(i, {
+                        gender: (e.target.value || undefined) as TravellerGender | undefined,
+                      })
+                    }
+                  >
+                    <option value="">{t('Choose')}</option>
+                    {travellerGenders.map((g) => (
+                      <option key={g} value={g}>
+                        {t(genderLabel[g])}
+                      </option>
+                    ))}
+                  </select>
                 </td>
                 <td data-label={t('Date of birth')}>
                   <input
@@ -590,7 +618,7 @@ function RosterEditor({
           <Field
             label={t('Rows to add')}
             hint={t(
-              'One traveller per line: full name, nationality (LA), date of birth (YYYY-MM-DD), document number. Tabs or commas.',
+              'One traveller per line: full name, nationality (LA), date of birth (YYYY-MM-DD), document number, gender (M, F or X). Tabs or commas.',
             )}
           >
             <textarea rows={5} value={paste} onChange={(e) => setPaste(e.target.value)} />
