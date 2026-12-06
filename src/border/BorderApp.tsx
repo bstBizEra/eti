@@ -982,7 +982,6 @@ function CameraScan({ onRead }: { onRead: (value: string) => void }) {
       stream?.getTracks().forEach((track) => track.stop());
     };
   }, [active, onRead]);
-  if (!supported) return null;
   return (
     <div className="border-camera">
       {active ? (
@@ -993,11 +992,28 @@ function CameraScan({ onRead }: { onRead: (value: string) => void }) {
           </button>
         </>
       ) : (
-        <button type="button" className="button primary full" onClick={() => setActive(true)}>
+        <button
+          type="button"
+          className="button primary full"
+          onClick={() =>
+            // Finding 7: the button is always offered; a browser without a QR reader says so.
+            supported
+              ? setActive(true)
+              : setError(
+                  t(
+                    'This browser cannot read QR codes with the camera. Type the 8 characters printed under the QR.',
+                  ),
+                )
+          }
+        >
           <Camera size={20} aria-hidden="true" /> {t('Scan with camera')}
         </button>
       )}
-      {error && <p className="border-message">{error}</p>}
+      {error && (
+        <p className="border-message" role="status">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

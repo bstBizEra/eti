@@ -83,6 +83,10 @@ export const LO: Record<string, string> = {
     'ບ່ອນດຽວສຳລັບທຸກການເດີນທາງ, ຜູ້ເດີນທາງ ແລະ ຂັ້ນຕອນຕໍ່ໄປ.',
   'New application': 'ໃບສະໝັກໃໝ່',
   Reference: 'ເລກອ້າງອີງ',
+  'This browser cannot read QR codes with the camera. Type the 8 characters printed under the QR.':
+    'ບຣາວເຊີນີ້ອ່ານ QR ດ້ວຍກ້ອງບໍ່ໄດ້. ພິມ 8 ຕົວອັກສອນທີ່ພິມໄວ້ລຸ່ມ QR.',
+  'This browser cannot read QR codes with the camera. Paste the QR link the traveller shares, or open the code on their phone.':
+    'ບຣາວເຊີນີ້ອ່ານ QR ດ້ວຍກ້ອງບໍ່ໄດ້. ວາງລິ້ງ QR ທີ່ນັກເດີນທາງແບ່ງປັນ, ຫຼື ເປີດລະຫັດຢູ່ໂທລະສັບຂອງເຂົາເຈົ້າ.',
   'Search reference': 'ຄົ້ນຫາເລກອ້າງອີງ',
   Type: 'ປະເພດ',
   'All types': 'ທຸກປະເພດ',

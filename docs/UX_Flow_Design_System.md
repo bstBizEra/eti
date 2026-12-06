@@ -86,6 +86,8 @@ For a tour group, issue one opaque QR reference per traveller-trip membership, n
 
 Local demonstration: the QR carries a random lookup token in the browser fragment. A signed-in case owner or operator can request separate synthetic statuses; the lookup token alone grants no access. Officer/public scanning, official source freshness and real policy/permit states are pending partner and authority contracts.
 
+Every traveller QR card (wallet, group certificates, ePolicy, verification and TeleTour contract) prints an 8-character **Reference** under the code, shown as `XXXX-XXXX` (UX test finding 7). It is the first 40 bits of SHA-256 of the QR token in Crockford base32 (`shared/qrRef.ts`), so it carries no personal data, and the border list's `qr_ref` uses the same derivation; it only finds a row on the officer's downloaded list and proves nothing alone. The border and hospital phone screens always offer the camera button; where the browser has no QR reader the button says so and points to typing the reference (border) or pasting the link (hospital). Typing a short reference at the hospital desk is PENDING: it needs a rate-limited server lookup.
+
 ## Officer responsive web
 
 Assigned queue → scoped case snapshot → documents and validation flags → decision with reason/reference → audit trail. Ministry of Culture and Tourism and Ministry of Public Security roles see only their assigned stage and permitted fields. The portal scales from wide desktop table to tablet and phone cards, with filters available without horizontal overflow. No officer can infer another tenant's records by changing an ID.
