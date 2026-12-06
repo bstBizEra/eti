@@ -84,6 +84,17 @@ test('a tour operator insures a group: roster, price, mock payment and certifica
 
     // Price: per person x travellers = total; no insurer is pre-selected.
     await expect(page.getByRole('heading', { name: 'Choose cover for the group' })).toBeVisible();
+    // ADR-066: the step change is announced, past steps say so in words, and the save shows
+    // a dismissible toast with a 44px close button.
+    await expect(page.locator('[data-announcer]')).toHaveText('Step 3 of 5: Cover & price');
+    await expect(page.locator('.gc-steps li').first()).toContainText('Completed');
+    const toast = page.locator('.toast-region .toast');
+    await expect(toast).toContainText('Travellers saved.');
+    expect(
+      (await toast.getByRole('button', { name: 'Dismiss' }).boundingBox())!.height,
+    ).toBeGreaterThanOrEqual(44);
+    await toast.getByRole('button', { name: 'Dismiss' }).click();
+    await expect(toast).toHaveCount(0);
     await expect(
       page.getByRole('button', { name: 'Choose an insurer to continue' }),
     ).toBeDisabled();
