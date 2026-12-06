@@ -1,0 +1,258 @@
+/* Dashboard kit (ADR-064). Patterns adapted from Board UI (MIT); tokens only, so the dark
+   palette applies. Loaded with the chunks that import src/ui/dashboard.tsx. */
+
+/* Chart card */
+.chart-card {
+  display: grid;
+  gap: var(--space-md);
+  padding: var(--space-lg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--ink);
+  min-width: 0;
+}
+.chart-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-sm) var(--space-md);
+}
+.chart-card-head h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+}
+.chart-card-description,
+.chart-card-source {
+  margin: var(--space-2xs) 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.chart-card-body {
+  min-width: 0;
+}
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-lg);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+.chart-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+.chart-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  flex: none;
+}
+.chart-card-table summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-min);
+  cursor: pointer;
+  color: var(--brand);
+  font-weight: 600;
+}
+.chart-card-table summary:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+/* Segmented switch: native radios, so arrow keys and the form semantics come for free. */
+.segmented {
+  display: inline-flex;
+  margin: 0;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--canvas);
+  min-width: 0;
+}
+.segmented label {
+  position: relative;
+  display: inline-flex;
+}
+.segmented input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  margin: 0;
+  cursor: pointer;
+}
+.segmented span {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-min);
+  padding: 0 var(--space-md);
+  border-radius: calc(var(--radius-md) - 3px);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.segmented input:checked + span {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.segmented input:focus-visible + span {
+  outline: 3px solid var(--focus);
+  outline-offset: 1px;
+}
+
+/* Data table */
+.data-table {
+  display: grid;
+  gap: var(--space-sm);
+  min-width: 0;
+}
+.data-table-tools {
+  display: flex;
+  justify-content: flex-end;
+}
+.data-table-region {
+  max-height: 28rem;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+.data-table-region:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.data-table table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  color: var(--ink);
+}
+.data-table th,
+.data-table td {
+  text-align: start;
+  padding: var(--space-md) var(--space-sm);
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+.data-table.compact th,
+.data-table.compact td {
+  padding-block: var(--space-xs);
+}
+.data-table .end {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+.data-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.data-table th button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  min-height: var(--control-min);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.data-table th[aria-sort='ascending'] button,
+.data-table th[aria-sort='descending'] button {
+  color: var(--ink);
+}
+.data-table th button:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+.data-table tbody tr:hover td {
+  background: var(--canvas);
+}
+.data-table-empty {
+  color: var(--muted);
+  text-align: center;
+}
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* Skeleton */
+.skeleton {
+  display: grid;
+  gap: var(--space-sm);
+}
+.skeleton-line {
+  display: block;
+  height: 14px;
+  border-radius: var(--radius-sm);
+  background: var(--status-neutral-bg);
+}
+.skeleton-line:nth-child(2) {
+  height: 22px;
+  width: 40%;
+}
+.skeleton-line:last-child:not(:nth-child(2)) {
+  width: 70%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .skeleton-line {
+    animation: skeleton-pulse 1.4s var(--ease-out) infinite alternate;
+  }
+  @keyframes skeleton-pulse {
+    to {
+      opacity: 0.45;
+    }
+  }
+}
+
+/* Scroll fade: a stationary edge that fades the surface over rows once scrolled. */
+.scroll-fade {
+  position: relative;
+  min-width: 0;
+}
+.scroll-fade-region {
+  overflow: auto;
+}
+.scroll-fade-region:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.scroll-fade-edge {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 24px;
+  pointer-events: none;
+  background: linear-gradient(var(--surface), transparent);
+}
+
+/* Lao stacks vowel and tone marks: no Latin tracking, 13px floor (styles.css rule). */
+.data-table th:lang(lo),
+.segmented span:lang(lo),
+.chart-legend:lang(lo) {
+  letter-spacing: 0;
+  font-size: 13px;
+}

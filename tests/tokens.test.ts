@@ -4,6 +4,14 @@ import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { BottomTabBar, KpiTile, RankedBars, SlaTimer, slaState } from '../src/ui/kit.js';
+import {
+  ChartCard,
+  DataTable,
+  Skeleton,
+  fadeOpacity,
+  pageOf,
+  sortRows,
+} from '../src/ui/dashboardKit.js';
 
 const css = readFileSync('src/tokens.css', 'utf8');
 const block = (selector: string) => {
@@ -107,4 +115,128 @@ test('kit components carry text for what colour shows', () => {
     createElement(BottomTabBar, { label: 'App', items: items.slice(0, 5), current: '2' }),
   );
   assert.equal((nav.match(/aria-current="page"/g) ?? []).length, 1);
+});
+
+// Dashboard kit (ADR-064): Board UI patterns rebuilt on eTravel tokens.
+test('dashboard kit text on the canvas band meets 4.5:1, light and dark', () => {
+  for (const palette of [light, dark])
+    for (const text of ['ink', 'muted'])
+      assert.ok(contrast(palette[text], palette.canvas) >= 4.5, `${text} on canvas`);
+});
+
+test('KPI footer names the baseline next to a worded change', () => {
+  const tile = renderToStaticMarkup(
+    createElement(KpiTile, {
+      label: 'Insured arrivals',
+      value: '1,204',
+      change: 12,
+      comparison: 'vs November',
+      sourceTime: '2026-12-03T07:00:00Z',
+    }),
+  );
+  assert.match(tile, /class="kpi-tile with-footer"/);
+  assert.match(
+    tile,
+    /<footer class="kpi-footer"><span>vs November<\/span><span class="kpi-change up">▲ \+12%/,
+  );
+  assert.match(tile, /Updated <time/);
+});
+
+test('table rows sort stably in both directions and pages clamp', () => {
+  const rows = [
+    { id: 'a', n: 2, name: 'Boten' },
+    { id: 'b', n: 1, name: 'Wattay' },
+    { id: 'c', n: 2, name: 'Attapeu' },
+  ];
+  assert.deepEqual(
+    sortRows(rows, (r) => r.n, 'ascending').map((r) => r.id),
+    ['b', 'a', 'c'],
+  );
+  assert.deepEqual(
+    sortRows(rows, (r) => r.n, 'descending').map((r) => r.id),
+    ['a', 'c', 'b'],
+  );
+  assert.deepEqual(
+    sortRows(rows, (r) => r.name, 'ascending').map((r) => r.id),
+    ['c', 'a', 'b'],
+  );
+  assert.deepEqual(pageOf(rows, 9, 2), { pages: 2, page: 2, rows: [rows[2]] });
+  assert.deepEqual(pageOf([], 1, 10), { pages: 1, page: 1, rows: [] });
+});
+
+test('data table announces sort state and pages', () => {
+  const rows = Array.from({ length: 12 }, (_, i) => ({ id: String(i), cases: i }));
+  const html = renderToStaticMarkup(
+    createElement(DataTable<{ id: string; cases: number }>, {
+      caption: 'Cases by province',
+      rows,
+      rowKey: (r) => r.id,
+      pageSize: 5,
+      initialSort: { column: 'cases', direction: 'descending' },
+      empty: 'No cases',
+      columns: [
+        { id: 'id', header: 'Province', cell: (r) => r.id },
+        {
+          id: 'cases',
+          header: 'Cases',
+          cell: (r) => String(r.cases),
+          sortValue: (r) => r.cases,
+          align: 'end',
+        },
+      ],
+    }),
+  );
+  assert.match(html, /<caption class="visually-hidden">Cases by province<\/caption>/);
+  assert.match(html, /aria-sort="descending"/);
+  assert.match(html, /<th scope="col">Province<\/th>/, 'unsortable column has no aria-sort');
+  assert.match(html, /role="region" aria-label="Cases by province" tabindex="0"/);
+  assert.match(html, /Page 1 of 3/);
+  assert.ok(html.indexOf('>11<') < html.indexOf('>10<'), 'largest first');
+  assert.doesNotMatch(html, />6</, 'only the first page renders');
+  const none = renderToStaticMarkup(
+    createElement(DataTable<{ id: string }>, {
+      caption: 'Empty',
+      rows: [],
+      rowKey: (r) => r.id,
+      empty: 'No cases',
+      columns: [{ id: 'id', header: 'ID', cell: (r) => r.id }],
+    }),
+  );
+  assert.match(none, /colSpan="1"|colspan="1"/i);
+  assert.match(none, /No cases/);
+  assert.doesNotMatch(none, /Page 1 of/);
+});
+
+test('chart card names every colour and keeps a table alternative', () => {
+  const html = renderToStaticMarkup(
+    createElement(
+      ChartCard,
+      {
+        title: 'Arrivals',
+        legend: [
+          { label: 'Insured', slot: 1 },
+          { label: 'Not insured', slot: 2 },
+        ],
+        ranges: [
+          { id: '7d', label: '7 days' },
+          { id: '30d', label: '30 days' },
+        ],
+        range: '30d',
+        table: createElement('table', null),
+        sourceTime: '2026-12-03T07:00:00Z',
+      },
+      createElement('svg', { role: 'img', 'aria-label': 'Arrivals chart' }),
+    ),
+  );
+  assert.match(html, /var\(--viz-1\)[^<]*<\/span>Insured/);
+  assert.match(html, /<summary>Show as table<\/summary><table>/);
+  assert.match(html, /type="radio"[^>]*checked=""[^>]*value="30d"/);
+  assert.match(html, /<legend class="visually-hidden">Period<\/legend>/);
+});
+
+test('skeleton names what loads and fade ramps over 24px', () => {
+  const html = renderToStaticMarkup(createElement(Skeleton, { label: 'Loading…', lines: 2 }));
+  assert.match(html, /role="status"><span class="visually-hidden">Loading…<\/span>/);
+  assert.equal((html.match(/aria-hidden="true"/g) ?? []).length, 2);
+  assert.deepEqual([0, 12, 24, 400, -5].map(fadeOpacity), [0, 0.5, 1, 1, 0]);
 });

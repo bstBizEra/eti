@@ -332,6 +332,17 @@ Kit (`src/ui/kit.tsx`, styles in `src/ui/kit.css`), for the Phase 1 traveller PW
 
 ADR-069. `src/traveller/PullToRefresh.tsx`, styles in `traveller.css`. It follows bencho's "Pull to refresh" block (MIT), rebuilt here. On the traveller **Trips** and **My policies** screens (online only), dragging down from the top of the page fills a ring of six dots. Releasing past 64px of weighted pull reloads the list through the app's revision. A visible line under the heading always shows **Updated HH:MM** (a status line) and a **Refresh** button, so the gesture is never the only way. While mounted, the page sets `overscroll-behavior-y: contain` so the browser's own pull-to-reload does not fire. The snap-back and spinner move only when motion is allowed. Offline, the wallet shows its saved copy with no refresh control.
 
+## Dashboard kit
+
+ADR-064. Patterns adapted from Board UI (MIT, `THIRD_PARTY_NOTICES.md`) and rebuilt on the tokens above in plain CSS. No Tailwind, chart, animation or widget library. Screens import `src/ui/dashboard` (it brings `src/ui/dashboard.css`), so the kit loads with that screen's lazy chunk.
+
+- **KpiTile footer** (`comparison` prop, in `kit.tsx`): the baseline ("vs November") and the change pill sit in a canvas-tinted band under the value. The pill keeps its ▲/▼/■ mark and signed figure, so colour is never the only signal.
+- **ChartCard**: a title, an optional description and source time, and a legend that names every `--viz-*` colour used. An optional period switch is built from native radios, so arrow keys work and the switch has a form name. The chart's figures appear as a table under **Show as table**. The chart itself is the caller's own SVG or RankedBars.
+- **DataTable**: sortable columns with `aria-sort` and a button per header at the 44px floor. The header stays in view inside a labelled, keyboard-scrollable region (max 28rem). A **Compact rows** toggle (`aria-pressed`) suits long queues. Previous/next paging is announced in a status line. Numbers align to the end with tabular figures. Use the existing `.badge` classes for status cells.
+- **Skeleton**: one visually hidden status line names what is loading. The blocks are `aria-hidden` and pulse only under `prefers-reduced-motion: no-preference`.
+- **ScrollFade**: a keyboard-scrollable region whose top edge fades into `--surface` over the first 24px of scrolling. Keep headings outside the region. Board UI's backdrop blur is left out to keep phones fast.
+- Lao: no Latin letter-spacing and a 13px floor on table headers, legends and the period switch. Long Lao headers make the table scroll inside its region instead of widening the page (checked at 320px).
+
 ## Feedback motion
 
 ADR-067. `src/ui/motion.css`, loaded with the base stylesheet. These are short, one-shot movements that confirm what just happened. The ideas come from patterns catalogued on transitions.dev, but the code is our own, so none of its licensed code is copied. Every animation sits inside `@media (prefers-reduced-motion: no-preference)`. With reduced motion, the same state, words and colour appear without movement. Nothing loops, nothing runs longer than 600ms, and nothing blocks reading or input. `tests/motion.test.ts` holds these rules.
