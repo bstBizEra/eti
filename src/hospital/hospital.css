@@ -88,8 +88,8 @@
   gap: var(--space-xs) var(--space-sm);
   margin: 0;
 }
-.hospital-status strong {
-  font-size: 16px;
+.hospital-status .badge {
+  font-size: 14px;
 }
 .hospital-demo-tag {
   display: inline-block;
