@@ -2,7 +2,6 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import type { Application, Context } from '../shared/contracts.js';
-import { insurers } from '../shared/products.js';
 import { noteProblem } from '../shared/hospital.js';
 import { claimTypesSchema, syntheticRuleDefaults, type ClaimTypes } from '../shared/rules.js';
 import {
@@ -26,7 +25,7 @@ import {
 } from '../shared/claims.js';
 import { fail } from './auth.js';
 import { decrypt, encrypt } from './domain.js';
-import { demoInsurerTenants } from './platform.js';
+import { insurerDirectory, insurerName } from './insurerDirectory.js';
 
 // Claims (ADR-041, migration 035). Every function runs in a runtime-role transaction for the
 // actor; RLS and the `claim_guard` / `claim_decision_guard` triggers repeat the role, owner,
@@ -169,16 +168,17 @@ export async function claimOptions(
 ): Promise<ClaimOptions> {
   const cases = await paidCases(db, key);
   const types = await activeClaimTypes(db);
+  const directory = await insurerDirectory(db);
   return {
     policies: cases
-      .filter((c) => demoInsurerTenants[c.insurer_id])
+      .filter((c) => directory.tenants[c.insurer_id])
       .map((c) => ({
         caseId: c.id,
         reference: c.reference,
         destination: c.app.destination,
         startDate: c.app.startDate,
         endDate: c.app.endDate,
-        insurerName: insurers.find((i) => i.id === c.insurer_id)?.name ?? c.insurer_id,
+        insurerName: insurerName(directory, c.insurer_id),
         currency: c.currency,
         travellers: c.app.travellers.map((t: { name: string }, index: number) => ({
           index,
@@ -374,7 +374,7 @@ export async function createClaim(db: PoolClient, ctx: Context, key: string, inp
   const body = createBody.parse(input);
   const [policy] = await paidCases(db, key, body.caseId);
   if (!policy) fail(404, 'NOT_FOUND', 'No paid (synthetic) trip of yours matches this claim.');
-  const insurerTenant = demoInsurerTenants[policy.insurer_id];
+  const insurerTenant = (await insurerDirectory(db)).tenants[policy.insurer_id];
   if (!insurerTenant) fail(422, 'INSURER_UNKNOWN', 'This trip has no claims insurer.');
   const traveller = policy.app.travellers[body.travellerIndex];
   if (!traveller) fail(422, 'TRAVELLER_UNKNOWN', 'Choose a traveller on this trip.');

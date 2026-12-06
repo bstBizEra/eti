@@ -9,7 +9,25 @@ import { Database } from '../server/database.js';
 import type { Role } from '../shared/contracts.js';
 import {
   contactsSchema,
+  defaultEmergencyNumbersSetting,
+  defaultGovDashboardPolicy,
+  govDashboardPolicySchema,
+  defaultInsurerPartners,
+  defaultProductsSetting,
+  emergencyNumbersSchema,
+  productsSettingSchema,
+  type EmergencyNumbersSetting,
+  type ProductsSetting,
+  type PublicCatalog,
+  type PublicEmergencyNumbers,
   emptyContacts,
+  insurerPartnersSchema,
+  newInsurerPartner,
+  publicInsurer,
+  type InsurerPartners,
+  type InsurerPortal,
+  type PublicInsurers,
+  type SettingAsset,
   needsSecondApprover,
   settingSections,
   type PublicContacts,
@@ -18,6 +36,9 @@ import {
   type SettingVersionList,
 } from '../shared/settings.js';
 import type { AuditPage } from '../shared/audit.js';
+import { assertQuotable, brandOfTenant, insurerDirectory } from '../server/insurerDirectory.js';
+import { productCatalog, quotableProduct } from '../server/catalog.js';
+import { priceFor, products as workbook } from '../shared/products.js';
 import {
   envFromSettings,
   envKeys,
@@ -113,6 +134,8 @@ test('contracts: contacts validate public data only; sections and four-eyes matc
     'signin_providers',
     'insurer_partners',
     'products',
+    'emergency_numbers',
+    'gov_dashboard_policy',
   ]);
   assert.equal(needsSecondApprover('contacts'), false);
   for (const s of ['signin_providers', 'insurer_partners', 'products'] as const)
@@ -141,8 +164,8 @@ test('admin settings: author drafts and publishes contacts; roles, author-only e
   for (const reader of [a, s, f]) await get(reader, '/admin/settings/versions').expect(200);
   await send(s, 'post', '/admin/settings/versions', { section: 'contacts' }).expect(403);
   await send(f, 'post', '/admin/settings/versions', { section: 'contacts' }).expect(403);
-  // Sections of later steps are not served yet.
-  await send(a, 'post', '/admin/settings/versions', { section: 'products' }).expect(400);
+  // Unknown sections are refused.
+  await send(a, 'post', '/admin/settings/versions', { section: 'tariffs' }).expect(400);
 
   const draft = (
     await send(a, 'post', '/admin/settings/versions', { section: 'contacts' }).expect(201)
@@ -448,4 +471,414 @@ test('broker env merge: replaces keys in place, appends new ones, quotes unsafe 
     id: 'TRAVELLER_WECHAT_CLIENT_ID',
     secret: 'TRAVELLER_WECHAT_CLIENT_SECRET',
   });
+});
+
+// Insurer partners (ADR-062, migration 051).
+const png1x1 =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
+test('contracts: insurer partners need a portal to be active, unique ids and portals; public view hides contacts', () => {
+  assert.equal(insurerPartnersSchema.safeParse(defaultInsurerPartners).success, true);
+  assert.deepEqual(
+    defaultInsurerPartners.insurers.map((p) => p.id),
+    ['demo-a', 'demo-b', 'demo-c', 'demo-d', 'demo-e'],
+  );
+  const extra = {
+    ...newInsurerPartner('lane-xang', 'Lane Xang Assurance', 'LX'),
+    status: 'active',
+  };
+  const noPortal = insurerPartnersSchema.safeParse({ insurers: [extra] });
+  assert.equal(noPortal.success, false);
+  assert.match(JSON.stringify(noPortal.error?.issues), /needs a portal/);
+  const twice = insurerPartnersSchema.safeParse({
+    insurers: [defaultInsurerPartners.insurers[0], defaultInsurerPartners.insurers[0]],
+  });
+  assert.match(JSON.stringify(twice.error?.issues), /own id/);
+  const sharedPortal = insurerPartnersSchema.safeParse({
+    insurers: [
+      defaultInsurerPartners.insurers[0],
+      {
+        ...defaultInsurerPartners.insurers[1],
+        tenantId: defaultInsurerPartners.insurers[0].tenantId,
+      },
+    ],
+  });
+  assert.match(JSON.stringify(sharedPortal.error?.issues), /already uses this portal/);
+  assert.equal(
+    insurerPartnersSchema.safeParse({ insurers: [{ ...extra, id: 'Bad Id', tenantId: null }] })
+      .success,
+    false,
+  );
+  const shown = publicInsurer({
+    ...extra,
+    tenantId: randomUUID(),
+    contactPerson: { name: 'Account manager', email: 'am@insurer.example', phone: '+856 20 1' },
+    agreement: { status: 'signed', reference: 'AGR-1', signedOn: '2026-12-01' },
+  } as never);
+  assert.doesNotMatch(JSON.stringify(shown), /Account manager|am@insurer|AGR-1|tenantId/);
+  // Older contacts versions without the data protection keys still parse.
+  const { dataProtectionOwner, dataProtectionEmail, ...older } = emptyContacts;
+  void dataProtectionOwner;
+  void dataProtectionEmail;
+  assert.equal(contactsSchema.parse(older).dataProtectionOwner, null);
+});
+
+test('insurer partners: create a portal, upload a logo, four-eyes approval; the directory routes by it', async () => {
+  await flagOn(operations);
+  await flagOn(operations, 'admin.console');
+  const a = await actor(admin),
+    s = await actor(staff),
+    second = await actor(secondAdmin);
+
+  // Signed out, the directory always answers (placeholders until a version is approved),
+  // with public fields only.
+  const before = (await request(app.getHttpServer()).get('/api/v1/insurers').expect(200))
+    .body as PublicInsurers;
+  assert.ok(before.insurers.some((p) => p.id === 'demo-a'));
+  assert.doesNotMatch(JSON.stringify(before), /contactPerson|tenantId|agreement/);
+
+  // Portals: admin creates, staff reads but cannot create.
+  await send(s, 'post', '/admin/settings/portals', { name: 'Staff portal' }).expect(403);
+  const portal = (
+    await send(a, 'post', '/admin/settings/portals', {
+      name: 'Synthetic Lane Xang Assurance',
+    }).expect(201)
+  ).body as InsurerPortal;
+  const portals = (await get(s, '/admin/settings/portals').expect(200)).body
+    .items as InsurerPortal[];
+  assert.ok(portals.some((p) => p.id === portal.id && p.members === 0));
+  assert.ok(portals.some((p) => p.id === user(201)));
+
+  // Logos: PNG, JPEG or WebP by magic bytes only; served immutable with nosniff.
+  await send(a, 'post', '/admin/settings/assets', {
+    dataBase64: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script/></svg>').toString(
+      'base64',
+    ),
+  }).expect(422);
+  await send(s, 'post', '/admin/settings/assets', { dataBase64: png1x1 }).expect(403);
+  const logo = (await send(a, 'post', '/admin/settings/assets', { dataBase64: png1x1 }).expect(201))
+    .body as SettingAsset;
+  assert.equal(logo.mime, 'image/png');
+  const image = await request(app.getHttpServer())
+    .get(`/api/v1/settings/assets/${logo.sha256}`)
+    .expect(200);
+  assert.equal(image.headers['content-type'], 'image/png');
+  assert.equal(image.headers['x-content-type-options'], 'nosniff');
+  await request(app.getHttpServer())
+    .get(`/api/v1/settings/assets/${'0'.repeat(64)}`)
+    .expect(404);
+
+  // A draft from the active version (or the placeholders) plus the new partner.
+  const list = (await get(a, '/admin/settings/versions?section=insurer_partners').expect(200)).body
+    .items as SettingVersion[];
+  const active = list.find((v) => v.status === 'approved');
+  const draft = (
+    await send(a, 'post', '/admin/settings/versions', {
+      section: 'insurer_partners',
+      ...(active ? { fromVersionId: active.id } : {}),
+    }).expect(201)
+  ).body as SettingVersion;
+  const current = draft.body as InsurerPartners;
+  const partner = {
+    ...newInsurerPartner('synthetic-lane-xang', 'Synthetic Lane Xang Assurance', 'LX'),
+    status: 'active' as const,
+    tenantId: portal.id,
+    logo: logo.sha256,
+    hotline: '+856 21 555 000',
+    contactPerson: { name: 'Partner desk', email: 'desk@insurer.example', phone: null },
+    agreement: { status: 'negotiating' as const, reference: 'AGR-TEST', signedOn: null },
+  };
+  const body = {
+    insurers: [...current.insurers.filter((p) => p.id !== partner.id), partner],
+  };
+  const unknownPortal = await send(a, 'put', `/admin/settings/versions/${draft.id}`, {
+    body: { insurers: [...body.insurers.slice(0, -1), { ...partner, tenantId: randomUUID() }] },
+    expectedRevision: draft.revision,
+  }).expect(422);
+  assert.equal(unknownPortal.body.error.code, 'PORTAL_UNKNOWN');
+  const unknownLogo = await send(a, 'put', `/admin/settings/versions/${draft.id}`, {
+    body: { insurers: [...body.insurers.slice(0, -1), { ...partner, logo: 'f'.repeat(64) }] },
+    expectedRevision: draft.revision,
+  }).expect(422);
+  assert.equal(unknownLogo.body.error.code, 'LOGO_UNKNOWN');
+  // A brand already on quotes cannot disappear: suspend it instead.
+  const inUse = (
+    await db.tx({ userId: user(admin), tenantId: operations }, (tx) =>
+      tx.query('SELECT insurer_id FROM operations_insurer_brands_in_use()'),
+    )
+  ).rows.map((r) => r.insurer_id as string);
+  if (inUse.length) {
+    const dropped = await send(a, 'put', `/admin/settings/versions/${draft.id}`, {
+      body: { insurers: body.insurers.filter((p) => p.id !== inUse[0]) },
+      expectedRevision: draft.revision,
+    }).expect(422);
+    assert.equal(dropped.body.error.code, 'INSURER_IN_USE');
+  }
+  const saved = (
+    await send(a, 'put', `/admin/settings/versions/${draft.id}`, {
+      body,
+      expectedRevision: draft.revision,
+    }).expect(200)
+  ).body as SettingVersion;
+  await send(a, 'post', `/admin/settings/versions/${saved.id}/publish`).expect(403);
+  await send(a, 'post', `/admin/settings/versions/${saved.id}/submit`).expect(201);
+  await send(a, 'post', `/admin/settings/versions/${saved.id}/decision`, { approve: true }).expect(
+    403,
+  );
+  await send(second, 'post', `/admin/settings/versions/${saved.id}/decision`, {
+    approve: true,
+  }).expect(201);
+
+  // The directory now lists the partner publicly, without its contact person or agreement.
+  const after = (await request(app.getHttpServer()).get('/api/v1/insurers').expect(200))
+    .body as PublicInsurers;
+  const shown = after.insurers.find((p) => p.id === partner.id);
+  assert.equal(shown?.hotline, '+856 21 555 000');
+  assert.equal(shown?.logo, logo.sha256);
+  assert.doesNotMatch(JSON.stringify(after), /Partner desk|desk@insurer|AGR-TEST/);
+
+  // Server routing reads the approved directory: brand -> portal and portal -> brand.
+  const dir = await db.tx({ userId: user(admin), tenantId: operations }, (tx) =>
+    insurerDirectory(tx),
+  );
+  assert.equal(dir.tenants[partner.id], portal.id);
+  assert.equal(brandOfTenant(dir, portal.id), partner.id);
+  assert.equal(assertQuotable(dir, partner.id).id, partner.id);
+  assert.throws(() => assertQuotable(dir, 'no-such-insurer'), /not available/);
+  assert.throws(
+    () =>
+      assertQuotable(
+        { ...dir, insurers: dir.insurers.map((p) => ({ ...p, status: 'suspended' as const })) },
+        partner.id,
+      ),
+    /not available/,
+  );
+
+  // Portal access goes to people waiting after a broker sign-in only.
+  await send(s, 'post', `/admin/settings/portals/${portal.id}/members`, {
+    userId: user(staff),
+  }).expect(403);
+  const seeded = await send(a, 'post', `/admin/settings/portals/${portal.id}/members`, {
+    userId: user(staff),
+  });
+  assert.ok([409].includes(seeded.status), JSON.stringify(seeded.body));
+
+  // Audit: the portal, logo and version transitions are in the console trail.
+  const audit = (await get(a, '/admin/audit?limit=100').expect(200)).body as AuditPage;
+  const actions = JSON.stringify(audit);
+  assert.match(actions, /settings\.portal_created/);
+});
+
+// Products, rates, commission and emergency numbers (ADR-063, migration 052).
+test('contracts: products need non-overlapping bands and one active package; emergency numbers need a source', () => {
+  assert.equal(productsSettingSchema.safeParse(defaultProductsSetting).success, true);
+  assert.deepEqual(
+    defaultProductsSetting.products.map((p) => p.id),
+    workbook.map((p) => p.id),
+  );
+  const gold = defaultProductsSetting.products[0];
+  const overlap = productsSettingSchema.safeParse({
+    ...defaultProductsSetting,
+    products: [{ ...gold, bands: [...gold.bands, { minDays: 3, maxDays: 5, amountMinor: 1 }] }],
+  });
+  assert.match(JSON.stringify(overlap.error?.issues), /overlap/);
+  const none = productsSettingSchema.safeParse({
+    ...defaultProductsSetting,
+    products: defaultProductsSetting.products.map((p) => ({ ...p, status: 'withdrawn' })),
+  });
+  assert.match(JSON.stringify(none.error?.issues), /at least one active/);
+  assert.equal(
+    productsSettingSchema.safeParse({ ...defaultProductsSetting, commissionRateBps: 5000 }).success,
+    false,
+  );
+  assert.equal(emergencyNumbersSchema.safeParse(defaultEmergencyNumbersSetting).success, true);
+  const pendingButConfirmed = emergencyNumbersSchema.safeParse({
+    numbers: defaultEmergencyNumbersSetting.numbers.map((n) => ({ ...n, status: 'confirmed' })),
+  });
+  assert.match(JSON.stringify(pendingButConfirmed.error?.issues), /names the Ministry letter/);
+  const noPolice = emergencyNumbersSchema.safeParse({
+    numbers: defaultEmergencyNumbersSetting.numbers.filter((n) => n.id !== 'police'),
+  });
+  assert.equal(noPolice.success, false);
+});
+
+test('products and emergency numbers: four-eyes approval reprices quotes and updates the public lists', async () => {
+  await flagOn(operations);
+  const a = await actor(admin),
+    second = await actor(secondAdmin);
+  const server = app.getHttpServer();
+
+  const latest = async (section: string) =>
+    (
+      (await get(a, `/admin/settings/versions?section=${section}`).expect(200)).body
+        .items as SettingVersion[]
+    ).find((v) => v.status === 'approved');
+  const approveNew = async (section: string, change: (body: never) => unknown) => {
+    const active = await latest(section);
+    const draft = (
+      await send(a, 'post', '/admin/settings/versions', {
+        section,
+        ...(active ? { fromVersionId: active.id } : {}),
+      }).expect(201)
+    ).body as SettingVersion;
+    const saved = (
+      await send(a, 'put', `/admin/settings/versions/${draft.id}`, {
+        body: change(draft.body as never),
+        expectedRevision: draft.revision,
+      }).expect(200)
+    ).body as SettingVersion;
+    await send(a, 'post', `/admin/settings/versions/${saved.id}/submit`).expect(201);
+    await send(a, 'post', `/admin/settings/versions/${saved.id}/decision`, {
+      approve: true,
+    }).expect(403);
+    await send(second, 'post', `/admin/settings/versions/${saved.id}/decision`, {
+      approve: true,
+    }).expect(201);
+    return saved;
+  };
+
+  // Signed out, both lists answer before anything is approved (code defaults) or after.
+  const before = (await request(server).get('/api/v1/products').expect(200)).body as PublicCatalog;
+  assert.ok(before.products.length >= 1);
+  const numbers = (await request(server).get('/api/v1/settings/emergency-numbers').expect(200))
+    .body as PublicEmergencyNumbers;
+  assert.ok(numbers.numbers.some((n) => n.id === 'police'));
+
+  // A product on existing quotes cannot be removed; withdrawing is the way out.
+  const inUse = (
+    await db.tx({ userId: user(admin), tenantId: operations }, (tx) =>
+      tx.query('SELECT product_id FROM operations_products_in_use()'),
+    )
+  ).rows.map((r) => r.product_id as string);
+  if (inUse.length) {
+    const active = await latest('products');
+    const draft = (
+      await send(a, 'post', '/admin/settings/versions', {
+        section: 'products',
+        ...(active ? { fromVersionId: active.id } : {}),
+      }).expect(201)
+    ).body as SettingVersion;
+    const body = draft.body as ProductsSetting;
+    const dropped = await send(a, 'put', `/admin/settings/versions/${draft.id}`, {
+      body: { ...body, products: body.products.filter((p) => p.id !== inUse[0]) },
+      expectedRevision: draft.revision,
+    });
+    // Keeping one active product may already refuse it (400); otherwise PRODUCT_IN_USE (422).
+    assert.ok([400, 422].includes(dropped.status), String(dropped.status));
+    if (dropped.status === 422) assert.equal(dropped.body.error.code, 'PRODUCT_IN_USE');
+  }
+
+  // A new active package is priced from the approved version. Other test files use Gold and
+  // Platinum at the workbook rates and the default commission, so this test leaves those alone
+  // and removes its package again (it was never quoted).
+  const extra = {
+    ...defaultProductsSetting.products[0],
+    id: 'zz-settings-test',
+    name: { en: 'Settings test package', lo: null },
+    bands: [{ minDays: 1, maxDays: 5, amountMinor: 123_000 }],
+    termsVersion: 'settings-test-1',
+    synthetic: true,
+  };
+  await approveNew('products', (body: ProductsSetting) => ({
+    ...body,
+    products: [...body.products.filter((p) => p.id !== extra.id), extra],
+  }));
+  const after = (await request(server).get('/api/v1/products').expect(200)).body as PublicCatalog;
+  assert.equal(after.commissionRateBps, before.commissionRateBps);
+  assert.equal(after.products.find((p) => p.id === extra.id)?.bands[0].amountMinor, 123_000);
+  // The server prices from the approved version.
+  const catalog = await db.tx({ userId: user(admin), tenantId: operations }, (tx) =>
+    productCatalog(tx),
+  );
+  assert.equal(priceFor(extra.id, '2026-12-10', '2026-12-12', 2, catalog.active), 246_000);
+  assert.equal(priceFor(extra.id, '2026-12-10', '2026-12-20', 2, catalog.active), null);
+  assert.throws(() => quotableProduct(catalog, 'no-such-package'), /unavailable/);
+  await approveNew('products', (body: ProductsSetting) => ({
+    ...body,
+    products: body.products.filter((p) => p.id !== extra.id),
+  }));
+  const restored = (await request(server).get('/api/v1/products').expect(200))
+    .body as PublicCatalog;
+  assert.ok(!restored.products.some((p) => p.id === extra.id));
+
+  // Emergency numbers: tourist police added, still pending confirmation.
+  await approveNew('emergency_numbers', (body: EmergencyNumbersSetting) => ({
+    numbers: [
+      ...body.numbers.filter((n) => n.id !== 'tourist_police'),
+      {
+        id: 'tourist_police',
+        number: '1192',
+        label: { en: 'Tourist police', lo: 'ຕຳຫຼວດທ່ອງທ່ຽວ' },
+        status: 'unconfirmed',
+        source: 'Commonly published; pending MoPS confirmation',
+      },
+    ],
+  }));
+  const listed = (await request(server).get('/api/v1/settings/emergency-numbers').expect(200))
+    .body as PublicEmergencyNumbers;
+  assert.equal(listed.numbers.find((n) => n.id === 'tourist_police')?.number, '1192');
+  await approveNew('emergency_numbers', () => defaultEmergencyNumbersSetting);
+});
+
+test('government dashboard policy: bounds, four-eyes approval writes the policy row', async () => {
+  // Bounds mirror the gov_dashboard_policy CHECKs (migration 053).
+  assert.equal(govDashboardPolicySchema.safeParse(defaultGovDashboardPolicy).success, true);
+  for (const bad of [
+    { minCell: 2, monthsShown: 6 },
+    { minCell: 51, monthsShown: 6 },
+    { minCell: 5, monthsShown: 25 },
+    { minCell: 5.5, monthsShown: 6 },
+    { minCell: 5, monthsShown: 6, extra: 1 },
+  ])
+    assert.equal(govDashboardPolicySchema.safeParse(bad).success, false, JSON.stringify(bad));
+
+  await flagOn(operations);
+  const a = await actor(admin),
+    second = await actor(secondAdmin);
+  const policy = () =>
+    db.tx({ userId: user(admin), tenantId: operations }, async (tx) => {
+      const r = await tx.query<{ min_cell: number; months_shown: number; updated_at: Date }>(
+        'SELECT min_cell,months_shown,updated_at FROM gov_dashboard_policy',
+      );
+      return r.rows[0];
+    });
+  const draft = (
+    await send(a, 'post', '/admin/settings/versions', { section: 'gov_dashboard_policy' }).expect(
+      201,
+    )
+  ).body as SettingVersion;
+  assert.deepEqual(draft.body, defaultGovDashboardPolicy);
+  // Out of bounds is refused at the API, before it can reach the table.
+  await send(a, 'put', `/admin/settings/versions/${draft.id}`, {
+    body: { minCell: 1, monthsShown: 6 },
+    expectedRevision: draft.revision,
+  }).expect(400);
+  // The gov dashboard test reads the live policy concurrently, so this keeps the default values
+  // and proves the write through updated_at.
+  const saved = (
+    await send(a, 'put', `/admin/settings/versions/${draft.id}`, {
+      body: defaultGovDashboardPolicy,
+      expectedRevision: draft.revision,
+    }).expect(200)
+  ).body as SettingVersion;
+  await send(a, 'post', `/admin/settings/versions/${saved.id}/submit`).expect(201);
+  const before = await policy();
+  // The author cannot approve their own change; nothing is written.
+  await send(a, 'post', `/admin/settings/versions/${saved.id}/decision`, { approve: true }).expect(
+    403,
+  );
+  assert.equal((await policy()).updated_at.getTime(), before.updated_at.getTime());
+  await send(second, 'post', `/admin/settings/versions/${saved.id}/decision`, {
+    approve: true,
+  }).expect(201);
+  const after = await policy();
+  assert.equal(after.min_cell, 5);
+  assert.equal(after.months_shown, 6);
+  assert.ok(after.updated_at.getTime() > before.updated_at.getTime());
+  // The runtime role still cannot write the row directly.
+  await assert.rejects(
+    db.tx({ userId: user(admin), tenantId: operations }, (tx) =>
+      tx.query('UPDATE gov_dashboard_policy SET min_cell=3'),
+    ),
+  );
 });

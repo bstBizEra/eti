@@ -7,7 +7,6 @@ import {
   agencyStages,
   agencyWorkspaceQuery,
   commissionEstimate,
-  demoCommissionRateBps,
   type AgencyApplyResult,
   type AgencyCaseItem,
   type AgencyCommissionLine,
@@ -19,6 +18,7 @@ import {
   type RosterStatus,
 } from '../shared/agency.js';
 import type { Application, Context, Traveller } from '../shared/contracts.js';
+import { productCatalog } from './catalog.js';
 import { fail } from './auth.js';
 import { contentHash, decrypt, encrypt, insuredHash, parseManifest } from './domain.js';
 
@@ -120,6 +120,8 @@ export async function workspace(
 ): Promise<AgencyWorkspace> {
   assertAgency(ctx);
   const query = agencyWorkspaceQuery.parse(input);
+  // Commission rate from the approved products version (ADR-063).
+  const rateBps = (await productCatalog(db)).commissionRateBps;
   const rows = (await db.query(`${caseFacts} ORDER BY c.updated_at DESC,c.id DESC LIMIT 500`))
     .rows as (CaseRow & Record<string, unknown>)[];
   const counts = Object.fromEntries(agencyStages.map((s) => [s, 0])) as Record<AgencyStage, number>;
@@ -169,7 +171,7 @@ export async function workspace(
     reference: String(row.reference),
     paidAmountMinor: Number(row.amount),
     currency: String(row.currency),
-    estimateMinor: commissionEstimate(Number(row.amount)),
+    estimateMinor: commissionEstimate(Number(row.amount), rateBps),
   }));
   const currencies = [...new Set(lines.map((l) => l.currency))];
   const uploaded = Number(
@@ -186,7 +188,7 @@ export async function workspace(
     total: all.length,
     items,
     commission: {
-      rateBps: demoCommissionRateBps,
+      rateBps,
       currency: currencies.length === 1 ? currencies[0] : null,
       totalEstimateMinor:
         currencies.length === 1 ? lines.reduce((sum, l) => sum + l.estimateMinor, 0) : 0,
