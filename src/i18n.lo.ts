@@ -844,6 +844,28 @@ export const LO: Record<string, string> = {
   'One-time-code sign-in is not available in this environment yet.':
     'ການເຂົ້າສູ່ລະບົບດ້ວຍລະຫັດຄັ້ງດຽວຍັງບໍ່ມີໃນລະບົບນີ້.',
   'Or use a demonstration account': 'ຫຼື ໃຊ້ບັນຊີສາທິດ',
+  // Traveller broker sign-in and consent (ADR-054). DRAFT Lao, pending native review.
+  'Or continue with': 'ຫຼື ສືບຕໍ່ດ້ວຍ',
+  'Sign in with a social account': 'ເຂົ້າສູ່ລະບົບດ້ວຍບັນຊີສັງຄົມ',
+  'Continue with Google': 'ສືບຕໍ່ດ້ວຍ Google',
+  'Continue with Microsoft': 'ສືບຕໍ່ດ້ວຍ Microsoft',
+  'Continue with Facebook': 'ສືບຕໍ່ດ້ວຍ Facebook',
+  'Continue with LINE': 'ສືບຕໍ່ດ້ວຍ LINE',
+  'Continue with WeChat': 'ສືບຕໍ່ດ້ວຍ WeChat',
+  'Create your eTravel account': 'ສ້າງບັນຊີ eTravel ຂອງທ່ານ',
+  'Checking your sign-in…': 'ກຳລັງກວດສອບການເຂົ້າສູ່ລະບົບຂອງທ່ານ…',
+  'You signed in with {provider} as {name}.': 'ທ່ານເຂົ້າສູ່ລະບົບດ້ວຍ {provider} ໃນນາມ {name}.',
+  'eTravel will create a personal travel account linked to this sign-in. We keep only a sign-in identifier from {provider} and your display name. Your email address is not used to find or join accounts.':
+    'eTravel ຈະສ້າງບັນຊີການເດີນທາງສ່ວນຕົວທີ່ເຊື່ອມກັບການເຂົ້າສູ່ລະບົບນີ້. ພວກເຮົາເກັບພຽງແຕ່ລະຫັດລະບຸການເຂົ້າສູ່ລະບົບຈາກ {provider} ແລະ ຊື່ສະແດງຂອງທ່ານ. ທີ່ຢູ່ອີເມວຂອງທ່ານບໍ່ຖືກໃຊ້ເພື່ອຊອກຫາ ຫຼື ລວມບັນຊີ.',
+  'If you decline, nothing is saved.': 'ຖ້າທ່ານປະຕິເສດ, ຈະບໍ່ມີຫຍັງຖືກບັນທຶກ.',
+  'Create account and continue': 'ສ້າງບັນຊີ ແລະ ສືບຕໍ່',
+  'This sign-in has expired or was already used. Start again.':
+    'ການເຂົ້າສູ່ລະບົບນີ້ໝົດອາຍຸ ຫຼື ຖືກໃຊ້ແລ້ວ. ກະລຸນາເລີ່ມໃໝ່.',
+  'You declined. Nothing was saved.': 'ທ່ານໄດ້ປະຕິເສດ. ບໍ່ມີຫຍັງຖືກບັນທຶກ.',
+  'Back to sign-in': 'ກັບໄປໜ້າເຂົ້າສູ່ລະບົບ',
+  'That sign-in did not come from the provider you chose, so nothing was saved. Start again.':
+    'ການເຂົ້າສູ່ລະບົບນັ້ນບໍ່ໄດ້ມາຈາກຜູ້ໃຫ້ບໍລິການທີ່ທ່ານເລືອກ, ສະນັ້ນບໍ່ມີຫຍັງຖືກບັນທຶກ. ກະລຸນາເລີ່ມໃໝ່.',
+  'The request could not be completed. Retry.': 'ບໍ່ສາມາດດຳເນີນການຄຳຮ້ອງໄດ້. ກະລຸນາລອງໃໝ່.',
   'Scan passport': 'ສະແກນໜັງສືຜ່ານແດນ',
   'The photo and the lines stay on this device. Nothing is uploaded or saved until you save the form.':
     'ຮູບ ແລະ ແຖວຂໍ້ຄວາມຢູ່ໃນອຸປະກອນນີ້ເທົ່ານັ້ນ. ບໍ່ມີຫຍັງຖືກອັບໂຫຼດ ຫຼື ບັນທຶກຈົນກວ່າທ່ານຈະບັນທຶກແບບຟອມ.',

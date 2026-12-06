@@ -16,7 +16,19 @@ export type Config = {
   metricsToken?: string;
   /** External integration modes requested by deployment configuration (ADR-047). */
   integrations: IntegrationSettings;
+  /** Traveller broker (ADR-054); undefined = the traveller broker routes answer 404. */
+  travellerOidc?: TravellerOidc;
 };
+export type TravellerOidc = {
+  issuer: string;
+  clientId: string;
+  clientSecret: string;
+  redirectUri: string;
+  /** RP-initiated logout target after each callback: APP_ORIGIN + '/' (ADR-053/054). */
+  postLogoutRedirectUri: string;
+};
+/** The callback path the traveller broker client registers (ADR-054). */
+export const travellerCallbackPath = '/api/v1/auth/traveller/callback';
 export function loadConfig(): Config {
   const production = process.env.NODE_ENV === 'production';
   const databaseUrl = process.env.DATABASE_URL ?? '',
@@ -54,18 +66,60 @@ export function loadConfig(): Config {
   }
   // Refuses live mode without a signed contract reference and a live adapter (ADR-047).
   const integrations = loadIntegrationSettings(process.env);
+  const port = Number(process.env.PORT ?? 4180);
   return {
     databaseUrl,
     key,
     origin,
     production,
     devLogin: devLogin && !production,
-    port: Number(process.env.PORT ?? 4180),
+    port,
     uploadDir: process.env.UPLOAD_DIR ?? '.local/objects',
     insurerSlaMinutes: slaMinutes(process.env.INSURER_SLA_MINUTES),
     metricsToken: metricsToken(process.env.METRICS_TOKEN),
     integrations,
+    travellerOidc: travellerOidc(process.env, production, origin, port),
   };
+}
+
+/**
+ * Traveller broker client (ADR-052/ADR-054): all three values or none. Unset = no traveller
+ * broker sign-in. Production mirrors the staff OIDC rules: an HTTPS issuer and the callback at
+ * APP_ORIGIN (DEV_LOGIN is already refused there). The traveller broker must never be the staff
+ * broker: a staff issuer self-provisioning traveller accounts would bypass ADR-051.
+ */
+export function travellerOidc(
+  env: NodeJS.ProcessEnv,
+  production: boolean,
+  origin: string,
+  port: number,
+): TravellerOidc | undefined {
+  const issuer = env.TRAVELLER_OIDC_ISSUER ?? '',
+    clientId = env.TRAVELLER_OIDC_CLIENT_ID ?? '',
+    clientSecret = env.TRAVELLER_OIDC_CLIENT_SECRET ?? '';
+  if (!issuer && !clientId && !clientSecret) return undefined;
+  if (!issuer || !clientId || !clientSecret)
+    throw new Error(
+      'TRAVELLER_OIDC_ISSUER, TRAVELLER_OIDC_CLIENT_ID and TRAVELLER_OIDC_CLIENT_SECRET are set together or not at all.',
+    );
+  let url: URL;
+  try {
+    url = new URL(issuer);
+  } catch {
+    throw new Error('TRAVELLER_OIDC_ISSUER must be a URL.');
+  }
+  const bare = (value: string) => value.trim().replace(/\/+$/, '');
+  if (env.OIDC_ISSUER && bare(env.OIDC_ISSUER) === bare(issuer))
+    throw new Error('TRAVELLER_OIDC_ISSUER must differ from the staff OIDC_ISSUER (ADR-052).');
+  if (production && url.protocol !== 'https:')
+    throw new Error('Production traveller OIDC requires an HTTPS issuer.');
+  // Locally the broker returns to the API port, like the staff broker proof (ADR-050).
+  const redirectUri = production
+    ? new URL(travellerCallbackPath, origin).href
+    : `http://127.0.0.1:${port}${travellerCallbackPath}`;
+  // The broker session is ended after every callback and returns here (strict match there).
+  const postLogoutRedirectUri = new URL('/', origin).href;
+  return { issuer, clientId, clientSecret, redirectUri, postLogoutRedirectUri };
 }
 
 /** 1 minute to 14 days; anything else falls back to the 4-hour demonstration default. */

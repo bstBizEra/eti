@@ -1,0 +1,153 @@
+import { useEffect, useState } from 'react';
+import { LogIn } from 'lucide-react';
+import { api, ApiError } from './lib';
+import { t } from './i18n';
+
+/**
+ * Traveller sign-in through the traveller broker (ADR-054). The welcome screen shows one
+ * button per provider whose `traveller.signin.<provider>` default is on (server-filtered);
+ * a first sign-in comes back to the consent screen below before any account exists.
+ */
+export type SocialProvider = 'google' | 'microsoft' | 'facebook' | 'line' | 'wechat';
+const providerName: Record<SocialProvider, string> = {
+  google: 'Google',
+  microsoft: 'Microsoft',
+  facebook: 'Facebook',
+  line: 'LINE',
+  wechat: 'WeChat',
+};
+// Full sentences as keys so each one has its own (draft) Lao wording.
+const continueWith: Record<SocialProvider, string> = {
+  google: 'Continue with Google',
+  microsoft: 'Continue with Microsoft',
+  facebook: 'Continue with Facebook',
+  line: 'Continue with LINE',
+  wechat: 'Continue with WeChat',
+};
+const known = (value: string): value is SocialProvider => value in providerName;
+
+export function SocialProviders({ providers }: { providers: string[] }) {
+  const shown = providers.filter(known);
+  if (!shown.length) return null;
+  return (
+    <nav className="social-sign-in" aria-label={t('Sign in with a social account')}>
+      <ul>
+        {shown.map((provider) => (
+          <li key={provider}>
+            <a
+              className="button secondary full"
+              href={`/api/v1/auth/traveller/login?provider=${provider}`}
+            >
+              <LogIn size={18} aria-hidden="true" /> {t(continueWith[provider])}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
+type Pending = { provider: string; name: string; expiresAt: string };
+
+/** Consent before account creation: accept creates the account, decline stores nothing. */
+export function TravellerConsent({
+  onSignedIn,
+  onLeave,
+}: {
+  onSignedIn: () => Promise<void>;
+  onLeave: () => void;
+}) {
+  const [pending, setPending] = useState<Pending | null>(null),
+    [state, setState] = useState<'loading' | 'ready' | 'expired' | 'declined'>('loading'),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    const abort = new AbortController();
+    api<Pending>('/auth/traveller/consent', null, 'GET', undefined, abort.signal)
+      .then((details) => {
+        setPending(details);
+        setState('ready');
+      })
+      .catch((e) => {
+        // An aborted request (unmount, or the development double effect) is not a failure.
+        if (abort.signal.aborted) return;
+        setState('expired');
+        if (!(e instanceof ApiError)) setError(t('The request could not be completed. Retry.'));
+      });
+    return () => abort.abort();
+  }, []);
+  async function decide(decision: 'accept' | 'decline') {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api('/auth/traveller/consent', null, 'POST', { decision });
+      if (decision === 'accept') await onSignedIn();
+      else setState('declined');
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 410) setState('expired');
+      else
+        setError(
+          e instanceof ApiError ? t(e.message) : t('The request could not be completed. Retry.'),
+        );
+    } finally {
+      setBusy(false);
+    }
+  }
+  const provider =
+    pending && known(pending.provider) ? providerName[pending.provider] : pending?.provider;
+  return (
+    <section className="traveller-consent" aria-labelledby="traveller-consent-title">
+      <h2 id="traveller-consent-title">{t('Create your eTravel account')}</h2>
+      {state === 'loading' && <p role="status">{t('Checking your sign-in…')}</p>}
+      {state === 'ready' && pending && (
+        <>
+          <p>
+            {t('You signed in with {provider} as {name}.')
+              .replace('{provider}', provider ?? '')
+              .replace('{name}', pending.name)}
+          </p>
+          <p>
+            {t(
+              'eTravel will create a personal travel account linked to this sign-in. We keep only a sign-in identifier from {provider} and your display name. Your email address is not used to find or join accounts.',
+            ).replace('{provider}', provider ?? '')}
+          </p>
+          <p>{t('If you decline, nothing is saved.')}</p>
+          <div className="consent-actions">
+            <button
+              className="button primary"
+              disabled={busy}
+              onClick={() => void decide('accept')}
+            >
+              {t('Create account and continue')}
+            </button>
+            <button
+              className="button secondary"
+              disabled={busy}
+              onClick={() => void decide('decline')}
+            >
+              {t('Decline')}
+            </button>
+          </div>
+        </>
+      )}
+      {(state === 'expired' || state === 'declined') && (
+        <>
+          <p role="status">
+            {state === 'expired'
+              ? t('This sign-in has expired or was already used. Start again.')
+              : t('You declined. Nothing was saved.')}
+          </p>
+          <button className="button secondary" onClick={onLeave}>
+            {t('Back to sign-in')}
+          </button>
+        </>
+      )}
+      {error && (
+        <p className="error-copy" role="alert">
+          {error}
+        </p>
+      )}
+    </section>
+  );
+}
