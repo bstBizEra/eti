@@ -1395,6 +1395,12 @@ test('assigned officer returns a snapshot without exposing raw identity fields',
   await expect(page.getByText('Planned entry Border of Access: Wattay airport')).toBeVisible();
   await expect(page.getByText('Planned exit Border of Access: Friendship Bridge')).toBeVisible();
   await expect(page.getByText('TEST-XLSX')).toHaveCount(0);
+  // Finding 11: the tourism reviewer sees the licence number to look up; IDs are folded.
+  await expect(page.locator('.licence-status code', { hasText: 'TEST-COMPANY' })).toBeVisible();
+  const ids = page.locator('details.review-ids');
+  await expect(ids.locator('code')).toBeHidden();
+  await ids.getByText('Reference IDs').click();
+  await expect(ids.locator('code')).toHaveText(/^[0-9a-f]{64}$/);
   const officerAudit = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
     .analyze();
