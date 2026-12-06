@@ -2830,4 +2830,11 @@ export const LO: Record<string, string> = {
   Off: 'ປິດ',
   English: 'ອັງກິດ',
   Lao: 'ລາວ',
+  // Dashboard kit (ADR-064), draft pending Lao review.
+  'Show as table': 'ສະແດງເປັນຕາຕະລາງ',
+  'Compact rows': 'ແຖວແບບກະທັດຮັດ',
+  Pages: 'ໜ້າ',
+  'Previous page': 'ໜ້າກ່ອນ',
+  'Next page': 'ໜ້າຕໍ່ໄປ',
+  'Page {n} of {total}': 'ໜ້າ {n} ຈາກ {total}',
 };
