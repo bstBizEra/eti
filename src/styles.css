@@ -3,6 +3,7 @@
 @import url('@fontsource/noto-sans-lao/600.css');
 @import './tokens.css';
 @import './ui/kit.css';
+@import './ui/motion.css';
 
 :root {
   font-family: 'Inter Variable', 'Noto Sans Lao', system-ui, sans-serif;
