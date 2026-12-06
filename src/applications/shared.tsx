@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
-import { bandFor, travelDays, products } from '../../shared/products';
+import { bandFor, travelDays } from '../../shared/products';
+import { productText, useCatalog } from '../catalog';
 import { ShieldCheck, Check } from 'lucide-react';
 import type { Application, CaseDetail } from '../../shared/contracts';
 import { money, shownStatus } from '../lib';
@@ -44,14 +45,15 @@ const when = (value: string) =>
 /** Full proposed rate card for Gold and Platinum, with the trip's cover-days band highlighted. */
 export function RateCard({ startDate, endDate }: { startDate: string; endDate: string }) {
   const days = travelDays(startDate, endDate);
+  const products = useCatalog();
   const bands = [
     ...new Map(products.flatMap((p) => p.bands).map((b) => [b.minDays, b] as const)).values(),
   ].sort((a, b) => a.minDays - b.minDays);
   const prices = days
     ? products
         .map((p) => {
-          const band = bandFor(p.id, startDate, endDate);
-          return band ? `${p.name} ${money(band.amountMinor, p.currency)}` : null;
+          const band = bandFor(p.id, startDate, endDate, products);
+          return band ? `${productText(p, 'name')} ${money(band.amountMinor, p.currency)}` : null;
         })
         .filter(Boolean)
         .join(' · ')
@@ -77,7 +79,7 @@ export function RateCard({ startDate, endDate }: { startDate: string; endDate: s
             <th scope="col">{t('Cover days')}</th>
             {products.map((p) => (
               <th scope="col" className="num" key={p.id}>
-                {p.name}
+                {productText(p, 'name')}
               </th>
             ))}
           </tr>

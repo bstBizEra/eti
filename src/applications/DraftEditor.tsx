@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { bandFor } from '../../shared/products';
+import { useCatalog } from '../catalog';
 import { Plus, Check, Download, Trash2, Upload, LockKeyhole } from 'lucide-react';
 import type { Application, CaseDetail, Traveller, FieldError } from '../../shared/contracts';
 import { api, ApiError, date, destinationLabel, emptyTraveller, type ActionProps } from '../lib';
@@ -37,6 +38,7 @@ export function DraftEditor({
   tripSlot?: HTMLElement | null;
 }) {
   const { catalog, error: referenceError } = useLaoReferences();
+  const products = useCatalog();
   const [p, setP] = useState<Application>(() => sharedDraftPayload(detail)),
     [csv, setCsv] = useState(''),
     [sourceKind, setSourceKind] = useState<'csv' | 'xlsx'>('csv'),
@@ -153,7 +155,10 @@ export function DraftEditor({
     }
   }, [invalidTraveller, travellerPage]);
   useEffect(() => {
-    if (!bandFor(productId, p.startDate, p.endDate) && bandFor('gold-demo', p.startDate, p.endDate))
+    if (
+      !bandFor(productId, p.startDate, p.endDate, products) &&
+      bandFor('gold-demo', p.startDate, p.endDate, products)
+    )
       onProductChange('gold-demo');
   }, [p.startDate, p.endDate, productId, onProductChange]);
   const updateTraveller = (index: number, key: keyof Traveller, value: string) => {

@@ -1,4 +1,6 @@
-import { products, insurers, priceFor } from '../shared/products.js';
+import { priceFor } from '../shared/products.js';
+import { productCatalog, quotableProduct } from './catalog.js';
+import { assertQuotable, insurerDirectory } from './insurerDirectory.js';
 import { insuranceStage, type InsuranceStage } from '../shared/insuranceStage.js';
 import { randomUUID, randomBytes, createHmac, timingSafeEqual } from 'node:crypto';
 import type { PoolClient } from 'pg';
@@ -102,12 +104,6 @@ const sharedTrip = (p: Application) => ({
   destinationPlace: p.destinationPlace,
   travellers: p.travellers,
 });
-export const demoInsurerTenants: Record<string, string> = Object.fromEntries(
-  ['a', 'b', 'c', 'd', 'e'].map((letter, index) => [
-    `demo-${letter}`,
-    `00000000-0000-4000-8000-${String(index + 201).padStart(12, '0')}`,
-  ]),
-);
 const roles = (ctx: Context, allowed: string[]) => {
   if (!allowed.includes(ctx.role))
     fail(403, 'ROLE_DENIED', 'Your role cannot perform this action.');
@@ -601,6 +597,7 @@ export class Platform {
   async wallet(ctx: Context): Promise<WalletPayload> {
     roles(ctx, ['customer']);
     return this.db.tx(ctx, async (db) => {
+      const directory = await insurerDirectory(db);
       const rows = (
         await db.query(
           "SELECT * FROM cases WHERE status<>'DRAFT' AND current_snapshot IS NOT NULL ORDER BY updated_at DESC LIMIT 50",
@@ -616,6 +613,7 @@ export class Platform {
         ).rows[0];
         if (!money || (money.payment !== 'SIMULATED_SUCCEEDED' && !money.bind)) continue;
         const p = this.payload(row);
+        const brand = directory.insurers.find((i) => i.id === money.insurer_id);
         const handles = (
           await db.query(
             'SELECT h.id,h.traveller_index,h.token_cipher,h.membership_id,m.source,m.legacy_anchor_id FROM verification_handles h JOIN trip_memberships m ON m.id=h.membership_id WHERE h.case_id=$1',
@@ -647,11 +645,11 @@ export class Platform {
             verificationToken: tokenFor(traveller, index),
           })),
           packageName: money.product_name ?? null,
-          insurerName: insurers.find((i) => i.id === money.insurer_id)?.name ?? null,
+          insurerName: brand?.name.en ?? null,
           paymentStatus: money.payment ?? null,
           insurerStatus: money.bind ?? null,
           ePolicyStatus: 'NOT_ISSUED',
-          insurerHotline: null,
+          insurerHotline: brand?.hotline ?? null,
           synthetic: true,
         });
       }
@@ -1596,7 +1594,12 @@ export class Platform {
       // Refund and cancel (ADR-040): a rejected TeleTour permit on a paid group opens a
       // whole-trip refund assessment for the insurer while `refund.cancel` is on for the agency.
       if (body.outcome === 'REJECTED' && row.purpose === 'teletour')
-        await openPermitAssessment(db, id, payload.application, demoInsurerTenants);
+        await openPermitAssessment(
+          db,
+          id,
+          payload.application,
+          (await insurerDirectory(db)).tenants,
+        );
       if (!submission) return;
       if (body.outcome !== 'DEMO_APPROVED') {
         await recordComments(db, ctx, {
@@ -1650,16 +1653,27 @@ export class Platform {
     )
       fail(403, 'ROLE_DENIED', 'This workspace cannot purchase this application type.');
   }
+  /**
+   * Refuses a product that is not active (ADR-063) or a brand that is not an active insurer
+   * partner with a portal (ADR-062), before any checkout step changes anything.
+   */
+  async assertQuotable(ctx: Context, productId: string, insurerId: string) {
+    await this.db.tx(ctx, async (db) => {
+      quotableProduct(await productCatalog(db), productId);
+      assertQuotable(await insurerDirectory(db), insurerId);
+    });
+  }
   async quote(ctx: Context, id: string, input: unknown) {
     roles(ctx, ['customer', 'submitter']);
     this.demo();
-    const body = z.object({ productId: z.string(), insurerId: z.string() }).strict().parse(input),
-      product = products.find((p) => p.id === body.productId);
-    if (!product) fail(404, 'PRODUCT_NOT_FOUND', 'Product is unavailable.');
-    if (!insurers.some((insurer) => insurer.id === body.insurerId))
-      fail(404, 'INSURER_NOT_FOUND', 'Placeholder insurer is unavailable.');
+    const body = z.object({ productId: z.string(), insurerId: z.string() }).strict().parse(input);
     const quoteId = randomUUID();
     await this.db.tx(ctx, async (db) => {
+      // The approved products version prices the quote (ADR-063).
+      const catalog = await productCatalog(db);
+      const product = quotableProduct(catalog, body.productId);
+      // Only an active partner with a portal can be quoted (ADR-062).
+      assertQuotable(await insurerDirectory(db), body.insurerId);
       const { row, p, snapshot } = await this.ready(db, ctx, id);
       if (
         (await db.query('SELECT 1 FROM payments WHERE snapshot_id=$1', [row.current_snapshot]))
@@ -1670,7 +1684,13 @@ export class Platform {
           'PAYMENT_EXISTS',
           'This version already has a payment intent. Complete or reconcile that intent first.',
         );
-      const amount = priceFor(product!.id, p.startDate, p.endDate, p.travellers.length);
+      const amount = priceFor(
+        product.id,
+        p.startDate,
+        p.endDate,
+        p.travellers.length,
+        catalog.active,
+      );
       if (amount === null)
         fail(
           422,
@@ -1685,11 +1705,11 @@ export class Platform {
           ctx.tenantId,
           row.current_snapshot,
           snapshot.insured_hash,
-          product!.id,
-          product!.name,
-          product!.termsVersion,
+          product.id,
+          product.name,
+          product.termsVersion,
           amount,
-          product!.currency,
+          product.currency,
           body.insurerId,
         ],
       );
@@ -1824,7 +1844,7 @@ export class Platform {
         "INSERT INTO provisional_confirmations(id,case_id,tenant_id,snapshot_id,payment_id,status) VALUES($1,$2,$3,$4,$5,'DEMO_PAYMENT_RECEIVED')",
         [randomUUID(), current.id, ctx.tenantId, p.snapshot_id, p.id],
       );
-      const insurerTenant = demoInsurerTenants[p.insurer_id];
+      const insurerTenant = (await insurerDirectory(db)).tenants[p.insurer_id];
       if (insurerTenant) {
         const taskId = randomUUID();
         await db.query(
