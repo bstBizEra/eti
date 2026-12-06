@@ -151,6 +151,8 @@ test('a link result lands on Account once: collision points to support', async (
   await page.goto('/');
   await expect(page).toHaveURL(/#settings$/);
   const methods = section(page);
+  // The list may still be loading, which is a second status region: wait for it to finish.
+  await expect(methods.getByText('Loading sign-in methods…')).toHaveCount(0);
   await expect(methods.getByRole('status')).toContainText(
     'That account already signs in to another eTravel account, so it was not connected.',
   );
