@@ -4,6 +4,7 @@
 @import './tokens.css';
 @import './ui/kit.css';
 @import './ui/a11y.css';
+@import './ui/motion.css';
 
 :root {
   font-family: 'Inter Variable', 'Noto Sans Lao', system-ui, sans-serif;
