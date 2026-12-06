@@ -485,6 +485,21 @@ try {
           active,
         ],
       );
+    // Demonstration network (ADR-042 amendment): every placeholder insurer marks the sample
+    // Capital Hospital as in network, so the desk there can request a guarantee of payment;
+    // the sample Provincial Hospital stays out of network (pay and claim later). Marks are
+    // not contracts or direct-billing agreements. Local seed only.
+    for (const index of [0, 1, 2, 3, 4])
+      await client.query(
+        `INSERT INTO insurer_network_facilities(insurer_tenant_id,insurer_id,facility_id,added_by)
+         SELECT $1,$2,'00000000-0000-4000-8000-000000002101',m.user_id FROM memberships m
+          WHERE m.tenant_id=$1 AND m.role='insurer' ORDER BY m.user_id LIMIT 1
+         ON CONFLICT DO NOTHING`,
+        [
+          `00000000-0000-4000-8000-${String(index + 201).padStart(12, '0')}`,
+          `demo-${'abcde'[index]}`,
+        ],
+      );
     // Hospital/clinic portal v1 (ADR-038): one synthetic front-desk account per sample hospital,
     // each in its own hospital organisation and acting for that one facility only.
     for (const [user, tenant, name, display, facility] of [

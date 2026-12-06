@@ -2569,6 +2569,39 @@ export class Platform {
       return this.verificationFor(db, scope.tenantId, tokenHash);
     });
   }
+  /**
+   * For a hospital cover check (ADR-042 amendment, migration 058): the package and placeholder
+   * insurer of the paid quote on the trip's current version, and whether `facilityId` is in
+   * that insurer's demonstration network. Read under the case owner's RLS context, like
+   * `readVerificationAs`; returns null when the QR is unknown or nothing is paid.
+   */
+  async coverFactsAs(
+    scope: { tenantId: string; ownerId: string },
+    tokenHash: string,
+    facilityId: string,
+  ): Promise<{ productId: string; insurerId: string; inNetwork: boolean } | null> {
+    return this.db.tx({ userId: scope.ownerId, tenantId: scope.tenantId }, async (db) => {
+      await db.query('SET LOCAL transaction_read_only = on');
+      const row = (
+        await db.query(
+          `SELECT q.product_id,q.insurer_id,EXISTS(SELECT 1 FROM insurer_network_facilities n
+              WHERE n.insurer_id=q.insurer_id AND n.facility_id=$2) AS in_network
+             FROM verification_handles h JOIN cases c ON c.id=h.case_id
+             JOIN quotes q ON q.snapshot_id=c.current_snapshot
+             JOIN payments p ON p.quote_id=q.id AND p.status='SIMULATED_SUCCEEDED'
+            WHERE h.token_hash=$1 ORDER BY q.expires_at DESC LIMIT 1`,
+          [tokenHash, facilityId],
+        )
+      ).rows[0];
+      return row
+        ? {
+            productId: String(row.product_id),
+            insurerId: String(row.insurer_id),
+            inNetwork: row.in_network === true,
+          }
+        : null;
+    });
+  }
   async preview(ctx: Context, input: unknown) {
     roles(ctx, ['customer', 'preparer', 'submitter']);
     const { csv, caseId, sourceKind } = z
