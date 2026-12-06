@@ -63,6 +63,15 @@ test('border app: offline check, confirm, group mode, flag and sync with conflic
     await expect(page.getByRole('alert').getByText('Cannot confirm')).toBeVisible();
     await expect(page.getByRole('button', { name: /Confirm/ })).toHaveCount(0);
     await page.screenshot({ path: info.outputPath('border-cannot-confirm.png'), fullPage: true });
+    // Finding 8: a known code for another day says when, not "unknown"; still no confirm.
+    await check(page, 'btn3-l9c4');
+    const elsewhere = page.locator('.border-result.elsewhere');
+    await expect(elsewhere.getByRole('heading', { name: 'Not expected today' })).toBeVisible();
+    await expect(elsewhere).toContainText('Expected to enter on');
+    await expect(page.getByText('Cannot confirm')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Confirm/ })).toHaveCount(0);
+    expect(await axe(page)).toEqual([]);
+    await page.screenshot({ path: info.outputPath('border-other-day.png'), fullPage: true });
     await check(page, 'AB-12');
     await expect(page.getByText('This is not a readable QR reference.')).toBeVisible();
     // A scanned QR link resolves by token hash, also offline.
