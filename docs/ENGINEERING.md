@@ -654,6 +654,79 @@ Found gap: the eTI admin console cannot yet grant a membership to an existing br
 
 The browser does not trust the Caddy CA. To use the broker UI, import `infra/identity/.local/caddy/pki/authorities/local/root.crt` into the current user's trusted roots, and remove it afterwards.
 
+### Traveller broker proof (ADR-053) — 6 December 2026
+
+**Proposed, local implementation (6 December 2026); owner acceptance PENDING.** Nothing is switched on. Travellers get Google, Microsoft, Facebook, LINE and WeChat sign-in through a **separate** authentik broker. Staff and partners keep the ADR-050 broker with invitation, password and TOTP. eTI's traveller routes, flags and migration are ADR-054; this step adds only the local broker, mock providers and a proof.
+
+**What is in the repository.** `infra/identity/compose.yaml` gains a `traveller` profile:
+
+- `traveller-server` and `traveller-worker`: the same authentik `2026.11.0` image and digest as ADR-050.
+- `traveller-postgresql`: its own PostgreSQL `17.12-alpine` and volume.
+- `mock-social`: `scripts/mock-social-provider.ts` on Node `24.23.0-alpine`, pinned by digest. It runs with plain Node type stripping and has no dependency.
+- The existing Caddy serves the traveller broker on `https://127.0.0.1:9444` from the same local CA. It uses `127.0.0.1`, not `localhost`, so browser cookies of the two brokers never mix.
+
+Every published port binds to `127.0.0.1`. The traveller broker has its own secret key, bootstrap password and token, database password, client secret and one client secret per social source. `npm run identity:init` generates them into the gitignored `infra/identity/.env`. On an existing `.env` it keeps every value and appends only the missing keys, so run it again after pulling this change; compose refuses to start without them. `.env.example` holds placeholders only.
+
+`infra/identity/traveller-blueprints/eti-traveller.yaml` is applied automatically and creates:
+
+- the confidential client `eti-traveller`: authorization-code grant only, one strict redirect `http://127.0.0.1:4180/api/v1/auth/traveller/callback`, scopes `openid profile email`, RS256 ID tokens, issuer `https://127.0.0.1:9444/application/o/eti-traveller/` and a hashed stable subject. A strict post-logout redirect `http://127.0.0.1:5180/` allows RP-initiated logout.
+- S256 PKCE required twice: a flow policy refuses a request without S256 before any provider redirect (`404`), and an application policy refuses it again at code issue. Flow-plan and policy caches are off for this broker, so each authorization request is judged on its own parameters.
+- `eti-traveller-authentication`: the sign-in flow. It has no password, TOTP, prompt or email stage. It shows only the five source buttons, with no username field. It runs only for a browser without a broker session.
+- five sources with slugs `google`, `microsoft`, `facebook`, `line` and `wechat`. User matching is `identifier`: the source plus the upstream id. An email address never matches or links accounts. A first sign-in creates an external broker user without an invitation. A property mapping gives it an opaque username (a hash of the source and upstream id) and records the source and whether the provider asserted `email_verified`.
+- ID-token claims: `sub`, `name`, `idp` (the source the broker user came from) and, only when the provider gave an address, `email` and `email_verified`. `email_verified` is true only when the provider said so (Google); the authentik default is not used.
+- `eti-traveller-logout`: the invalidation flow that ends the broker session.
+
+**Sending the traveller straight to one provider.** eTI adds `idp_hint=<slug>` to the authorization request. One redirect stage per source checks the hint when the flow runs and sends the browser to `/source/oauth/login/<slug>/`, so the chooser is skipped. Without a valid hint the traveller sees the five buttons. authentik cannot hide the chooser by itself; this is the per-provider route.
+
+**Rules for the eTI side (ADR-054).**
+
+- Send `idp_hint`, S256 PKCE, state and nonce. Do not send `prompt=login` or `max_age`: the sign-in flow refuses a browser that already has a broker session.
+- Compare the `idp` claim with the provider you asked for, and refuse a mismatch. A live broker session answers any hint with its own user; the proof shows this.
+- After the callback, end the broker session with RP-initiated logout (`end_session_endpoint`, `id_token_hint`, `post_logout_redirect_uri` set to the app origin). Broker sessions also expire after 5 minutes. This keeps a shared device from signing the next traveller in as the previous one.
+- Bind `(issuer, sub)`. Never trust `email` for identity; it can be missing (WeChat, Facebook without permission, LINE) and is unverified except for Google.
+
+**Mock providers and the real swap.** authentik's built-in Google, Facebook and WeChat types have fixed provider URLs, so locally they cannot point at a mock. These three use the generic OpenID Connect type against the mock. Microsoft uses the built-in Entra ID type, whose URLs are configurable. LINE has no built-in type and uses the generic type in every environment. The mock imitates each response shape:
+
+| Slug        | Mock shape                                                                                        | Local source type | Real provider change                                                   |
+| ----------- | ------------------------------------------------------------------------------------------------- | ----------------- | ---------------------------------------------------------------------- |
+| `google`    | OIDC, userinfo with `email_verified`, RS256 ID token                                              | `openidconnect`   | `provider_type: google`; URLs then come from the type                  |
+| `microsoft` | Entra authorize/token, Graph-like `/v1.0/me` (`id`, `mail`, UPN)                                  | `entraid`         | keep `entraid`; set the Microsoft login and Graph URLs (or clear them) |
+| `facebook`  | OAuth without ID token; `/me` gives `id`, `name`, `email` only if granted                         | `openidconnect`   | `provider_type: facebook`                                              |
+| `line`      | LINE v2.1, HS256 ID token signed with the channel secret, `/userinfo`, `/verify`                  | `openidconnect`   | keep the type; set `access.line.me` / `api.line.me` URLs and S256      |
+| `wechat`    | `qrconnect`, GET token exchange with `appid`/`secret`, `openid`, sometimes `unionid`, never email | `openidconnect`   | `provider_type: wechat`; URLs then come from the type                  |
+
+Two adapter differences exist only for the generic source and are marked in the mock: WeChat answers include `token_type`, and WeChat userinfo includes `id` (`unionid`, else `openid`, the built-in WeChat rule) when the broker calls it with a bearer header. With real credentials the built-in WeChat type reads `unionid`/`openid` directly. The generic source reads LINE `/userinfo`, which has no email, so a LINE email (ID-token only) does not reach the broker; authentik does not validate LINE's HS256 ID token on this path, and identity rests on the back-channel token exchange with the channel secret. The `line-token-proof` gate (ADR-054) still needs a staging run with real LINE.
+
+Real client IDs and secrets come from the host secret store as `TRAVELLER_<SLUG>_CLIENT_ID` and `TRAVELLER_<SLUG>_CLIENT_SECRET`, which the blueprint reads with `!Env`. They are never committed. Change the source type and URLs in a staging blueprint and keep user matching, the property mapping and the flows unchanged. Changing a source's type keeps its slug and its `(source, identifier)` links, so the identifier rule must stay the same (for WeChat: `unionid`, else `openid`).
+
+**Proof run on 6 December 2026 (sandbox, Docker Engine 29.9.3, fresh volumes):** `npm run identity:proof:traveller` **PASS 20/20**. Evidence: `.local/identity-proof/traveller-evidence-*.json`. The proof uses a test relying party built on `openid-client` (as eTI does) with the `eti-traveller` client, and drives the broker's flow executor API and the mock like a browser. It showed:
+
+- discovery with the issuer, S256, RS256 and an end-session endpoint;
+- five sources with identifier matching, and no password, TOTP, prompt or email stage in the traveller flows;
+- without a hint, only the five buttons and no credential field; a LINE button click signs in;
+- for each of the five providers, `idp_hint` skipping the chooser and an RS256 ID token for `eti-traveller` with the right `idp`;
+- repeat sign-in returning the same subject for every provider;
+- one address on Google, Microsoft and Facebook giving three subjects and three broker users;
+- `email_verified` true only for Google;
+- WeChat with `unionid` and with `openid` only, Facebook without email and LINE with and without email permission all signing in with no `email` claim;
+- plain PKCE and no PKCE refused with `404` before any provider, and refused again inside a live session;
+- a live broker session answering `idp_hint=facebook` with the Google user (`idp=google`), which eTI must refuse;
+- RP-initiated logout ending the broker session, after which the hint goes to the chosen provider again.
+
+The ADR-050 staff proof still passed 19/19 with both brokers running (`npm run identity:proof`, local PostgreSQL 16; CI uses 17). `tests/identity-broker.test.ts` adds checks for `.env` completion, the separate broker, the blueprint invariants and the mock shapes (WeChat GET exchange without email, LINE HS256 audience/nonce/signature, Facebook without ID token, S256-only PKCE and strict redirects).
+
+The following are **NOT_RUN**: Docker Desktop on Windows; a browser-rendered UI walk (the authentik web UI's chooser and the source redirect); expiry of the 5-minute broker session; any staging run; any real Google, Microsoft, Facebook, LINE or WeChat exchange; signing-key rotation and backup/restore of the traveller broker.
+
+Known items: the authentik default admin flow (username and password for the bootstrap admin) still exists in the traveller broker for operators. It is not bound to the eTI application, but production should give admins a separate path and keep the public brand on the traveller flow. Each new upstream identity creates a broker user, so the traveller broker database holds names and provider identifiers; its region and retention follow ADR-002/008.
+
+**Run it on Windows (Docker Desktop).** From the repository root in PowerShell:
+
+1. Run `npm run identity:init` (again, if `.env` existed before this change).
+2. Run `docker compose -f infra/identity/compose.yaml --profile traveller up -d`.
+3. Wait until `docker compose -f infra/identity/compose.yaml --profile traveller ps` shows `traveller-server` and `traveller-worker` as `healthy`.
+4. Run `npm run identity:proof:traveller` and expect `PASS: 20/20`.
+5. Run `docker compose -f infra/identity/compose.yaml --profile traveller down`. Add `-v` to delete both broker databases.
+
 ## Remaining production requirements
 
 Refund, Claim, SOS Center and insurer hospital directory remain outside the local transactional flow. Approved intake fields, purpose-scoped access, insurer network sources, emergency escalation and provider decisions are needed before implementing those data stores or claiming service availability.

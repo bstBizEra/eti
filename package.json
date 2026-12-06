@@ -32,6 +32,7 @@
     "db:restore-drill:synthetic": "tsx scripts/check.ts restore",
     "identity:init": "tsx scripts/identity-broker.ts init",
     "identity:proof": "tsx scripts/check.ts identity",
+    "identity:proof:traveller": "tsx scripts/identity-traveller-proof.ts",
     "staging:seed": "tsx scripts/staging-seed.ts"
   },
   "dependencies": {
