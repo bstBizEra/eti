@@ -78,16 +78,22 @@ CREATE POLICY traveller_signin_pending_delete ON traveller_signin_pending FOR DE
  USING(token_hash=current_setting('app.traveller_pending',true) OR expires_at<now());
 GRANT SELECT,INSERT,DELETE ON traveller_signin_pending TO etravel_runtime;
 
--- Audit evidence for traveller broker accounts: one row when an account is created and one
--- per sign-in, with the provider only. Append-only, like admin_audit_events and
--- feature_flag_changes; admin_audit_events is not reused because it needs a tenant and an
--- operations actor. Written only by the definer functions below; a user reads their own.
+-- Audit evidence for traveller broker sign-ins: one row when an account is created, one per
+-- sign-in, and one per refused callback (the broker's `idp` claim missing or not the provider
+-- eTI asked for). Provider and reason only: a refused row names no user, subject or claim
+-- value. Append-only, like admin_audit_events and feature_flag_changes; admin_audit_events is
+-- not reused because it needs a tenant and an operations actor. Written only by the definer
+-- functions below; a user reads their own.
 CREATE TABLE traveller_signin_events (
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
- user_id uuid NOT NULL REFERENCES users(id),
- action text NOT NULL CHECK(action IN ('identity.account_created','identity.signed_in')),
+ user_id uuid REFERENCES users(id),
+ action text NOT NULL
+  CHECK(action IN ('identity.account_created','identity.signed_in','identity.refused')),
  provider text NOT NULL CHECK(provider IN ('google','microsoft','facebook','line','wechat')),
- created_at timestamptz NOT NULL DEFAULT now()
+ reason text CHECK(reason IN ('idp_missing','idp_mismatch')),
+ created_at timestamptz NOT NULL DEFAULT now(),
+ CHECK((action='identity.refused') = (reason IS NOT NULL)),
+ CHECK((action='identity.refused') = (user_id IS NULL))
 );
 CREATE INDEX traveller_signin_events_user ON traveller_signin_events(user_id,created_at DESC);
 CREATE TRIGGER traveller_signin_events_immutable BEFORE UPDATE OR DELETE ON traveller_signin_events
@@ -153,8 +159,9 @@ END $$;
 
 -- Sign-in of a known traveller identity: stamps last_used_at and the user's last_signin_at,
 -- appends the audit row and returns the user, or NULL when (issuer,subject) has no identity
--- or the issuer is not a traveller issuer. Never creates anything.
-CREATE FUNCTION traveller_signin(p_issuer text, p_subject text) RETURNS uuid
+-- for provider `p_provider` (the broker's verified `idp` claim) or the issuer is not a
+-- traveller issuer. Never creates anything.
+CREATE FUNCTION traveller_signin(p_issuer text, p_subject text, p_provider text) RETURNS uuid
  LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public AS $$
 DECLARE
  found_user uuid;
@@ -162,7 +169,7 @@ DECLARE
 BEGIN
  IF NOT public.traveller_issuer_allowed(p_issuer) THEN RETURN NULL; END IF;
  UPDATE public.user_identities SET last_used_at=now()
-  WHERE issuer=p_issuer AND subject=p_subject AND provider<>'otp'
+  WHERE issuer=p_issuer AND subject=p_subject AND provider=p_provider AND provider<>'otp'
   RETURNING user_id,provider INTO found_user,found_provider;
  IF found_user IS NULL THEN RETURN NULL; END IF;
  UPDATE public.users SET last_signin_at=now() WHERE id=found_user;
@@ -171,10 +178,18 @@ BEGIN
  RETURN found_user;
 END $$;
 
-REVOKE ALL ON FUNCTION traveller_register(uuid,uuid,text,text), traveller_signin(text,text)
- FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION traveller_register(uuid,uuid,text,text), traveller_signin(text,text)
- TO etravel_runtime;
+-- A callback refused because the broker's `idp` claim was missing or named another source
+-- than the provider eTI asked for (a live broker session answers any hint with its own user).
+-- Records the requested provider and the reason only.
+CREATE FUNCTION traveller_signin_refused(p_provider text, p_reason text) RETURNS void
+ LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,public AS $$
+ INSERT INTO public.traveller_signin_events(action,provider,reason)
+  VALUES('identity.refused',p_provider,p_reason) $$;
+
+REVOKE ALL ON FUNCTION traveller_register(uuid,uuid,text,text),
+ traveller_signin(text,text,text), traveller_signin_refused(text,text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION traveller_register(uuid,uuid,text,text),
+ traveller_signin(text,text,text), traveller_signin_refused(text,text) TO etravel_runtime;
 
 -- One-time-code registration (migration 019) now also writes the 'otp' identity row. Same
 -- checks and inserts as before, plus that one row.

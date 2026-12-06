@@ -137,3 +137,31 @@ test('consent screen and provider buttons in Lao (draft wording)', async ({ page
   await expect(consent.getByRole('button', { name: 'ປະຕິເສດ' })).toBeVisible();
   expect(await fitsWidth(page)).toBe(true);
 });
+
+test('after the broker logout lands on /, the one-use cookie opens consent or a refusal', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  await page.route('**/api/v1/auth/traveller/consent', (route) =>
+    route.fulfill({ json: { provider: 'google', name: 'Synthetic Traveller', expiresAt: '' } }),
+  );
+  const next = async (value: string) =>
+    context.addCookies([{ name: 'etravel_traveller_next', value, url: baseURL! }]);
+  const remaining = async () =>
+    (await context.cookies()).filter((c) => c.name === 'etravel_traveller_next');
+
+  await next('consent');
+  await page.goto('/');
+  await expect(page.getByRole('region', { name: 'Create your eTravel account' })).toBeVisible();
+  await expect(page).toHaveURL(/#traveller-consent$/);
+  expect(await remaining()).toEqual([]);
+
+  await next('refused');
+  await page.goto('/');
+  await expect(page.getByRole('alert')).toHaveText(
+    'That sign-in did not come from the provider you chose, so nothing was saved. Start again.',
+  );
+  await expect(page.getByRole('region', { name: 'Create your eTravel account' })).toHaveCount(0);
+  expect(await remaining()).toEqual([]);
+});

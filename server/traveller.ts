@@ -27,10 +27,19 @@ export type TravellerProvider = (typeof travellerProviders)[number];
 /** Global-default flag that shows one provider's button and opens its login route. */
 export const providerFlag = (provider: TravellerProvider) => `traveller.signin.${provider}`;
 /**
- * Authorization-request parameter that tells the traveller broker which source to show.
- * One constant: the broker side (ADR-053) decides how it honours it, and may rename it.
+ * Authorization-request parameter that sends the traveller straight to one broker source
+ * (ADR-053: one redirect stage per source checks it). Never sent with prompt or max_age: the
+ * broker's sign-in flow refuses a browser that already has a broker session.
  */
-export const providerHintParam = 'etravel_source';
+export const providerHintParam = 'idp_hint';
+/** ID-token claim in which the broker names the source the broker user came from (ADR-053). */
+export const providerClaim = 'idp';
+/**
+ * Short-lived, readable cookie telling the app which screen to open after the broker logout
+ * redirect lands on APP_ORIGIN/ ('consent' or 'refused'). Not a credential: the consent record
+ * itself stays behind the httpOnly cookie.
+ */
+export const nextCookie = 'etravel_traveller_next';
 /** Lifetime of a login transaction and of a pending consent; the migration caps both at 10 min. */
 export const travellerPolicy = { transactionSeconds: 600, pendingSeconds: 600 } as const;
 
@@ -132,8 +141,11 @@ export class TravellerSignin {
   }
   async login(req: Request, res: Response) {
     const provider = await this.guard(req.query.provider);
-    const config = await this.discovery(),
-      state = oidc.randomState(),
+    const config = await this.discovery();
+    // Fail closed: without RP-initiated logout a shared device would keep the broker session.
+    if (!config.serverMetadata().end_session_endpoint)
+      fail(503, 'IDENTITY_UNAVAILABLE', 'Sign-in is temporarily unavailable. Try again.');
+    const state = oidc.randomState(),
       nonce = oidc.randomNonce(),
       verifier = oidc.randomPKCECodeVerifier();
     await this.db.tx(undefined, async (db) => {
@@ -181,7 +193,7 @@ export class TravellerSignin {
     // The provider may have been switched off while the traveller was at the broker.
     if (!(await this.flagDefaults()).has(providerFlag(provider)))
       fail(404, 'NOT_FOUND', 'Not found.');
-    let claims: oidc.IDToken | undefined;
+    let claims: oidc.IDToken | undefined, idToken: string | undefined;
     try {
       const url = new URL(broker.redirectUri);
       url.search = new URL(req.originalUrl, 'http://local').search;
@@ -191,25 +203,51 @@ export class TravellerSignin {
         expectedNonce: transaction.nonce,
       });
       claims = tokens.claims();
+      idToken = tokens.id_token;
     } catch {
       fail(401, 'OIDC_VERIFICATION', 'Identity response could not be verified.');
     }
     const subject = claims?.sub;
     if (typeof subject !== 'string' || !subject || subject.length > 255)
       fail(401, 'OIDC_SUBJECT', 'Sign-in identity is missing.');
+    // Every way on from here passes through the broker's end-session endpoint, so the broker
+    // session never outlives this callback (shared devices). Built first: fails closed.
+    let endSession: string;
+    try {
+      endSession = oidc.buildEndSessionUrl(await this.discovery(), {
+        id_token_hint: idToken!,
+        post_logout_redirect_uri: broker.postLogoutRedirectUri,
+      }).href;
+    } catch {
+      return fail(503, 'IDENTITY_UNAVAILABLE', 'Sign-in is temporarily unavailable. Try again.');
+    }
+    // The broker names the source it used. A live broker session answers any hint with its
+    // own user, so anything but the requested provider is refused and audited.
+    const idp = claims?.[providerClaim];
+    if (idp !== provider) {
+      await this.db.tx(undefined, (db) =>
+        db.query('SELECT traveller_signin_refused($1,$2)', [
+          provider,
+          idp === undefined || idp === null || idp === '' ? 'idp_missing' : 'idp_mismatch',
+        ]),
+      );
+      this.next(res, 'refused');
+      res.redirect(endSession);
+      return;
+    }
     const known = await this.db.tx(
       undefined,
       async (db) =>
         (
-          await db.query<{ user_id: string | null }>('SELECT traveller_signin($1,$2) AS user_id', [
-            broker.issuer,
-            subject,
-          ])
+          await db.query<{ user_id: string | null }>(
+            'SELECT traveller_signin($1,$2,$3) AS user_id',
+            [broker.issuer, subject, idp],
+          )
         ).rows[0].user_id,
     );
     if (known) {
       await this.auth.session(known, res);
-      res.redirect(this.db.config.origin);
+      res.redirect(endSession);
       return;
     }
     // First sign-in: nothing is created until the traveller accepts on the consent screen.
@@ -223,7 +261,7 @@ export class TravellerSignin {
           tokenHash,
           broker.issuer,
           hash(subject!),
-          provider,
+          idp,
           encrypt(
             { subject, name: displayName(claims?.name) },
             `traveller-pending:${tokenHash}`,
@@ -234,7 +272,18 @@ export class TravellerSignin {
       );
     });
     this.cookie(res, pendingCookie, token, travellerPolicy.pendingSeconds);
-    res.redirect(`${this.db.config.origin}/#traveller-consent`);
+    this.next(res, 'consent');
+    res.redirect(endSession);
+  }
+  /** Which screen the app opens when the logout redirect lands on APP_ORIGIN/. */
+  private next(res: Response, value: 'consent' | 'refused') {
+    res.cookie(nextCookie, value, {
+      httpOnly: false,
+      secure: this.db.config.production,
+      sameSite: 'lax',
+      path: '/',
+      maxAge: travellerPolicy.pendingSeconds * 1000,
+    });
   }
   private pending<T>(tokenHash: string, fn: (db: PoolClient) => Promise<T>) {
     return this.db.tx(undefined, async (db) => {
@@ -338,8 +387,8 @@ export class TravellerSignin {
           async (db) =>
             (
               await db.query<{ user_id: string | null }>(
-                'SELECT traveller_signin($1,$2) AS user_id',
-                [pending.issuer, pending.subject],
+                'SELECT traveller_signin($1,$2,$3) AS user_id',
+                [pending.issuer, pending.subject, pending.provider],
               )
             ).rows[0].user_id,
         );

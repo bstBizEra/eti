@@ -11,6 +11,7 @@ import {
   TravellerSignin,
   displayName,
   providerFlag,
+  providerClaim,
   providerHintParam,
   travellerProviders,
 } from '../server/traveller.js';
@@ -20,6 +21,8 @@ import {
 // subjects and names are synthetic.
 const origin = 'http://127.0.0.1:5180';
 const issuer = 'https://traveller-broker.example/application/o/eti-traveller/',
+  // A broker whose discovery has no end_session_endpoint: eTI refuses to start a sign-in.
+  noLogoutIssuer = 'https://traveller-broker-nologout.example/application/o/eti-traveller/',
   clientId = 'eti-traveller',
   staffIssuer = 'https://staff-broker.example/application/o/eti/';
 let plain: INestApplication, broker: INestApplication, db: Database, config: Config;
@@ -31,6 +34,10 @@ type Flow = {
   name?: string;
   iss?: string;
   aud?: string;
+  /** Provider the login asked for (idp_hint); the broker's `idp` claim defaults to it. */
+  hint?: string;
+  /** Override the `idp` claim; null leaves it out. */
+  idp?: string | null;
 };
 const flows = new Map<string, Flow>();
 const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
@@ -54,9 +61,21 @@ before(async () => {
   config = { ...loaded, origin, devLogin: true, travellerOidc: undefined };
   globalThis.fetch = async (input, init) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    if (url === `${noLogoutIssuer}.well-known/openid-configuration`)
+      return Response.json({
+        issuer: noLogoutIssuer,
+        authorization_endpoint: `${noLogoutIssuer}authorize/`,
+        token_endpoint: `${noLogoutIssuer}token/`,
+        jwks_uri: `${noLogoutIssuer}jwks/`,
+        response_types_supported: ['code'],
+        subject_types_supported: ['public'],
+        id_token_signing_alg_values_supported: ['RS256'],
+        code_challenge_methods_supported: ['S256'],
+      });
     if (url === `${issuer}.well-known/openid-configuration`)
       return Response.json({
         issuer,
+        end_session_endpoint: `${issuer}end-session/`,
         authorization_endpoint: `${issuer}authorize/`,
         token_endpoint: `${issuer}token/`,
         jwks_uri: `${issuer}jwks/`,
@@ -89,6 +108,9 @@ before(async () => {
         exp: now + 300,
         nonce: flow.nonce,
         name: flow.name ?? 'Synthetic Social Traveller',
+        ...((flow.idp === undefined ? flow.hint : flow.idp) == null
+          ? {}
+          : { idp: flow.idp === undefined ? flow.hint : flow.idp }),
         // Never read or stored by eTI (ADR-052): identity is (issuer, subject) only.
         email: 'synthetic-social@example.test',
       })}`;
@@ -153,10 +175,23 @@ async function complete(
     sub,
     nonce: location.searchParams.get('nonce')!,
     challenge: location.searchParams.get('code_challenge')!,
+    hint: location.searchParams.get(providerHintParam) ?? undefined,
     ...options,
   });
   const callback = await agent.get(`/api/v1/auth/traveller/callback?code=${code}&state=${state}`);
   return { agent, callback, state, code };
+}
+/** Every completed callback goes through the broker's end-session endpoint (ADR-053 rule). */
+function endsBrokerSession(callback: request.Response, next?: 'consent' | 'refused') {
+  assert.equal(callback.status, 302);
+  const url = new URL(callback.headers.location);
+  assert.equal(url.origin + url.pathname, `${issuer}end-session/`);
+  assert.equal(url.searchParams.get('post_logout_redirect_uri'), `${origin}/`);
+  assert.equal(url.searchParams.get('client_id'), clientId);
+  // The ID token just verified, so the broker knows whose session to end.
+  assert.equal(url.searchParams.get('id_token_hint')?.split('.').length, 3);
+  assert.equal(cookieValue(callback, 'etravel_traveller_next'), next);
+  return url;
 }
 const accept = (agent: ReturnType<typeof request.agent>, decision = 'accept') =>
   agent.post('/api/v1/auth/traveller/consent').set('Origin', origin).send({ decision });
@@ -212,6 +247,10 @@ test('ADR-054 login: state, nonce, S256 PKCE and the provider hint; 400/404 refu
     assert.match(url.searchParams.get('code_challenge') ?? '', /^[A-Za-z0-9_-]{43}$/);
     assert.ok(url.searchParams.get('nonce'));
     assert.equal(url.searchParams.get(providerHintParam), provider);
+    assert.equal(providerHintParam, 'idp_hint');
+    // A live broker session must not be silently re-authenticated or forced (ADR-053).
+    assert.equal(url.searchParams.has('prompt'), false);
+    assert.equal(url.searchParams.has('max_age'), false);
     const state = url.searchParams.get('state')!;
     assert.equal(cookieValue(res, 'etravel_traveller_oidc'), state);
     assert.match(
@@ -240,8 +279,7 @@ test('ADR-054 first sign-in waits for consent; accept creates user, workspace, m
     provider: 'line',
     name: '  Synthetic\u0000 Line   Traveller ',
   });
-  assert.equal(callback.status, 302);
-  assert.equal(callback.headers.location, `${origin}/#traveller-consent`);
+  endsBrokerSession(callback, 'consent');
   // Nothing about the person exists yet beyond the sealed pending record.
   assert.deepEqual(await users(sub), []);
   await agent.get('/api/v1/auth/session').expect(401);
@@ -338,8 +376,7 @@ test('ADR-054 first sign-in waits for consent; accept creates user, workspace, m
     [sub],
   );
   const again = await complete(sub, { provider: 'line', name: 'Renamed At Provider' });
-  assert.equal(again.callback.status, 302);
-  assert.equal(again.callback.headers.location, origin);
+  endsBrokerSession(again.callback);
   assert.equal(cookieValue(again.callback, 'etravel_traveller_consent'), undefined);
   const meAgain = (await again.agent.get('/api/v1/me').expect(200)).body;
   assert.equal(meAgain.userId, me.userId);
@@ -373,7 +410,7 @@ test('ADR-054 first sign-in waits for consent; accept creates user, workspace, m
 test('ADR-054 decline stores nothing', async () => {
   const sub = `synthetic-${randomUUID()}`;
   const { agent, callback } = await complete(sub);
-  assert.equal(callback.headers.location, `${origin}/#traveller-consent`);
+  endsBrokerSession(callback, 'consent');
   assert.deepEqual((await accept(agent, 'decline').expect(201)).body, { status: 'DECLINED' });
   assert.deepEqual(await users(sub), []);
   for (const table of ['traveller_signin_pending'])
@@ -503,6 +540,90 @@ test('ADR-054 a provider switched off while at the broker is refused at the call
   assert.deepEqual(await users(sub), []);
 });
 
+test('ADR-054 the idp claim must name the requested provider: mismatch and missing are refused', async () => {
+  const refusedRows = async () =>
+    (
+      await db.pool.query(
+        "SELECT provider,reason,user_id FROM traveller_signin_events WHERE action='identity.refused' ORDER BY created_at",
+      )
+    ).rows;
+  const before = (await refusedRows()).length;
+  // A live broker session answering idp_hint=facebook with the Google user (ADR-053 proof).
+  const sub = `synthetic-${randomUUID()}`;
+  for (const [idp, reason] of [
+    ['google', 'idp_mismatch'],
+    ['GOOGLE', 'idp_mismatch'],
+    [null, 'idp_missing'],
+    ['', 'idp_missing'],
+  ] as const) {
+    const { agent, callback } = await complete(sub, { provider: 'facebook', idp });
+    endsBrokerSession(callback, 'refused');
+    assert.equal(cookieValue(callback, 'etravel_traveller_consent'), undefined, reason);
+    await agent.get('/api/v1/auth/session').expect(401);
+    await agent.get('/api/v1/auth/traveller/consent').expect(410);
+  }
+  assert.deepEqual(await users(sub), []);
+  assert.equal(
+    (
+      await db.pool.query('SELECT 1 FROM traveller_signin_pending WHERE subject_hash=$1', [
+        hash(sub),
+      ])
+    ).rowCount,
+    0,
+  );
+  assert.deepEqual((await refusedRows()).slice(before), [
+    { provider: 'facebook', reason: 'idp_mismatch', user_id: null },
+    { provider: 'facebook', reason: 'idp_mismatch', user_id: null },
+    { provider: 'facebook', reason: 'idp_missing', user_id: null },
+    { provider: 'facebook', reason: 'idp_missing', user_id: null },
+  ]);
+  // A known traveller is refused the same way: no session for a mismatched source.
+  const known = `synthetic-${randomUUID()}`;
+  const first = await complete(known, { provider: 'microsoft' });
+  await accept(first.agent).expect(201);
+  const mismatch = await complete(known, { provider: 'google', idp: 'microsoft' });
+  endsBrokerSession(mismatch.callback, 'refused');
+  await mismatch.agent.get('/api/v1/auth/session').expect(401);
+  // The identity's provider is the verified idp claim.
+  assert.deepEqual(
+    (await db.pool.query('SELECT provider FROM user_identities WHERE subject=$1', [known])).rows,
+    [{ provider: 'microsoft' }],
+  );
+  assert.equal(providerClaim, 'idp');
+  // Refused rows name no user and are written only through the definer function.
+  await assert.rejects(
+    db.pool.query(
+      "INSERT INTO traveller_signin_events(action,provider,reason,user_id) VALUES('identity.refused','google','idp_missing',$1)",
+      ['00000000-0000-4000-8000-000000000001'],
+    ),
+    /check constraint/,
+  );
+});
+
+test('ADR-054 no end-session endpoint at the broker: sign-in fails closed', async () => {
+  const closed = await createApp({
+    ...config,
+    travellerOidc: travellerOidc(
+      {
+        TRAVELLER_OIDC_ISSUER: noLogoutIssuer,
+        TRAVELLER_OIDC_CLIENT_ID: clientId,
+        TRAVELLER_OIDC_CLIENT_SECRET: 'synthetic-secret',
+      },
+      false,
+      origin,
+      config.port,
+    ),
+  });
+  try {
+    await request(closed.getHttpServer())
+      .get('/api/v1/auth/traveller/login?provider=google')
+      .expect(503)
+      .expect(({ body }) => assert.equal(body.error.code, 'IDENTITY_UNAVAILABLE'));
+  } finally {
+    await closed.close();
+  }
+});
+
 test('ADR-054 concurrent accepts for one identity make one account', async () => {
   const sub = `synthetic-${randomUUID()}`;
   const a = await complete(sub, { provider: 'microsoft' }),
@@ -568,8 +689,13 @@ test('ADR-054 a staff-issuer identity never self-provisions', async () => {
   // Known-identity sign-in never resolves a staff user.
   await db.tx(undefined, async (client) => {
     assert.equal(
-      (await client.query('SELECT traveller_signin($1,$2) AS u', [staffIssuer, staffSubject]))
-        .rows[0].u,
+      (
+        await client.query('SELECT traveller_signin($1,$2,$3) AS u', [
+          staffIssuer,
+          staffSubject,
+          'google',
+        ])
+      ).rows[0].u,
       null,
     );
   });
@@ -595,7 +721,8 @@ test('ADR-054 a staff-issuer identity never self-provisions', async () => {
   for (const reserved of ['local-development', 'etravel-otp'])
     await db.tx(undefined, async (client) => {
       assert.equal(
-        (await client.query('SELECT traveller_signin($1,$2) AS u', [reserved, 'x'])).rows[0].u,
+        (await client.query('SELECT traveller_signin($1,$2,$3) AS u', [reserved, 'x', 'google']))
+          .rows[0].u,
         null,
       );
     });
@@ -742,6 +869,15 @@ test('ADR-054 configuration: all three values or none; production needs HTTPS an
   assert.equal(
     travellerOidc(env, false, origin, 4180)?.redirectUri,
     'http://127.0.0.1:4180/api/v1/auth/traveller/callback',
+  );
+  // The broker logout returns to the app origin (strict match in the broker blueprint).
+  assert.equal(
+    travellerOidc(env, false, origin, 4180)?.postLogoutRedirectUri,
+    'http://127.0.0.1:5180/',
+  );
+  assert.equal(
+    travellerOidc(env, true, 'https://eti.invalid', 4180)?.postLogoutRedirectUri,
+    'https://eti.invalid/',
   );
   // loadConfig applies the same rules from the process environment.
   const names = Object.keys(env);

@@ -24,6 +24,8 @@ export type TravellerOidc = {
   clientId: string;
   clientSecret: string;
   redirectUri: string;
+  /** RP-initiated logout target after each callback: APP_ORIGIN + '/' (ADR-053/054). */
+  postLogoutRedirectUri: string;
 };
 /** The callback path the traveller broker client registers (ADR-054). */
 export const travellerCallbackPath = '/api/v1/auth/traveller/callback';
@@ -115,7 +117,9 @@ export function travellerOidc(
   const redirectUri = production
     ? new URL(travellerCallbackPath, origin).href
     : `http://127.0.0.1:${port}${travellerCallbackPath}`;
-  return { issuer, clientId, clientSecret, redirectUri };
+  // The broker session is ended after every callback and returns here (strict match there).
+  const postLogoutRedirectUri = new URL('/', origin).href;
+  return { issuer, clientId, clientSecret, redirectUri, postLogoutRedirectUri };
 }
 
 /** 1 minute to 14 days; anything else falls back to the 4-hour demonstration default. */

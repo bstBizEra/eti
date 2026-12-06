@@ -187,6 +187,7 @@ export function App() {
     [actors, setActors] = useState<Actor[]>([]),
     [otpOffered, setOtpOffered] = useState(false),
     [socialProviders, setSocialProviders] = useState<string[]>([]),
+    [socialRefused, setSocialRefused] = useState(false),
     [loading, setLoading] = useState(true),
     [error, setError] = useState<ApiError | null>(null),
     [busy, setBusy] = useState(false),
@@ -358,6 +359,15 @@ export function App() {
       .catch(() => {});
     return () => abort.abort();
   }, [needsMethods]);
+  useEffect(() => {
+    // Traveller broker sign-in (ADR-054) ends the broker session and lands on APP_ORIGIN/; a
+    // one-use cookie says whether the consent screen or a refusal notice comes next.
+    const next = /(?:^|;\s*)etravel_traveller_next=(consent|refused)(?:;|$)/.exec(document.cookie);
+    if (!next) return;
+    document.cookie = 'etravel_traveller_next=; Max-Age=0; Path=/; SameSite=Lax';
+    if (next[1] === 'consent') location.hash = 'traveller-consent';
+    else setSocialRefused(true);
+  }, []);
   // Opening the wallet refreshes it (and its offline copy) while online.
   const walletRoute = route === 'wallet' || route.startsWith('wallet/');
   useEffect(() => {
@@ -695,6 +705,13 @@ export function App() {
                 <h2>{t('Welcome to eTravel')}</h2>
                 <p>{t('Sign in to your travel workspace.')}</p>
                 <ErrorBox error={error} clear={() => setError(null)} />
+                {socialRefused && (
+                  <p className="error-copy" role="alert">
+                    {t(
+                      'That sign-in did not come from the provider you chose, so nothing was saved. Start again.',
+                    )}
+                  </p>
+                )}
                 {error?.status === 403 && (
                   <button className="button secondary" onClick={() => void logout()}>
                     {t('Sign out')}

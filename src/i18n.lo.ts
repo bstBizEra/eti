@@ -863,6 +863,8 @@ export const LO: Record<string, string> = {
     'ການເຂົ້າສູ່ລະບົບນີ້ໝົດອາຍຸ ຫຼື ຖືກໃຊ້ແລ້ວ. ກະລຸນາເລີ່ມໃໝ່.',
   'You declined. Nothing was saved.': 'ທ່ານໄດ້ປະຕິເສດ. ບໍ່ມີຫຍັງຖືກບັນທຶກ.',
   'Back to sign-in': 'ກັບໄປໜ້າເຂົ້າສູ່ລະບົບ',
+  'That sign-in did not come from the provider you chose, so nothing was saved. Start again.':
+    'ການເຂົ້າສູ່ລະບົບນັ້ນບໍ່ໄດ້ມາຈາກຜູ້ໃຫ້ບໍລິການທີ່ທ່ານເລືອກ, ສະນັ້ນບໍ່ມີຫຍັງຖືກບັນທຶກ. ກະລຸນາເລີ່ມໃໝ່.',
   'The request could not be completed. Retry.': 'ບໍ່ສາມາດດຳເນີນການຄຳຮ້ອງໄດ້. ກະລຸນາລອງໃໝ່.',
   'Scan passport': 'ສະແກນໜັງສືຜ່ານແດນ',
   'The photo and the lines stay on this device. Nothing is uploaded or saved until you save the form.':
