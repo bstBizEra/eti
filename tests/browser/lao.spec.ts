@@ -189,7 +189,8 @@ async function laoPlatformFonts(page: Page) {
         .filter((n) => n.nodeType === Node.TEXT_NODE)
         .map((n) => n.textContent)
         .join('');
-      if (lao.test(own) && el.getClientRects().length && index < 60)
+      // checkVisibility: content of a closed <details> keeps boxes but paints no glyphs.
+      if (lao.test(own) && el.getClientRects().length && el.checkVisibility() && index < 60)
         el.setAttribute('data-lao-probe', String(index++));
     }
     return index;
