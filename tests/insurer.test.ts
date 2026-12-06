@@ -6,6 +6,7 @@ import type { INestApplication } from '@nestjs/common';
 import { createApp } from '../server/app.js';
 import { loadConfig } from '../server/config.js';
 import { Database } from '../server/database.js';
+import { places } from '../server/references.js';
 import { insuredHash } from '../server/domain.js';
 import type { Application, InsurerWorkItem, InsurerWorkspace } from '../shared/contracts.js';
 
@@ -53,10 +54,21 @@ const traveller = (n: number) => ({
   birthDate: '1990-01-01',
   documentNumber: `TEST-INS-${n}-${randomUUID().slice(0, 6)}`,
 });
+/** Luangprabang district from the current place catalog (ADR-070 counts it by district). */
+function luangPrabang() {
+  const d = places.districts.find((row) => row.did === 601)!;
+  const p = places.provinces.find((row) => row.pid === d.pid)!;
+  return {
+    catalogVersion: places.version,
+    province: { id: String(p.pid), en: p.name_en, lo: p.name_lo },
+    district: { id: String(d.did), en: d.name_en, lo: d.name_lo },
+  };
+}
 function draft(kind: 'individual' | 'group'): Application {
   return {
     kind,
     destination: 'Luang Prabang',
+    destinationPlace: luangPrabang(),
     startDate: '2026-12-01',
     endDate: '2026-12-01',
     travellers: [traveller(1)],
@@ -232,6 +244,16 @@ test('bind decisions: private per insurer, reasoned, idempotent and never covera
   });
   assert.equal(item.teletour.state, 'NOT_SUBMITTED');
   assert.equal(item.clockStartsAt, null);
+  // The catalog destination's ids ride along for the government dashboard counts (ADR-070).
+  assert.deepEqual(
+    (
+      await db.pool.query(
+        'SELECT province_id,district_id FROM insurer_task_trips WHERE task_id=$1',
+        [item.taskId],
+      )
+    ).rows[0],
+    { province_id: 6, district_id: 601 },
+  );
 
   // Another insurer neither lists nor decides it.
   assert.equal(itemFor(await queue(insurerB), group.reference), undefined);

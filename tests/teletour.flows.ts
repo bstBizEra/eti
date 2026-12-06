@@ -86,9 +86,25 @@ const future = (days: number) => {
 };
 const start = future(40),
   end = future(41);
+const placeCatalog = JSON.parse(readFileSync('public/reference/lao-places.json', 'utf8')) as {
+  version: string;
+  provinces: { pid: number; name_en: string; name_lo: string }[];
+  districts: { did: number; pid: number; name_en: string; name_lo: string }[];
+};
+/** Luangprabang district (601), counted by the government dashboard rollup (ADR-070). */
+const luangPrabang = () => {
+  const d = placeCatalog.districts.find((row) => row.did === 601)!;
+  const p = placeCatalog.provinces.find((row) => row.pid === d.pid)!;
+  return {
+    catalogVersion: placeCatalog.version,
+    province: { id: String(p.pid), en: p.name_en, lo: p.name_lo },
+    district: { id: String(d.did), en: d.name_en, lo: d.name_lo },
+  };
+};
 const groupDraft = (): Application => ({
   kind: 'group',
   destination: 'Luang Prabang',
+  destinationPlace: luangPrabang(),
   startDate: start,
   endDate: end,
   travellers: [
@@ -322,11 +338,14 @@ export function teletourFlows(env: () => { app: INestApplication; db: Database }
     assert.deepEqual(results.map((r) => r.status).sort(), [201, 409]);
     const rows = (
       await db.pool.query(
-        "SELECT s.version,t.stage_order FROM snapshots s JOIN teletour_submissions t ON t.snapshot_id=s.id WHERE s.case_id=$1 AND s.purpose='teletour'",
+        "SELECT s.version,t.stage_order,t.province_id,t.district_id FROM snapshots s JOIN teletour_submissions t ON t.snapshot_id=s.id WHERE s.case_id=$1 AND s.purpose='teletour'",
         [group.id],
       )
     ).rows;
-    assert.deepEqual(rows, [{ version: 1, stage_order: 'tourism_then_security' }]);
+    // The catalog destination's ids are frozen with it, for the dashboard counts (ADR-070).
+    assert.deepEqual(rows, [
+      { version: 1, stage_order: 'tourism_then_security', province_id: 6, district_id: 601 },
+    ]);
     // Frozen: the submission row cannot change.
     await assert.rejects(
       db.pool.query("UPDATE teletour_submissions SET stage_order='parallel' WHERE case_id=$1", [

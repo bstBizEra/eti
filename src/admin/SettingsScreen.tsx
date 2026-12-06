@@ -1695,6 +1695,11 @@ const emergencyNames: Record<(typeof emergencyIds)[number], string> = {
   tourist_police: 'Tourist police',
 };
 
+const govSourceLabels: Record<GovDashboardPolicySetting['dataSource'], string> = {
+  synthetic_seed: 'Synthetic sample data',
+  activity_rollup: 'From eTravel records (rollup job)',
+};
+
 function GovPolicyView({ value }: { value: GovDashboardPolicySetting }) {
   return (
     <dl className="admin-facts settings-facts">
@@ -1708,6 +1713,10 @@ function GovPolicyView({ value }: { value: GovDashboardPolicySetting }) {
         <dt>{t('Months in the trend')}</dt>
         <dd>{value.monthsShown}</dd>
       </div>
+      <div>
+        <dt>{t('Counts shown')}</dt>
+        <dd>{t(govSourceLabels[value.dataSource ?? 'synthetic_seed'])}</dd>
+      </div>
     </dl>
   );
 }
@@ -1715,7 +1724,7 @@ function GovPolicyView({ value }: { value: GovDashboardPolicySetting }) {
 function GovPolicyFields({ body: raw, setBody, issues }: FieldsProps) {
   const body = raw as GovDashboardPolicySetting;
   const id = useId();
-  const field = (key: keyof GovDashboardPolicySetting, label: string, min: number, max: number) => (
+  const field = (key: 'minCell' | 'monthsShown', label: string, min: number, max: number) => (
     <label className="field">
       <span>{t(label)}</span>
       <input
@@ -1742,6 +1751,28 @@ function GovPolicyFields({ body: raw, setBody, issues }: FieldsProps) {
     <>
       {field('minCell', 'Smallest count shown', 3, 50)}
       {field('monthsShown', 'Months in the trend', 3, 24)}
+      <label className="field">
+        <span>{t('Counts shown')}</span>
+        <select
+          value={body.dataSource ?? 'synthetic_seed'}
+          aria-describedby={`${id}-source-hint`}
+          onChange={(e) =>
+            setBody({
+              ...body,
+              dataSource: e.target.value as GovDashboardPolicySetting['dataSource'],
+            })
+          }
+        >
+          {(Object.keys(govSourceLabels) as GovDashboardPolicySetting['dataSource'][]).map((k) => (
+            <option key={k} value={k}>
+              {t(govSourceLabels[k])}
+            </option>
+          ))}
+        </select>
+        <small id={`${id}-source-hint`} className="muted">
+          {t('eTravel records are counted by the rollup job (npm run gov:rollup).')}
+        </small>
+      </label>
     </>
   );
 }

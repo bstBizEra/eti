@@ -2784,6 +2784,12 @@ export const LO: Record<string, string> = {
   Government: 'ລັດຖະບານ',
   'Counts only · no traveller records': 'ສະເພາະຈຳນວນ · ບໍ່ມີຂໍ້ມູນນັກທ່ອງທ່ຽວລາຍບຸກຄົນ',
   'Synthetic sample data': 'ຂໍ້ມູນຕົວຢ່າງສັງເຄາະ',
+  'From eTravel records · demonstration': 'ຈາກບັນທຶກ eTravel · ສາທິດ',
+  'Updated {when}': 'ອັບເດດ {when}',
+  'Counts shown': 'ຕົວເລກທີ່ສະແດງ',
+  'From eTravel records (rollup job)': 'ຈາກບັນທຶກ eTravel (ວຽກສັງລວມ)',
+  'eTravel records are counted by the rollup job (npm run gov:rollup).':
+    'ບັນທຶກ eTravel ຖືກນັບໂດຍວຽກສັງລວມ (npm run gov:rollup).',
   'Insured travel in {area}': 'ການເດີນທາງທີ່ມີປະກັນໄພໃນ {area}',
   'Government oversight': 'ການຕິດຕາມກວດກາຂອງລັດ',
   'Counts under {n} are hidden': 'ຈຳນວນທີ່ຕ່ຳກວ່າ {n} ຖືກເຊື່ອງໄວ້',
