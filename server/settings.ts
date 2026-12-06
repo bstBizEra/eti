@@ -7,9 +7,12 @@ import {
   liveSettingSections,
   needsSecondApprover,
   parseSettingBody,
+  secretChangesSchema,
   settingDefaults,
+  settingSecretNames,
   type LiveSettingSection,
   type PublicContacts,
+  type SecretStatus,
   type SettingDiff,
   type SettingsSystem,
   type SettingVersion,
@@ -18,6 +21,7 @@ import {
 import { revealMinutes, stuckAfterHours } from '../shared/admin.js';
 import { claimLinkHours, savedPeopleLimit, uploadMaxBytes } from '../shared/contracts.js';
 import { fail } from './auth.js';
+import { encrypt } from './domain.js';
 
 // Admin Settings (ADR-060, migration 049). Every function runs in a runtime-role transaction
 // for the actor. RLS and the setting_versions trigger repeat the role, tenant, author and
@@ -34,7 +38,15 @@ const createBody = z
     note,
   })
   .strict();
-const editBody = z.object({ body: z.unknown(), note, expectedRevision: z.number().int() }).strict();
+const editBody = z
+  .object({
+    body: z.unknown(),
+    note,
+    expectedRevision: z.number().int(),
+    /** Write-only secrets: a new value, or null to remove. Never returned. */
+    secrets: secretChangesSchema.optional(),
+  })
+  .strict();
 const decisionBody = z
   .object({ approve: z.boolean(), reason: z.string().trim().min(10).max(500).optional() })
   .strict();
@@ -49,9 +61,10 @@ const columns = `v.id,v.section,v.version,v.status,v.body,v.note,v.revision,
 const from = `setting_versions v JOIN users c ON c.id=v.created_by
  LEFT JOIN users s ON s.id=v.submitted_by LEFT JOIN users d ON d.id=v.decided_by`;
 const iso = (d: Date | null) => (d ? new Date(d).toISOString() : null);
-const shape = (r: Record<string, unknown>): SettingVersion =>
+const shape = (r: Record<string, unknown>, secrets: SecretStatus[] = []): SettingVersion =>
   ({
     ...r,
+    secrets,
     createdAt: iso(r.createdAt as Date),
     updatedAt: iso(r.updatedAt as Date),
     submittedAt: iso(r.submittedAt as Date | null),
@@ -66,6 +79,25 @@ async function audit(db: PoolClient, ctx: Context, action: string, id: string, r
   );
 }
 
+/** Which secrets each version carries: names and who set them when, never the values. */
+async function secretsOf(db: PoolClient, ids: string[]) {
+  const out = new Map<string, SecretStatus[]>();
+  if (!ids.length) return out;
+  const rows = (
+    await db.query<{ version_id: string; name: string; set_at: Date; set_by_name: string }>(
+      `SELECT s.version_id,s.name,s.set_at,u.name AS set_by_name FROM setting_secrets s
+       JOIN users u ON u.id=s.set_by WHERE s.version_id=ANY($1::uuid[]) ORDER BY s.name`,
+      [ids],
+    )
+  ).rows;
+  for (const r of rows)
+    out.set(r.version_id, [
+      ...(out.get(r.version_id) ?? []),
+      { name: r.name, setAt: new Date(r.set_at).toISOString(), setByName: r.set_by_name },
+    ]);
+  return out;
+}
+
 /** One version of the selected operations tenant (RLS), or 404. `lock` takes a row lock. */
 async function version(db: PoolClient, id: string, lock = false): Promise<SettingVersion> {
   uuid.parse(id);
@@ -76,7 +108,7 @@ async function version(db: PoolClient, id: string, lock = false): Promise<Settin
     )
   ).rows[0];
   if (!row) fail(404, 'NOT_FOUND', 'Setting version was not found.');
-  return shape(row);
+  return shape(row, (await secretsOf(db, [id])).get(id));
 }
 
 export async function listSettingVersions(
@@ -90,7 +122,11 @@ export async function listSettingVersions(
       [q.section ?? null, liveSettingSections],
     )
   ).rows;
-  return { items: rows.map(shape) };
+  const secrets = await secretsOf(
+    db,
+    rows.map((r) => String(r.id)),
+  );
+  return { items: rows.map((r) => shape(r, secrets.get(String(r.id)))) };
 }
 
 export const getSettingVersion = (db: PoolClient, id: string) => version(db, id);
@@ -122,16 +158,27 @@ export async function createSettingDraft(db: PoolClient, ctx: Context, input: un
     [id, ctx.tenantId, body.section, next, JSON.stringify(parsed), body.note ?? null, ctx.userId],
   );
   await audit(db, ctx, 'draft_created', id);
+  if (body.fromVersionId && settingSecretNames[body.section].length)
+    await db.query('SELECT copy_setting_secrets($1,$2)', [body.fromVersionId, id]);
   return version(db, id);
 }
+
+/** AAD binding a secret's ciphertext to its tenant and name (migration 050). */
+export const secretAad = (tenantId: string, name: string) => `setting-secret:${tenantId}:${name}`;
 
 function assertAuthor(ctx: Context, v: SettingVersion) {
   if (v.createdById !== ctx.userId)
     fail(403, 'AUTHOR_ONLY', 'Only the author can change or submit this draft.');
 }
 
-export async function editSettingDraft(db: PoolClient, ctx: Context, id: string, input: unknown) {
-  const { body, note: text, expectedRevision } = editBody.parse(input);
+export async function editSettingDraft(
+  db: PoolClient,
+  ctx: Context,
+  id: string,
+  input: unknown,
+  key: string,
+) {
+  const { body, note: text, expectedRevision, secrets } = editBody.parse(input);
   const current = await version(db, id, true);
   if (current.status !== 'draft')
     fail(409, 'NOT_DRAFT', 'Only a draft can change. Start a new draft from this version.');
@@ -145,6 +192,19 @@ export async function editSettingDraft(db: PoolClient, ctx: Context, id: string,
     text === undefined ? current.note : text,
   ]);
   await audit(db, ctx, 'draft_edited', id);
+  const allowed = settingSecretNames[current.section];
+  for (const [name, value] of Object.entries(secrets ?? {})) {
+    if (!allowed.includes(name))
+      fail(422, 'UNKNOWN_SECRET', 'This section has no secret with that name.');
+    // Replace = delete then insert: the runtime role may not read the old ciphertext.
+    await db.query('DELETE FROM setting_secrets WHERE version_id=$1 AND name=$2', [id, name]);
+    if (value !== null)
+      await db.query(
+        'INSERT INTO setting_secrets(version_id,name,cipher,set_by) VALUES($1,$2,$3,$4)',
+        [id, name, encrypt(value, secretAad(ctx.tenantId, name), key), ctx.userId],
+      );
+    await audit(db, ctx, value === null ? 'secret_removed' : 'secret_set', id, `Secret ${name}`);
+  }
   return version(db, id);
 }
 
@@ -254,7 +314,22 @@ export async function diffSettingVersions(db: PoolClient, input: unknown): Promi
     version: v.version,
     status: v.status,
   });
-  return { from: pick(a), to: pick(b), changes: diffSettingBodies(a.body, b.body) };
+  // Secrets: only whether each is set or replaced, never a value.
+  const secretChanges = [...new Set([...a.secrets, ...b.secrets].map((x) => x.name))]
+    .sort()
+    .flatMap((name) => {
+      const x = a.secrets.find((s) => s.name === name),
+        y = b.secrets.find((s) => s.name === name);
+      if (x?.setAt === y?.setAt) return [];
+      const state = (v: SecretStatus | undefined) =>
+        v ? `set ${v.setAt.slice(0, 10)}` : 'not set';
+      return [{ path: `secrets.${name}`, before: state(x), after: state(y) }];
+    });
+  return {
+    from: pick(a),
+    to: pick(b),
+    changes: [...diffSettingBodies(a.body, b.body), ...secretChanges],
+  };
 }
 
 /**
