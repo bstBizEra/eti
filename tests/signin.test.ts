@@ -1,6 +1,6 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { randomInt, randomUUID } from 'node:crypto';
+import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import request from 'supertest';
 import type { INestApplication } from '@nestjs/common';
 import { HttpException } from '@nestjs/common';
@@ -8,6 +8,7 @@ import { createApp } from '../server/app.js';
 import { Auth } from '../server/auth.js';
 import { loadConfig } from '../server/config.js';
 import { Database } from '../server/database.js';
+import { hash } from '../server/domain.js';
 import { DevelopmentOtpSender, Otp, otpFlag, otpPolicy } from '../server/otp.js';
 
 // ADR-025: one-time-code sign-in and self-registration. Synthetic destinations only
@@ -379,4 +380,154 @@ test('cross-user and cross-tenant: two self-registered travellers stay apart', a
   // Demo picker never lists self-registered accounts.
   const actors = (await http().get('/api/v1/auth/actors').expect(200)).body as { id: string }[];
   assert.ok(!actors.some((actor) => actor.id === a.me.userId || actor.id === b.me.userId));
+});
+
+// ADR-055: the phone or email code as a second method for a social-only traveller (recovery
+// path). Kept in this file so the `traveller.signin` flag it needs is never switched off by a
+// parallel test process. The social account is planted directly (the broker flow itself is
+// covered in tests/traveller-broker.test.ts); its session is a real sessions row.
+const socialIssuer = 'https://traveller-broker.signin-test.example/application/o/eti-traveller/';
+async function socialTraveller() {
+  const userId = randomUUID(),
+    tenantId = randomUUID(),
+    token = randomBytes(32).toString('base64url'),
+    csrf = randomBytes(32).toString('base64url');
+  await db.pool.query(
+    "INSERT INTO users(id,issuer,subject,name,first_signin_at,last_signin_at) VALUES($1,$2,$3,'Synthetic Social',now(),now())",
+    [userId, socialIssuer, `synthetic-${userId}`],
+  );
+  await db.pool.query(
+    "INSERT INTO organisations(id,name,kind) VALUES($1,'Personal travel workspace','individual')",
+    [tenantId],
+  );
+  await db.pool.query("INSERT INTO memberships(user_id,tenant_id,role) VALUES($1,$2,'customer')", [
+    userId,
+    tenantId,
+  ]);
+  await db.pool.query(
+    "INSERT INTO user_identities(user_id,issuer,subject,provider) VALUES($1,$2,$3,'google')",
+    [userId, socialIssuer, `synthetic-${userId}`],
+  );
+  await db.pool.query(
+    "INSERT INTO sessions(token_hash,user_id,csrf,expires_at,authenticated_at) VALUES($1,$2,$3,now()+interval '1 hour',now())",
+    [hash(token), userId, csrf],
+  );
+  const agent = request.agent(app.getHttpServer());
+  agent.jar.setCookie(`etravel_session=${token}; Path=/`, '127.0.0.1', '/');
+  return { agent, csrf, userId };
+}
+type Social = Awaited<ReturnType<typeof socialTraveller>>;
+const addOtp = (t: Social, dest: Dest, code: string) =>
+  t.agent
+    .post('/api/v1/account/sign-in-methods/otp')
+    .set('Origin', origin)
+    .set('X-CSRF-Token', t.csrf)
+    .send({ ...dest, code });
+const linkEvents = async (userId: string) =>
+  (
+    await db.pool.query(
+      'SELECT action,provider,reason FROM traveller_signin_events WHERE user_id=$1 ORDER BY created_at,id',
+      [userId],
+    )
+  ).rows;
+
+test('ADR-055 a social-only traveller adds a phone or email code and can sign in with it', async () => {
+  const t = await socialTraveller();
+  const before = (await t.agent.get('/api/v1/account/sign-in-methods').expect(200)).body;
+  assert.equal(before.otp, true, 'the code can be added');
+  assert.deepEqual(
+    before.methods.map((m: { provider: string }) => m.provider),
+    ['google'],
+  );
+  const dest = asEmail();
+  // A wrong code is refused and nothing is linked.
+  const code = await codeFor(dest);
+  await addOtp(t, dest, wrong(code))
+    .expect(400)
+    .expect(({ body }) => assert.equal(body.error.code, 'OTP_INVALID'));
+  // Missing CSRF is refused before the code is checked.
+  await t.agent
+    .post('/api/v1/account/sign-in-methods/otp')
+    .set('Origin', origin)
+    .send({ ...dest, code })
+    .expect(403);
+  assert.deepEqual((await addOtp(t, dest, code).expect(200)).body, { status: 'LINKED' });
+  const list = (await t.agent.get('/api/v1/account/sign-in-methods').expect(200)).body;
+  assert.equal(list.otp, false, 'one code destination per account');
+  const otp = list.methods.find((m: { provider: string }) => m.provider === 'otp');
+  assert.equal(otp.channel, 'email');
+  assert.equal(otp.lastUsedAt, null);
+  assert.ok(!JSON.stringify(list).includes(dest.destination), 'destination returned');
+  // The code now signs in to the same account; no second account is created.
+  const signedIn = await signIn(dest);
+  assert.equal(signedIn.created, false);
+  assert.equal(signedIn.me.userId, t.userId);
+  // A second destination is refused while one is linked.
+  const second = asEmail();
+  await addOtp(t, second, await codeFor(second))
+    .expect(409)
+    .expect(({ body }) => assert.equal(body.error.code, 'OTP_ALREADY_LINKED'));
+  // Removing the code removes the destination: it then registers a new account instead.
+  const id = otp.id as string;
+  await t.agent
+    .delete(`/api/v1/account/sign-in-methods/${id}`)
+    .set('Origin', origin)
+    .set('X-CSRF-Token', t.csrf)
+    .expect(200);
+  assert.equal(
+    (await db.pool.query('SELECT 1 FROM otp_identities WHERE user_id=$1', [t.userId])).rowCount,
+    0,
+  );
+  const fresh = await signIn(dest);
+  assert.equal(fresh.created, true);
+  assert.notEqual(fresh.me.userId, t.userId);
+  assert.deepEqual(await linkEvents(t.userId), [
+    { action: 'identity.linked', provider: 'otp', reason: null },
+    { action: 'identity.link_refused', provider: 'otp', reason: 'otp_exists' },
+    { action: 'identity.unlinked', provider: 'otp', reason: null },
+  ]);
+});
+
+test('ADR-055 a destination that signs in another account is refused (collision); stale sessions too', async () => {
+  const owner = await signIn(asEmail());
+  const dest = asEmail();
+  const other = await signIn(dest);
+  assert.notEqual(other.me.userId, owner.me.userId);
+  const t = await socialTraveller();
+  await addOtp(t, dest, await codeFor(dest))
+    .expect(409)
+    .expect(({ body }) => assert.equal(body.error.code, 'COLLISION'));
+  assert.deepEqual(
+    (
+      await db.pool.query('SELECT user_id FROM otp_identities WHERE user_id=ANY($1)', [
+        [t.userId, other.me.userId],
+      ])
+    ).rows,
+    [{ user_id: other.me.userId }],
+  );
+  // Stale sign-in: refused before any code is checked.
+  await db.pool.query(
+    "UPDATE sessions SET authenticated_at=now()-interval '6 minutes' WHERE user_id=$1",
+    [t.userId],
+  );
+  const late = asEmail();
+  await addOtp(t, late, await codeFor(late))
+    .expect(403)
+    .expect(({ body }) => assert.equal(body.error.code, 'REAUTH_REQUIRED'));
+  assert.deepEqual(await linkEvents(t.userId), [
+    { action: 'identity.link_refused', provider: 'otp', reason: 'collision' },
+    { action: 'identity.link_refused', provider: 'otp', reason: 'stale_session' },
+  ]);
+  // A one-time-code traveller (one method) sees it and cannot remove it.
+  const list = (await owner.agent.get('/api/v1/account/sign-in-methods').expect(200)).body;
+  assert.deepEqual(
+    list.methods.map((m: { provider: string }) => m.provider),
+    ['otp'],
+  );
+  await owner.agent
+    .delete(`/api/v1/account/sign-in-methods/${list.methods[0].id}`)
+    .set('Origin', origin)
+    .set('X-CSRF-Token', owner.csrf)
+    .expect(409)
+    .expect(({ body }) => assert.equal(body.error.code, 'LAST_METHOD'));
 });

@@ -28,6 +28,7 @@ import { Auth, fail } from './auth.js';
 import { Platform } from './platform.js';
 import { DevelopmentOtpSender, Otp } from './otp.js';
 import { TravellerSignin } from './traveller.js';
+import { SignInMethods } from './linking.js';
 import { loadFlags } from './flags.js';
 import {
   EventLimiter,
@@ -321,6 +322,7 @@ class Api {
     @Inject(UploadStore) private storage: UploadStore,
     @Inject(Otp) private otp: Otp,
     @Inject(TravellerSignin) private traveller: TravellerSignin,
+    @Inject(SignInMethods) private signInMethods: SignInMethods,
     @Inject(PilotEvents) private pilot: PilotEvents,
     @Inject(Integrations) private integrations: Integrations,
   ) {}
@@ -1053,6 +1055,30 @@ class Api {
     @Body() body: unknown,
   ) {
     return this.traveller.consent(req, res, body);
+  }
+  // Linked sign-in methods in Account (ADR-055). Travellers only (403 NOT_TRAVELLER); adding
+  // or removing needs CSRF and a sign-in under five minutes old (403 REAUTH_REQUIRED).
+  @Get('account/sign-in-methods') signInMethodList(@Req() req: Request) {
+    return this.signInMethods.list(req);
+  }
+  @Post('account/sign-in-methods/link') @HttpCode(200) signInMethodLink(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+    @Body() body: unknown,
+  ) {
+    return this.signInMethods.link(req, res, body);
+  }
+  @Post('account/sign-in-methods/otp') @HttpCode(200) signInMethodOtp(
+    @Req() req: Request,
+    @Body() body: unknown,
+  ) {
+    return this.signInMethods.linkOtp(req, body);
+  }
+  @Delete('account/sign-in-methods/:id') signInMethodUnlink(
+    @Req() req: Request,
+    @Param('id') id: string,
+  ) {
+    return this.signInMethods.unlink(req, id);
   }
   @Post('auth/otp/start') @HttpCode(202) otpStart(@Req() req: Request, @Body() body: unknown) {
     return this.otp.start(req, body);
@@ -1976,6 +2002,7 @@ export async function createApp(config: Config = loadConfig()) {
         : undefined,
     ),
     traveller = new TravellerSignin(database, auth),
+    signInMethods = new SignInMethods(database, auth, traveller, otp),
     storage = new UploadStore(
       integrations.synthetic('storage.objects')
         ? new LocalObjectStorage(config.uploadDir, config.key)
@@ -1993,6 +2020,7 @@ export async function createApp(config: Config = loadConfig()) {
         { provide: UploadStore, useValue: storage },
         { provide: Otp, useValue: otp },
         { provide: TravellerSignin, useValue: traveller },
+        { provide: SignInMethods, useValue: signInMethods },
         { provide: PilotEvents, useValue: pilot },
         { provide: Integrations, useValue: integrations },
       ],

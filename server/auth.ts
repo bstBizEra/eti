@@ -16,6 +16,8 @@ export const same = (a: string, b: string) => {
     right = Buffer.from(b);
   return left.length === right.length && timingSafeEqual(left, right);
 };
+/** ADR-052/055: a method is linked or removed only within 5 minutes of a real sign-in. */
+export const freshSignInSeconds = 300;
 export class Auth {
   private oidcConfig?: Promise<oidc.Configuration>;
   constructor(readonly db: Database) {}
@@ -69,6 +71,25 @@ export class Auth {
     }
     return session;
   }
+  /**
+   * True when this browser's session was created by a sign-in under `seconds` ago (ADR-055:
+   * linking and unlinking sign-in methods need a fresh sign-in). Never extended.
+   */
+  async fresh(req: Request, seconds = freshSignInSeconds) {
+    const token = req.cookies?.etravel_session;
+    if (typeof token !== 'string' || token.length > 150) return false;
+    const row = await this.db.tx(
+      undefined,
+      async (db) =>
+        (
+          await db.query(
+            'SELECT coalesce(authenticated_at>now()-make_interval(secs=>$2),false) AS fresh FROM sessions WHERE token_hash=$1 AND expires_at>now()',
+            [hash(token), seconds],
+          )
+        ).rows[0],
+    );
+    return row?.fresh === true;
+  }
   async logout(req: Request, res: Response) {
     await this.identity(req, true, true);
     const token = req.cookies?.etravel_session;
@@ -110,11 +131,12 @@ export class Auth {
       csrf = randomBytes(32).toString('base64url');
     await this.db.tx(undefined, async (db) => {
       await db.query('DELETE FROM sessions WHERE expires_at<now()');
-      await db.query("INSERT INTO sessions VALUES($1,$2,$3,now()+interval '8 hours')", [
-        hash(token),
-        userId,
-        csrf,
-      ]);
+      // A real sign-in: authenticated_at gates sensitive account changes (ADR-055). Nothing
+      // refreshes a session, so it is never set anywhere else.
+      await db.query(
+        "INSERT INTO sessions(token_hash,user_id,csrf,expires_at,authenticated_at) VALUES($1,$2,$3,now()+interval '8 hours',now())",
+        [hash(token), userId, csrf],
+      );
     });
     res.cookie('etravel_session', token, {
       httpOnly: true,

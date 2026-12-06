@@ -866,6 +866,56 @@ export const LO: Record<string, string> = {
   'That sign-in did not come from the provider you chose, so nothing was saved. Start again.':
     'ການເຂົ້າສູ່ລະບົບນັ້ນບໍ່ໄດ້ມາຈາກຜູ້ໃຫ້ບໍລິການທີ່ທ່ານເລືອກ, ສະນັ້ນບໍ່ມີຫຍັງຖືກບັນທຶກ. ກະລຸນາເລີ່ມໃໝ່.',
   'The request could not be completed. Retry.': 'ບໍ່ສາມາດດຳເນີນການຄຳຮ້ອງໄດ້. ກະລຸນາລອງໃໝ່.',
+  // Linked sign-in methods in Account (ADR-055). DRAFT Lao, pending native review.
+  'Sign-in methods': 'ວິທີເຂົ້າສູ່ລະບົບ',
+  'Ways you can sign in to this account. Keep at least one.':
+    'ວິທີທີ່ທ່ານສາມາດເຂົ້າສູ່ບັນຊີນີ້. ຕ້ອງມີຢ່າງໜ້ອຍໜຶ່ງວິທີ.',
+  'Loading sign-in methods…': 'ກຳລັງໂຫຼດວິທີເຂົ້າສູ່ລະບົບ…',
+  'Sign-in methods could not load. Try again.': 'ບໍ່ສາມາດໂຫຼດວິທີເຂົ້າສູ່ລະບົບໄດ້. ກະລຸນາລອງໃໝ່.',
+  'Email code': 'ລະຫັດທາງອີເມວ',
+  'Phone (SMS) code': 'ລະຫັດທາງໂທລະສັບ (SMS)',
+  'Phone or email code': 'ລະຫັດທາງໂທລະສັບ ຫຼື ອີເມວ',
+  Connected: 'ເຊື່ອມຕໍ່ເມື່ອ',
+  'Last used': 'ໃຊ້ຄັ້ງລ່າສຸດ',
+  'Remove {method}': 'ເອົາ {method} ອອກ',
+  'Your only sign-in method cannot be removed. Add another one first.':
+    'ບໍ່ສາມາດເອົາວິທີເຂົ້າສູ່ລະບົບດຽວຂອງທ່ານອອກໄດ້. ກະລຸນາເພີ່ມວິທີອື່ນກ່ອນ.',
+  'For your security, sign in again before you add or remove a sign-in method. This works for 5 minutes after you sign in.':
+    'ເພື່ອຄວາມປອດໄພ, ກະລຸນາເຂົ້າສູ່ລະບົບອີກຄັ້ງກ່ອນເພີ່ມ ຫຼື ເອົາວິທີເຂົ້າສູ່ລະບົບອອກ. ສາມາດເຮັດໄດ້ພາຍໃນ 5 ນາທີຫຼັງຈາກເຂົ້າສູ່ລະບົບ.',
+  'Sign out and sign in again': 'ອອກຈາກລະບົບ ແລະ ເຂົ້າສູ່ລະບົບອີກຄັ້ງ',
+  'Add a sign-in method': 'ເພີ່ມວິທີເຂົ້າສູ່ລະບົບ',
+  'Only add accounts that you control. We never use your email address to find or join accounts.':
+    'ເພີ່ມສະເພາະບັນຊີທີ່ທ່ານຄວບຄຸມເທົ່ານັ້ນ. ພວກເຮົາບໍ່ເຄີຍໃຊ້ທີ່ຢູ່ອີເມວຂອງທ່ານເພື່ອຊອກຫາ ຫຼື ລວມບັນຊີ.',
+  'Connect Google': 'ເຊື່ອມຕໍ່ Google',
+  'Connect Microsoft': 'ເຊື່ອມຕໍ່ Microsoft',
+  'Connect Facebook': 'ເຊື່ອມຕໍ່ Facebook',
+  'Connect LINE': 'ເຊື່ອມຕໍ່ LINE',
+  'Connect WeChat': 'ເຊື່ອມຕໍ່ WeChat',
+  'Add a phone or email code': 'ເພີ່ມລະຫັດທາງໂທລະສັບ ຫຼື ອີເມວ',
+  'Add code': 'ເພີ່ມລະຫັດ',
+  'Sign-in method connected. You can now sign in with it.':
+    'ເຊື່ອມຕໍ່ວິທີເຂົ້າສູ່ລະບົບແລ້ວ. ດຽວນີ້ທ່ານສາມາດເຂົ້າສູ່ລະບົບດ້ວຍວິທີນີ້.',
+  'That sign-in method was already connected to this account.':
+    'ວິທີເຂົ້າສູ່ລະບົບນັ້ນໄດ້ເຊື່ອມຕໍ່ກັບບັນຊີນີ້ແລ້ວ.',
+  'That account already signs in to another eTravel account, so it was not connected. Contact support to merge or move it.':
+    'ບັນຊີນັ້ນໃຊ້ເຂົ້າສູ່ບັນຊີ eTravel ອື່ນແລ້ວ, ສະນັ້ນຈຶ່ງບໍ່ໄດ້ເຊື່ອມຕໍ່. ກະລຸນາຕິດຕໍ່ຝ່າຍຊ່ວຍເຫຼືອເພື່ອລວມ ຫຼື ຍ້າຍ.',
+  'The provider returned a different account than the one you chose, so nothing was connected. Try again.':
+    'ຜູ້ໃຫ້ບໍລິການສົ່ງບັນຊີອື່ນກັບມາ ບໍ່ແມ່ນບັນຊີທີ່ທ່ານເລືອກ, ສະນັ້ນບໍ່ມີຫຍັງຖືກເຊື່ອມຕໍ່. ກະລຸນາລອງໃໝ່.',
+  'The sign-in method could not be connected. Try again.':
+    'ບໍ່ສາມາດເຊື່ອມຕໍ່ວິທີເຂົ້າສູ່ລະບົບໄດ້. ກະລຸນາລອງໃໝ່.',
+  'Sign-in method removed.': 'ເອົາວິທີເຂົ້າສູ່ລະບົບອອກແລ້ວ.',
+  'Phone or email code added. You can now sign in with it.':
+    'ເພີ່ມລະຫັດທາງໂທລະສັບ ຫຼື ອີເມວແລ້ວ. ດຽວນີ້ທ່ານສາມາດເຂົ້າສູ່ລະບົບດ້ວຍວິທີນີ້.',
+  'Sign-in methods are managed only in a traveller account.':
+    'ວິທີເຂົ້າສູ່ລະບົບຈັດການໄດ້ສະເພາະໃນບັນຊີນັກທ່ອງທ່ຽວ.',
+  'For your security, sign in again to change your sign-in methods.':
+    'ເພື່ອຄວາມປອດໄພ, ກະລຸນາເຂົ້າສູ່ລະບົບອີກຄັ້ງເພື່ອປ່ຽນວິທີເຂົ້າສູ່ລະບົບ.',
+  'This is your only sign-in method. Add another one before you remove it.':
+    'ນີ້ແມ່ນວິທີເຂົ້າສູ່ລະບົບດຽວຂອງທ່ານ. ກະລຸນາເພີ່ມວິທີອື່ນກ່ອນເອົາອອກ.',
+  'This phone number or email address already signs in to another eTravel account. Contact support to merge or move it.':
+    'ເບີໂທລະສັບ ຫຼື ທີ່ຢູ່ອີເມວນີ້ໃຊ້ເຂົ້າສູ່ບັນຊີ eTravel ອື່ນແລ້ວ. ກະລຸນາຕິດຕໍ່ຝ່າຍຊ່ວຍເຫຼືອເພື່ອລວມ ຫຼື ຍ້າຍ.',
+  'A phone or email code is already linked to this account.':
+    'ມີລະຫັດທາງໂທລະສັບ ຫຼື ອີເມວເຊື່ອມກັບບັນຊີນີ້ແລ້ວ.',
   'Scan passport': 'ສະແກນໜັງສືຜ່ານແດນ',
   'The photo and the lines stay on this device. Nothing is uploaded or saved until you save the form.':
     'ຮູບ ແລະ ແຖວຂໍ້ຄວາມຢູ່ໃນອຸປະກອນນີ້ເທົ່ານັ້ນ. ບໍ່ມີຫຍັງຖືກອັບໂຫຼດ ຫຼື ບັນທຶກຈົນກວ່າທ່ານຈະບັນທຶກແບບຟອມ.',

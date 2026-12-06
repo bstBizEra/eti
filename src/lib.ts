@@ -74,6 +74,8 @@ export class ApiError extends Error {
     public status: number,
     message: string,
     public fields: FieldError[] = [],
+    /** The API's error code (e.g. REAUTH_REQUIRED), when the response carried one. */
+    public code?: string,
   ) {
     super(message);
   }
@@ -102,6 +104,7 @@ export async function api<T>(
       response.status,
       data?.error?.message ?? 'Request failed.',
       data?.error?.fields ?? [],
+      typeof data?.error?.code === 'string' ? data.error.code : undefined,
     );
   }
   return (await response.json()) as T;

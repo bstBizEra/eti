@@ -42,8 +42,15 @@ export const providerClaim = 'idp';
 export const nextCookie = 'etravel_traveller_next';
 /** Lifetime of a login transaction and of a pending consent; the migration caps both at 10 min. */
 export const travellerPolicy = { transactionSeconds: 600, pendingSeconds: 600 } as const;
+/**
+ * One-use readable cookie with the outcome of a link round trip (ADR-055), read by Account
+ * after the broker logout lands on APP_ORIGIN/. A result word only, never a credential.
+ */
+export const linkResultCookie = 'etravel_link_result';
+export type LinkResult = 'linked' | 'unchanged' | 'collision' | 'refused' | 'failed';
 
 const stateCookie = 'etravel_traveller_oidc',
+  linkCookie = 'etravel_traveller_link',
   pendingCookie = 'etravel_traveller_consent',
   cookiePath = '/api/v1/auth/traveller';
 const providerSchema = z.enum(travellerProviders);
@@ -175,6 +182,11 @@ export class TravellerSignin {
       typeof req.query.state === 'string'
         ? req.query.state
         : fail(400, 'OIDC_STATE', 'Invalid sign-in response.');
+    // One registered callback serves sign-in and linking (ADR-055); the state cookie that
+    // matches says which transaction table to redeem from.
+    const linkState = req.cookies?.[linkCookie];
+    if (typeof linkState === 'string' && same(state, linkState))
+      return this.linkCallback(req, res, state);
     if (typeof req.cookies?.[stateCookie] !== 'string' || !same(state, req.cookies[stateCookie]))
       fail(400, 'OIDC_STATE', 'Invalid sign-in response.');
     const transaction = await this.db.tx(
@@ -193,34 +205,7 @@ export class TravellerSignin {
     // The provider may have been switched off while the traveller was at the broker.
     if (!(await this.flagDefaults()).has(providerFlag(provider)))
       fail(404, 'NOT_FOUND', 'Not found.');
-    let claims: oidc.IDToken | undefined, idToken: string | undefined;
-    try {
-      const url = new URL(broker.redirectUri);
-      url.search = new URL(req.originalUrl, 'http://local').search;
-      const tokens = await oidc.authorizationCodeGrant(await this.discovery(), url, {
-        pkceCodeVerifier: transaction.verifier,
-        expectedState: state,
-        expectedNonce: transaction.nonce,
-      });
-      claims = tokens.claims();
-      idToken = tokens.id_token;
-    } catch {
-      fail(401, 'OIDC_VERIFICATION', 'Identity response could not be verified.');
-    }
-    const subject = claims?.sub;
-    if (typeof subject !== 'string' || !subject || subject.length > 255)
-      fail(401, 'OIDC_SUBJECT', 'Sign-in identity is missing.');
-    // Every way on from here passes through the broker's end-session endpoint, so the broker
-    // session never outlives this callback (shared devices). Built first: fails closed.
-    let endSession: string;
-    try {
-      endSession = oidc.buildEndSessionUrl(await this.discovery(), {
-        id_token_hint: idToken!,
-        post_logout_redirect_uri: broker.postLogoutRedirectUri,
-      }).href;
-    } catch {
-      return fail(503, 'IDENTITY_UNAVAILABLE', 'Sign-in is temporarily unavailable. Try again.');
-    }
+    const { subject, claims, endSession } = await this.verify(req, state, transaction);
     // The broker names the source it used. A live broker session answers any hint with its
     // own user, so anything but the requested provider is refused and audited.
     const idp = claims?.[providerClaim];
@@ -274,6 +259,168 @@ export class TravellerSignin {
     this.cookie(res, pendingCookie, token, travellerPolicy.pendingSeconds);
     this.next(res, 'consent');
     res.redirect(endSession);
+  }
+  /**
+   * Starts linking `provider` to the signed-in traveller (ADR-055). The caller has already
+   * checked CSRF, that the actor is a traveller and that the sign-in is fresh. Creates a link
+   * transaction bound to the user and to this exact session (single use, 10 minutes) and
+   * returns the authorization URL: idp_hint, state, nonce and S256 PKCE, never prompt or
+   * max_age. The browser then navigates there itself.
+   */
+  async linkStart(
+    actor: { userId: string; tenantId: string },
+    sessionToken: string,
+    provider: TravellerProvider,
+    res: Response,
+  ) {
+    const config = await this.discovery();
+    if (!config.serverMetadata().end_session_endpoint)
+      fail(503, 'IDENTITY_UNAVAILABLE', 'Sign-in is temporarily unavailable. Try again.');
+    const state = oidc.randomState(),
+      nonce = oidc.randomNonce(),
+      verifier = oidc.randomPKCECodeVerifier();
+    await this.db.tx(actor, async (db) => {
+      await db.query('DELETE FROM traveller_link_transactions WHERE expires_at<now()');
+      await db.query(
+        'INSERT INTO traveller_link_transactions(state_hash,user_id,session_hash,verifier,nonce,provider,expires_at) VALUES($1,$2,$3,$4,$5,$6,now()+make_interval(secs=>$7))',
+        [
+          hash(state),
+          actor.userId,
+          hash(sessionToken),
+          verifier,
+          nonce,
+          provider,
+          travellerPolicy.transactionSeconds,
+        ],
+      );
+    });
+    this.cookie(res, linkCookie, state, travellerPolicy.transactionSeconds);
+    return {
+      authorizeUrl: oidc.buildAuthorizationUrl(config, {
+        redirect_uri: this.broker!.redirectUri,
+        scope: 'openid profile email',
+        state,
+        nonce,
+        code_challenge: await oidc.calculatePKCECodeChallenge(verifier),
+        code_challenge_method: 'S256',
+        [providerHintParam]: provider,
+      }).href,
+    };
+  }
+  /** 404 unless the broker is configured and the provider is on; 400 outside the allow-list. */
+  linkProvider(value: unknown) {
+    return this.guard(value);
+  }
+  /**
+   * The link branch of the traveller callback. Needs the same live session that started the
+   * link; verifies the ID token and the `idp` claim exactly as sign-in does, then attaches
+   * (issuer, subject) through `traveller_link`: unknown -> linked, already this user's ->
+   * unchanged, another user's -> collision (nothing changes). Ends the broker session and lands
+   * on Account with a one-use result cookie.
+   */
+  private async linkCallback(req: Request, res: Response, state: string) {
+    const broker = this.broker!;
+    res.clearCookie(linkCookie, { path: cookiePath });
+    const session = (await this.auth.identity(req))!;
+    const actor = { userId: session.user_id as string, tenantId: '' };
+    const transaction = await this.db.tx(
+      actor,
+      async (db) =>
+        (
+          await db.query(
+            'DELETE FROM traveller_link_transactions WHERE state_hash=$1 AND expires_at>now() RETURNING session_hash,verifier,nonce,provider',
+            [hash(state)],
+          )
+        ).rows[0],
+    );
+    if (!transaction || transaction.session_hash !== hash(req.cookies.etravel_session))
+      fail(400, 'OIDC_REPLAY', 'Sign-in has expired or was already used.');
+    const provider = transaction.provider as TravellerProvider;
+    if (!(await this.flagDefaults()).has(providerFlag(provider)))
+      fail(404, 'NOT_FOUND', 'Not found.');
+    const { subject, claims, endSession } = await this.verify(req, state, transaction);
+    const refuse = async (reason: string) => {
+      await this.db.tx(actor, (db) =>
+        db.query('SELECT traveller_link_refused($1,$2,$3)', [
+          'identity.link_refused',
+          provider,
+          reason,
+        ]),
+      );
+    };
+    let result: LinkResult;
+    const idp = claims[providerClaim];
+    if (idp !== provider) {
+      await refuse(
+        idp === undefined || idp === null || idp === '' ? 'idp_missing' : 'idp_mismatch',
+      );
+      result = 'refused';
+    } else {
+      const outcome = await this.db.tx(
+        actor,
+        async (db) =>
+          (
+            await db.query<{ result: string }>('SELECT traveller_link($1,$2,$3) AS result', [
+              broker.issuer,
+              subject,
+              idp,
+            ])
+          ).rows[0].result,
+      );
+      if (outcome === 'not_traveller') await refuse('not_traveller');
+      result =
+        outcome === 'linked' || outcome === 'unchanged' || outcome === 'collision'
+          ? outcome
+          : 'failed';
+    }
+    res.cookie(linkResultCookie, result, {
+      httpOnly: false,
+      secure: this.db.config.production,
+      sameSite: 'lax',
+      path: '/',
+      maxAge: travellerPolicy.pendingSeconds * 1000,
+    });
+    res.redirect(endSession);
+  }
+  /**
+   * Code exchange and ID-token checks shared by sign-in and linking (issuer, audience, nonce,
+   * signature, S256 verifier), then the broker end-session URL built from the verified token.
+   * Every way on from here passes through that URL, so the broker session never outlives the
+   * callback (shared devices). Built before anything else happens: fails closed.
+   */
+  private async verify(
+    req: Request,
+    state: string,
+    transaction: { verifier: string; nonce: string },
+  ) {
+    const broker = this.broker!;
+    let claims: oidc.IDToken | undefined, idToken: string | undefined;
+    try {
+      const url = new URL(broker.redirectUri);
+      url.search = new URL(req.originalUrl, 'http://local').search;
+      const tokens = await oidc.authorizationCodeGrant(await this.discovery(), url, {
+        pkceCodeVerifier: transaction.verifier,
+        expectedState: state,
+        expectedNonce: transaction.nonce,
+      });
+      claims = tokens.claims();
+      idToken = tokens.id_token;
+    } catch {
+      fail(401, 'OIDC_VERIFICATION', 'Identity response could not be verified.');
+    }
+    const subject = claims?.sub;
+    if (typeof subject !== 'string' || !subject || subject.length > 255)
+      fail(401, 'OIDC_SUBJECT', 'Sign-in identity is missing.');
+    let endSession: string;
+    try {
+      endSession = oidc.buildEndSessionUrl(await this.discovery(), {
+        id_token_hint: idToken!,
+        post_logout_redirect_uri: broker.postLogoutRedirectUri,
+      }).href;
+    } catch {
+      return fail(503, 'IDENTITY_UNAVAILABLE', 'Sign-in is temporarily unavailable. Try again.');
+    }
+    return { subject: subject!, claims: claims!, endSession };
   }
   /** Which screen the app opens when the logout redirect lands on APP_ORIGIN/. */
   private next(res: Response, value: 'consent' | 'refused') {

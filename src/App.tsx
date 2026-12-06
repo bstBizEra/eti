@@ -362,6 +362,8 @@ export function App() {
   useEffect(() => {
     // Traveller broker sign-in (ADR-054) ends the broker session and lands on APP_ORIGIN/; a
     // one-use cookie says whether the consent screen or a refusal notice comes next.
+    // A link round trip (ADR-055) lands the same way; Account shows its one-use result.
+    if (/(?:^|;\s*)etravel_link_result=/.test(document.cookie)) location.hash = 'settings';
     const next = /(?:^|;\s*)etravel_traveller_next=(consent|refused)(?:;|$)/.exec(document.cookie);
     if (!next) return;
     document.cookie = 'etravel_traveller_next=; Max-Age=0; Path=/; SameSite=Lax';
