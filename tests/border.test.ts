@@ -165,6 +165,30 @@ test('an officer downloads only today and tomorrow at their own checkpoint and a
   for (const hidden of [yesterday, later, otherCheckpoint, otherTenantSameCode])
     assert.ok(!ids.includes(hidden));
   assert.deepEqual(body.window, { from: today, to: shift(1) });
+  // Finding 8: yesterday's and a later code are known by date and direction only, at the
+  // officer's own checkpoint and authority; a revoked code is left out.
+  const revokedLater = await arrival(authorityA, code1, shift(3), { revoked: true });
+  const refOf = async (id: string) =>
+    (
+      await db.pool.query<{ qr_ref: string }>('SELECT qr_ref FROM border_arrivals WHERE id=$1', [
+        id,
+      ])
+    ).rows[0].qr_ref;
+  const known = new Map(body.otherDays.map((o) => [o.qrRef, o]));
+  assert.deepEqual(known.get(await refOf(later))?.expectedDate, shift(2));
+  assert.deepEqual(known.get(await refOf(yesterday))?.expectedDate, shift(-1));
+  for (const hidden of [mineToday, mineTomorrow, otherCheckpoint, otherTenantSameCode])
+    assert.ok(!known.has(await refOf(hidden)), hidden);
+  const revokedRef = await refOf(revokedLater);
+  assert.ok(!(await list(a1)).otherDays.some((o) => o.qrRef === revokedRef));
+  for (const o of body.otherDays)
+    assert.deepEqual(Object.keys(o).sort(), [
+      'checkpointCode',
+      'direction',
+      'expectedDate',
+      'qrHash',
+      'qrRef',
+    ]);
   assert.deepEqual(body.checkpoints, [{ code: code1, label: 'Synthetic checkpoint' }]);
   assert.equal(body.synthetic, true);
   assert.equal(body.noCoverage, true);
@@ -432,6 +456,16 @@ test('device store: offline match by reference or token hash, minimal copy, per-
     window: { from: today, to: shift(1) },
     generatedAt: new Date().toISOString(),
     items: [item],
+    otherDays: [
+      {
+        checkpointCode: '20',
+        direction: 'entry',
+        expectedDate: shift(3),
+        qrRef: 'LATE0003',
+        qrHash: sha('later-token'),
+        maskedName: 'S*** T***',
+      } as unknown as BorderArrivals['otherDays'][number],
+    ],
     synthetic: true,
     noCoverage: true,
     noPermit: true,
@@ -444,6 +478,14 @@ test('device store: offline match by reference or token hash, minimal copy, per-
   assert.equal((await store.matchScan(list, token)).matches.length, 1);
   const unknown = await store.matchScan(list, 'ZZZZ9999');
   assert.deepEqual([unknown.readable, unknown.matches.length], [true, 0]);
+  assert.equal(unknown.otherDays.length, 0);
+  // A known code for another day is told apart from an unknown one, with minimal fields.
+  const later = await store.matchScan(list, 'late-0003');
+  assert.deepEqual(
+    [later.matches.length, later.otherDays.map((o) => o.expectedDate)],
+    [0, [shift(3)]],
+  );
+  assert.ok(!('maskedName' in list.otherDays[0]));
   assert.equal((await store.matchScan(null, 'ABCD1234')).matches.length, 0);
   // Storage: one officer per device, cleared on sign-out.
   const data = new Map<string, string>();
