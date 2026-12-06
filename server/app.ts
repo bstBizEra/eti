@@ -251,6 +251,24 @@ import {
 } from './supportDesk.js';
 import { supportDeskFlag } from '../shared/support.js';
 import {
+  settingApproverRoles,
+  settingAuthorRoles,
+  settingReaderRoles,
+  settingsFlag,
+} from '../shared/settings.js';
+import {
+  createSettingDraft,
+  decideSetting,
+  diffSettingVersions,
+  editSettingDraft,
+  getSettingVersion,
+  listSettingVersions,
+  publicContacts,
+  publishSettingDraft,
+  submitSettingDraft,
+  systemSettings,
+} from './settings.js';
+import {
   buildInfo,
   errorClass,
   errorCode,
@@ -759,6 +777,94 @@ class Api {
     return this.db.tx(ctx, (db) => activeRules(db, ctx, req.query));
   }
   /**
+   * Admin Settings (ADR-060): 404 while `admin.settings` is off for the actor, 403 for any
+   * role outside `allowed` or a non-operations tenant. RLS and the setting_versions trigger
+   * repeat the role, author and four-eyes checks.
+   */
+  private async settings<T>(
+    req: Request,
+    write: boolean,
+    allowed: readonly Context['role'][],
+    run: (db: PoolClient, ctx: Context, flags: FeatureFlags) => Promise<T>,
+  ) {
+    const ctx = await this.auth.context(req, write);
+    const flags = await this.db.tx(ctx, (db) => loadFlags(db, ctx));
+    if (!flags[settingsFlag]) fail(404, 'NOT_FOUND', 'Not found.');
+    assertConsoleRole(ctx, allowed);
+    return this.db.tx(ctx, async (db) => {
+      await assertOperationsTenant(db);
+      return run(db, ctx, flags);
+    });
+  }
+  @Get('admin/settings/versions') settingsList(@Req() req: Request) {
+    return this.settings(req, false, settingReaderRoles, (db) =>
+      listSettingVersions(db, req.query),
+    );
+  }
+  @Get('admin/settings/diff') settingsDiff(@Req() req: Request) {
+    return this.settings(req, false, settingReaderRoles, (db) =>
+      diffSettingVersions(db, req.query),
+    );
+  }
+  @Get('admin/settings/system') settingsSystem(@Req() req: Request) {
+    return this.settings(req, false, settingReaderRoles, (db, _ctx, flags) =>
+      systemSettings(db, flags),
+    );
+  }
+  @Get('admin/settings/versions/:id') settingsGet(@Req() req: Request, @Param('id') id: string) {
+    return this.settings(req, false, settingReaderRoles, (db) => getSettingVersion(db, id));
+  }
+  @Post('admin/settings/versions') settingsCreate(@Req() req: Request, @Body() body: unknown) {
+    return this.settings(req, true, settingAuthorRoles, (db, ctx) =>
+      createSettingDraft(db, ctx, body),
+    );
+  }
+  @Put('admin/settings/versions/:id') settingsEdit(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.settings(req, true, settingAuthorRoles, (db, ctx) =>
+      editSettingDraft(db, ctx, id, body),
+    );
+  }
+  @Post('admin/settings/versions/:id/submit') settingsSubmit(
+    @Req() req: Request,
+    @Param('id') id: string,
+  ) {
+    return this.settings(req, true, settingAuthorRoles, (db, ctx) =>
+      submitSettingDraft(db, ctx, id),
+    );
+  }
+  @Post('admin/settings/versions/:id/publish') settingsPublish(
+    @Req() req: Request,
+    @Param('id') id: string,
+  ) {
+    return this.settings(req, true, settingAuthorRoles, (db, ctx) =>
+      publishSettingDraft(db, ctx, id),
+    );
+  }
+  @Post('admin/settings/versions/:id/decision') settingsDecide(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.settings(req, true, settingApproverRoles, (db, ctx) =>
+      decideSetting(db, ctx, id, body),
+    );
+  }
+  /**
+   * Signed-out public contacts (ADR-060): the hotline and support details printed on the
+   * ePolicy and traveller screens. Every field is null until an approved version sets it.
+   */
+  @Get('settings/contacts') settingsContacts(@Res({ passthrough: true }) res: Response) {
+    res.setHeader('Cache-Control', 'public, max-age=60');
+    return this.db.tx(undefined, async (db) => {
+      await db.query('SET LOCAL transaction_read_only = on');
+      return publicContacts(db);
+    });
+  }
+  /**
    * Refund and cancel (ADR-040): 404 while `refund.cancel` is off for the actor (rollout
    * switch), then a role check per side. RLS and the refund_request_guard trigger repeat the
    * case, insurer and operations checks. Every money state is a simulator state.
@@ -1121,21 +1227,30 @@ class Api {
           )
         ).rows,
     );
-    const { jurisdictions, flags, unreadNotifications } = await this.db.tx(ctx, async (db) => ({
-      jurisdictions: (
-        await db.query(
-          'SELECT scope,code,label,catalog_version AS "catalogVersion" FROM jurisdiction_assignments WHERE active ORDER BY scope,label',
-        )
-      ).rows,
-      flags: await loadFlags(db, ctx),
-      unreadNotifications: await unreadCount(db),
-    }));
+    const { jurisdictions, flags, unreadNotifications, medicalReviewer } = await this.db.tx(
+      ctx,
+      async (db) => ({
+        jurisdictions: (
+          await db.query(
+            'SELECT scope,code,label,catalog_version AS "catalogVersion" FROM jurisdiction_assignments WHERE active ORDER BY scope,label',
+          )
+        ).rows,
+        flags: await loadFlags(db, ctx),
+        unreadNotifications: await unreadCount(db),
+        // UI hint only (which insurer screen opens first); RLS still decides every claim row.
+        medicalReviewer:
+          ctx.role === 'insurer' &&
+          (await db.query('SELECT actor_is_medical_reviewer($1) AS ok', [ctx.tenantId])).rows[0]
+            ?.ok === true,
+      }),
+    );
     return {
       ...ctx,
       memberships,
       jurisdictions,
       flags,
       unreadNotifications,
+      medicalReviewer,
       mode: this.db.config.production ? 'live' : 'demonstration',
     };
   }

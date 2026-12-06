@@ -15,23 +15,7 @@ import { label, ApiError } from './lib';
 import { formatShortRef, shortRefFromToken } from '../shared/qrRef';
 import { COMMON_COUNTRIES, countries, countryName } from './countries';
 import { t } from './i18n';
-// Finished demonstration outcomes are never shown as success: they create no coverage or approval.
-const demoOutcomes = new Set([
-  'DEMO_COMPLETE',
-  'DEMO_APPROVED',
-  'SIMULATED_CONFIRMED',
-  'SIMULATED_SUCCEEDED',
-]);
-const badgeTone = (value: string) =>
-  value === 'DRAFT'
-    ? 'neutral'
-    : value.includes('REJECT') || value.includes('DECLINED') || value.includes('FAILED')
-      ? 'danger'
-      : demoOutcomes.has(value)
-        ? 'demo'
-        : value.includes('COMPLETE') || value.includes('APPROVED')
-          ? 'success'
-          : 'pending';
+import { statusTone } from './status';
 /**
  * The 8-character reference printed under a traveller QR (finding 7), for a checkpoint
  * officer to type when the camera cannot read the code. Never proof of cover.
@@ -56,7 +40,7 @@ export function QrReference({ token }: { token: string }) {
 }
 export function Badge({ value }: { value: string }) {
   return (
-    <span className={`badge ${badgeTone(value)}`}>
+    <span className={`badge ${statusTone(value)}`}>
       <span />
       {label(value)}
     </span>

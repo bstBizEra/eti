@@ -92,6 +92,21 @@ Every traveller QR card (wallet, group certificates, ePolicy, verification and T
 
 Assigned queue → scoped case snapshot → documents and validation flags → decision with reason/reference → audit trail. Ministry of Culture and Tourism and Ministry of Public Security roles see only their assigned stage and permitted fields. The portal scales from wide desktop table to tablet and phone cards, with filters available without horizontal overflow. No officer can infer another tenant's records by changing an ID.
 
+## Status words and chip colours
+
+One dictionary, `src/status.ts`, gives every status code a single word and a single kind, and every portal reads it (UX test finding 9, 6 December 2026). The kind decides the chip colour:
+
+| Kind | Chip | Meaning |
+| --- | --- | --- |
+| Waiting | amber (`.badge.pending`) | Someone else acts next: a ministry, the insurer or the payment. |
+| Needs action | blue (`.badge.info`) | The person looking at the screen acts next. |
+| Done | green (`.badge.success`) | Finished by a real authority. No synthetic status uses it. |
+| Demo finished | grey, outlined (`.badge.demo`) | Finished in the demonstration only: no coverage or approval. |
+| Blocked | red (`.badge.danger`) | Declined, failed, rejected or cannot be confirmed. |
+| Idle | grey (`.badge.neutral`) | Not started, not applicable or not issued. |
+
+An unknown code reads as waiting, never done, and the border app shows **Cannot confirm** for it. A chip always carries its word; colour is never the only signal. Portal-specific states (agency stages, endorsement requests, refunds) map to the same kinds.
+
 ## Proposed tokens
 
 | Token | Value | Use |

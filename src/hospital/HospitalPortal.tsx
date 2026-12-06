@@ -34,6 +34,7 @@ import {
 } from '../../shared/hospital';
 import '../traveller/traveller.css';
 import './hospital.css';
+import { statusTone, statusWord } from '../status';
 
 // Guarantee of payment (ADR-042): its own lazy chunk, downloaded only while `gop` is on.
 const gopModule = () => import('./GopHospital');
@@ -51,18 +52,6 @@ const reasonLabels: Record<NoticeReason, string> = {
   emergency_attendance: 'Emergency attendance',
   admission: 'Admission',
   transfer: 'Transfer to another facility',
-};
-const statusLabels: Record<CoverStatus, string> = {
-  SIMULATED_CONFIRMED: 'Insurer confirmed (demo)',
-  SIMULATED_DECLINED: 'Insurer declined (demo)',
-  SIMULATED_UNKNOWN: 'Insurer outcome unknown',
-  AWAITING_INSURER: 'Awaiting insurer',
-  SIMULATED_SUCCEEDED: 'Payment simulated',
-  SIMULATED_FAILED: 'Payment failed (demo)',
-  PENDING: 'Payment pending',
-  NOT_STARTED: 'Not started',
-  EPOLICY_NOT_ISSUED: 'Not issued',
-  CANNOT_CONFIRM: 'Cannot confirm',
 };
 const validityCopy = {
   VALID: {
@@ -165,7 +154,10 @@ function StatusRow({ title, status }: { title: string; status: CoverStatus }) {
     <div className="hospital-status">
       <dt>{title}</dt>
       <dd>
-        <strong>{t(statusLabels[status])}</strong>
+        <span className={`badge ${statusTone(status)}`}>
+          <span />
+          {statusWord(status)}
+        </span>
         <span className="hospital-demo-tag">{t('Demonstration · not coverage')}</span>
       </dd>
     </div>
