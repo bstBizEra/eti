@@ -443,19 +443,31 @@ test('QA-11/13/16/17/18/22 scoped group review and demonstration fulfilment pres
     assigned = queue.find((r: { id: string }) => r.id === tour.snapshotId);
   assert.equal(assigned.payload.travellers[0].documentNumber, undefined);
   assert.equal(assigned.payload.travellers[0].birthDate, undefined);
-  assert.equal(assigned.payload.companyLicence.number, undefined);
+  // Finding 11: both ministries see the declared licence numbers they look up.
+  assert.equal(assigned.payload.companyLicence.number, 'TEST-COMPANY');
+  assert.equal(assigned.payload.companyLicence.provenance, 'DECLARED_UNVERIFIED');
   assert.deepEqual(
     assigned.payload.vehicles.map(
       (vehicle: { travellerIndexes: number[] }) => vehicle.travellerIndexes,
     ),
     [[0], [1]],
   );
-  assert.equal(assigned.payload.vehicles[0].number, undefined);
+  assert.equal(typeof assigned.payload.vehicles[0].number, 'string');
   assert.equal(assigned.payload.vehicles[0].travellerIds, undefined);
   await send(other, 'post', `/reviews/${tour.snapshotId}/decisions`, decision).expect(403);
   await send(tourism, 'post', `/reviews/${tour.snapshotId}/decisions`, decision).expect(201);
   await send(tourism, 'post', `/reviews/${tour.snapshotId}/decisions`, decision).expect(409);
   await send(operator, 'post', `/cases/${c.id}/simulate-bind`, bind).expect(409);
+  // The security stage sees the same tourist list, plan, vehicles and guide licence.
+  const securityView = (await security.agent.get('/api/v1/reviews').expect(200)).body.find(
+    (r: { id: string }) => r.id === tour.snapshotId,
+  );
+  assert.ok(securityView, 'security sees the case once tourism has decided');
+  assert.equal(securityView.payload.companyLicence.number, 'TEST-COMPANY');
+  assert.equal(securityView.payload.guideLicence.number, 'TEST-GUIDE');
+  assert.ok(securityView.payload.vehicles.every((v: { number?: string }) => !!v.number));
+  assert.equal(securityView.payload.travellers[0].documentNumber, undefined);
+  assert.ok(securityView.payload.itinerary.length > 0);
   await send(security, 'post', `/reviews/${tour.snapshotId}/decisions`, decision).expect(201);
   assert.equal(
     (await operator.agent.get(`/api/v1/cases/${c.id}`).expect(200)).body.demoBindReady,
