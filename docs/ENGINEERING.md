@@ -4,6 +4,23 @@ Standalone responsive web is the confirmed first channel. React + TypeScript, Ne
 
 ## Execution
 
+### Traveller social sign-in plan (ADR-052) — 6 December 2026
+
+**Proposed; owner acceptance PENDING.** No code or flag change in this step. Travellers get Google, Microsoft, Facebook, LINE and WeChat beside the one-time code; staff and partner users stay on the ADR-050 broker with password and TOTP.
+
+| Step    | Branch              | What it adds                                                                                                                                                                                                          | Needs provider accounts |
+| ------- | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
+| ADR-053 | `claude/ssi-broker` | Local traveller authentik instance (client `eti-traveller`, sources `google`, `microsoft`, `facebook`, `line`, `wechat`), mock providers shaped like each real one, `identity:proof` traveller section                | No                      |
+| ADR-054 | `claude/ssi-signin` | Migration 043 (`user_identities`, traveller self-provisioning), `/api/v1/auth/traveller/login?provider=` and `/callback`, consent before account creation, five default-off flags, manifest v4 with flag-scoped gates | No                      |
+| Next    | —                   | Account: linked sign-in methods (link with a sign-in under 5 minutes old, refuse collisions, keep one method)                                                                                                         | No                      |
+| Next    | —                   | Google and Microsoft sources with development apps                                                                                                                                                                    | Yes                     |
+| Next    | —                   | Facebook (with data-deletion callback) and LINE (HS256 ID-token proof or adapter)                                                                                                                                     | Yes                     |
+| Next    | —                   | WeChat website QR login, staging only, phone fallback to the one-time code                                                                                                                                            | Yes                     |
+
+**Rules every step keeps.** (issuer, subject) is the only key; no e-mail matching or implicit linking. Tokens are used once and never stored; callback queries, codes and tokens are redacted in eTI, proxy and broker logs. Client IDs and secrets live only in gitignored `.env` files and environment secrets: the repository is public. Automated tests use mock providers only; real providers are exercised by hand with development apps, and WeChat only on staging because it needs an approved callback domain.
+
+**Provider prerequisites (operating entity, shared admin mailbox, 2FA).** Google Cloud OAuth consent screen and web client; Microsoft Entra app registration for personal accounts (publisher verification optional); Meta business verification, Consumer app with Facebook Login, `email` and `public_profile` at Advanced Access, data-deletion URL; LINE Business ID, LINE Login channel (web) and the e-mail permission application; WeChat Open Platform developer qualification and an approved Website Application. A Lao and English privacy notice and terms page on the public sign-in domain come first, because every provider asks for them.
+
 ### Staging (ADR-049) — 5 December 2026
 
 ADR-049, no migration, no flag change. A staging environment in DigitalOcean Singapore, described entirely as code, that Vily creates in Vily's own account. **Synthetic sample data only**: no real travellers, identity documents, payments or policies, ever. Production hosting stays the Lao RFP (ADR-002); the hosting review (6 November 2026) found DigitalOcean does not meet the production boundary. Nothing here has been applied: no account, resource, DNS record or secret exists yet.
