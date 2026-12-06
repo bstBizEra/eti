@@ -2755,6 +2755,44 @@ export const LO: Record<string, string> = {
   'Developed by': 'ພັດທະນາໂດຍ',
   'No signature or stamp: demonstration': 'ບໍ່ມີລາຍເຊັນ ຫຼື ກາປະທັບ: ສາທິດ',
   'Group policy schedule (PDF)': 'ເງື່ອນໄຂສັນຍາຂອງກຸ່ມ (PDF)',
+  // Government oversight dashboard (ADR-058)
+  'Traveller nights': 'ຄືນພັກຂອງນັກທ່ອງທ່ຽວ',
+  'Group tours approved': 'ທົວກຸ່ມທີ່ໄດ້ຮັບອະນຸມັດ',
+  'Hospital visits by travellers': 'ການເຂົ້າໂຮງໝໍຂອງນັກທ່ອງທ່ຽວ',
+  'SOS cases': 'ກໍລະນີ SOS',
+  'Border crossings': 'ການຂ້າມດ່ານ',
+  'All drills until the SOS desk is staffed':
+    'ທັງໝົດແມ່ນການຝຶກຊ້ອມ ຈົນກວ່າໂຕະ SOS ຈະມີພະນັກງານປະຈຳ',
+  'Demonstration approvals, not permits': 'ການອະນຸມັດສາທິດ, ບໍ່ແມ່ນໃບອະນຸຍາດ',
+  National: 'ຂັ້ນຊາດ',
+  Province: 'ແຂວງ',
+  District: 'ເມືອງ',
+  Ministry: 'ກະຊວງ',
+  Department: 'ກົມ',
+  'Province office': 'ພະແນກຂັ້ນແຂວງ',
+  'District office': 'ຫ້ອງການຂັ້ນເມືອງ',
+  'Fewer than {n}, hidden to protect privacy': 'ໜ້ອຍກວ່າ {n}, ເຊື່ອງໄວ້ເພື່ອປົກປ້ອງຄວາມເປັນສ່ວນຕົວ',
+  'Hidden so that a small count cannot be worked out from the total':
+    'ເຊື່ອງໄວ້ ເພື່ອບໍ່ໃຫ້ຄິດໄລ່ຈຳນວນນ້ອຍອອກມາຈາກຍອດລວມໄດ້',
+  Government: 'ລັດຖະບານ',
+  'Counts only · no traveller records': 'ສະເພາະຈຳນວນ · ບໍ່ມີຂໍ້ມູນນັກທ່ອງທ່ຽວລາຍບຸກຄົນ',
+  'Synthetic sample data': 'ຂໍ້ມູນຕົວຢ່າງສັງເຄາະ',
+  'Insured travel in {area}': 'ການເດີນທາງທີ່ມີປະກັນໄພໃນ {area}',
+  'Government oversight': 'ການຕິດຕາມກວດກາຂອງລັດ',
+  'Counts under {n} are hidden': 'ຈຳນວນທີ່ຕ່ຳກວ່າ {n} ຖືກເຊື່ອງໄວ້',
+  'Assigned area': 'ເຂດທີ່ໄດ້ຮັບມອບໝາຍ',
+  Month: 'ເດືອນ',
+  'Download counts (CSV)': 'ດາວໂຫຼດຈຳນວນ (CSV)',
+  'No counts have been published for this area yet.': 'ຍັງບໍ່ມີການເຜີຍແຜ່ຈຳນວນສຳລັບເຂດນີ້ເທື່ອ.',
+  Totals: 'ຍອດລວມ',
+  'Insured travellers by month': 'ນັກທ່ອງທ່ຽວທີ່ມີປະກັນໄພ ແຍກຕາມເດືອນ',
+  'Border crossings by checkpoint': 'ການຂ້າມດ່ານ ແຍກຕາມດ່ານ',
+  'No checkpoint in this area.': 'ບໍ່ມີດ່ານໃນເຂດນີ້.',
+  'By province': 'ແຍກຕາມແຂວງ',
+  'By district': 'ແຍກຕາມເມືອງ',
+  'This view reads counts only, filtered by the area your account is assigned. No name, passport or case reference reaches this dashboard. Figures are synthetic samples for review and are not official statistics.':
+    'ໜ້ານີ້ອ່ານສະເພາະຈຳນວນ ທີ່ກັ່ນຕອງຕາມເຂດທີ່ບັນຊີຂອງທ່ານໄດ້ຮັບມອບໝາຍ. ບໍ່ມີຊື່, ໜັງສືຜ່ານແດນ ຫຼື ເລກອ້າງອີງກໍລະນີໃດ ມາຮອດໜ້ານີ້. ຕົວເລກແມ່ນຕົວຢ່າງສັງເຄາະເພື່ອການທົບທວນ ແລະ ບໍ່ແມ່ນສະຖິຕິທາງການ.',
+  'The dashboard could not be loaded. Try again.': 'ບໍ່ສາມາດໂຫຼດໜ້າສະຫຼຸບໄດ້. ກະລຸນາລອງໃໝ່.',
   // Insurer trip facts (UX test finding 4). DRAFT Lao, native review PENDING.
   'Starts when TeleTour approves the trip': 'ເລີ່ມນັບເມື່ອ TeleTour ອະນຸມັດການເດີນທາງ',
   'Not submitted yet': 'ຍັງບໍ່ທັນຍື່ນ',
@@ -2831,4 +2869,36 @@ export const LO: Record<string, string> = {
   Off: 'ປິດ',
   English: 'ອັງກິດ',
   Lao: 'ລາວ',
+  // Admin Settings step 2 (ADR-061). DRAFT Lao, pending native review.
+  'Social sign-in providers': 'ຜູ້ໃຫ້ບໍລິການເຂົ້າສູ່ລະບົບຜ່ານສັງຄົມອອນລາຍ',
+  'OAuth client registrations for traveller sign-in. Secrets are stored encrypted and can never be shown again. The release flag for each provider still decides whether travellers see it.':
+    'ການລົງທະບຽນ OAuth ສຳລັບການເຂົ້າສູ່ລະບົບຂອງຜູ້ເດີນທາງ. ລະຫັດລັບຖືກເຂົ້າລະຫັດ ແລະ ຈະບໍ່ສະແດງອີກ. ສະວິດເປີດໃຊ້ຂອງແຕ່ລະຜູ້ໃຫ້ບໍລິການຍັງເປັນຕົວຕັດສິນວ່າຜູ້ເດີນທາງຈະເຫັນຫຼືບໍ່.',
+  'No provider settings are approved yet. Travellers can only use providers whose client ID and secret are approved and synced to the sign-in broker.':
+    'ຍັງບໍ່ມີການອະນຸມັດການຕັ້ງຄ່າຜູ້ໃຫ້ບໍລິການ. ຜູ້ເດີນທາງໃຊ້ໄດ້ສະເພາະຜູ້ໃຫ້ບໍລິການທີ່ Client ID ແລະ ລະຫັດລັບຖືກອະນຸມັດ ແລະ ຊິງໄປຫາລະບົບເຂົ້າສູ່ລະບົບແລ້ວ.',
+  'Edit sign-in providers': 'ແກ້ໄຂຜູ້ໃຫ້ບໍລິການເຂົ້າສູ່ລະບົບ',
+  'Each change needs a second admin or finance member to approve it.':
+    'ທຸກການປ່ຽນແປງຕ້ອງມີຜູ້ດູແລ ຫຼື ພະນັກງານການເງິນຄົນທີສອງອະນຸມັດ.',
+  'Draft created. Change the values, save, then submit for approval.':
+    'ສ້າງຮ່າງແລ້ວ. ປ່ຽນຂໍ້ມູນ, ບັນທຶກ, ແລ້ວສົ່ງຂໍອະນຸມັດ.',
+  'No change from the active version.': 'ບໍ່ມີການປ່ຽນແປງຈາກສະບັບທີ່ໃຊ້ງານ.',
+  'Approved. This version is now active.': 'ອະນຸມັດແລ້ວ. ສະບັບນີ້ໃຊ້ງານແລ້ວ.',
+  'Rejected.': 'ປະຕິເສດແລ້ວ.',
+  'An admin or finance member decides this version.':
+    'ຜູ້ດູແລ ຫຼື ພະນັກງານການເງິນເປັນຜູ້ຕັດສິນສະບັບນີ້.',
+  'Reason (needed to reject, at least 10 characters)':
+    'ເຫດຜົນ (ຕ້ອງມີເມື່ອປະຕິເສດ, ຢ່າງໜ້ອຍ 10 ຕົວອັກສອນ)',
+  Provider: 'ຜູ້ໃຫ້ບໍລິການ',
+  'Client secret': 'ລະຫັດລັບ Client',
+  Audience: 'ກຸ່ມຜູ້ໃຊ້',
+  'Who can sign in with Microsoft': 'ໃຜສາມາດເຂົ້າສູ່ລະບົບດ້ວຍ Microsoft',
+  'Personal accounts (Hotmail, Outlook.com)': 'ບັນຊີສ່ວນຕົວ (Hotmail, Outlook.com)',
+  'Personal and work or school accounts': 'ບັນຊີສ່ວນຕົວ ແລະ ບັນຊີວຽກ ຫຼື ໂຮງຮຽນ',
+  'Work or school accounts only': 'ບັນຊີວຽກ ຫຼື ໂຮງຮຽນເທົ່ານັ້ນ',
+  'Will be removed when you save': 'ຈະຖືກລຶບເມື່ອທ່ານບັນທຶກ',
+  'Set · leave empty to keep it': 'ຕັ້ງແລ້ວ · ປະຫວ່າງໄວ້ເພື່ອຮັກສາໄວ້',
+  'Remove the stored secret': 'ລຶບລະຫັດລັບທີ່ເກັບໄວ້',
+  'A secret has 8 to 512 characters and no spaces.':
+    'ລະຫັດລັບມີ 8 ຫາ 512 ຕົວອັກສອນ ແລະ ບໍ່ມີຍະຫວ່າງ.',
+  'Sign-in providers': 'ຜູ້ໃຫ້ບໍລິການເຂົ້າສູ່ລະບົບ',
+  Set: 'ຕັ້ງແລ້ວ',
 };
