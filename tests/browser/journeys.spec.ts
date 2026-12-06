@@ -116,6 +116,22 @@ test('individual application to demonstration evidence, responsive and accessibl
   expect(secondQuote.ok()).toBe(true);
   await page.getByRole('button', { name: 'Create demonstration payment' }).click();
   await expect(page.getByText('Method: LAO QR')).toBeVisible();
+  // Finding 6: a marked sample QR with the amount to scan and the time left.
+  const sample = page.locator('.demo-laoqr');
+  await expect(
+    sample.getByRole('img', { name: 'Demonstration LaoQR code. It cannot be paid.' }),
+  ).toBeVisible();
+  await expect(sample.locator('.demo-laoqr-amount')).toHaveText(/\d/);
+  await expect(sample.getByRole('timer')).toHaveText(/^\d+:\d{2}$/);
+  await expect(sample).toContainText('Demonstration QR · not payable');
+  expect(
+    (
+      await new AxeBuilder({ page })
+        .include('.demo-laoqr')
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+        .analyze()
+    ).violations,
+  ).toEqual([]);
   await page.getByRole('button', { name: 'Simulate successful payment' }).click();
   // One status everywhere: after payment the header no longer says "Ready for a quote".
   await expect(
