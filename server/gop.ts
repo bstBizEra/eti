@@ -337,8 +337,9 @@ export async function createGop(
   // The admission must fall inside the trip the check found (migration 046). A found check
   // without trip dates cannot be held to them, so it must be repeated.
   const trip = (
-    await db.query<{ start_date: string; end_date: string }>(
-      `SELECT to_char(start_date,'YYYY-MM-DD') AS start_date,to_char(end_date,'YYYY-MM-DD') AS end_date
+    await db.query<{ start_date: string; end_date: string; in_network: boolean | null }>(
+      `SELECT to_char(start_date,'YYYY-MM-DD') AS start_date,to_char(end_date,'YYYY-MM-DD') AS end_date,
+              in_network
          FROM hospital_cover_check_trips WHERE check_id=$1`,
       [check.id],
     )
@@ -348,6 +349,14 @@ export async function createGop(
       409,
       'CHECK_REQUIRED',
       'Check the traveller QR again before requesting a guarantee (a check is valid for 30 minutes).',
+    );
+  // Guarantee of payment only at a hospital in the trip insurer's network (migration 058);
+  // elsewhere the traveller pays the hospital and claims later.
+  if (trip.in_network !== true)
+    fail(
+      409,
+      'NOT_IN_NETWORK',
+      "This hospital is not in the trip insurer's network. The traveller pays the hospital and claims later.",
     );
   if (body.admissionDate < trip.start_date || body.admissionDate > trip.end_date)
     fail(

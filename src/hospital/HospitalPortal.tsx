@@ -540,7 +540,39 @@ export function HospitalPortal({
                         'Three separate synthetic records. None of them is insurance coverage. Names are partly hidden; document numbers and medical data are never shown.',
                       )}
                     </p>
-                    {gop && result.card.validity === 'VALID' && (
+                    {result.card.package && (
+                      <section className="hospital-package" aria-label={t('Package benefits')}>
+                        <h3>
+                          {t('Package benefits')} · {result.card.package.name} ·{' '}
+                          {result.card.package.insurerName}
+                        </h3>
+                        <p
+                          className={
+                            'hospital-network ' + (result.card.package.inNetwork ? 'in' : 'out')
+                          }
+                        >
+                          <strong>
+                            {result.card.package.inNetwork
+                              ? t('In the insurer’s network (demo)')
+                              : t('Not in the insurer’s network')}
+                          </strong>{' '}
+                          {result.card.package.inNetwork
+                            ? t('A guarantee of payment can be requested for an admission.')
+                            : t(
+                                'No guarantee of payment here: the traveller pays the hospital and claims the cost from the insurer later.',
+                              )}
+                        </p>
+                        <ul>
+                          {result.card.package.benefits.map((benefit) => (
+                            <li key={benefit}>{benefit}</li>
+                          ))}
+                        </ul>
+                        {result.card.package.note && (
+                          <p className="traveller-note">{result.card.package.note}</p>
+                        )}
+                      </section>
+                    )}
+                    {gop && result.card.validity === 'VALID' && result.card.package?.inNetwork && (
                       <Suspense
                         fallback={
                           <p className="panel" role="status">
