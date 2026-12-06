@@ -222,8 +222,42 @@ test('bind decisions: private per insurer, reasoned, idempotent and never covera
   assert.ok(!JSON.stringify(item).includes('Specimen Traveller'), 'no traveller names');
   assert.ok(!JSON.stringify(item).includes('TEST-INS'), 'no document numbers');
 
+  // Trip facts copied at queue time (migration 047): dates, destination, counts by age band
+  // on the start date; TeleTour not submitted yet, so the response clock has not started.
+  assert.deepEqual(item.trip, {
+    startDate: '2026-12-01',
+    endDate: '2026-12-01',
+    destination: group.payload.destination,
+    ageBands: { under18: 0, adult: 1, over64: 0, unknown: 0 },
+  });
+  assert.equal(item.teletour.state, 'NOT_SUBMITTED');
+  assert.equal(item.clockStartsAt, null);
+
   // Another insurer neither lists nor decides it.
   assert.equal(itemFor(await queue(insurerB), group.reference), undefined);
+  // ...nor reads its trip facts or TeleTour state at the runtime role.
+  await db.tx({ userId: ids.insurerB, tenantId: insurerB.tenant }, async (c) => {
+    assert.equal(
+      (await c.query('SELECT 1 FROM insurer_task_trips WHERE task_id=$1', [item.taskId])).rowCount,
+      0,
+    );
+    assert.equal(
+      (await c.query('SELECT * FROM insurer_task_teletour($1::uuid[])', [[item.taskId]])).rowCount,
+      0,
+    );
+    // The insurer cannot write trip facts, and the rows are immutable.
+    await assert.rejects(
+      c.query(
+        "INSERT INTO insurer_task_trips(task_id,start_date,end_date,destination,age_bands) VALUES($1,'2026-12-01','2026-12-02','X','{}')",
+        [item.taskId],
+      ),
+      /row-level security|duplicate key/,
+    );
+  });
+  await assert.rejects(
+    db.pool.query("UPDATE insurer_task_trips SET destination='X' WHERE task_id=$1", [item.taskId]),
+    /Immutable/,
+  );
   await call(insurerB, 'post', '/insurer/workspace/decisions', decision(item, 'accept')).expect(
     404,
   );
