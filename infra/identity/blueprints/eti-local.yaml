@@ -57,7 +57,7 @@ entries:
       slug: eti-recovery
     attrs:
       name: eTI recovery
-      title: Reset your eTI password
+      title: Reset your eTravel Insurance password
       designation: recovery
       authentication: require_unauthenticated
   - model: authentik_stages_identification.identificationstage
@@ -151,7 +151,7 @@ entries:
       slug: eti-invalidation
     attrs:
       name: eTI sign-out
-      title: Signing out of eTI
+      title: Signing out of eTravel Insurance
       designation: invalidation
       authentication: none
   - model: authentik_stages_user_logout.userlogoutstage
@@ -184,7 +184,7 @@ entries:
       slug: eti-authentication
     attrs:
       name: eTI sign-in
-      title: Sign in to eTI
+      title: Sign in to eTravel Insurance
       designation: authentication
       authentication: require_unauthenticated
   - model: authentik_stages_identification.identificationstage
@@ -259,7 +259,7 @@ entries:
       slug: eti-enrollment
     attrs:
       name: eTI invitation enrollment
-      title: Activate your eTI account
+      title: Activate your eTravel Insurance account
       designation: enrollment
       authentication: require_unauthenticated
   - model: authentik_stages_invitation.invitationstage

@@ -9,5 +9,10 @@
 
 https://localhost:9443 {
 	tls internal
+	# eTravel Insurance Platform logo, favicon and fonts for the broker pages (blueprints/eti-brand.yaml).
+	handle_path /eti-brand/* {
+		root * /srv/eti-brand
+		file_server
+	}
 	reverse_proxy server:9000
 }

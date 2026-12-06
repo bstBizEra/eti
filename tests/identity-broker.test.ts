@@ -120,6 +120,34 @@ test('ADR-050 blueprint keeps invitation-only enrollment, required TOTP and MFA-
   assert.match(blueprint, /grant_types: \[authorization_code\]/);
 });
 
+test('broker pages carry the eTravel Insurance Platform brand and change no sign-in logic', () => {
+  const brand = infra('blueprints/eti-brand.yaml');
+  // Appearance only: one brand entry for the broker host, no flows, stages, policies or secrets.
+  assert.deepEqual(
+    [...brand.matchAll(/^ {2}- model: (\S+)/gm)].map((m) => m[1]),
+    ['authentik_blueprints.metaapplyblueprint', 'authentik_brands.brand'],
+  );
+  assert.doesNotMatch(brand, /!Env|_secret|password:/);
+  assert.match(brand, /domain: localhost:9443\n/);
+  assert.match(brand, /branding_title: eTravel Insurance Platform\n/);
+  // Sign-out from authentik's own pages also ends on the eTravel welcome page.
+  assert.match(
+    brand,
+    /flow_invalidation: !Find \[authentik_flows.flow, \[slug, eti-invalidation\]\]/,
+  );
+  // Every asset the brand names is in the folder Caddy serves at /eti-brand/.
+  assert.match(infra('Caddyfile'), /handle_path \/eti-brand\/\* \{\n\s+root \* \/srv\/eti-brand/);
+  assert.match(infra('compose.yaml'), /- \.\/branding:\/srv\/eti-brand:ro/);
+  const assets = [...brand.matchAll(/(?:%s|\/eti-brand)\/([\w./%()-]+?\.(?:svg|woff2))/g)].map(
+    (m) => m[1].replace('%%(theme)s', 'light'),
+  );
+  assert.ok(assets.length >= 5);
+  for (const file of [...assets, 'logo-dark.svg']) infra(path.join('branding', file));
+  // The logo is the eTI mark only: no ministry seal or insurer logo.
+  for (const theme of ['light', 'dark'])
+    assert.doesNotMatch(infra(`branding/logo-${theme}.svg`), /<image|href=/);
+});
+
 test('ADR-050 proof helpers accept only broker flow links and honour cookie deletion', () => {
   const body =
     'Open https://evil.invalid/if/flow/eti-recovery/?flow_token=a or ' +

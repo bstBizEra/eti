@@ -87,6 +87,7 @@ services:
       - 127.0.0.1:9443:9443
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./branding:/srv/eti-brand:ro
       - ./.local/caddy:/data/caddy
 
   mailpit:

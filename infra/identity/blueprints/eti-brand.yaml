@@ -1,0 +1,155 @@
+# eTravel Insurance Platform look for the local broker's sign-in pages. Synthetic, local only.
+# Applied automatically by the worker, like eti-local.yaml. Appearance only: no flow, stage,
+# policy or secret changes. Logo, favicon and fonts are served by Caddy from ../branding at
+# /eti-brand/. A small "Powered by authentik" credit stays in the footer.
+version: 1
+metadata:
+  name: eTI local broker brand
+  labels:
+    blueprints.goauthentik.io/description: eTravel Insurance Platform title, logo and styles for the broker pages
+context:
+  assets: https://localhost:9443/eti-brand
+entries:
+  - model: authentik_blueprints.metaapplyblueprint
+    attrs:
+      identifiers:
+        name: eTI local broker
+      required: true
+  - model: authentik_brands.brand
+    identifiers:
+      # authentik matches the request host, port included.
+      domain: localhost:9443
+    attrs:
+      default: false
+      branding_title: eTravel Insurance Platform
+      # %(theme)s is light or dark, following the page theme.
+      # authentik only takes uploaded files or full URLs; Caddy serves these (see header).
+      branding_logo: !Format ['%s/logo-%%(theme)s.svg', !Context assets]
+      branding_favicon: !Format ['%s/favicon.svg', !Context assets]
+      # Sign-out from authentik's own pages also returns to the eTravel welcome page.
+      flow_invalidation: !Find [authentik_flows.flow, [slug, eti-invalidation]]
+      flow_recovery: !Find [authentik_flows.flow, [slug, eti-recovery]]
+      # Tokens from src/tokens.css (DESIGN.md "Tokens v2").
+      branding_custom_css: |
+        @font-face {
+          font-family: 'Inter Variable';
+          font-style: normal;
+          font-display: swap;
+          font-weight: 100 900;
+          src: url('/eti-brand/fonts/inter-latin-wght-normal.woff2') format('woff2-variations');
+        }
+        @font-face {
+          font-family: 'Noto Sans Lao';
+          font-style: normal;
+          font-display: swap;
+          font-weight: 400;
+          src: url('/eti-brand/fonts/noto-sans-lao-lao-400-normal.woff2') format('woff2');
+        }
+        @font-face {
+          font-family: 'Noto Sans Lao';
+          font-style: normal;
+          font-display: swap;
+          font-weight: 600;
+          src: url('/eti-brand/fonts/noto-sans-lao-lao-600-normal.woff2') format('woff2');
+        }
+        html:root {
+          --eti-brand: #086b58;
+          --eti-brand-hover: #075541;
+          --eti-ink: #223a3a;
+          --eti-muted: #455a50;
+          --eti-canvas: #f5f7f6;
+          --eti-surface: #fff;
+          --eti-line: #e1e8e4;
+          --eti-focus: #087365;
+          --eti-on-brand: #fff;
+          --eti-font: 'Inter Variable', 'Noto Sans Lao', system-ui, sans-serif;
+          --ak-global--background-image: none;
+          /* No photo behind the card, so no contrast filter on the footer and language menu. */
+          --ak-global--BackgroundContrastFilter: none;
+          --ak-global--BackgroundColorContrast--100: var(--eti-muted);
+          --ak-c-login__footer--Color: var(--eti-muted);
+          --ak-c-locale-select--Color: var(--eti-ink);
+          --ak-c-locale-select--label--Color: var(--eti-ink);
+          --ak-c-flow-executor__locale-select--Color: var(--eti-ink);
+          --ak-c-flow-executor__locale-select--Color--hover: var(--eti-brand);
+          --ak-c-login__main--BackgroundColor: var(--eti-surface);
+          --ak-c-login__main--Color: var(--eti-ink);
+          --ak-c-login__main--BoxShadow: 0 12px 32px rgb(7 62 59 / 12%);
+          --pf-global--FontFamily--sans-serif: var(--eti-font);
+          --pf-global--FontFamily--heading--sans-serif: var(--eti-font);
+          --pf-global--FontFamily--redhatfont--sans-serif: var(--eti-font);
+          --pf-global--FontFamily--redhatfont--heading--sans-serif: var(--eti-font);
+          --pf-global--primary-color--100: var(--eti-brand);
+          --pf-global--primary-color--200: var(--eti-brand-hover);
+          --pf-global--link--Color: var(--eti-brand);
+          --pf-global--link--Color--hover: var(--eti-brand-hover);
+          --pf-global--active-color--100: var(--eti-brand);
+          --pf-global--BorderRadius--sm: 8px;
+          --pf-global--BorderRadius--lg: 12px;
+          font-family: var(--eti-font);
+        }
+        html[data-theme='dark']:root {
+          --eti-brand: #5cc8a8;
+          --eti-brand-hover: #7ad5ba;
+          --eti-ink: #e4ece8;
+          --eti-muted: #a7b9b1;
+          --eti-canvas: #0e1817;
+          --eti-surface: #152321;
+          --eti-line: #2c3e3b;
+          --eti-focus: #7ad5ba;
+          --eti-on-brand: #0b2826;
+        }
+        html:root body,
+        html:root ak-drawer {
+          background: radial-gradient(circle at 15% 0%, color-mix(in srgb, var(--eti-brand) 14%, transparent), transparent 55%),
+            var(--eti-canvas);
+          color: var(--eti-ink);
+        }
+        /* authentik sets these on the elements themselves, so the root variables are not enough. */
+        .pf-c-login__footer,
+        [part~='locale-select'] {
+          filter: none !important;
+          --ak-c-login__footer--Color: var(--eti-muted) !important;
+          --ak-c-locale-select--Color: var(--eti-ink) !important;
+          --pf-global--Color--100: var(--eti-muted) !important;
+          text-shadow: none !important;
+        }
+        ak-brand-links,
+        ak-brand-links * {
+          color: var(--eti-muted) !important;
+          text-shadow: none !important;
+        }
+        .pf-c-login__main,
+        [part~='main'] {
+          background: var(--eti-surface);
+          color: var(--eti-ink);
+          border: 1px solid var(--eti-line);
+          border-radius: 12px;
+        }
+        .pf-c-button.pf-m-primary {
+          background: var(--eti-brand);
+          color: var(--eti-on-brand);
+          border-radius: 8px;
+          min-height: 44px;
+          font-weight: 600;
+        }
+        .pf-c-button.pf-m-primary:hover,
+        .pf-c-button.pf-m-primary:focus {
+          background: var(--eti-brand-hover);
+        }
+        .pf-c-form-control {
+          --pf-c-form-control--focus--BorderBottomColor: var(--eti-brand) !important;
+          --pf-c-form-control--hover--BorderBottomColor: var(--eti-brand) !important;
+          border-radius: 8px;
+          min-height: 44px;
+        }
+        :focus-visible {
+          outline: 3px solid var(--eti-focus);
+          outline-offset: 3px;
+        }
+        .pf-c-title,
+        h1 {
+          font-weight: 650;
+          letter-spacing: -0.5px;
+          color: var(--eti-ink);
+        }
