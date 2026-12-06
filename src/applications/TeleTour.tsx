@@ -24,7 +24,7 @@ import {
   type TeletourReviewInfo,
 } from '../../shared/teletour';
 import { api, date, destinationLabel, type Me } from '../lib';
-import { Badge } from '../components';
+import { Badge, QrReference } from '../components';
 import { SlaTimer } from '../ui/kit';
 import { t } from '../i18n';
 
@@ -344,7 +344,9 @@ export function ContractView({ detail: d, data }: { detail: CaseDetail; data: Te
                   label={`${t('Verification QR for')} ${name}`}
                   size={120}
                 />
-                <figcaption>{name}</figcaption>
+                <figcaption>
+                  {name} <QrReference token={token} />
+                </figcaption>
               </figure>
             );
           })}

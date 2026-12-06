@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { QrReference } from '../components';
 import QRCode from 'qrcode';
 import type { CaseDetail } from '../../shared/contracts';
 import { api, type ActionProps } from '../lib';
@@ -114,6 +115,7 @@ function TravellerQR({ token, name }: { token: string; name: string }) {
     <div className="verification-card">
       <strong>{name}</strong>
       {image && <img src={image} width={208} height={208} alt={`Verification QR for ${name}`} />}
+      <QrReference token={token} />
       <a href={`#verify/${token}`}>{t('Open dual-status verification')}</a>
     </div>
   );

@@ -45,6 +45,15 @@ test('border app: offline check, confirm, group mode, flag and sync with conflic
     await expect(page.getByText('not official entry or exit records')).toBeVisible();
     expect(await axe(page)).toEqual([]);
 
+    // Finding 7: the camera button is always offered; without a QR reader it says why.
+    const camera = page.getByRole('button', { name: 'Scan with camera' });
+    await expect(camera).toBeVisible();
+    if (!(await page.evaluate(() => 'BarcodeDetector' in window))) {
+      await camera.click();
+      await expect(
+        page.getByText('This browser cannot read QR codes with the camera.'),
+      ).toBeVisible();
+    }
     // Offline from here: every check resolves against the saved list.
     await context.setOffline(true);
     await expect(page.getByText('Offline', { exact: true })).toBeVisible();

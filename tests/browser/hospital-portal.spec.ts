@@ -199,6 +199,9 @@ test('flag on: keyboard cover check shows a masked card, then a visit notice; La
     // Keyboard only: type the link a camera app reads from the QR, choose a purpose, submit.
     await page.getByLabel('Traveller QR reference').focus();
     await page.keyboard.type(`${base}/#verify/${token}`);
+    // The camera button is always offered (finding 7), so it is the next stop.
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('button', { name: 'Scan QR with camera' })).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(page.getByLabel('Purpose of this check')).toBeFocused();
     await page.getByLabel('Purpose of this check').selectOption('emergency_attendance');
