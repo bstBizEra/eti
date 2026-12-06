@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { QrReference } from '../components';
 import QRCode from 'qrcode';
 import { ArrowLeft, FileDown } from 'lucide-react';
 import type { CaseDetail, Traveller } from '../../shared/contracts';
@@ -320,6 +321,12 @@ export function EPolicy({ me, caseId, index }: { me: Me; caseId: string; index: 
             )}
             <figcaption>
               <span lang="lo">{lo('Scan to verify status')}</span> / EntryVerify QR
+              {cert && (
+                <>
+                  <br />
+                  <QrReference token={cert.token} />
+                </>
+              )}
             </figcaption>
           </figure>
           <div className="ep-developer">

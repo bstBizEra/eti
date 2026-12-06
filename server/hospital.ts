@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import type { Context } from '../shared/contracts.js';
+import { insurers, products } from '../shared/products.js';
 import {
   coverCheckPurposes,
   noteProblem,
@@ -105,12 +106,35 @@ export async function recordCheckTrip(
   db: PoolClient,
   checkId: string,
   trip: { startDate: string; endDate: string },
+  facts: CoverFacts | null = null,
 ) {
   await db.query(
-    `INSERT INTO hospital_cover_check_trips(check_id,tenant_id,start_date,end_date)
-     VALUES($1,current_setting('app.tenant_id',true)::uuid,$2,$3) ON CONFLICT DO NOTHING`,
-    [checkId, trip.startDate, trip.endDate],
+    `INSERT INTO hospital_cover_check_trips(check_id,tenant_id,start_date,end_date,product_id,insurer_id,in_network)
+     VALUES($1,current_setting('app.tenant_id',true)::uuid,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING`,
+    [
+      checkId,
+      trip.startDate,
+      trip.endDate,
+      facts?.productId ?? null,
+      facts?.insurerId ?? null,
+      facts?.inNetwork ?? null,
+    ],
   );
+}
+type CoverFacts = { productId: string; insurerId: string; inNetwork: boolean };
+
+/** Package benefits and network for the desk: proposed product terms, no traveller data. */
+export function coverPackage(facts: CoverFacts | null): CoverCard['package'] {
+  if (!facts) return null;
+  const product = products.find((p) => p.id === facts.productId);
+  const insurer = insurers.find((i) => i.id === facts.insurerId);
+  return {
+    name: product?.name ?? facts.productId,
+    benefits: product?.features ?? [],
+    note: product?.exclusions ?? null,
+    insurerName: insurer?.name ?? facts.insurerId,
+    inNetwork: facts.inNetwork,
+  };
 }
 
 type Verification = {
@@ -165,13 +189,17 @@ export function coverResult(
   lookup: { check_id: string; outcome: 'FOUND' | 'NOT_FOUND'; created_at: Date },
   verification: Verification | null,
   now: Date,
+  facts: CoverFacts | null = null,
 ): CoverCheckResult {
   return {
     checkId: lookup.check_id,
     facilityId: input.facilityId,
     purpose: input.purpose,
     outcome: lookup.outcome,
-    card: lookup.outcome === 'FOUND' ? coverCard(verification, vientianeDate(now)) : null,
+    card:
+      lookup.outcome === 'FOUND'
+        ? { ...coverCard(verification, vientianeDate(now)), package: coverPackage(facts) }
+        : null,
     checkedAt: new Date(lookup.created_at).toISOString(),
     demonstration: true,
     noCoverage: true,
