@@ -334,6 +334,27 @@ export async function createGop(
       'CHECK_REQUIRED',
       'Check the traveller QR again before requesting a guarantee (a check is valid for 30 minutes).',
     );
+  // The admission must fall inside the trip the check found (migration 046). A found check
+  // without trip dates cannot be held to them, so it must be repeated.
+  const trip = (
+    await db.query<{ start_date: string; end_date: string }>(
+      `SELECT to_char(start_date,'YYYY-MM-DD') AS start_date,to_char(end_date,'YYYY-MM-DD') AS end_date
+         FROM hospital_cover_check_trips WHERE check_id=$1`,
+      [check.id],
+    )
+  ).rows[0];
+  if (!trip)
+    fail(
+      409,
+      'CHECK_REQUIRED',
+      'Check the traveller QR again before requesting a guarantee (a check is valid for 30 minutes).',
+    );
+  if (body.admissionDate < trip.start_date || body.admissionDate > trip.end_date)
+    fail(
+      400,
+      'ADMISSION_OUTSIDE_TRIP',
+      `Choose an admission date inside the trip dates (${trip.start_date} to ${trip.end_date}).`,
+    );
   const facility = (
     await db.query(
       'SELECT 1 FROM facilities f WHERE f.id=$1 AND f.id IN (SELECT actor_facility_ids())',
