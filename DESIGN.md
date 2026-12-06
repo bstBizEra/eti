@@ -328,6 +328,17 @@ Kit (`src/ui/kit.tsx`, styles in `src/ui/kit.css`), for the Phase 1 traveller PW
 
 **Traveller app shell (ADR-024, behind `traveller.app`, off by default).** Phone-first: a slim sticky header (brand, short language toggle `ລາວ`/`EN`, sign-out), a one-line demonstration strip, one centred column at most 560px wide, and the BottomTabBar Home · Trips · SOS · Claims · Me, which the traveller app keeps visible from 720px because it is its only navigation. Home follows the trip in focus: before (days to go), during (travel safely) or after (welcome back), each with the trip's dates, reference, status badge and one primary action; with no trips it offers **Insure a trip**. Quick actions sit in a two-column grid of 88px tiles. Home always says the app is not a monitored emergency service. Styles live in `src/traveller/traveller.css`, loaded with the traveller chunk only.
 
+## Dashboard kit
+
+ADR-064. Patterns adapted from Board UI (MIT, `THIRD_PARTY_NOTICES.md`) and rebuilt on the tokens above in plain CSS. No Tailwind, chart, animation or widget library. Screens import `src/ui/dashboard` (it brings `src/ui/dashboard.css`), so the kit loads with that screen's lazy chunk.
+
+- **KpiTile footer** (`comparison` prop, in `kit.tsx`): the baseline ("vs November") and the change pill sit in a canvas-tinted band under the value. The pill keeps its ▲/▼/■ mark and signed figure, so colour is never the only signal.
+- **ChartCard**: a title, an optional description and source time, and a legend that names every `--viz-*` colour used. An optional period switch is built from native radios, so arrow keys work and the switch has a form name. The chart's figures appear as a table under **Show as table**. The chart itself is the caller's own SVG or RankedBars.
+- **DataTable**: sortable columns with `aria-sort` and a button per header at the 44px floor. The header stays in view inside a labelled, keyboard-scrollable region (max 28rem). A **Compact rows** toggle (`aria-pressed`) suits long queues. Previous/next paging is announced in a status line. Numbers align to the end with tabular figures. Use the existing `.badge` classes for status cells.
+- **Skeleton**: one visually hidden status line names what is loading. The blocks are `aria-hidden` and pulse only under `prefers-reduced-motion: no-preference`.
+- **ScrollFade**: a keyboard-scrollable region whose top edge fades into `--surface` over the first 24px of scrolling. Keep headings outside the region. Board UI's backdrop blur is left out to keep phones fast.
+- Lao: no Latin letter-spacing and a 13px floor on table headers, legends and the period switch. Long Lao headers make the table scroll inside its region instead of widening the page (checked at 320px).
+
 ## Do's and Don'ts
 
 ### Do:
