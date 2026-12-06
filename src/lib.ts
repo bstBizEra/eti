@@ -1,4 +1,5 @@
 import { t } from './i18n';
+import { statusWord } from './status';
 import type {
   Application,
   CaseDetail,
@@ -23,6 +24,8 @@ export type Me = {
   flags: FeatureFlags;
   /** Unread in-app notifications in the selected tenant (ADR-022). */
   unreadNotifications: number;
+  /** An insurer member who decides medical claims: opens on claims and guarantees (UI only). */
+  medicalReviewer?: boolean;
 };
 export type Review = {
   id: string;
@@ -118,48 +121,8 @@ export async function api<T>(
 }
 // A group draft can exist before its destination is entered.
 export const destinationLabel = (destination: string) => destination || t('Destination not set');
-export const label = (value: string) =>
-  t(
-    {
-      DRAFT: 'Draft',
-      TOURISM_REVIEW: 'Tourism review',
-      SECURITY_REVIEW: 'Security review',
-      CORRECTION_REQUIRED: 'Needs correction',
-      READY_FOR_QUOTE: 'Ready for a quote',
-      DEMO_COMPLETE: 'Demo complete',
-      DEMO_DECLINED: 'Demo declined',
-      BIND_UNKNOWN: 'Bind outcome unknown',
-      REJECTED: 'Rejected',
-      DEMO_APPROVED: 'Demo approved',
-      RETURNED: 'Correction requested',
-      SIMULATED_SUCCEEDED: 'Payment simulated',
-      SIMULATED_FAILED: 'Payment failed (demo)',
-      PENDING: 'Payment pending',
-      NOT_STARTED: 'Not started',
-      NOT_SUBMITTED: 'Not submitted',
-      NOT_APPLICABLE: 'Not applicable',
-      NOT_ISSUED: 'Not issued',
-      PAYMENT_PENDING: 'Payment pending',
-      PAYMENT_FAILED: 'Payment failed (demo)',
-      ISSUANCE_PENDING: 'Insurance issuance pending',
-      ISSUANCE_BLOCKED_PERMIT: 'Insurance issuance blocked by TeleTour decision',
-      PRE_REVIEW_DEMO: 'Pre-review (demo)',
-      ACCEPTED_DEMO: 'Insurer accepted (demo)',
-      DECLINED_DEMO: 'Insurer declined (demo)',
-      REFERRED_DEMO: 'Insurer needs information (demo)',
-      SIMULATED_CONFIRMED: 'Insurer confirmed (demo)',
-      SIMULATED_DECLINED: 'Insurer declined (demo)',
-      SIMULATED_UNKNOWN: 'Insurer outcome unknown',
-      AWAITING_DECISION: 'Awaiting your decision',
-      QUOTE_ACCEPTED: 'Quote accepted',
-      PAID_AWAITING_INSURER: 'Paid · awaiting insurer',
-      INSURER_CONFIRMED_DEMO: 'Insurer confirmed (demo)',
-      NOT_RECORDED: 'Not recorded (older version)',
-      AWAITING_INSURER: 'Awaiting insurer',
-      DEMO_RECORD_ONLY: 'Demonstration record only',
-      EPOLICY_NOT_ISSUED: 'Not issued',
-    }[value] ?? value.replaceAll('_', ' ').toLowerCase(),
-  );
+/** A status code's shown word: one dictionary for every portal (src/status.ts). */
+export const label = (value: string) => statusWord(value);
 export const money = (amount: number, currency: string) =>
   new Intl.NumberFormat('en', { style: 'currency', currency, maximumFractionDigits: 0 }).format(
     amount / 100,

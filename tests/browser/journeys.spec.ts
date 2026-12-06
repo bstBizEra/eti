@@ -49,6 +49,12 @@ test('individual application to demonstration evidence, responsive and accessibl
   await expect(page.getByText('Example only · not saved')).toBeVisible();
   await expect(page.getByRole('radio', { name: /Gold/ })).toBeChecked();
   await expect(page.getByRole('radio', { name: /Platinum/ })).toBeDisabled();
+  // No insurer is pre-selected; the operator's own choice here carries into step 3 (UX test
+  // finding 5) instead of being asked again.
+  await expect(page.getByRole('radio', { name: /Placeholder insurer/, checked: true })).toHaveCount(
+    0,
+  );
+  await page.getByRole('radio', { name: 'Placeholder insurer C' }).check();
   await page.getByRole('button', { name: 'Add traveller' }).click();
   await page.getByLabel('Full name', { exact: true }).fill('Synthetic Browser Traveller');
   await page.getByLabel('Date of birth', { exact: true }).fill('1990-01-01');
@@ -74,13 +80,11 @@ test('individual application to demonstration evidence, responsive and accessibl
     'aria-expanded',
     'true',
   );
+  // Step 2's insurer is still chosen; the operator can change it without starting over.
+  await expect(page.locator('.summary-grid')).toContainText('Placeholder insurer C');
+  await expect(page.getByText('Choose an insurer to get a quote.')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Change insurer or package' }).click();
   await expect(page.getByText(`Planned entry: ${borders.checkpoints[0].name_en}`)).toBeVisible();
-  // No insurer is pre-selected; quoting waits for the operator's choice.
-  await expect(page.getByRole('radio', { name: /Placeholder insurer/, checked: true })).toHaveCount(
-    0,
-  );
-  await expect(page.getByText('Choose an insurer to get a quote.')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Get demonstration quote' })).toBeDisabled();
   await page.getByRole('radio', { name: 'Placeholder insurer B' }).check();
   await page.getByRole('button', { name: 'Get demonstration quote' }).first().click();
   await page.getByLabel('I confirm the listed travellers').check();

@@ -2780,4 +2780,55 @@ export const LO: Record<string, string> = {
   'Add the gender of every traveller before payment.': 'ເພີ່ມເພດຂອງຜູ້ເດີນທາງທຸກຄົນກ່ອນຊຳລະ.',
   'One traveller per line: full name, nationality (LA), date of birth (YYYY-MM-DD), document number, gender (M, F or X). Tabs or commas.':
     'ຜູ້ເດີນທາງໜຶ່ງຄົນຕໍ່ແຖວ: ຊື່ ແລະ ນາມສະກຸນ, ສັນຊາດ (LA), ວັນເດືອນປີເກີດ (ປປປປ-ດດ-ວວ), ເລກທີເອກະສານ, ເພດ (M, F ຫຼື X). ຂັ້ນດ້ວຍແທັບ ຫຼື ຈຸດ.',
+  // Admin Settings (ADR-060). DRAFT Lao, pending native review.
+  'Business values that change without a new release. Every change is versioned and recorded in the console audit.':
+    'ຂໍ້ມູນທຸລະກິດທີ່ປ່ຽນໄດ້ໂດຍບໍ່ຕ້ອງອອກລຸ້ນໃໝ່. ທຸກການປ່ຽນແປງມີສະບັບ ແລະ ຖືກບັນທຶກໃນການກວດສອບຂອງລະບົບ.',
+  'Settings sections': 'ພາກສ່ວນການຕັ້ງຄ່າ',
+  'Contacts and hotline': 'ຂໍ້ມູນຕິດຕໍ່ ແລະ ສາຍດ່ວນ',
+  'Refund, claim and GOP rules': 'ກົດການຄືນເງິນ, ການຮຽກຮ້ອງ ແລະ GOP',
+  'System (read-only)': 'ລະບົບ (ອ່ານຢ່າງດຽວ)',
+  'Next steps': 'ຂັ້ນຕອນຕໍ່ໄປ',
+  'Sign-in providers (Google, Microsoft, Facebook, LINE, WeChat)':
+    'ຜູ້ໃຫ້ບໍລິການເຂົ້າສູ່ລະບົບ (Google, Microsoft, Facebook, LINE, WeChat)',
+  'Insurer partners and portals': 'ບໍລິສັດປະກັນໄພຄູ່ຮ່ວມ ແລະ ພອດທັລ',
+  'Products, rates and commission': 'ຜະລິດຕະພັນ, ອັດຕາ ແລະ ຄ່ານາຍໜ້າ',
+  'Support hotline': 'ສາຍດ່ວນຊ່ວຍເຫຼືອ',
+  'Hotline hours': 'ເວລາໃຫ້ບໍລິການສາຍດ່ວນ',
+  'Support email': 'ອີເມວຊ່ວຍເຫຼືອ',
+  'Messaging number (WhatsApp, LINE)': 'ເບີສົ່ງຂໍ້ຄວາມ (WhatsApp, LINE)',
+  Website: 'ເວັບໄຊ',
+  'Office address': 'ທີ່ຢູ່ຫ້ອງການ',
+  'Complaints email': 'ອີເມວຮ້ອງຮຽນ',
+  'Printed on the ePolicy and shown to travellers. Public information only: never a personal phone number.':
+    'ພິມໃສ່ ePolicy ແລະ ສະແດງໃຫ້ຜູ້ເດີນທາງ. ຂໍ້ມູນສາທາລະນະເທົ່ານັ້ນ: ບໍ່ແມ່ນເບີໂທສ່ວນຕົວ.',
+  published: 'ເຜີຍແຜ່',
+  'Nothing is published yet. The ePolicy prints no hotline until a version is published.':
+    'ຍັງບໍ່ມີການເຜີຍແຜ່. ePolicy ຈະບໍ່ພິມສາຍດ່ວນຈົນກວ່າຈະມີສະບັບທີ່ເຜີຍແຜ່.',
+  'Edit contacts': 'ແກ້ໄຂຂໍ້ມູນຕິດຕໍ່',
+  'Draft created. Change the values, save, then publish.':
+    'ສ້າງຮ່າງແລ້ວ. ປ່ຽນຂໍ້ມູນ, ບັນທຶກ, ແລ້ວເຜີຍແຜ່.',
+  'Not set': 'ຍັງບໍ່ໄດ້ຕັ້ງ',
+  'Edit contacts draft': 'ແກ້ໄຂຮ່າງຂໍ້ມູນຕິດຕໍ່',
+  'Printed on the ePolicy, for example +856 21 000 000.':
+    'ພິມໃສ່ ePolicy, ຕົວຢ່າງ +856 21 000 000.',
+  'Start with https://': 'ເລີ່ມດ້ວຍ https://',
+  Publish: 'ເຜີຍແຜ່',
+  'Published. The ePolicy and traveller screens use these contacts now.':
+    'ເຜີຍແຜ່ແລ້ວ. ePolicy ແລະ ໜ້າຈໍຜູ້ເດີນທາງໃຊ້ຂໍ້ມູນຕິດຕໍ່ນີ້ແລ້ວ.',
+  'Save your changes before publishing.': 'ບັນທຶກການປ່ຽນແປງກ່ອນເຜີຍແຜ່.',
+  'Published · active': 'ເຜີຍແຜ່ແລ້ວ · ໃຊ້ງານ',
+  Replaced: 'ຖືກແທນທີ່',
+  'Settings versions table': 'ຕາຕະລາງສະບັບການຕັ້ງຄ່າ',
+  'Decided by': 'ຕັດສິນໂດຍ',
+  'Fixed safety limits': 'ຂີດຈຳກັດຄວາມປອດໄພທີ່ກຳນົດໄວ້',
+  'Feature flags': 'ສະວິດຄຸນສົມບັດ',
+  'Feature flags table': 'ຕາຕະລາງສະວິດຄຸນສົມບັດ',
+  Flag: 'ສະວິດ',
+  Default: 'ຄ່າເລີ່ມຕົ້ນ',
+  'On for you': 'ເປີດສຳລັບທ່ານ',
+  Hotline: 'ສາຍດ່ວນ',
+  On: 'ເປີດ',
+  Off: 'ປິດ',
+  English: 'ອັງກິດ',
+  Lao: 'ລາວ',
 };
