@@ -29,7 +29,7 @@ import type {
   InsurerWorkspace as Workspace,
 } from '../shared/contracts';
 import { PageHeading, Badge, Field, ErrorBox, useLanguage } from './components';
-import { api, ApiError, money, type Me } from './lib';
+import { api, ApiError, money, type Me, dateTime } from './lib';
 import { t } from './i18n';
 import { isEnabled } from './flags';
 import './insurer.css';
@@ -86,7 +86,7 @@ export function InsurerWorkspace({ tasks }: { tasks: InsurerTask[] }) {
                 {t('demonstration total')}
               </p>
               <p className="muted">
-                {t('Queued')} {new Date(task.createdAt).toLocaleString('en-GB')}
+                {t('Queued')} {dateTime(task.createdAt)}
               </p>
             </li>
           ))}

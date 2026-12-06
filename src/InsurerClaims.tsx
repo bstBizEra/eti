@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Lock, Stethoscope } from 'lucide-react';
 import type { ClaimDetail, ClaimOutcome, ClaimQueue, InsurerClaimQueue } from '../shared/claims';
 import { ErrorBox, Field } from './components';
-import { api, ApiError, date, money, type Me } from './lib';
+import { api, ApiError, date, money, type Me, dateTime } from './lib';
 import { t } from './i18n';
 import { ClaimTracks, SyntheticClaimNotice } from './traveller/Claims';
 import './claims.css';
@@ -453,7 +453,7 @@ function InsurerClaimDetail({
             <span>
               {e.track} · {e.status.replace(/_/g, ' ')}
             </span>
-            <time dateTime={e.createdAt}>{new Date(e.createdAt).toLocaleString()}</time>
+            <time dateTime={e.createdAt}>{dateTime(e.createdAt)}</time>
           </li>
         ))}
       </ol>

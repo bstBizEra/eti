@@ -188,7 +188,7 @@ test('a tour operator insures a group: roster, price, mock payment and certifica
     await page.getByRole('link', { name: 'Back to certificates' }).click();
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Payment successful (mock)' })).toBeVisible();
-    await page.getByRole('link', { name: 'Open in Insure Application' }).click();
+    await page.getByRole('link', { name: 'Open in Insurance application' }).click();
     await expect(
       page.locator('.page-heading').getByText('Paid · awaiting insurer', { exact: true }),
     ).toBeVisible();

@@ -18,8 +18,24 @@ const namesFor = (lang: Lang) => {
   }
   return displayNames.get(lang);
 };
+/**
+ * Lao names for Laos and its neighbours (UX test finding 12): a browser without Lao region
+ * data would otherwise show these first, most used rows in English. DRAFT, review PENDING.
+ */
+const LAO_COMMON: Record<string, string> = {
+  LA: 'ລາວ',
+  TH: 'ໄທ',
+  VN: 'ຫວຽດນາມ',
+  CN: 'ຈີນ',
+  KH: 'ກຳປູເຈຍ',
+  MM: 'ມຽນມາ',
+};
 /** Country name in the chosen language (browser data), falling back to the code. */
-export const countryName = (code: string) => namesFor(getLang())?.of(code) ?? code;
+export const countryName = (code: string) => {
+  const lang = getLang();
+  if (lang === 'lo' && LAO_COMMON[code]) return LAO_COMMON[code];
+  return namesFor(lang)?.of(code) ?? code;
+};
 /** All countries sorted by name in the chosen language. */
 export const countries = () => {
   const lang = getLang();
