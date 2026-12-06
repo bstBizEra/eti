@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { CaseDetail, Traveller } from './contracts.js';
+import type { CaseDetail, Traveller, TravellerGender } from './contracts.js';
 import { travellerSchema } from './contracts.js';
 import { bandFor, insurers, products, travelDays } from './products.js';
 
@@ -140,7 +140,8 @@ export type RosterParse = { travellers: Traveller[]; errors: { line: number; mes
 
 /**
  * Reads pasted spreadsheet rows: name, nationality (two letters), date of birth
- * (YYYY-MM-DD) and travel document number, separated by tabs or commas. A header row whose
+ * (YYYY-MM-DD), travel document number and, optionally, gender (M, F or X; "male", "female"
+ * and the Lao words are accepted), separated by tabs or commas. A header row whose
  * first cell says "name" is skipped. Rows that fail the traveller schema are reported by
  * line and left out; nothing is saved until the operator saves the roster.
  */
@@ -157,8 +158,15 @@ export function parseRoster(text: string, limit = 1000): RosterParse {
       errors.push({ line: n + 1, message: `More than ${limit} travellers.` });
       break;
     }
-    const [name, nationality, birthDate, documentNumber] = cells;
-    const parsed = travellerSchema.safeParse({ name, nationality, birthDate, documentNumber });
+    const [name, nationality, birthDate, documentNumber, genderCell = ''] = cells;
+    const gender = genderOf(genderCell);
+    const parsed = travellerSchema.safeParse({
+      name,
+      nationality,
+      birthDate,
+      documentNumber,
+      ...(genderCell ? { gender: gender ?? genderCell } : {}),
+    });
     if (parsed.success) travellers.push(parsed.data);
     else
       errors.push({
@@ -169,4 +177,13 @@ export function parseRoster(text: string, limit = 1000): RosterParse {
       });
   }
   return { travellers, errors };
+}
+
+/** M, F or X from a pasted cell, or null when the cell is not a recognised gender. */
+export function genderOf(cell: string): TravellerGender | null {
+  const v = cell.trim().toLowerCase();
+  if (['m', 'male', 'ຊາຍ'].includes(v)) return 'M';
+  if (['f', 'female', 'ຍິງ'].includes(v)) return 'F';
+  if (['x', 'unspecified', 'ບໍ່ລະບຸ'].includes(v)) return 'X';
+  return null;
 }
