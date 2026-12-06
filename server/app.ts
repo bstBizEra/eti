@@ -29,6 +29,8 @@ import { Platform } from './platform.js';
 import { DevelopmentOtpSender, Otp } from './otp.js';
 import { TravellerSignin } from './traveller.js';
 import { loadFlags } from './flags.js';
+import { GroupCheckout } from './groupCheckout.js';
+import { groupCheckoutFlag } from '../shared/groupCheckout.js';
 import {
   EventLimiter,
   Pseudonymiser,
@@ -1940,6 +1942,21 @@ class Api {
     @Body() body: unknown,
   ) {
     return this.platform.simulatePaymentAttempt(await this.auth.context(req, true), id, body);
+  }
+  /**
+   * Group tour insurance checkout (ADR-056): 404 while `group.checkout` is off for the
+   * actor, so the travel desk purchase stays the only path. The mock payment always
+   * succeeds and is available only in the isolated demonstration environment.
+   */
+  @Post('group-checkout/cases/:id/pay') async groupCheckoutPay(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    const ctx = await this.auth.context(req, true);
+    const flags = await this.db.tx(ctx, (db) => loadFlags(db, ctx));
+    if (!flags[groupCheckoutFlag]) fail(404, 'NOT_FOUND', 'Not found.');
+    return new GroupCheckout(this.platform).pay(ctx, id, body);
   }
   @Post('cases/:id/simulate-bind') async bind(
     @Req() req: Request,

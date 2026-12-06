@@ -70,6 +70,9 @@ const TourDetail = lazy(() =>
 const ReviewWorkspace = lazy(() =>
   import('./Reviews').then((m) => ({ default: m.ReviewWorkspace })),
 );
+const GroupCheckout = lazy(() =>
+  import('./groupCheckout/GroupCheckout').then((m) => ({ default: m.GroupCheckout })),
+);
 const ProfileEditor = lazy(() => import('./Profile').then((m) => ({ default: m.ProfileEditor })));
 const Verification = lazy(() =>
   import('./Verification').then((m) => ({ default: m.Verification })),
@@ -879,6 +882,7 @@ export function App() {
     );
   const groupOperator = me.role === 'preparer' || me.role === 'submitter';
   const agencyWorkspace = groupOperator && isEnabled(me, 'agency.workspace');
+  const groupCheckout = groupOperator && isEnabled(me, 'group.checkout');
   const servicePages: Record<string, { title: string; message: string }> = {
     refund: {
       title: 'Refund',
@@ -1064,6 +1068,9 @@ export function App() {
             name: t('Insure Application'),
             icon: BriefcaseBusiness,
           },
+          ...(groupCheckout
+            ? [{ id: 'group-insurance', name: t('Group tour insurance'), icon: ShieldCheck }]
+            : []),
           ...(groupOperator
             ? [{ id: 'tele-tour', name: t('Tele Tour Contract'), icon: UsersRound }]
             : []),
@@ -1092,6 +1099,7 @@ export function App() {
                 (n.id === 'overview' && agencyWorkspace && route.startsWith('agency/')) ||
                 (n.id === 'settings' && route === 'profile') ||
                 (n.id === 'support' && route.startsWith('support/')) ||
+                (n.id === 'group-insurance' && route.startsWith('group-insurance/')) ||
                 (n.id === 'applications' && (route === 'new' || route.startsWith('case/'))) ||
                 (n.id === 'tele-tour' && (route === 'new/tour' || route.startsWith('tour/')));
               return (
@@ -1285,6 +1293,15 @@ export function App() {
                 supportOn(me) &&
                 (route === 'support' || route.startsWith('support/')) ? (
                 <SupportTickets key={me.tenantId} me={me} route={route} variant="agency" />
+              ) : groupCheckout &&
+                (route === 'group-insurance' || route.startsWith('group-insurance/')) ? (
+                <GroupCheckout
+                  key={route.split('/')[1] ? 'saved' : 'new'}
+                  me={me}
+                  busy={busy}
+                  act={act}
+                  caseId={route.split('/')[1] || undefined}
+                />
               ) : agencyWorkspace && route === 'overview' ? (
                 <AgencyHome key={`${me.userId}:${me.tenantId}`} me={me} />
               ) : agencyWorkspace && route.startsWith('agency/') ? (

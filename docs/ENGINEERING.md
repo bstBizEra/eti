@@ -730,6 +730,10 @@ Known items: the authentik default admin flow (username and password for the boo
 4. Run `npm run identity:proof:traveller` and expect `PASS: 20/20`.
 5. Run `docker compose -f infra/identity/compose.yaml --profile traveller down`. Add `-v` to delete both broker databases.
 
+### Group tour insurance checkout (ADR-056) — 6 December 2026
+
+**Proposed, local implementation; owner acceptance PENDING.** Flag `group.checkout` (migration 045, ring 4, default off). A tour operator buys proposed cover for a whole group on `#group-insurance`: trip, roster (typed or pasted rows), cover and price (per-person band × travellers), review and pay, certificates. `POST /api/v1/group-checkout/cases/:id/pay` (`server/groupCheckout.ts`) chains the existing submit, quote, accept, payment, attempt and traveller-QR commands with one derived idempotency key per step; the mock payment always succeeds. Shared price, receipt, certificate number and roster-paste helpers live in `shared/groupCheckout.ts`. Insurer confirmation still needs the group's TeleTour approval, so certificates are demonstration records, not policies. Checks: `tests/group-checkout.test.ts` (flag off, roles, cross-agency, consent, stale version, resume of an open intent, no double payment) and `tests/browser/group-checkout.spec.ts` (desktop and phone, axe, Lao heading).
+
 ## Remaining production requirements
 
 Refund, Claim, SOS Center and insurer hospital directory remain outside the local transactional flow. Approved intake fields, purpose-scoped access, insurer network sources, emergency escalation and provider decisions are needed before implementing those data stores or claiming service availability.

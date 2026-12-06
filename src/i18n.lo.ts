@@ -2545,4 +2545,79 @@ export const LO: Record<string, string> = {
   'Void draft': 'ຍົກເລີກຮ່າງ',
   'Waiting for a different finance or admin member to approve.':
     'ລໍຖ້າສະມາຊິກການເງິນ ຫຼື ຜູ້ດູແລຄົນອື່ນອະນຸມັດ.',
+
+  // Group tour insurance checkout (ADR-056)
+  'Group tour insurance': 'ປະກັນໄພທົວກຸ່ມ',
+  'Loading group…': 'ກຳລັງໂຫຼດກຸ່ມ…',
+  'This application is not a group trip.': 'ໃບສະໝັກນີ້ບໍ່ແມ່ນການເດີນທາງເປັນກຸ່ມ.',
+  'GROUP TOUR INSURANCE': 'ປະກັນໄພທົວກຸ່ມ',
+  'Insure your tour group': 'ເຮັດປະກັນໄພໃຫ້ກຸ່ມທົວຂອງທ່ານ',
+  'One page for the whole group: trip, travellers, cover and payment. The payment is a mock that always succeeds; no money moves and no real cover is created.':
+    'ໜ້າດຽວສຳລັບທັງກຸ່ມ: ການເດີນທາງ, ຜູ້ເດີນທາງ, ຄວາມຄຸ້ມຄອງ ແລະ ການຊຳລະເງິນ. ການຊຳລະເງິນເປັນແບບຈຳລອງທີ່ສຳເລັດສະເໝີ; ບໍ່ມີເງິນເຄື່ອນຍ້າຍ ແລະ ບໍ່ມີຄວາມຄຸ້ມຄອງແທ້ເກີດຂຶ້ນ.',
+  'Checkout steps': 'ຂັ້ນຕອນການຊື້',
+  'Cover & price': 'ຄວາມຄຸ້ມຄອງ ແລະ ລາຄາ',
+  'Review & pay': 'ກວດຄືນ ແລະ ຊຳລະ',
+  Certificates: 'ໃບຢັ້ງຢືນ',
+  'Who is travelling?': 'ໃຜເດີນທາງແດ່?',
+  'Save roster and continue': 'ບັນທຶກລາຍຊື່ ແລະ ສືບຕໍ່',
+  Continue: 'ສືບຕໍ່',
+  'Choose cover for the group': 'ເລືອກຄວາມຄຸ້ມຄອງໃຫ້ກຸ່ມ',
+  'Continue to review': 'ສືບຕໍ່ໄປກວດຄືນ',
+  'Choose an insurer to continue': 'ເລືອກບໍລິສັດປະກັນໄພເພື່ອສືບຕໍ່',
+  'Review and pay': 'ກວດຄືນ ແລະ ຊຳລະ',
+  'Check the group once more. Paying freezes this roster version.':
+    'ກວດກຸ່ມອີກຄັ້ງ. ການຊຳລະຈະລັອກສະບັບລາຍຊື່ນີ້.',
+  'Total to pay': 'ຍອດທີ່ຕ້ອງຊຳລະ',
+  'Payment method · mock': 'ວິທີຊຳລະ · ຈຳລອງ',
+  'No card details are collected.': 'ບໍ່ມີການເກັບຂໍ້ມູນບັດ.',
+  'I checked every traveller against their travel document':
+    'ຂ້ອຍໄດ້ກວດຜູ້ເດີນທາງທຸກຄົນກັບເອກະສານເດີນທາງຂອງເຂົາແລ້ວ',
+  'I accept the demonstration terms of this package': 'ຂ້ອຍຍອມຮັບເງື່ອນໄຂສາທິດຂອງແພັກເກດນີ້',
+  'Only a submitter in your agency can pay. Your roster and choices are saved.':
+    'ມີແຕ່ຜູ້ຍື່ນໃນບໍລິສັດຂອງທ່ານເທົ່ານັ້ນທີ່ຊຳລະໄດ້. ລາຍຊື່ ແລະ ການເລືອກຂອງທ່ານຖືກບັນທຶກແລ້ວ.',
+  'Processing mock payment…': 'ກຳລັງດຳເນີນການຊຳລະແບບຈຳລອງ…',
+  Pay: 'ຊຳລະ',
+  '(mock)': '(ຈຳລອງ)',
+  'Mock payment: it always succeeds. No money moves and no bank is contacted.':
+    'ການຊຳລະແບບຈຳລອງ: ສຳເລັດສະເໝີ. ບໍ່ມີເງິນເຄື່ອນຍ້າຍ ແລະ ບໍ່ມີການຕິດຕໍ່ທະນາຄານ.',
+  'Where is the group going?': 'ກຸ່ມຈະໄປໃສ?',
+  'Enter the trip once. Every traveller in the group shares these dates.':
+    'ປ້ອນການເດີນທາງຄັ້ງດຽວ. ຜູ້ເດີນທາງທຸກຄົນໃນກຸ່ມໃຊ້ວັນທີດຽວກັນ.',
+  'No package is offered for these dates. Trips of 1 to 60 days can be insured.':
+    'ບໍ່ມີແພັກເກດສຳລັບວັນທີເຫຼົ່ານີ້. ເຮັດປະກັນໄດ້ສຳລັບການເດີນທາງ 1 ຫາ 60 ມື້.',
+  'Continue to travellers': 'ສືບຕໍ່ໄປຜູ້ເດີນທາງ',
+  'to complete': 'ຕ້ອງຕື່ມໃຫ້ຄົບ',
+  'Group roster': 'ລາຍຊື່ກຸ່ມ',
+  'Paste from a spreadsheet': 'ວາງຈາກຕາຕະລາງ',
+  'Rows to add': 'ແຖວທີ່ຈະເພີ່ມ',
+  'One traveller per line: full name, nationality (LA), date of birth (YYYY-MM-DD), document number. Tabs or commas.':
+    'ຜູ້ເດີນທາງໜຶ່ງຄົນຕໍ່ແຖວ: ຊື່ ແລະ ນາມສະກຸນ, ສັນຊາດ (LA), ວັນເດືອນປີເກີດ (ປປປປ-ດດ-ວວ), ເລກທີເອກະສານ. ຂັ້ນດ້ວຍແທັບ ຫຼື ຈຸດ.',
+  'Add pasted rows': 'ເພີ່ມແຖວທີ່ວາງ',
+  'Use synthetic test data only. Real passport numbers must not be entered in this demonstration.':
+    'ໃຊ້ຂໍ້ມູນທົດສອບຈຳລອງເທົ່ານັ້ນ. ຫ້າມປ້ອນເລກໜັງສືຜ່ານແດນແທ້ໃນການສາທິດນີ້.',
+  'This package is not offered for these dates.': 'ແພັກເກດນີ້ບໍ່ມີສຳລັບວັນທີເຫຼົ່ານີ້.',
+  'GROUP PRICE': 'ລາຄາກຸ່ມ',
+  'Per person': 'ຕໍ່ຄົນ',
+  Total: 'ລວມ',
+  'proposed rate, not an insurer offer': 'ອັດຕາທີ່ສະເໜີ, ບໍ່ແມ່ນຂໍ້ສະເໜີຂອງບໍລິສັດປະກັນໄພ',
+  'Payment successful (mock)': 'ຊຳລະສຳເລັດ (ຈຳລອງ)',
+  for: 'ສຳລັບ',
+  'Print certificates': 'ພິມໃບຢັ້ງຢືນ',
+  Receipt: 'ໃບຮັບເງິນ',
+  'Payment reference': 'ເລກອ້າງອີງການຊຳລະ',
+  'Paid at': 'ຊຳລະເມື່ອ',
+  'Total paid (mock)': 'ຍອດທີ່ຊຳລະ (ຈຳລອງ)',
+  'What happens next': 'ຂັ້ນຕອນຕໍ່ໄປ',
+  'Payment recorded (mock success)': 'ບັນທຶກການຊຳລະແລ້ວ (ຈຳລອງສຳເລັດ)',
+  'traveller certificates ready': 'ໃບຢັ້ງຢືນຜູ້ເດີນທາງພ້ອມແລ້ວ',
+  'Insurer confirmation waits for the TeleTour approval of this group':
+    'ການຢືນຢັນຂອງບໍລິສັດປະກັນໄພລໍຖ້າການອະນຸມັດ TeleTour ຂອງກຸ່ມນີ້',
+  'Open in Insure Application': 'ເປີດໃນໃບສະໝັກປະກັນໄພ',
+  'Demonstration certificates are not insurance policies. An insurer policy number appears only after authoritative issuance.':
+    'ໃບຢັ້ງຢືນສາທິດບໍ່ແມ່ນກົມມະທຳປະກັນໄພ. ເລກກົມມະທຳຂອງບໍລິສັດປະກັນໄພຈະປາກົດຫຼັງການອອກຢ່າງເປັນທາງການເທົ່ານັ້ນ.',
+  'Traveller certificates': 'ໃບຢັ້ງຢືນຜູ້ເດີນທາງ',
+  Certificate: 'ໃບຢັ້ງຢືນ',
+  'DEMONSTRATION CERTIFICATE': 'ໃບຢັ້ງຢືນສາທິດ',
+  'Open verification': 'ເປີດການກວດສອບ',
+  'Not an insurance policy': 'ບໍ່ແມ່ນກົມມະທຳປະກັນໄພ',
 };

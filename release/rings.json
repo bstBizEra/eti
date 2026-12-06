@@ -1,5 +1,5 @@
 {
-  "version": 4,
+  "version": 5,
   "description": "eTravel ringed rollout (ADR-046). A flag may be switched on only when every gate of its ring and of all lower rings is met with evidence. Mark a gate met only in a reviewed pull request that sets status to met and links the evidence. Disabling is never gated.",
   "rings": [
     {
@@ -324,7 +324,7 @@
       "ring": 4,
       "name": "Money",
       "scope": "tenant",
-      "flags": ["refund.cancel", "claims", "finance.console", "support.desk"],
+      "flags": ["refund.cancel", "claims", "finance.console", "support.desk", "group.checkout"],
       "gates": [
         {
           "id": "payment-contract",
