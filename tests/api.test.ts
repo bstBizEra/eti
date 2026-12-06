@@ -1828,6 +1828,7 @@ test('QA-02 OIDC code and PKCE exchange creates a session without self-provision
     assert.equal(authorization.origin, issuer);
     assert.equal(authorization.searchParams.get('redirect_uri'), redirectUri);
     assert.equal(authorization.searchParams.get('code_challenge_method'), 'S256');
+    assert.equal(authorization.searchParams.get('prompt'), 'login');
     nonce = authorization.searchParams.get('nonce') ?? '';
     challenge = authorization.searchParams.get('code_challenge') ?? '';
     assert.ok(nonce && challenge);
