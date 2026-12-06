@@ -3411,6 +3411,8 @@ main#main-content {
 .qr-reference > span {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   letter-spacing: 0.08em;
+}
+
 /* Reviewer screen: catalogue IDs and the snapshot hash folded away (UX test finding 11). */
 .review-ids {
   margin-top: var(--space-md);
