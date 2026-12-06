@@ -5,7 +5,16 @@ import { productText, useCatalog } from '../catalog';
 import { useInsurers } from '../insurers';
 import { ArrowUpRight, Check, ArrowLeft, AlertCircle, Download, LockKeyhole } from 'lucide-react';
 import type { CaseDetail, ImportPage } from '../../shared/contracts';
-import { api, label, money, date, destinationLabel, shownStatus, type ActionProps } from '../lib';
+import {
+  api,
+  label,
+  money,
+  date,
+  destinationLabel,
+  shownStatus,
+  type ActionProps,
+  dateTime,
+} from '../lib';
 import { Field, Badge, PageHeading } from '../components';
 import { t } from '../i18n';
 import { insurerName, type StepState, JourneyStep, StatusBoard, useCoverChoice } from './shared';
@@ -699,9 +708,7 @@ export function ApplicationDetail({
               <div className="journey-block simulation-controls">
                 <p>
                   <strong>{label(insurerFinal)}</strong>
-                  {insurerTask?.decidedAt
-                    ? ` · ${new Date(insurerTask.decidedAt).toLocaleString()}`
-                    : ''}
+                  {insurerTask?.decidedAt ? ` · ${dateTime(insurerTask.decidedAt)}` : ''}
                 </p>
                 {insurerTask?.reason && (
                   <p>

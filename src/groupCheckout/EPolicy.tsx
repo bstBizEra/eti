@@ -8,7 +8,7 @@ import { travelDays } from '../../shared/products';
 import { useCatalog } from '../catalog';
 import type { PublicContacts } from '../../shared/settings';
 import { insurerNames, useInsurers } from '../insurers';
-import { api, date, money, type Me } from '../lib';
+import { api, date, dateTime, money, type Me } from '../lib';
 import { laoText, loadLao, t } from '../i18n';
 import './epolicy.css';
 
@@ -233,11 +233,7 @@ export function EPolicy({ me, caseId, index }: { me: Me; caseId: string; index: 
               </tr>
               <tr>
                 <Th en="Policy Issue Date" row />
-                <td>
-                  {issued
-                    ? `${issued.toLocaleDateString('en-GB')} ${issued.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`
-                    : '—'}
-                </td>
+                <td>{issued ? dateTime(issued) : '—'}</td>
               </tr>
             </tbody>
           </table>
