@@ -35,6 +35,35 @@
   color: var(--muted);
   font-size: 12px;
 }
+/* Footer band (Board UI stat card pattern): baseline on the left, change pill on the right. */
+.kpi-tile.with-footer {
+  padding-bottom: 0;
+}
+.kpi-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs) var(--space-sm);
+  margin: var(--space-sm) calc(-1 * var(--space-lg)) 0;
+  padding: var(--space-sm) var(--space-lg);
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 var(--radius-md) var(--radius-md);
+  background: var(--canvas);
+  color: var(--muted);
+  font-size: 13px;
+}
+.kpi-footer .kpi-change {
+  border-radius: 999px;
+  padding: 2px var(--space-sm);
+  background: var(--status-neutral-bg);
+}
+.kpi-footer .kpi-change.up {
+  background: var(--status-success-bg);
+}
+.kpi-footer .kpi-change.down {
+  background: var(--status-danger-bg);
+}
 
 .ranked-bars {
   margin: 0;
