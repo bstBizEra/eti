@@ -1,0 +1,330 @@
+import { randomUUID } from 'node:crypto';
+import type { PoolClient } from 'pg';
+import { z } from 'zod';
+import type { Context, FeatureFlags } from '../shared/contracts.js';
+import {
+  diffSettingBodies,
+  liveSettingSections,
+  needsSecondApprover,
+  parseSettingBody,
+  settingDefaults,
+  type LiveSettingSection,
+  type PublicContacts,
+  type SettingDiff,
+  type SettingsSystem,
+  type SettingVersion,
+  type SettingVersionList,
+} from '../shared/settings.js';
+import { revealMinutes, stuckAfterHours } from '../shared/admin.js';
+import { claimLinkHours, savedPeopleLimit, uploadMaxBytes } from '../shared/contracts.js';
+import { fail } from './auth.js';
+
+// Admin Settings (ADR-060, migration 049). Every function runs in a runtime-role transaction
+// for the actor. RLS and the setting_versions trigger repeat the role, tenant, author and
+// four-eyes checks made here.
+
+const uuid = z.string().uuid();
+const note = z.string().trim().min(1).max(300).nullable().optional();
+const section = z.enum(liveSettingSections);
+const createBody = z
+  .object({
+    section,
+    /** Copy the body of an existing version of the same section; else the empty default. */
+    fromVersionId: uuid.optional(),
+    note,
+  })
+  .strict();
+const editBody = z.object({ body: z.unknown(), note, expectedRevision: z.number().int() }).strict();
+const decisionBody = z
+  .object({ approve: z.boolean(), reason: z.string().trim().min(10).max(500).optional() })
+  .strict();
+const listQuery = z.object({ section: section.optional() }).strict();
+const diffQuery = z.object({ from: uuid, to: uuid }).strict();
+
+const columns = `v.id,v.section,v.version,v.status,v.body,v.note,v.revision,
+ v.created_by AS "createdById",c.name AS "createdByName",v.created_at AS "createdAt",
+ v.updated_at AS "updatedAt",v.submitted_by AS "submittedById",s.name AS "submittedByName",
+ v.submitted_at AS "submittedAt",d.name AS "decidedByName",v.decided_at AS "decidedAt",
+ v.decision_reason AS "decisionReason",v.retired_at AS "retiredAt"`;
+const from = `setting_versions v JOIN users c ON c.id=v.created_by
+ LEFT JOIN users s ON s.id=v.submitted_by LEFT JOIN users d ON d.id=v.decided_by`;
+const iso = (d: Date | null) => (d ? new Date(d).toISOString() : null);
+const shape = (r: Record<string, unknown>): SettingVersion =>
+  ({
+    ...r,
+    createdAt: iso(r.createdAt as Date),
+    updatedAt: iso(r.updatedAt as Date),
+    submittedAt: iso(r.submittedAt as Date | null),
+    decidedAt: iso(r.decidedAt as Date | null),
+    retiredAt: iso(r.retiredAt as Date | null),
+  }) as SettingVersion;
+
+async function audit(db: PoolClient, ctx: Context, action: string, id: string, reason?: string) {
+  await db.query(
+    'INSERT INTO admin_audit_events(id,tenant_id,actor_id,action,setting_version_id,reason) VALUES($1,$2,$3,$4,$5,$6)',
+    [randomUUID(), ctx.tenantId, ctx.userId, `settings.${action}`, id, reason ?? null],
+  );
+}
+
+/** One version of the selected operations tenant (RLS), or 404. `lock` takes a row lock. */
+async function version(db: PoolClient, id: string, lock = false): Promise<SettingVersion> {
+  uuid.parse(id);
+  const row = (
+    await db.query(
+      `SELECT ${columns} FROM ${from} WHERE v.id=$1 AND v.section=ANY($2::text[])${lock ? ' FOR UPDATE OF v' : ''}`,
+      [id, liveSettingSections],
+    )
+  ).rows[0];
+  if (!row) fail(404, 'NOT_FOUND', 'Setting version was not found.');
+  return shape(row);
+}
+
+export async function listSettingVersions(
+  db: PoolClient,
+  input: unknown,
+): Promise<SettingVersionList> {
+  const q = listQuery.parse(input);
+  const rows = (
+    await db.query(
+      `SELECT ${columns} FROM ${from} WHERE v.section=ANY($2::text[]) AND ($1::text IS NULL OR v.section=$1) ORDER BY v.section,v.version DESC LIMIT 300`,
+      [q.section ?? null, liveSettingSections],
+    )
+  ).rows;
+  return { items: rows.map(shape) };
+}
+
+export const getSettingVersion = (db: PoolClient, id: string) => version(db, id);
+
+/** A new draft: a copy of another version of the same section, or the empty default. */
+export async function createSettingDraft(db: PoolClient, ctx: Context, input: unknown) {
+  const body = createBody.parse(input);
+  let source: unknown = settingDefaults[body.section];
+  if (body.fromVersionId) {
+    const base = await version(db, body.fromVersionId);
+    if (base.section !== body.section)
+      fail(422, 'SECTION_MISMATCH', 'Copy a version of the same settings section.');
+    source = base.body;
+  }
+  const parsed = parseSettingBody(body.section, source);
+  // Serialise version numbers per section in this tenant.
+  await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
+    `settings:${ctx.tenantId}:${body.section}`,
+  ]);
+  const next = (
+    await db.query(
+      "SELECT coalesce(max(version),0)+1 AS n FROM setting_versions WHERE section=$1 AND tenant_id::text=current_setting('app.tenant_id',true)",
+      [body.section],
+    )
+  ).rows[0].n as number;
+  const id = randomUUID();
+  await db.query(
+    'INSERT INTO setting_versions(id,tenant_id,section,version,body,note,created_by) VALUES($1,$2,$3,$4,$5,$6,$7)',
+    [id, ctx.tenantId, body.section, next, JSON.stringify(parsed), body.note ?? null, ctx.userId],
+  );
+  await audit(db, ctx, 'draft_created', id);
+  return version(db, id);
+}
+
+function assertAuthor(ctx: Context, v: SettingVersion) {
+  if (v.createdById !== ctx.userId)
+    fail(403, 'AUTHOR_ONLY', 'Only the author can change or submit this draft.');
+}
+
+export async function editSettingDraft(db: PoolClient, ctx: Context, id: string, input: unknown) {
+  const { body, note: text, expectedRevision } = editBody.parse(input);
+  const current = await version(db, id, true);
+  if (current.status !== 'draft')
+    fail(409, 'NOT_DRAFT', 'Only a draft can change. Start a new draft from this version.');
+  assertAuthor(ctx, current);
+  if (current.revision !== expectedRevision)
+    fail(409, 'STALE_REVISION', 'This draft changed since you opened it. Reload and try again.');
+  const parsed = parseSettingBody(current.section, body);
+  await db.query('UPDATE setting_versions SET body=$2,note=$3 WHERE id=$1', [
+    id,
+    JSON.stringify(parsed),
+    text === undefined ? current.note : text,
+  ]);
+  await audit(db, ctx, 'draft_edited', id);
+  return version(db, id);
+}
+
+export async function submitSettingDraft(db: PoolClient, ctx: Context, id: string) {
+  const current = await version(db, id, true);
+  if (current.status !== 'draft') fail(409, 'NOT_DRAFT', 'This version was already submitted.');
+  assertAuthor(ctx, current);
+  parseSettingBody(current.section, current.body);
+  await db.query("UPDATE setting_versions SET status='submitted',submitted_by=$2 WHERE id=$1", [
+    id,
+    ctx.userId,
+  ]);
+  await audit(db, ctx, 'submitted', id);
+  return version(db, id);
+}
+
+/** Locks every version of a section so two approvals cannot race past each other. */
+async function lockSection(db: PoolClient, id: string): Promise<LiveSettingSection> {
+  uuid.parse(id);
+  const found = (
+    await db.query('SELECT section FROM setting_versions WHERE id=$1 AND section=ANY($2::text[])', [
+      id,
+      liveSettingSections,
+    ])
+  ).rows[0]?.section as LiveSettingSection | undefined;
+  if (!found) fail(404, 'NOT_FOUND', 'Setting version was not found.');
+  await db.query(
+    "SELECT id FROM setting_versions WHERE section=$1 AND tenant_id::text=current_setting('app.tenant_id',true) ORDER BY id FOR UPDATE",
+    [found],
+  );
+  return found!;
+}
+
+async function approve(db: PoolClient, ctx: Context, v: SettingVersion, reason?: string) {
+  const retired = (
+    await db.query(
+      "UPDATE setting_versions SET status='retired' WHERE section=$1 AND status='approved' AND tenant_id::text=current_setting('app.tenant_id',true) RETURNING id",
+      [v.section],
+    )
+  ).rows;
+  for (const r of retired) await audit(db, ctx, 'retired', r.id);
+  await db.query(
+    "UPDATE setting_versions SET status='approved',decided_by=$2,decision_reason=$3 WHERE id=$1",
+    [v.id, ctx.userId, reason ?? null],
+  );
+}
+
+/**
+ * Decision by an admin or finance member. For a four-eyes section the decider never wrote
+ * or submitted the version. Approval retires the section's approved version atomically.
+ */
+export async function decideSetting(db: PoolClient, ctx: Context, id: string, input: unknown) {
+  const { approve: yes, reason } = decisionBody.parse(input);
+  await lockSection(db, id);
+  const current = await version(db, id);
+  if (current.status !== 'submitted')
+    fail(409, 'NOT_SUBMITTED', 'Only a submitted version can be decided.');
+  if (
+    needsSecondApprover(current.section) &&
+    (current.createdById === ctx.userId || current.submittedById === ctx.userId)
+  )
+    fail(403, 'FOUR_EYES_REQUIRED', 'A second admin or finance member must decide this version.');
+  if (!yes && !reason)
+    fail(422, 'REASON_REQUIRED', 'Give a reason of at least 10 characters to reject.');
+  parseSettingBody(current.section, current.body);
+  if (yes) await approve(db, ctx, current, reason);
+  else
+    await db.query(
+      "UPDATE setting_versions SET status='rejected',decided_by=$2,decision_reason=$3 WHERE id=$1",
+      [id, ctx.userId, reason],
+    );
+  await audit(db, ctx, yes ? 'approved' : 'rejected', id, reason);
+  return version(db, id);
+}
+
+/**
+ * Author publish for a self-publish section (contacts): submit and approve in one
+ * transaction, leaving both audit events. A four-eyes section answers 403.
+ */
+export async function publishSettingDraft(db: PoolClient, ctx: Context, id: string) {
+  const sectionName = await lockSection(db, id);
+  if (needsSecondApprover(sectionName))
+    fail(403, 'FOUR_EYES_REQUIRED', 'Submit this version for a second admin or finance member.');
+  const draft = await version(db, id);
+  if (draft.status !== 'draft') fail(409, 'NOT_DRAFT', 'This version was already submitted.');
+  assertAuthor(ctx, draft);
+  parseSettingBody(draft.section, draft.body);
+  await db.query("UPDATE setting_versions SET status='submitted',submitted_by=$2 WHERE id=$1", [
+    id,
+    ctx.userId,
+  ]);
+  await audit(db, ctx, 'submitted', id);
+  await approve(db, ctx, await version(db, id));
+  await audit(db, ctx, 'published', id);
+  return version(db, id);
+}
+
+export async function diffSettingVersions(db: PoolClient, input: unknown): Promise<SettingDiff> {
+  const q = diffQuery.parse(input);
+  const a = await version(db, q.from),
+    b = await version(db, q.to);
+  if (a.section !== b.section)
+    fail(422, 'SECTION_MISMATCH', 'Compare two versions of the same section.');
+  const pick = (v: SettingVersion) => ({
+    id: v.id,
+    section: v.section,
+    version: v.version,
+    status: v.status,
+  });
+  return { from: pick(a), to: pick(b), changes: diffSettingBodies(a.body, b.body) };
+}
+
+/**
+ * Signed-out contacts: the publisher's approved version, every field null when none is
+ * approved. Read through settings_public (migration 049), which serves public sections only.
+ */
+export async function publicContacts(db: PoolClient): Promise<PublicContacts> {
+  const row = (
+    await db.query<{ version: number; body: unknown; approved_at: Date }>(
+      "SELECT version,body,approved_at FROM settings_public('contacts')",
+    )
+  ).rows[0];
+  if (!row) return { ...settingDefaults.contacts, version: null, approvedAt: null };
+  return {
+    ...parseSettingBody('contacts', row.body),
+    version: row.version,
+    approvedAt: new Date(row.approved_at).toISOString(),
+  };
+}
+
+/**
+ * Read-only System section: feature flags (switched only by the release tool, ADR-046) and
+ * the fixed safety limits that stay in reviewed code on purpose.
+ */
+export async function systemSettings(db: PoolClient, flags: FeatureFlags): Promise<SettingsSystem> {
+  const rows = (
+    await db.query<{ key: string; description: string; default_enabled: boolean }>(
+      'SELECT key,description,default_enabled FROM feature_flags ORDER BY key',
+    )
+  ).rows;
+  return {
+    flags: rows.map((r) => ({
+      key: r.key,
+      description: r.description,
+      defaultEnabled: r.default_enabled,
+      enabledForYou: flags[r.key] === true,
+    })),
+    limits: [
+      {
+        id: 'reveal_minutes',
+        label: 'Personal data reveal lasts (minutes)',
+        value: String(revealMinutes),
+        source: 'shared/admin.ts',
+      },
+      {
+        id: 'stuck_after_hours',
+        label: 'Case is flagged as stuck after (hours)',
+        value: String(stuckAfterHours),
+        source: 'shared/admin.ts',
+      },
+      {
+        id: 'claim_link_hours',
+        label: 'Hospital claim link valid for (hours)',
+        value: String(claimLinkHours),
+        source: 'shared/contracts.ts',
+      },
+      {
+        id: 'saved_people_limit',
+        label: 'Saved people per traveller',
+        value: String(savedPeopleLimit),
+        source: 'shared/contracts.ts',
+      },
+      {
+        id: 'upload_max_mb',
+        label: 'Largest upload (MB)',
+        value: String(uploadMaxBytes / 1024 / 1024),
+        source: 'shared/contracts.ts',
+      },
+    ],
+    changedBy:
+      'Feature flags change only through the release tool (npm run release, ADR-046). Limits change only through a reviewed code change.',
+  };
+}

@@ -237,6 +237,10 @@
 .ep-developer strong {
   font-size: 10pt;
 }
+.ep-hotline {
+  color: var(--ep-ink, #222);
+  font-weight: 600;
+}
 .ep-sig {
   display: grid;
   gap: 2px;

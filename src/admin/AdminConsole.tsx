@@ -12,6 +12,7 @@ import {
   LogOut,
   PackageSearch,
   Scale,
+  Settings2,
   ShieldCheck,
   Siren,
   UsersRound,
@@ -45,6 +46,12 @@ const SosDesk = lazy(() => import('./SosDesk').then((m) => ({ default: m.SosDesk
 // when the Rules screen opens. The flag key matches `rulesFlag` in shared/rules.ts.
 const RulesScreen = lazy(() => import('./RulesScreen').then((m) => ({ default: m.RulesScreen })));
 const rulesOn = (me: Me) => me.flags['rules.config'] === true;
+// Admin Settings (ADR-060): its own lazy chunk while `admin.settings` is on. The flag key
+// matches `settingsFlag` in shared/settings.ts.
+const SettingsScreen = lazy(() =>
+  import('./SettingsScreen').then((m) => ({ default: m.SettingsScreen })),
+);
+const settingsOn = (me: Me) => isEnabled(me, 'admin.settings');
 // Refund money track (ADR-040): its own lazy chunk while `refund.cancel` is on.
 const RefundMoney = lazy(() =>
   import('../refund/RefundMoney').then((m) => ({ default: m.RefundMoney })),
@@ -112,6 +119,7 @@ export function AdminConsole(props: Props) {
     ...(rulesOn(me) ? [{ id: 'rules', name: t('Rules'), icon: Scale }] : []),
     ...(refundsOn(me) ? [{ id: 'refunds', name: t('Refunds'), icon: RotateCcw }] : []),
     ...(financeOn(me) ? [{ id: 'finance', name: t('Finance'), icon: Landmark }] : []),
+    ...(settingsOn(me) ? [{ id: 'settings', name: t('Settings'), icon: Settings2 }] : []),
   ];
   let screen: ReactNode;
   if (route.startsWith('case/')) screen = <CaseView me={me} id={route.slice(5)} />;
@@ -145,6 +153,12 @@ export function AdminConsole(props: Props) {
     screen = (
       <Suspense fallback={<p role="status">{t('Loading…')}</p>}>
         <RulesScreen me={me} />
+      </Suspense>
+    );
+  else if (route === 'settings' && settingsOn(me))
+    screen = (
+      <Suspense fallback={<p role="status">{t('Loading…')}</p>}>
+        <SettingsScreen me={me} rulesOn={rulesOn(me)} />
       </Suspense>
     );
   else if (route === 'refunds' && refundsOn(me))
