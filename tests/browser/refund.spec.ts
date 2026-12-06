@@ -21,6 +21,9 @@ async function axe(page: Page) {
 async function signIn(page: Page, account: string) {
   await page.goto('/');
   await page.getByLabel('Demonstration account').selectOption({ label: account });
+  // Choosing the account signs in asynchronously; API calls made straight after the choice
+  // could otherwise run before the session cookie exists (401 UNAUTHENTICATED in CI).
+  await expect.poll(async () => (await page.request.get('/api/v1/me')).ok()).toBe(true);
 }
 /** Flags on for this journey; each rule is removed again afterwards. */
 const flags = <T>(run: () => Promise<T>) =>
