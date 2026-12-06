@@ -104,6 +104,7 @@ import {
   createNotice,
   hospitalHome,
   hospitalPortalFlag,
+  recordCheckTrip,
   recordLookup,
 } from './hospital.js';
 import { previewReadiness, teletourCase } from './teletour.js';
@@ -1494,6 +1495,8 @@ class Api {
             lookup.tokenHash,
           )
         : null;
+    if (verification?.trip)
+      await this.db.tx(ctx, (db) => recordCheckTrip(db, lookup.check_id, verification.trip!));
     return coverResult(input, lookup, verification, this.platform.now());
   }
   @Post('hospital/notices') async hospitalNotice(

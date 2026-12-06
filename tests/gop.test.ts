@@ -79,13 +79,18 @@ const send = (a: Actor, path: string, body: unknown = {}) =>
 const get = (a: Actor, path: string) => a.agent.get('/api/v1' + path);
 
 /** A paid individual trip of `owner` with insurer `insurerId` and its traveller QR. */
-async function paidTrip(owner: Actor, insurerId = 'demo-b') {
+async function paidTrip(
+  owner: Actor,
+  insurerId = 'demo-b',
+  startDate = day(-5),
+  endDate = day(14),
+) {
   const created = (
     await send(owner, '/cases', {
       kind: 'individual',
       destination: 'Luang Prabang',
-      startDate: '2026-12-01',
-      endDate: '2026-12-20',
+      startDate,
+      endDate,
       travellers: [
         {
           name: 'Synthetic Traveller',
@@ -154,6 +159,12 @@ async function check(h: Actor, token: string) {
   ).body.checkId as string;
 }
 const today = () => vientianeDate(new Date());
+/** A Vientiane calendar day `offset` days from today, as the API compares dates. */
+const day = (offset: number) => {
+  const d = new Date(today() + 'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate() + offset);
+  return d.toISOString().slice(0, 10);
+};
 const gopBody = (checkId: string, extra: Record<string, unknown> = {}) => ({
   checkId,
   admissionDate: today(),
@@ -219,6 +230,8 @@ test('GOP lifecycle: scoped reads, info request, decision, invoice, synthetic re
       [{ documents: [{ kind: 'other', referenceLabel: 'Suspected fracture' }] }, 'NOTE_MEDICAL'],
       [{ documents: [{ kind: 'other', referenceLabel: 'Passport P1234567' }] }, 'NOTE_IDENTITY'],
       [{ admissionDate: '2099-01-01' }, 'ADMISSION_DATE'],
+      // Inside the 30-day window but before the trip (and its cover) started.
+      [{ admissionDate: day(-10) }, 'ADMISSION_OUTSIDE_TRIP'],
       [{ diagnosis: 'free text' }, 'VALIDATION_ERROR'],
       [{ category: 'cancer' }, 'VALIDATION_ERROR'],
       [{ estimatedCostMinor: 99 }, 'VALIDATION_ERROR'],
@@ -229,6 +242,51 @@ test('GOP lifecycle: scoped reads, info request, decision, invoice, synthetic re
     await send(vanh, '/hospital/gop', gopBody(checkId))
       .expect(409)
       .expect(({ body }) => assert.equal(body.error.code, 'CHECK_REQUIRED'));
+    // The check kept the trip dates it showed (migration 046), readable to Keo's desk only;
+    // the runtime role cannot add a second copy, forge one for another actor, or change it.
+    await db.tx({ userId: keoId, tenantId: keoTenant }, async (c) => {
+      const kept = (
+        await c.query(
+          "SELECT to_char(start_date,'YYYY-MM-DD') AS s,to_char(end_date,'YYYY-MM-DD') AS e FROM hospital_cover_check_trips WHERE check_id=$1",
+          [checkId],
+        )
+      ).rows;
+      assert.deepEqual(kept, [{ s: day(-5), e: day(14) }]);
+      await c.query('SAVEPOINT trip');
+      await assert.rejects(
+        c.query(
+          'INSERT INTO hospital_cover_check_trips(check_id,tenant_id,start_date,end_date) VALUES($1,$2,$3,$4)',
+          [checkId, keoTenant, day(-30), day(30)],
+        ),
+        /duplicate key/,
+      );
+      await c.query('ROLLBACK TO SAVEPOINT trip');
+      await assert.rejects(
+        c.query('UPDATE hospital_cover_check_trips SET start_date=$2 WHERE check_id=$1', [
+          checkId,
+          day(-30),
+        ]),
+        /permission denied/,
+      );
+    });
+    await db.tx({ userId: vanhId, tenantId: vanhTenant }, async (c) => {
+      assert.equal(
+        (await c.query('SELECT 1 FROM hospital_cover_check_trips WHERE check_id=$1', [checkId]))
+          .rowCount,
+        0,
+      );
+      await assert.rejects(
+        c.query(
+          'INSERT INTO hospital_cover_check_trips(check_id,tenant_id,start_date,end_date) VALUES($1,$2,$3,$4)',
+          [checkId, vanhTenant, day(-30), day(30)],
+        ),
+        /row-level security/,
+      );
+    });
+    await assert.rejects(
+      db.pool.query('DELETE FROM hospital_cover_check_trips WHERE check_id=$1', [checkId]),
+      /Immutable/,
+    );
 
     // Draft first, then submit: the synthetic default rule (no approved version yet).
     const key = randomUUID();
@@ -685,6 +743,40 @@ test('GOP SLA deadline comes from the approved gop_thresholds rule version', asy
         /GOP_RULE_MISMATCH/,
       );
     });
+  } finally {
+    await flagsOff();
+  }
+});
+
+test('GOP admission must fall inside the trip the check found (migration 046)', async () => {
+  const traveller = await actor(user(1)),
+    keo = await actor(keoId);
+  // A trip that already ended: the desk can still check it, but not admit after its end.
+  const ended = await paidTrip(traveller, 'demo-b', day(-20), day(-8));
+  await flagOn('portal.hospital', [keoTenant]);
+  await flagOn('gop', [keoTenant, traveller.tenant]);
+  try {
+    const checkId = await check(keo, ended.token);
+    await send(keo, '/hospital/gop', gopBody(checkId, { admissionDate: day(-3) }))
+      .expect(400)
+      .expect(({ body }) => assert.equal(body.error.code, 'ADMISSION_OUTSIDE_TRIP'));
+    // The last trip day is inside.
+    await send(
+      keo,
+      '/hospital/gop',
+      gopBody(checkId, { admissionDate: day(-8), submit: false }),
+    ).expect(201);
+    // A found check without kept trip dates (made before migration 046) must be repeated.
+    const bare = randomUUID();
+    await db.pool.query(
+      `INSERT INTO hospital_cover_checks(id,tenant_id,facility_id,actor_id,purpose,outcome,case_id,case_tenant_id,membership_id)
+       SELECT $2,tenant_id,facility_id,actor_id,purpose,outcome,case_id,case_tenant_id,membership_id
+         FROM hospital_cover_checks WHERE id=$1`,
+      [checkId, bare],
+    );
+    await send(keo, '/hospital/gop', gopBody(bare, { admissionDate: day(-8) }))
+      .expect(409)
+      .expect(({ body }) => assert.equal(body.error.code, 'CHECK_REQUIRED'));
   } finally {
     await flagsOff();
   }

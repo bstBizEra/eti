@@ -96,6 +96,23 @@ export async function recordLookup(db: PoolClient, input: z.infer<typeof coverCh
   return { ...row, tokenHash: token ? tokenHash : null };
 }
 
+/**
+ * Keeps the trip dates a found check showed the desk, so a guarantee request made from that
+ * check can be held to them (migration 046). RLS allows it only for the actor's own recent
+ * FOUND check; the primary key keeps the first copy.
+ */
+export async function recordCheckTrip(
+  db: PoolClient,
+  checkId: string,
+  trip: { startDate: string; endDate: string },
+) {
+  await db.query(
+    `INSERT INTO hospital_cover_check_trips(check_id,tenant_id,start_date,end_date)
+     VALUES($1,current_setting('app.tenant_id',true)::uuid,$2,$3) ON CONFLICT DO NOTHING`,
+    [checkId, trip.startDate, trip.endDate],
+  );
+}
+
 type Verification = {
   traveller: { name: string } | null;
   trip: { startDate: string; endDate: string } | null;
