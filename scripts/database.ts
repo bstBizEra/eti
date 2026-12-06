@@ -7,6 +7,7 @@ import pg from 'pg';
 import { config as dotenv } from 'dotenv';
 import { migrate } from '../server/migrations.js';
 import { seedBorder } from './border-seed.js';
+import { seedGovernment } from './gov-seed.js';
 import { ruleKinds, syntheticRuleDefaults } from '../shared/rules.js';
 
 const command = process.argv[2];
@@ -226,6 +227,15 @@ try {
     }
     // Border officer app (ADR-037): a second checkpoint officer and expected crossings.
     await seedBorder(client);
+    // Government oversight dashboard (ADR-058): officers and synthetic monthly counts.
+    await seedGovernment(
+      client,
+      (
+        JSON.parse(readFileSync('public/reference/lao-places.json', 'utf8')) as {
+          districts: { did: number; pid: number }[];
+        }
+      ).districts,
+    );
     // eTravel operations accounts (roles from migration 014): admin and staff are the only roles
     // that may write the hospital directory (ADR-029). They hold no case access.
     for (const [user, role, display] of [

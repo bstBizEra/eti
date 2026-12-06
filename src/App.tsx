@@ -150,6 +150,10 @@ const OfflineMessage = lazy(() =>
 const HospitalPortal = lazy(() =>
   import('./hospital/HospitalPortal').then((m) => ({ default: m.HospitalPortal })),
 );
+// Government oversight dashboard (ADR-058), behind `gov.dashboard`. Counts only.
+const GovDashboard = lazy(() =>
+  import('./gov/GovDashboard').then((m) => ({ default: m.GovDashboard })),
+);
 // Border officer phone app (ADR-037), behind `portal.border`.
 const BorderApp = lazy(() => import('./border/BorderApp').then((m) => ({ default: m.BorderApp })));
 // Signed-out QR verify page with masked data (ADR-031).
@@ -850,6 +854,27 @@ export function App() {
             key={me.userId + ':' + me.tenantId}
             me={me}
             initial={null}
+            lao={lao}
+            onToggleLanguage={() => setLao(!lao)}
+            onSignOut={() => void logout()}
+          />
+        </Suspense>
+      </LanguageContext.Provider>
+    );
+  // While `gov.dashboard` is off government officers keep the planned placeholder below.
+  if (me.role.startsWith('gov_') && isEnabled(me, 'gov.dashboard'))
+    return (
+      <LanguageContext.Provider value={lao ? 'lo' : 'en'}>
+        <Suspense
+          fallback={
+            <div className="initial-loading" role="status">
+              {t('Loading…')}
+            </div>
+          }
+        >
+          <GovDashboard
+            key={me.userId + ':' + me.tenantId}
+            me={me}
             lao={lao}
             onToggleLanguage={() => setLao(!lao)}
             onSignOut={() => void logout()}

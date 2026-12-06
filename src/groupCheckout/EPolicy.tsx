@@ -3,8 +3,10 @@ import QRCode from 'qrcode';
 import { ArrowLeft, FileDown } from 'lucide-react';
 import type { CaseDetail, Traveller } from '../../shared/contracts';
 import { groupReceipt, type GroupCertificate } from '../../shared/groupCheckout';
-import { products, travelDays } from '../../shared/products';
+import { travelDays } from '../../shared/products';
+import { useCatalog } from '../catalog';
 import type { PublicContacts } from '../../shared/settings';
+import { insurerNames, useInsurers } from '../insurers';
 import { api, date, dateTime, money, type Me } from '../lib';
 import { laoText, loadLao, t } from '../i18n';
 import './epolicy.css';
@@ -48,7 +50,9 @@ export function EPolicy({ me, caseId, index }: { me: Me; caseId: string; index: 
       active = false;
     };
   }, [caseId, me]);
-  const receipt = detail ? groupReceipt(detail) : null;
+  const insurers = useInsurers();
+  const products = useCatalog();
+  const receipt = detail ? groupReceipt(detail, insurerNames(insurers)) : null;
   const certs: GroupCertificate[] =
     receipt?.certificates.filter((c) => index === null || c.index === index) ?? [];
   const cert = index === null ? null : (certs[0] ?? null);
