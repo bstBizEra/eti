@@ -22,7 +22,7 @@ type Row = {
   n: number;
   checkpoint: string;
   direction: 'entry' | 'exit';
-  day: 0 | 1;
+  day: 0 | 1 | 3;
   traveller: number;
   group?: { key: number; label: string; size: number };
   name: string;
@@ -86,6 +86,18 @@ export const borderSeedRows: Row[] = [
     name: 'F*** T***',
     ref: 'BTN1A7Y5',
     coverage: 'PAYMENT_PENDING',
+    permit: 'NOT_APPLICABLE',
+  },
+  // Expected in three days: not on today's list, but a known code (UX test finding 8).
+  {
+    n: 9,
+    checkpoint: '20',
+    direction: 'entry',
+    day: 3,
+    traveller: 9,
+    name: 'G*** T***',
+    ref: 'BTN3L9C4',
+    coverage: 'DEMO_CONFIRMED',
     permit: 'NOT_APPLICABLE',
   },
   // The same traveller-trip as n=1, also declared for Wattay: whichever checkpoint

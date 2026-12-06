@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   AlertTriangle,
   Camera,
+  CalendarClock,
   CheckCircle2,
   CloudUpload,
   Flag,
@@ -19,6 +20,7 @@ import type {
   BorderAction,
   BorderArrival,
   BorderArrivals,
+  BorderOtherDay,
   BorderIssueReason,
   BorderSyncResult,
 } from '../../shared/border';
@@ -91,6 +93,7 @@ type ScanResult = {
   input: string;
   readable: boolean;
   matches: BorderArrival[];
+  otherDays: BorderOtherDay[];
   ms: number;
 };
 type Panel =
@@ -675,6 +678,39 @@ function ScanOutcome({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => ref.current?.focus(), [result]);
+  // A known code for another day is not the same answer as an unknown code (finding 8),
+  // but it is still not confirmable today.
+  if (!result.matches.length && result.otherDays.length)
+    return (
+      <div className="border-result elsewhere" ref={ref} tabIndex={-1} role="alert">
+        <h3>
+          <CalendarClock size={22} aria-hidden="true" /> {t('Not expected today')}
+        </h3>
+        <ul className="border-other-days">
+          {result.otherDays.map((o) => (
+            <li key={`${o.expectedDate}-${o.direction}-${o.checkpointCode}`}>
+              {(o.direction === 'entry'
+                ? o.expectedDate < (today ?? '')
+                  ? t('Was expected to enter on {date}')
+                  : t('Expected to enter on {date}')
+                : o.expectedDate < (today ?? '')
+                  ? t('Was expected to leave on {date}')
+                  : t('Expected to leave on {date}')
+              ).replace('{date}', date(o.expectedDate))}{' '}
+              · <span className="border-ref">{o.qrRef}</span>
+            </li>
+          ))}
+        </ul>
+        <p>
+          {t(
+            'This is a known code for your checkpoint, but not for today or tomorrow. Do not record a crossing from this screen; follow the standard checkpoint procedure.',
+          )}
+        </p>
+        <p className="border-hint">
+          {t('Checked on this phone in {ms} ms').replace('{ms}', String(result.ms))}
+        </p>
+      </div>
+    );
   if (!result.matches.length)
     return (
       <div className="border-result cannot" ref={ref} tabIndex={-1} role="alert">
