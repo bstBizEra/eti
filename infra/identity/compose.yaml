@@ -149,6 +149,7 @@ services:
       - 127.0.0.1:9444:9444
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./branding:/srv/eti-brand:ro
       - ./.local/caddy:/data/caddy
 
   mailpit:

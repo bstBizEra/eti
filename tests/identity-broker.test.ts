@@ -122,13 +122,43 @@ test('ADR-050 blueprint keeps invitation-only enrollment, required TOTP and MFA-
     /target: !KeyOf authentication-flow\n\s+stage: !KeyOf authentication-login/,
   );
   assert.match(entry('eti-require-s256-pkce'), /code_challenge_method"\) == "S256"/);
-  // prompt=login (server/auth.ts) must reach the sign-in flow from a browser that is still signed in.
+  // eTI sign-out (server/auth.ts brokerLogout) ends the broker session, then returns to eTI.
+  assert.match(blueprint, /invalidation_flow: !KeyOf invalidation-flow/);
   assert.match(
     blueprint,
-    /slug: eti-authentication\n(?:(?!\n {2}- model:)[\s\S])*\n\s+authentication: none\n/,
+    /target: !KeyOf invalidation-flow\n\s+stage: !KeyOf invalidation-logout\n\s+order: 10/,
   );
+  assert.match(entry('eti-invalidation-redirect'), /target_static: !Context app_origin/);
   assert.match(blueprint, /client_secret: !Env ETI_OIDC_CLIENT_SECRET/);
   assert.match(blueprint, /grant_types: \[authorization_code\]/);
+});
+
+test('broker pages carry the eTravel Insurance Platform brand and change no sign-in logic', () => {
+  const brand = infra('blueprints/eti-brand.yaml');
+  // Appearance only: one brand entry for the broker host, no flows, stages, policies or secrets.
+  assert.deepEqual(
+    [...brand.matchAll(/^ {2}- model: (\S+)/gm)].map((m) => m[1]),
+    ['authentik_blueprints.metaapplyblueprint', 'authentik_brands.brand'],
+  );
+  assert.doesNotMatch(brand, /!Env|_secret|password:/);
+  assert.match(brand, /domain: localhost:9443\n/);
+  assert.match(brand, /branding_title: eTravel Insurance Platform\n/);
+  // Sign-out from authentik's own pages also ends on the eTravel welcome page.
+  assert.match(
+    brand,
+    /flow_invalidation: !Find \[authentik_flows.flow, \[slug, eti-invalidation\]\]/,
+  );
+  // Every asset the brand names is in the folder Caddy serves at /eti-brand/.
+  assert.match(infra('Caddyfile'), /handle_path \/eti-brand\/\* \{\n\s+root \* \/srv\/eti-brand/);
+  assert.match(infra('compose.yaml'), /- \.\/branding:\/srv\/eti-brand:ro/);
+  const assets = [...brand.matchAll(/(?:%s|\/eti-brand)\/([\w./%()-]+?\.(?:svg|woff2))/g)].map(
+    (m) => m[1].replace('%%(theme)s', 'light'),
+  );
+  assert.ok(assets.length >= 5);
+  for (const file of [...assets, 'logo-dark.svg']) infra(path.join('branding', file));
+  // The logo is the eTI mark only: no ministry seal or insurer logo.
+  for (const theme of ['light', 'dark'])
+    assert.doesNotMatch(infra(`branding/logo-${theme}.svg`), /<image|href=/);
 });
 
 test('ADR-050 proof helpers accept only broker flow links and honour cookie deletion', () => {

@@ -581,7 +581,10 @@ Every image is pinned by tag and multi-architecture index digest. authentik 2025
 - digest pinning and loopback-only ports;
 - that the eTI settings match the blueprint redirect;
 - the blueprint invariants;
+- the brand blueprint and its assets;
 - mail-link and cookie helpers.
+
+**Look of the broker pages.** `infra/identity/blueprints/eti-brand.yaml` gives the broker host (`localhost:9443`) the eTravel Insurance Platform title, logo, favicon and styles from `src/tokens.css`, in light and dark. It changes no flow, stage, policy or secret. Caddy serves the logo, favicon and fonts from `infra/identity/branding/` at `/eti-brand/`; authentik accepts only uploaded files or full URLs for the logo. A small "Powered by authentik" credit stays in the footer. Signing out from authentik's own pages also uses `eti-invalidation`, so it ends on the eTravel welcome page. To apply it to a running broker, run `docker compose -f infra/identity/compose.yaml up -d`; the worker reapplies changed blueprints within a few minutes, and pages may show the old flow title for up to five minutes (authentik's flow cache).
 
 **Policy.**
 
