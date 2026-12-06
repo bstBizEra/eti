@@ -10,6 +10,7 @@ import type {
 } from '../../shared/refunds';
 import { money } from '../lib';
 import { t } from '../i18n';
+import { KIND_TONE } from '../status';
 import './refund.css';
 
 export const reasonLabel = (reason: RefundReasonCode) =>
@@ -49,14 +50,16 @@ const moneyLabel: Record<RefundMoneyStatus, string> = {
   refunded_synthetic: 'Refunded (simulator)',
   failed_synthetic: 'Failed (simulator)',
 };
+// Chip colour by state, as src/status.ts. Withdrawn is the requester's own choice, not a
+// refusal, so it is idle rather than blocked.
 const tone = (value: string) =>
-  ['approved', 'refunded_synthetic', 'submitted'].includes(value)
-    ? 'demo'
-    : ['declined', 'failed_synthetic', 'withdrawn'].includes(value)
-      ? 'danger'
-      : ['pending', 'refund_queued_synthetic', 'partially_approved', 'draft'].includes(value)
-        ? 'pending'
-        : 'neutral';
+  ['approved', 'refunded_synthetic', 'partially_approved'].includes(value)
+    ? KIND_TONE.demo
+    : ['declined', 'failed_synthetic'].includes(value)
+      ? KIND_TONE.blocked
+      : ['submitted', 'pending', 'refund_queued_synthetic'].includes(value)
+        ? KIND_TONE.waiting
+        : KIND_TONE.idle;
 
 /** The visible notice every refund screen carries. */
 export function SyntheticNotice() {

@@ -1281,21 +1281,30 @@ class Api {
           )
         ).rows,
     );
-    const { jurisdictions, flags, unreadNotifications } = await this.db.tx(ctx, async (db) => ({
-      jurisdictions: (
-        await db.query(
-          'SELECT scope,code,label,catalog_version AS "catalogVersion" FROM jurisdiction_assignments WHERE active ORDER BY scope,label',
-        )
-      ).rows,
-      flags: await loadFlags(db, ctx),
-      unreadNotifications: await unreadCount(db),
-    }));
+    const { jurisdictions, flags, unreadNotifications, medicalReviewer } = await this.db.tx(
+      ctx,
+      async (db) => ({
+        jurisdictions: (
+          await db.query(
+            'SELECT scope,code,label,catalog_version AS "catalogVersion" FROM jurisdiction_assignments WHERE active ORDER BY scope,label',
+          )
+        ).rows,
+        flags: await loadFlags(db, ctx),
+        unreadNotifications: await unreadCount(db),
+        // UI hint only (which insurer screen opens first); RLS still decides every claim row.
+        medicalReviewer:
+          ctx.role === 'insurer' &&
+          (await db.query('SELECT actor_is_medical_reviewer($1) AS ok', [ctx.tenantId])).rows[0]
+            ?.ok === true,
+      }),
+    );
     return {
       ...ctx,
       memberships,
       jurisdictions,
       flags,
       unreadNotifications,
+      medicalReviewer,
       mode: this.db.config.production ? 'live' : 'demonstration',
     };
   }
