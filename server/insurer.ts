@@ -6,7 +6,10 @@ import {
   travellerSchema,
   type Context,
   type InsurerDecision,
+  type InsurerAgeBands,
   type InsurerDecisionOutcome,
+  type InsurerTeletourState,
+  type InsurerTripFacts,
   type InsurerNetwork,
   type InsurerWorkItem,
   type InsurerWorkspace,
@@ -92,6 +95,36 @@ export async function workspace(
       [ctx.tenantId, taskIds],
     )
   ).rows;
+  const trips = new Map<string, InsurerTripFacts>(
+    (
+      await db.query(
+        `SELECT task_id,to_char(start_date,'YYYY-MM-DD') AS start_date,
+                to_char(end_date,'YYYY-MM-DD') AS end_date,destination,age_bands
+           FROM insurer_task_trips WHERE task_id=ANY($1::uuid[])`,
+        [taskIds],
+      )
+    ).rows.map((row) => [
+      String(row.task_id),
+      {
+        startDate: String(row.start_date),
+        endDate: String(row.end_date),
+        destination: String(row.destination),
+        ageBands: row.age_bands as InsurerAgeBands,
+      },
+    ]),
+  );
+  const tours = new Map<string, InsurerWorkItem['teletour']>(
+    (await db.query('SELECT * FROM insurer_task_teletour($1::uuid[])', [taskIds])).rows.map(
+      (row) => [
+        String(row.task_id),
+        {
+          state: row.state as InsurerTeletourState,
+          version: row.tour_version === null ? null : Number(row.tour_version),
+          approvedAt: row.approved_at ? new Date(row.approved_at).toISOString() : null,
+        },
+      ],
+    ),
+  );
   const items: InsurerWorkItem[] = rows.map((row) => {
     const taskId = String(row.task_id),
       setVersion = Number(row.set_version);
@@ -99,6 +132,22 @@ export async function workspace(
       .filter((d) => String(d.task_id) === taskId && Number(d.set_version) === setVersion)
       .map(decisionView);
     const final = history.find((d) => d.outcome !== 'REFERRED_DEMO');
+    const receivedAt = new Date(row.received_at as string).toISOString();
+    const teletour = tours.get(taskId) ?? {
+      state: 'NOT_SUBMITTED',
+      version: null,
+      approvedAt: null,
+    };
+    // A bind is decidable once TeleTour approved the trip: the clock starts at the later of
+    // arrival and approval. An endorsement follows an accepted bind, so it starts on arrival.
+    const clockStartsAt =
+      setVersion !== 1
+        ? receivedAt
+        : teletour.approvedAt
+          ? teletour.approvedAt > receivedAt
+            ? teletour.approvedAt
+            : receivedAt
+          : null;
     return {
       id: String(row.item_id),
       taskId,
@@ -112,7 +161,10 @@ export async function workspace(
       currency: String(row.currency),
       setVersion,
       insuredHash: String(row.insured_hash),
-      receivedAt: new Date(row.received_at as string).toISOString(),
+      receivedAt,
+      clockStartsAt,
+      trip: trips.get(taskId) ?? null,
+      teletour,
       current: setVersion === (latest.get(taskId) ?? 1),
       decision: final ?? history.at(-1) ?? null,
       history,

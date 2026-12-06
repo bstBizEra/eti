@@ -5,6 +5,7 @@ import { randomUUID, randomBytes, createHmac, timingSafeEqual } from 'node:crypt
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import {
+  ageBandsOn,
   applicationSchema,
   personalProfileSchema,
   companyProfileSchema,
@@ -1852,6 +1853,19 @@ export class Platform {
             this.payload(current).travellers.length,
             p.amount_minor,
             p.currency,
+          ],
+        );
+        // Trip facts the insurer needs to decide (migration 047): dates, destination and
+        // counts by age band only, never names, birth dates or document numbers.
+        const payload = this.payload(current);
+        await db.query(
+          'INSERT INTO insurer_task_trips(task_id,start_date,end_date,destination,age_bands) VALUES($1,$2,$3,$4,$5)',
+          [
+            taskId,
+            payload.startDate,
+            payload.endDate,
+            payload.destination.trim().slice(0, 120),
+            JSON.stringify(ageBandsOn(payload.travellers, payload.startDate)),
           ],
         );
         await db.query(
