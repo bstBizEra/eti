@@ -697,3 +697,99 @@ test('the insurer’s workspace answer drives the agency case; the agency cannot
   // Still a demonstration: no other agency reads the insurer's answer.
   await call(otherAgency, 'get', `/cases/${insurance.id}`).expect(404);
 });
+
+test('issue after payment: delegated demo bind at payment, groups at TeleTour approval', async () => {
+  // `bind.delegated` (migration 057) for the other agency and the traveller tenant only; the
+  // insurer workspace is on for the other agency too, so the old gate would otherwise wait.
+  const own: string[] = [];
+  for (const [key, tenant] of [
+    ['bind.delegated', ids.otherAgency],
+    ['bind.delegated', ids.traveller],
+    ['insurer.workspace', ids.otherAgency],
+  ])
+    own.push(
+      (
+        await db.pool.query(
+          'INSERT INTO feature_flag_rules(id,flag_key,tenant_id,enabled) VALUES($1,$2,$3,true) ON CONFLICT (flag_key,tenant_id,role) DO UPDATE SET enabled=true RETURNING id',
+          [randomUUID(), key, tenant],
+        )
+      ).rows[0].id,
+    );
+  try {
+    // An individual trip: issued as soon as the payment succeeds.
+    const solo = (
+      await call(customer, 'post', '/cases', {
+        ...groupDraft([traveller(31)]),
+        kind: 'individual',
+        itinerary: [],
+        companyLicence: undefined,
+        guideLicence: undefined,
+      }).expect(201)
+    ).body as CaseDetail;
+    await submitInsurance(customer, solo);
+    await pay(customer, solo.id);
+    const soloDone = await detail(customer, solo.id);
+    assert.deepEqual(soloDone.bind, { status: 'SIMULATED_CONFIRMED', authority: 'delegated_demo' });
+    assert.ok(soloDone.verification.length > 0, 'traveller QR issued with the ePolicy');
+
+    // A group paid before its TeleTour approval waits; the last approval issues it.
+    const created = (await call(otherAgency, 'post', '/cases', groupDraft()).expect(201))
+      .body as CaseDetail;
+    const toured = (
+      await call(otherAgency, 'post', `/cases/${created.id}/teletour`, {
+        expectedVersion: 0,
+        idempotencyKey: randomUUID(),
+        attested: true,
+        payload: tourPayload(created),
+      }).expect(201)
+    ).body as CaseDetail;
+    const insurance = await submitInsurance(otherAgency, toured);
+    const quote = await pay(otherAgency, insurance.id);
+    const waiting = await detail(otherAgency, insurance.id);
+    assert.equal(waiting.bind, null);
+    assert.equal(
+      waiting.insurerTask?.insurerDecides,
+      false,
+      'the agency never waits for the insurer',
+    );
+    const decision = {
+      snapshotHash: toured.tour!.snapshotHash,
+      outcome: 'DEMO_APPROVED',
+      reason: 'Synthetic reviewed permit',
+    };
+    await call(tourism, 'post', `/reviews/${toured.tour!.snapshotId}/decisions`, decision).expect(
+      201,
+    );
+    assert.equal((await detail(otherAgency, insurance.id)).bind, null, 'one stage is not enough');
+    await call(security, 'post', `/reviews/${toured.tour!.snapshotId}/decisions`, decision).expect(
+      201,
+    );
+    const issued = await detail(otherAgency, insurance.id);
+    assert.deepEqual(issued.bind, { status: 'SIMULATED_CONFIRMED', authority: 'delegated_demo' });
+    assert.ok(issued.verification.length >= 2);
+    // A repeated bind request returns the issued one; nothing is recorded twice.
+    await call(otherAgency, 'post', `/cases/${insurance.id}/simulate-bind`, {
+      quoteId: quote.id,
+      idempotencyKey: randomUUID(),
+      outcome: 'decline',
+    }).expect(201);
+    assert.equal(
+      (
+        await db.pool.query('SELECT count(*)::int AS n FROM bind_attempts WHERE case_id=$1', [
+          insurance.id,
+        ])
+      ).rows[0].n,
+      1,
+    );
+    // The scope function answers only a reviewer holding a grant on the approved version.
+    await db.tx({ userId: ids.otherSubmitter, tenantId: ids.otherAgency }, async (c) =>
+      assert.equal(
+        (await c.query('SELECT * FROM delegated_bind_scope($1)', [toured.tour!.snapshotId]))
+          .rowCount,
+        0,
+      ),
+    );
+  } finally {
+    await db.pool.query('DELETE FROM feature_flag_rules WHERE id=ANY($1::uuid[])', [own]);
+  }
+});

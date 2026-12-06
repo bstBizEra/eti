@@ -100,7 +100,14 @@ test('release manifest: rings 0-5 as planned, every gate open, flags exist in th
       [
         4,
         'tenant',
-        ['refund.cancel', 'claims', 'finance.console', 'support.desk', 'group.checkout'],
+        [
+          'refund.cancel',
+          'claims',
+          'finance.console',
+          'support.desk',
+          'group.checkout',
+          'bind.delegated',
+        ],
       ],
       [5, 'tenant', ['gop', 'sos.desk', 'sos.live_alert']],
     ],
@@ -118,7 +125,8 @@ test('release manifest: rings 0-5 as planned, every gate open, flags exist in th
   // Version 2 gates (version 3 adds the staging waiver): hosting and staff sign-in before anything, Lao wording and SMS before the pilot.
   // Version 4 (ADR-054): the five traveller social sign-in flags join ring 2 with flag-scoped gates.
   // Version 5 (ADR-056): group tour insurance checkout joins ring 4 (money).
-  assert.equal(manifest.version, 5);
+  // Version 6 (ADR-034 amendment): issue after payment (bind.delegated) joins ring 4.
+  assert.equal(manifest.version, 6);
   const gateIds = (ring: number) => manifest.rings[ring].gates.map((g) => g.id);
   for (const id of ['hosting-contract', 'identity-broker']) assert.ok(gateIds(0).includes(id), id);
   for (const id of ['lao-wording', 'sms-gateway']) assert.ok(gateIds(2).includes(id), id);

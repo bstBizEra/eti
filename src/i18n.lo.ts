@@ -2756,4 +2756,11 @@ export const LO: Record<string, string> = {
   'Developed by': 'ພັດທະນາໂດຍ',
   'No signature or stamp: demonstration': 'ບໍ່ມີລາຍເຊັນ ຫຼື ກາປະທັບ: ສາທິດ',
   'Group policy schedule (PDF)': 'ເງື່ອນໄຂສັນຍາຂອງກຸ່ມ (PDF)',
+  // Issue after payment (ADR-034 amendment). DRAFT Lao, native review PENDING.
+  'ePolicy issued after payment (demo)': 'ອອກ ePolicy ຫຼັງການຊຳລະແລ້ວ (ສາທິດ)',
+  'Issued right after the successful payment under delegated insurer authority. The insurer reviews it afterwards. Demonstration only: no insurance coverage until a signed delegation agreement exists.':
+    'ອອກທັນທີຫຼັງການຊຳລະສຳເລັດ ພາຍໃຕ້ອຳນາດທີ່ບໍລິສັດປະກັນໄພມອບໝາຍ. ບໍລິສັດປະກັນໄພກວດສອບພາຍຫຼັງ. ສາທິດເທົ່ານັ້ນ: ບໍ່ມີຄວາມຄຸ້ມຄອງຈົນກວ່າຈະມີສັນຍາມອບອຳນາດທີ່ລົງນາມແລ້ວ.',
+  'The insurer declined after issue': 'ບໍລິສັດປະກັນໄພປະຕິເສດຫຼັງຈາກອອກແລ້ວ',
+  'This is an exception: cancel the trip insurance and assess a refund. The ePolicy stays on record until then.':
+    'ນີ້ແມ່ນກໍລະນີພິເສດ: ຍົກເລີກປະກັນໄພການເດີນທາງ ແລະ ປະເມີນການຄືນເງິນ. ePolicy ຍັງຢູ່ໃນບັນທຶກຈົນກວ່າຈະດຳເນີນການ.',
 };
