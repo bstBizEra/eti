@@ -28,6 +28,7 @@ import {
   type DraftDocument,
 } from './claimDrafts';
 import { StateMessage } from './StateMessage';
+import { Timeline } from '../ui/progress';
 import '../claims.css';
 
 // Traveller claims (ADR-041), a lazy chunk inside the traveller app. Routes: #claims (list),
@@ -96,6 +97,10 @@ const tone = (status: string) =>
       : ['needs_info', 'partially_approved'].includes(status)
         ? 'warning'
         : 'neutral';
+const timelineTone = (status: string) => {
+  const value = tone(status);
+  return value === 'warning' ? 'info' : value;
+};
 
 /** The three separate tracks: request, insurer decision and (synthetic) money. */
 export function ClaimTracks({ claim }: { claim: ClaimSummary }) {
@@ -773,14 +778,14 @@ function ClaimView({ me, id }: { me: Me; id: string }) {
       )}
       <section aria-labelledby="claim-timeline">
         <h2 id="claim-timeline">{t('Timeline')}</h2>
-        <ol className="claim-timeline">
-          {claim.events.map((e, i) => (
-            <li key={i} className={`track-${e.track}`}>
-              <span>{eventLabel(e.track, e.status)}</span>
-              <time dateTime={e.createdAt}>{dateTime(e.createdAt)}</time>
-            </li>
-          ))}
-        </ol>
+        <Timeline
+          entries={claim.events.map((e, i) => ({
+            key: String(i),
+            title: eventLabel(e.track, e.status),
+            time: e.createdAt,
+            tone: timelineTone(e.status),
+          }))}
+        />
       </section>
       <section aria-labelledby="claim-documents">
         <h2 id="claim-documents">{t('Documents')}</h2>

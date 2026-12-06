@@ -5,6 +5,7 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { t } from '../i18n';
+import { CountUp } from './progress';
 
 /**
  * A KPI value with its change and the time its source was last refreshed. With
@@ -43,7 +44,9 @@ export function KpiTile({
     return (
       <section className="kpi-tile with-footer" aria-label={label}>
         <span className="kpi-label">{label}</span>
-        <strong className="kpi-value">{value}</strong>
+        <strong className="kpi-value">
+          <CountUp value={value} />
+        </strong>
         {source}
         <footer className="kpi-footer">
           <span>{comparison}</span>
@@ -54,7 +57,9 @@ export function KpiTile({
   return (
     <section className="kpi-tile" aria-label={label}>
       <span className="kpi-label">{label}</span>
-      <strong className="kpi-value">{value}</strong>
+      <strong className="kpi-value">
+        <CountUp value={value} />
+      </strong>
       {changeMark}
       {source}
     </section>

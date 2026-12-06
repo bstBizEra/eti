@@ -15,7 +15,10 @@ import { useEmergencyNumbers } from '../catalog';
 import { date, destinationLabel } from '../lib';
 import { Badge, Brand, useLanguage, QrReference } from '../components';
 import { t } from '../i18n';
+import { PullToRefresh } from './PullToRefresh';
 import type { WalletSnapshot } from './walletSnapshot';
+import { localDate } from './tripPhase';
+import { TripDayRing } from '../ui/progress';
 import './traveller.css';
 
 const savedTime = (iso: string) => {
@@ -39,17 +42,19 @@ export function TravellerWallet({
   snapshot,
   offline,
   focusCaseId,
+  onRefresh,
 }: {
   snapshot: WalletSnapshot | null;
   offline: boolean;
   focusCaseId?: string;
+  /** Online only: reload the wallet and its offline copy (pull-to-refresh, ADR-069). */
+  onRefresh?: () => void;
 }) {
   useEffect(() => {
     if (focusCaseId) document.getElementById('wallet-' + focusCaseId)?.scrollIntoView();
   }, [focusCaseId, snapshot]);
-  return (
-    <div className="traveller-wallet">
-      <h1>{t('My policies')}</h1>
+  const body = (
+    <>
       {offline && (
         <p className="wallet-offline" role="status">
           <WifiOff size={18} aria-hidden="true" />
@@ -74,6 +79,21 @@ export function TravellerWallet({
         </div>
       )}
       <EmergencyNumbers />
+    </>
+  );
+  const heading = <h1>{t('My policies')}</h1>;
+  return (
+    <div className="traveller-wallet">
+      {onRefresh && !offline ? (
+        <PullToRefresh onRefresh={onRefresh} heading={heading}>
+          {body}
+        </PullToRefresh>
+      ) : (
+        <>
+          {heading}
+          {body}
+        </>
+      )}
     </div>
   );
 }
@@ -97,6 +117,11 @@ function WalletCardView({ card }: { card: WalletCard }) {
           <CalendarDays size={16} aria-hidden="true" /> {date(card.startDate)} –{' '}
           {date(card.endDate)}
         </p>
+        <TripDayRing
+          startDate={card.startDate}
+          endDate={card.endDate}
+          today={localDate(new Date())}
+        />
         <p className="wallet-meta">
           <ShieldCheck size={16} aria-hidden="true" />{' '}
           {card.packageName ?? t('Package not recorded')}

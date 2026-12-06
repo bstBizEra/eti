@@ -21,6 +21,7 @@ import { BottomTabBar } from '../ui/kit';
 import { ApplicationList } from '../Overview';
 import { t } from '../i18n';
 import { focusTrip, localDate, tabForRoute, type FocusTrip } from './tripPhase';
+import { PullToRefresh } from './PullToRefresh';
 import { StateMessage } from './StateMessage';
 import './traveller.css';
 
@@ -223,24 +224,42 @@ export function TravellerHome({
 }
 
 /** Every trip, newest first, with one way to start another. */
-export function TravellerTrips({ cases }: { cases: CaseSummary[] }) {
+export function TravellerTrips({
+  cases,
+  onRefresh,
+}: {
+  cases: CaseSummary[];
+  onRefresh?: () => void;
+}) {
+  const heading = (
+    <div className="traveller-heading">
+      <h1>{t('Trips')}</h1>
+      <a className="button primary" href="#new">
+        <Plus size={18} aria-hidden="true" /> {t('Insure a trip')}
+      </a>
+    </div>
+  );
+  const list = cases.length ? (
+    <ApplicationList cases={cases} filtered={false} />
+  ) : (
+    <StateMessage
+      icon={<Luggage size={28} />}
+      title={t('No trips yet')}
+      body={<p>{t('No trips yet. Insure a trip to see it here.')}</p>}
+      action={{ label: t('Insure a trip'), href: '#new' }}
+    />
+  );
   return (
     <div className="traveller-trips">
-      <div className="traveller-heading">
-        <h1>{t('Trips')}</h1>
-        <a className="button primary" href="#new">
-          <Plus size={18} aria-hidden="true" /> {t('Insure a trip')}
-        </a>
-      </div>
-      {cases.length ? (
-        <ApplicationList cases={cases} filtered={false} />
+      {onRefresh ? (
+        <PullToRefresh onRefresh={onRefresh} heading={heading}>
+          {list}
+        </PullToRefresh>
       ) : (
-        <StateMessage
-          icon={<Luggage size={28} />}
-          title={t('No trips yet')}
-          body={<p>{t('No trips yet. Insure a trip to see it here.')}</p>}
-          action={{ label: t('Insure a trip'), href: '#new' }}
-        />
+        <>
+          {heading}
+          {list}
+        </>
       )}
     </div>
   );

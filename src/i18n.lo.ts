@@ -2911,6 +2911,8 @@ export const LO: Record<string, string> = {
   'Previous page': 'ໜ້າກ່ອນ',
   'Next page': 'ໜ້າຕໍ່ໄປ',
   'Page {n} of {total}': 'ໜ້າ {n} ຈາກ {total}',
+  Latest: 'ຫຼ້າສຸດ',
+  'Day {n} of {total}': 'ມື້ທີ {n} ຈາກ {total}',
   // Admin Settings step 2 (ADR-061). DRAFT Lao, pending native review.
   'Social sign-in providers': 'ຜູ້ໃຫ້ບໍລິການເຂົ້າສູ່ລະບົບຜ່ານສັງຄົມອອນລາຍ',
   'OAuth client registrations for traveller sign-in. Secrets are stored encrypted and can never be shown again. The release flag for each provider still decides whether travellers see it.':
@@ -3087,4 +3089,10 @@ export const LO: Record<string, string> = {
   'Step {n} of {total}: {name}': 'ຂັ້ນຕອນ {n} ຈາກ {total}: {name}',
   Dismiss: 'ປິດ',
   'Travellers saved.': 'ບັນທຶກລາຍຊື່ຜູ້ເດີນທາງແລ້ວ.',
+  // Pull-to-refresh (ADR-069), draft pending Lao review.
+  Refresh: 'ໂຫຼດຄືນ',
+  'Refreshing…': 'ກຳລັງໂຫຼດຄືນ…',
+  'Pull to refresh': 'ດຶງລົງເພື່ອໂຫຼດຄືນ',
+  'Release to refresh': 'ປ່ອຍເພື່ອໂຫຼດຄືນ',
+  'Updated {time}': 'ອັບເດດ {time}',
 };

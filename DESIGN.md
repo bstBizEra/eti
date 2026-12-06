@@ -336,6 +336,10 @@ ADR-066. `src/ui/a11y.tsx` and `src/ui/a11y.css`. They follow the patterns of As
 - **announce() / useAnnounce()**: one polite live region (`[data-announcer]`), created on first use, so no shell change is needed. `useAnnounce(stepAnnouncement(steps, step), step)` says "Step 3 of 5: Cover & price" when the step changes, but not on first load.
 - **showToast()**: a short confirmation above the content and the phone tab bar. It closes after 6 s, stays while hovered or focused, and has a 44px **Dismiss** button. It is announced politely and slides in only when motion is allowed. Use it only for news that is visible elsewhere or needs no action (WCAG 2.2.1), never for errors or decisions.
 
+## Pull-to-refresh
+
+ADR-069. `src/traveller/PullToRefresh.tsx`, styles in `traveller.css`. It follows bencho's "Pull to refresh" block (MIT), rebuilt here. On the traveller **Trips** and **My policies** screens (online only), dragging down from the top of the page fills a ring of six dots. Releasing past 64px of weighted pull reloads the list through the app's revision. A visible line under the heading always shows **Updated HH:MM** (a status line) and a **Refresh** button, so the gesture is never the only way. While mounted, the page sets `overscroll-behavior-y: contain` so the browser's own pull-to-reload does not fire. The snap-back and spinner move only when motion is allowed. Offline, the wallet shows its saved copy with no refresh control.
+
 ## Dashboard kit
 
 ADR-064. Patterns adapted from Board UI (MIT, `THIRD_PARTY_NOTICES.md`) and rebuilt on the tokens above in plain CSS. No Tailwind, chart, animation or widget library. Screens import `src/ui/dashboard` (it brings `src/ui/dashboard.css`), so the kit loads with that screen's lazy chunk.
@@ -355,6 +359,14 @@ ADR-067. `src/ui/motion.css`, loaded with the base stylesheet. These are short, 
 - **Error state, field errors** (`.field-error`) and **form alerts** (`.error-copy[role=alert]`): one 280ms shake when they appear.
 - **Phone tab bar**: a 3px brand bar marks the current destination for everyone, so the mark is not colour alone. It grows in when motion is allowed.
 - **`.motion-pop`**: opt-in pop for a value that just changed.
+
+## Progress kit
+
+ADR-068. `src/ui/progress.tsx` and `src/ui/progress.css`, loaded with the base stylesheet. The ideas come from Aceternity's timeline (idea only, because its licence is custom) and Magic UI's circular progress bar and number ticker (MIT). The code is our own and uses tokens only. Each piece states its final value in words, so meaning never depends on motion or colour. Motion follows the feedback motion rules above. `tests/progress.test.ts` holds these rules.
+
+- **`Timeline`**: events oldest first on one line, with a marker each. The newest marker is filled, and screen readers hear "(Latest)". The marker colour follows the event's tone, and the title always says what happened. With motion allowed, entries rise in once (movement only, no fade, so text keeps its contrast), staggered by at most 240ms. Used on the traveller's and the insurer's claim timelines.
+- **`ProgressRing`**: a ring that fills to a value. It is a `progressbar` named by the visible words next to it, and the number in the middle is decoration. **`TripDayRing`** shows "Day 3 of 10" on a wallet card while the trip is under way, and nothing before or after the trip.
+- **`CountUp`**: a KPI figure counts up once from zero in 600ms when a tile first appears. Only plain whole numbers count up. Readers who ask for less motion see the final figure straight away. `KpiTile` uses it for every value.
 
 ## Do's and Don'ts
 
