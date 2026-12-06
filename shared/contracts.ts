@@ -303,6 +303,16 @@ export type InsurerDecision = {
   decidedAt: string;
   synthetic: true;
 };
+export type InsurerTeletourState =
+  'NOT_SUBMITTED' | 'IN_REVIEW' | 'RETURNED' | 'REJECTED' | 'APPROVED';
+/** Traveller counts by age on the trip start date; no names or birth dates. */
+export type InsurerAgeBands = { under18: number; adult: number; over64: number; unknown: number };
+export type InsurerTripFacts = {
+  startDate: string;
+  endDate: string;
+  destination: string;
+  ageBands: InsurerAgeBands;
+};
 export type InsurerWorkItem = {
   /** The task id for a bind, the endorsement id for an endorsement. */
   id: string;
@@ -318,8 +328,17 @@ export type InsurerWorkItem = {
   currency: string;
   setVersion: number;
   insuredHash: string;
-  /** When this version reached the insurer (the SLA clock starts here). */
+  /** When this version reached the insurer. */
   receivedAt: string;
+  /**
+   * When the response clock starts: for a bind, once TeleTour has approved the trip (the
+   * insurer confirms after that approval), else null; for an endorsement, receivedAt.
+   */
+  clockStartsAt: string | null;
+  /** Trip facts copied when the task was queued; null for tasks queued before migration 047. */
+  trip: InsurerTripFacts | null;
+  /** TeleTour review state of the case's latest TeleTour version (counts and words only). */
+  teletour: { state: InsurerTeletourState; version: number | null; approvedAt: string | null };
   /** False once a newer version of the same task exists: it can no longer be decided. */
   current: boolean;
   /** Final decision, else the latest referral, else null. */
@@ -445,6 +464,18 @@ export function ageOn(birthDate: string, today: string): number | null {
     [ny, nm, nd] = n.slice(1).map(Number);
   const age = ny - by - (nm < bm || (nm === bm && nd < bd) ? 1 : 0);
   return age >= 0 ? age : null;
+}
+/** Counts of travellers by age on `day` (the trip start): no names or birth dates leave. */
+export function ageBandsOn(travellers: { birthDate: string }[], day: string): InsurerAgeBands {
+  const bands: InsurerAgeBands = { under18: 0, adult: 0, over64: 0, unknown: 0 };
+  for (const { birthDate } of travellers) {
+    const age = ageOn(birthDate, day);
+    if (age === null) bands.unknown += 1;
+    else if (age < 18) bands.under18 += 1;
+    else if (age > 64) bands.over64 += 1;
+    else bands.adult += 1;
+  }
+  return bands;
 }
 export const personDetailsSchema = z
   .object({

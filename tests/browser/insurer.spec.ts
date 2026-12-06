@@ -96,7 +96,9 @@ test('work queue: SLA, filters, split view, checked bind and endorsement decisio
       await expect(page.getByText(/Synthetic response target: 4 h/)).toBeVisible();
       const row = page.getByRole('button', { name: new RegExp(group.reference) });
       await expect(row).toBeVisible();
-      await expect(row).toContainText('Awaiting decision');
+      // No TeleTour approval yet: the response clock has not started (UX test finding 4).
+      await expect(row).toContainText('Waiting for TeleTour');
+      await expect(row).toContainText('Starts when TeleTour approves the trip');
       await expect(page.locator('#main-content')).not.toContainText('Specimen Insurer Traveller');
 
       // Split view: the detail opens beside the list (desktop) or below it (phone).
@@ -104,6 +106,12 @@ test('work queue: SLA, filters, split view, checked bind and endorsement decisio
       const detail = page.getByRole('region', { name: 'Case detail' });
       await expect(detail.getByRole('heading', { name: group.reference })).toBeFocused();
       await expect(detail.getByText('Demonstration only.', { exact: false })).toBeVisible();
+      // Trip facts the underwriter needs, without names or birth dates.
+      const facts = detail.locator('.insurer-facts').first();
+      await expect(facts).toContainText('Trip dates');
+      await expect(facts).toContainText('Destination');
+      await expect(facts).toContainText(/1 18 to 64/);
+      await expect(facts).toContainText('Not submitted yet');
       const listBox = await page.getByRole('region', { name: 'Cases' }).boundingBox();
       const detailBox = await detail.boundingBox();
       if (info.project.name === 'desktop') expect(detailBox!.x).toBeGreaterThan(listBox!.x + 200);
@@ -188,10 +196,10 @@ test('work queue: SLA, filters, split view, checked bind and endorsement decisio
         const response = await route.fetch();
         const body = await response.json();
         body.slaMinutes = 1;
-        body.items = body.items.map((item: { receivedAt: string; history: unknown[] }) =>
-          item.history.length
-            ? item
-            : { ...item, receivedAt: new Date(Date.now() - 3 * 3600_000).toISOString() },
+        // The clock starts once TeleTour approved the trip; pretend that was 3 hours ago.
+        const ago = new Date(Date.now() - 3 * 3600_000).toISOString();
+        body.items = body.items.map((item: { history: unknown[] }) =>
+          item.history.length ? item : { ...item, receivedAt: ago, clockStartsAt: ago },
         );
         await route.fulfill({ response, json: body });
       });
