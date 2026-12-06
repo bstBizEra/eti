@@ -62,19 +62,20 @@ test('a tour operator insures a group: roster, price, mock payment and certifica
 
     // One row typed, three pasted from a spreadsheet (one with a bad date is reported).
     await page.getByLabel('Full name 1').fill('Specimen Group Browser One');
+    await page.getByLabel('Gender 1').selectOption('F');
     await page.getByLabel('Date of birth 1').fill('1988-04-12');
     await page.getByLabel('Travel document number 1').fill('TEST-GCB-001');
     await page.getByRole('button', { name: 'Paste from a spreadsheet' }).click();
     await page
       .getByLabel('Rows to add')
       .fill(
-        'Specimen Group Browser Two\tTH\t1990-02-03\tTEST-GCB-002\nSpecimen Group Browser Three,VN,1979-11-30,TEST-GCB-003\nSpecimen Bad Date,LA,1990-13-01,TEST-GCB-X',
+        'Specimen Group Browser Two\tTH\t1990-02-03\tTEST-GCB-002\tM\nSpecimen Group Browser Three,VN,1979-11-30,TEST-GCB-003,female\nSpecimen Bad Date,LA,1990-13-01,TEST-GCB-X,M',
       );
     await page.getByRole('button', { name: 'Add pasted rows' }).click();
     await expect(page.getByRole('alert').filter({ hasText: 'Line 3' })).toBeVisible();
     await page
       .getByLabel('Rows to add')
-      .fill('Specimen Group Browser Four,LA,2001-06-15,TEST-GCB-004');
+      .fill('Specimen Group Browser Four,LA,2001-06-15,TEST-GCB-004,X');
     await page.getByRole('button', { name: 'Add pasted rows' }).click();
     await expect(page.getByText('4 travellers', { exact: true })).toBeVisible();
     expect(await axe(page)).toEqual([]);
@@ -133,6 +134,7 @@ test('a tour operator insures a group: roster, price, mock payment and certifica
       'DEMONSTRATION · NOT VALID COVER',
     );
     await expect(sheet).not.toContainText('TEST-GCB-002');
+    await expect(sheet.locator('.ep-insured tbody td').nth(2)).toHaveText('ຊາຍ / M');
     // Bilingual policy schedule layout (20260325 template), Lao loaded even in English.
     await expect(
       sheet.getByRole('heading', { name: /ລາຍຊື່ຜູ້ຖືກປະກັນ.*Insured List/ }),
@@ -191,6 +193,7 @@ test('a preparer builds the group but cannot pay', async ({ page }) => {
     await chooseDestination(page);
     await page.getByRole('button', { name: 'Continue to travellers' }).click();
     await page.getByLabel('Full name 1').fill('Specimen Preparer Traveller');
+    await page.getByLabel('Gender 1').selectOption('M');
     await page.getByLabel('Date of birth 1').fill('1992-03-04');
     await page.getByLabel('Travel document number 1').fill('TEST-GCP-001');
     await page.getByRole('button', { name: 'Save roster and continue' }).click();
