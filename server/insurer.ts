@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
-import { insurers } from '../shared/products.js';
 import {
   insurerDecisionInput,
   travellerSchema,
@@ -14,7 +13,7 @@ import {
 } from '../shared/contracts.js';
 import { fail } from './auth.js';
 import { contentHash, encrypt, insuredHash } from './domain.js';
-import { demoInsurerTenants } from './platform.js';
+import { brandOfTenant, insurerDirectory, insurerName } from './insurerDirectory.js';
 import { provinceDistrict } from './references.js';
 
 // Insurer workspace (ADR-034, migration 028). Every decision here is a SYNTHETIC
@@ -35,10 +34,10 @@ export function assertInsurer(ctx: Context) {
   if (ctx.role !== 'insurer') fail(403, 'ROLE_DENIED', 'Your role cannot perform this action.');
 }
 
-/** The placeholder brand (A–E) served by the actor's insurer tenant, never client input. */
-function brandOf(ctx: Context) {
-  const id = Object.entries(demoInsurerTenants).find(([, tenant]) => tenant === ctx.tenantId)?.[0];
-  if (!id) fail(403, 'ROLE_DENIED', 'This workspace is not a demonstration insurer.');
+/** The brand served by the actor's insurer tenant (insurer directory), never client input. */
+async function brandOf(db: PoolClient, ctx: Context) {
+  const id = brandOfTenant(await insurerDirectory(db), ctx.tenantId);
+  if (!id) fail(403, 'ROLE_DENIED', 'This workspace serves no insurer brand.');
   return id!;
 }
 
@@ -353,7 +352,7 @@ export async function proposeEndorsement(
 /** Active directory hospitals and clinics, each marked when it is in this insurer's network. */
 export async function network(db: PoolClient, ctx: Context): Promise<InsurerNetwork> {
   assertInsurer(ctx);
-  const insurerId = brandOf(ctx);
+  const insurerId = await brandOf(db, ctx);
   const rows = (
     await db.query(
       `SELECT f.id,f.name_en,f.name_lo,f.kind,f.province_id,f.district_id,
@@ -383,7 +382,7 @@ export async function network(db: PoolClient, ctx: Context): Promise<InsurerNetw
 
 export async function setNetwork(db: PoolClient, ctx: Context, facilityId: string, input: unknown) {
   assertInsurer(ctx);
-  const insurerId = brandOf(ctx);
+  const insurerId = await brandOf(db, ctx);
   uuid.parse(facilityId);
   const body = z.object({ inNetwork: z.boolean() }).strict().parse(input);
   const facility = (
@@ -420,8 +419,9 @@ export async function demoNetworksFor(db: PoolClient, facilityIds: string[]) {
       [facilityIds],
     )
   ).rows;
+  const directory = await insurerDirectory(db);
   for (const row of rows) {
-    const name = insurers.find((i) => i.id === row.insurer_id)?.name ?? String(row.insurer_id);
+    const name = insurerName(directory, String(row.insurer_id));
     const id = String(row.facility_id);
     result.set(id, [...(result.get(id) ?? []), name]);
   }

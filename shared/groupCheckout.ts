@@ -95,7 +95,11 @@ export type GroupReceipt = {
  * The receipt for the current version of a paid group case, or null while unpaid. Read
  * from the case detail, so the page and the server never keep a second copy of it.
  */
-export function groupReceipt(d: CaseDetail): GroupReceipt | null {
+/** `names` maps brand ids to the insurer directory names (ADR-062); placeholders otherwise. */
+export function groupReceipt(
+  d: CaseDetail,
+  names: Record<string, string> = {},
+): GroupReceipt | null {
   const payment = d.payments.find((p) => p.status === 'SIMULATED_SUCCEEDED');
   if (d.kind !== 'group' || !payment) return null;
   const quote = d.quotes.find((q) => q.id === payment.quoteId);
@@ -123,7 +127,10 @@ export function groupReceipt(d: CaseDetail): GroupReceipt | null {
   return {
     reference: d.reference,
     productName: quote.productName,
-    insurerName: insurers.find((i) => i.id === quote.insurerId)?.name ?? quote.insurerId,
+    insurerName:
+      names[quote.insurerId] ??
+      insurers.find((i) => i.id === quote.insurerId)?.name ??
+      quote.insurerId,
     method: payment.method,
     paymentReference: success?.reference ?? null,
     paidAt: success?.completedAt ?? null,

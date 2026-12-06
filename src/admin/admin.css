@@ -346,3 +346,45 @@
   padding-left: var(--space-lg);
   overflow-wrap: anywhere;
 }
+/* Insurer partners (ADR-062) */
+.settings-insurer {
+  display: flex;
+  gap: var(--space-sm);
+  align-items: center;
+}
+.settings-insurer img,
+.settings-logo img {
+  object-fit: contain;
+  border-radius: var(--radius-sm);
+}
+.settings-mark {
+  display: inline-grid;
+  place-items: center;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 var(--space-xs);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  font-weight: 700;
+}
+.settings-portal,
+.settings-logo,
+.settings-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  align-items: end;
+}
+.settings-portal .field,
+.settings-logo .field,
+.settings-add .field {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.settings-portal .fineprint {
+  flex-basis: 100%;
+  margin: 0;
+}
+.settings-add {
+  margin-top: var(--space-md);
+}

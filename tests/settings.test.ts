@@ -9,7 +9,15 @@ import { Database } from '../server/database.js';
 import type { Role } from '../shared/contracts.js';
 import {
   contactsSchema,
+  defaultInsurerPartners,
   emptyContacts,
+  insurerPartnersSchema,
+  newInsurerPartner,
+  publicInsurer,
+  type InsurerPartners,
+  type InsurerPortal,
+  type PublicInsurers,
+  type SettingAsset,
   needsSecondApprover,
   settingSections,
   type PublicContacts,
@@ -18,6 +26,7 @@ import {
   type SettingVersionList,
 } from '../shared/settings.js';
 import type { AuditPage } from '../shared/audit.js';
+import { assertQuotable, brandOfTenant, insurerDirectory } from '../server/insurerDirectory.js';
 import {
   envFromSettings,
   envKeys,
@@ -448,4 +457,200 @@ test('broker env merge: replaces keys in place, appends new ones, quotes unsafe 
     id: 'TRAVELLER_WECHAT_CLIENT_ID',
     secret: 'TRAVELLER_WECHAT_CLIENT_SECRET',
   });
+});
+
+// Insurer partners (ADR-062, migration 051).
+const png1x1 =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
+test('contracts: insurer partners need a portal to be active, unique ids and portals; public view hides contacts', () => {
+  assert.equal(insurerPartnersSchema.safeParse(defaultInsurerPartners).success, true);
+  assert.deepEqual(
+    defaultInsurerPartners.insurers.map((p) => p.id),
+    ['demo-a', 'demo-b', 'demo-c', 'demo-d', 'demo-e'],
+  );
+  const extra = {
+    ...newInsurerPartner('lane-xang', 'Lane Xang Assurance', 'LX'),
+    status: 'active',
+  };
+  const noPortal = insurerPartnersSchema.safeParse({ insurers: [extra] });
+  assert.equal(noPortal.success, false);
+  assert.match(JSON.stringify(noPortal.error?.issues), /needs a portal/);
+  const twice = insurerPartnersSchema.safeParse({
+    insurers: [defaultInsurerPartners.insurers[0], defaultInsurerPartners.insurers[0]],
+  });
+  assert.match(JSON.stringify(twice.error?.issues), /own id/);
+  const sharedPortal = insurerPartnersSchema.safeParse({
+    insurers: [
+      defaultInsurerPartners.insurers[0],
+      {
+        ...defaultInsurerPartners.insurers[1],
+        tenantId: defaultInsurerPartners.insurers[0].tenantId,
+      },
+    ],
+  });
+  assert.match(JSON.stringify(sharedPortal.error?.issues), /already uses this portal/);
+  assert.equal(
+    insurerPartnersSchema.safeParse({ insurers: [{ ...extra, id: 'Bad Id', tenantId: null }] })
+      .success,
+    false,
+  );
+  const shown = publicInsurer({
+    ...extra,
+    tenantId: randomUUID(),
+    contactPerson: { name: 'Account manager', email: 'am@insurer.example', phone: '+856 20 1' },
+    agreement: { status: 'signed', reference: 'AGR-1', signedOn: '2026-12-01' },
+  } as never);
+  assert.doesNotMatch(JSON.stringify(shown), /Account manager|am@insurer|AGR-1|tenantId/);
+  // Older contacts versions without the data protection keys still parse.
+  const { dataProtectionOwner, dataProtectionEmail, ...older } = emptyContacts;
+  void dataProtectionOwner;
+  void dataProtectionEmail;
+  assert.equal(contactsSchema.parse(older).dataProtectionOwner, null);
+});
+
+test('insurer partners: create a portal, upload a logo, four-eyes approval; the directory routes by it', async () => {
+  await flagOn(operations);
+  await flagOn(operations, 'admin.console');
+  const a = await actor(admin),
+    s = await actor(staff),
+    second = await actor(secondAdmin);
+
+  // Signed out, the directory always answers (placeholders until a version is approved),
+  // with public fields only.
+  const before = (await request(app.getHttpServer()).get('/api/v1/insurers').expect(200))
+    .body as PublicInsurers;
+  assert.ok(before.insurers.some((p) => p.id === 'demo-a'));
+  assert.doesNotMatch(JSON.stringify(before), /contactPerson|tenantId|agreement/);
+
+  // Portals: admin creates, staff reads but cannot create.
+  await send(s, 'post', '/admin/settings/portals', { name: 'Staff portal' }).expect(403);
+  const portal = (
+    await send(a, 'post', '/admin/settings/portals', {
+      name: 'Synthetic Lane Xang Assurance',
+    }).expect(201)
+  ).body as InsurerPortal;
+  const portals = (await get(s, '/admin/settings/portals').expect(200)).body
+    .items as InsurerPortal[];
+  assert.ok(portals.some((p) => p.id === portal.id && p.members === 0));
+  assert.ok(portals.some((p) => p.id === user(201)));
+
+  // Logos: PNG, JPEG or WebP by magic bytes only; served immutable with nosniff.
+  await send(a, 'post', '/admin/settings/assets', {
+    dataBase64: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script/></svg>').toString(
+      'base64',
+    ),
+  }).expect(422);
+  await send(s, 'post', '/admin/settings/assets', { dataBase64: png1x1 }).expect(403);
+  const logo = (await send(a, 'post', '/admin/settings/assets', { dataBase64: png1x1 }).expect(201))
+    .body as SettingAsset;
+  assert.equal(logo.mime, 'image/png');
+  const image = await request(app.getHttpServer())
+    .get(`/api/v1/settings/assets/${logo.sha256}`)
+    .expect(200);
+  assert.equal(image.headers['content-type'], 'image/png');
+  assert.equal(image.headers['x-content-type-options'], 'nosniff');
+  await request(app.getHttpServer())
+    .get(`/api/v1/settings/assets/${'0'.repeat(64)}`)
+    .expect(404);
+
+  // A draft from the active version (or the placeholders) plus the new partner.
+  const list = (await get(a, '/admin/settings/versions?section=insurer_partners').expect(200)).body
+    .items as SettingVersion[];
+  const active = list.find((v) => v.status === 'approved');
+  const draft = (
+    await send(a, 'post', '/admin/settings/versions', {
+      section: 'insurer_partners',
+      ...(active ? { fromVersionId: active.id } : {}),
+    }).expect(201)
+  ).body as SettingVersion;
+  const current = draft.body as InsurerPartners;
+  const partner = {
+    ...newInsurerPartner('synthetic-lane-xang', 'Synthetic Lane Xang Assurance', 'LX'),
+    status: 'active' as const,
+    tenantId: portal.id,
+    logo: logo.sha256,
+    hotline: '+856 21 555 000',
+    contactPerson: { name: 'Partner desk', email: 'desk@insurer.example', phone: null },
+    agreement: { status: 'negotiating' as const, reference: 'AGR-TEST', signedOn: null },
+  };
+  const body = {
+    insurers: [...current.insurers.filter((p) => p.id !== partner.id), partner],
+  };
+  const unknownPortal = await send(a, 'put', `/admin/settings/versions/${draft.id}`, {
+    body: { insurers: [...body.insurers.slice(0, -1), { ...partner, tenantId: randomUUID() }] },
+    expectedRevision: draft.revision,
+  }).expect(422);
+  assert.equal(unknownPortal.body.error.code, 'PORTAL_UNKNOWN');
+  const unknownLogo = await send(a, 'put', `/admin/settings/versions/${draft.id}`, {
+    body: { insurers: [...body.insurers.slice(0, -1), { ...partner, logo: 'f'.repeat(64) }] },
+    expectedRevision: draft.revision,
+  }).expect(422);
+  assert.equal(unknownLogo.body.error.code, 'LOGO_UNKNOWN');
+  // A brand already on quotes cannot disappear: suspend it instead.
+  const inUse = (
+    await db.tx({ userId: user(admin), tenantId: operations }, (tx) =>
+      tx.query('SELECT insurer_id FROM operations_insurer_brands_in_use()'),
+    )
+  ).rows.map((r) => r.insurer_id as string);
+  if (inUse.length) {
+    const dropped = await send(a, 'put', `/admin/settings/versions/${draft.id}`, {
+      body: { insurers: body.insurers.filter((p) => p.id !== inUse[0]) },
+      expectedRevision: draft.revision,
+    }).expect(422);
+    assert.equal(dropped.body.error.code, 'INSURER_IN_USE');
+  }
+  const saved = (
+    await send(a, 'put', `/admin/settings/versions/${draft.id}`, {
+      body,
+      expectedRevision: draft.revision,
+    }).expect(200)
+  ).body as SettingVersion;
+  await send(a, 'post', `/admin/settings/versions/${saved.id}/publish`).expect(403);
+  await send(a, 'post', `/admin/settings/versions/${saved.id}/submit`).expect(201);
+  await send(a, 'post', `/admin/settings/versions/${saved.id}/decision`, { approve: true }).expect(
+    403,
+  );
+  await send(second, 'post', `/admin/settings/versions/${saved.id}/decision`, {
+    approve: true,
+  }).expect(201);
+
+  // The directory now lists the partner publicly, without its contact person or agreement.
+  const after = (await request(app.getHttpServer()).get('/api/v1/insurers').expect(200))
+    .body as PublicInsurers;
+  const shown = after.insurers.find((p) => p.id === partner.id);
+  assert.equal(shown?.hotline, '+856 21 555 000');
+  assert.equal(shown?.logo, logo.sha256);
+  assert.doesNotMatch(JSON.stringify(after), /Partner desk|desk@insurer|AGR-TEST/);
+
+  // Server routing reads the approved directory: brand -> portal and portal -> brand.
+  const dir = await db.tx({ userId: user(admin), tenantId: operations }, (tx) =>
+    insurerDirectory(tx),
+  );
+  assert.equal(dir.tenants[partner.id], portal.id);
+  assert.equal(brandOfTenant(dir, portal.id), partner.id);
+  assert.equal(assertQuotable(dir, partner.id).id, partner.id);
+  assert.throws(() => assertQuotable(dir, 'no-such-insurer'), /not available/);
+  assert.throws(
+    () =>
+      assertQuotable(
+        { ...dir, insurers: dir.insurers.map((p) => ({ ...p, status: 'suspended' as const })) },
+        partner.id,
+      ),
+    /not available/,
+  );
+
+  // Portal access goes to people waiting after a broker sign-in only.
+  await send(s, 'post', `/admin/settings/portals/${portal.id}/members`, {
+    userId: user(staff),
+  }).expect(403);
+  const seeded = await send(a, 'post', `/admin/settings/portals/${portal.id}/members`, {
+    userId: user(staff),
+  });
+  assert.ok([409].includes(seeded.status), JSON.stringify(seeded.body));
+
+  // Audit: the portal, logo and version transitions are in the console trail.
+  const audit = (await get(a, '/admin/audit?limit=100').expect(200)).body as AuditPage;
+  const actions = JSON.stringify(audit);
+  assert.match(actions, /settings\.portal_created/);
 });

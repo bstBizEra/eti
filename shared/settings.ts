@@ -21,6 +21,7 @@ export type SettingSection = (typeof settingSections)[number];
 export const liveSettingSections = [
   'contacts',
   'signin_providers',
+  'insurer_partners',
 ] as const satisfies readonly SettingSection[];
 export type LiveSettingSection = (typeof liveSettingSections)[number];
 export const isLiveSection = (s: string): s is LiveSettingSection =>
@@ -36,7 +37,10 @@ export const needsSecondApprover = (s: SettingSection) =>
   !(selfPublishSections as readonly string[]).includes(s);
 
 /** Sections served signed-out by GET /api/v1/settings/<section>. Mirrors settings_public. */
-export const publicSettingSections = ['contacts'] as const satisfies readonly SettingSection[];
+export const publicSettingSections = [
+  'contacts',
+  'insurer_partners',
+] as const satisfies readonly SettingSection[];
 
 export const settingStatuses = ['draft', 'submitted', 'approved', 'rejected', 'retired'] as const;
 export type SettingStatus = (typeof settingStatuses)[number];
@@ -102,6 +106,13 @@ export const contactsSchema = z
     officeAddress: bilingual(300),
     /** Where complaints go when a traveller is unhappy with a decision. */
     complaintsEmail: email,
+    /**
+     * Who answers for personal data at eTravel: a role (for example "Data protection
+     * officer"), never a private person's details. Added in step 3 (ADR-062); older
+     * versions without these keys read as not set.
+     */
+    dataProtectionOwner: optionalText(120).optional().default(null),
+    dataProtectionEmail: email.optional().default(null),
   })
   .strict();
 export type Contacts = z.infer<typeof contactsSchema>;
@@ -115,6 +126,8 @@ export const emptyContacts: Contacts = {
   website: null,
   officeAddress: { en: null, lo: null },
   complaintsEmail: null,
+  dataProtectionOwner: null,
+  dataProtectionEmail: null,
 };
 
 /**
@@ -181,12 +194,208 @@ export const emptySigninProviders: SigninProviders = {
 };
 
 /**
+ * Insurer partners (ADR-062, migration 051). Replaces the placeholder insurers A-E: each entry
+ * is a brand quotes carry (`id`), the insurer organisation that answers its tasks, claims,
+ * refunds and settlements (`tenantId`), its public contacts and logo, the partner agreement
+ * and refund/claim terms summaries. Only `active` partners can be quoted or paid; a
+ * `suspended` partner still answers its existing policies. Four-eyes like every sensitive
+ * section. Contact person details stay in the console; the public directory omits them.
+ */
+export const insurerStatuses = ['onboarding', 'active', 'suspended'] as const;
+export type InsurerStatus = (typeof insurerStatuses)[number];
+export const agreementStatuses = ['none', 'negotiating', 'signed', 'expired'] as const;
+export type AgreementStatus = (typeof agreementStatuses)[number];
+export const insurerLimit = 12;
+/** sha256 of an uploaded logo (GET /api/v1/settings/assets/<sha>). */
+export const assetShaSchema = z.string().regex(/^[0-9a-f]{64}$/, 'Upload the logo again.');
+export const logoMaxBytes = 150 * 1024;
+export const logoMimes = ['image/png', 'image/jpeg', 'image/webp'] as const;
+const isoDate = z
+  .string()
+  .trim()
+  .transform((v) => (v === '' ? null : v))
+  .nullable()
+  .refine(
+    (v) => v === null || (/^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v))),
+    'Use a date like 2026-12-31.',
+  );
+export const insurerPartnerSchema = z
+  .object({
+    /** Brand id stored on quotes: lowercase letters, digits and dashes. Never reused. */
+    id: z
+      .string()
+      .trim()
+      .regex(/^[a-z][a-z0-9-]{1,39}$/, 'Use 2 to 40 lowercase letters, digits or dashes.'),
+    name: z
+      .object({
+        en: z.string().trim().min(2, 'Enter the insurer name.').max(120),
+        lo: optionalText(120),
+      })
+      .strict(),
+    /** One to three letters shown where there is no logo. */
+    mark: z
+      .string()
+      .trim()
+      .regex(/^[A-Za-z0-9]{1,3}$/, 'Use one to three letters or digits.'),
+    status: z.enum(insurerStatuses),
+    /** The insurer organisation (portal) that answers this brand; required to be active. */
+    tenantId: z.string().uuid().nullable(),
+    logo: assetShaSchema.nullable(),
+    hotline: phone,
+    claimsEmail: email,
+    website,
+    address: bilingual(300),
+    /** Partner account contact: console only, never in the public directory. */
+    contactPerson: z.object({ name: optionalText(120), email, phone }).strict(),
+    /** Data protection contact at the insurer (public: a role mailbox, not a person). */
+    dataProtectionEmail: email,
+    agreement: z
+      .object({
+        status: z.enum(agreementStatuses),
+        reference: optionalText(80),
+        signedOn: isoDate,
+      })
+      .strict(),
+    /** Short summaries; the full wording lives at termsUrl. */
+    refundTerms: bilingual(500),
+    claimTerms: bilingual(500),
+    termsUrl: website,
+    /** True for the placeholder defaults: never real cover. */
+    synthetic: z.boolean(),
+  })
+  .strict()
+  .superRefine((p, ctx) => {
+    if (p.status === 'active' && !p.tenantId)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['tenantId'],
+        message: 'An active insurer needs a portal. Create or choose one first.',
+      });
+  });
+export type InsurerPartner = z.infer<typeof insurerPartnerSchema>;
+export const insurerPartnersSchema = z
+  .object({ insurers: z.array(insurerPartnerSchema).max(insurerLimit) })
+  .strict()
+  .superRefine((b, ctx) => {
+    const seen = new Set<string>();
+    b.insurers.forEach((p, i) => {
+      if (seen.has(p.id))
+        ctx.addIssue({
+          code: 'custom',
+          path: ['insurers', i, 'id'],
+          message: 'Each insurer needs its own id.',
+        });
+      seen.add(p.id);
+    });
+    // One portal answers one brand: the insurer workspace finds its brand by its tenant.
+    const portals = new Set<string>();
+    b.insurers.forEach((p, i) => {
+      if (!p.tenantId) return;
+      if (portals.has(p.tenantId))
+        ctx.addIssue({
+          code: 'custom',
+          path: ['insurers', i, 'tenantId'],
+          message: 'Another insurer already uses this portal.',
+        });
+      portals.add(p.tenantId);
+    });
+    // The database keeps a version body under 60,000 bytes (migration 049).
+    if (new TextEncoder().encode(JSON.stringify(b)).length > 58000)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['insurers'],
+        message: 'Too much text. Shorten the terms summaries and link the full wording.',
+      });
+  });
+export type InsurerPartners = z.infer<typeof insurerPartnersSchema>;
+
+/** A new partner as the editor adds it: onboarding, no portal yet. */
+export const newInsurerPartner = (id: string, name: string, mark: string): InsurerPartner => ({
+  id,
+  name: { en: name, lo: null },
+  mark,
+  status: 'onboarding',
+  tenantId: null,
+  logo: null,
+  hotline: null,
+  claimsEmail: null,
+  website: null,
+  address: { en: null, lo: null },
+  contactPerson: { name: null, email: null, phone: null },
+  dataProtectionEmail: null,
+  agreement: { status: 'none', reference: null, signedOn: null },
+  refundTerms: { en: null, lo: null },
+  claimTerms: { en: null, lo: null },
+  termsUrl: null,
+  synthetic: false,
+});
+/** Seeded demonstration insurer tenants (scripts/database.ts): Insurer A is ...0201. */
+export const demoInsurerTenantId = (index: number) =>
+  `00000000-0000-4000-8000-${String(index + 201).padStart(12, '0')}`;
+/**
+ * Served until an insurer partners version is approved: the five placeholder insurers A-E
+ * of ADR-013, routed to the seeded demonstration insurer tenants. Synthetic, not cover.
+ */
+export const defaultInsurerPartners: InsurerPartners = {
+  insurers: ['A', 'B', 'C', 'D', 'E'].map((letter, index) => ({
+    ...newInsurerPartner(`demo-${letter.toLowerCase()}`, `Placeholder insurer ${letter}`, letter),
+    status: 'active' as const,
+    tenantId: demoInsurerTenantId(index),
+    synthetic: true,
+  })),
+};
+
+/**
+ * Public directory entry (GET /api/v1/insurers): what travellers, agencies, hospitals and the
+ * ePolicy show. No contact person, agreement reference or portal id.
+ */
+export type PublicInsurer = Pick<
+  InsurerPartner,
+  | 'id'
+  | 'name'
+  | 'mark'
+  | 'status'
+  | 'logo'
+  | 'hotline'
+  | 'claimsEmail'
+  | 'website'
+  | 'address'
+  | 'dataProtectionEmail'
+  | 'refundTerms'
+  | 'claimTerms'
+  | 'termsUrl'
+  | 'synthetic'
+>;
+export type PublicInsurers = { insurers: PublicInsurer[]; version: number | null };
+export const publicInsurer = (p: InsurerPartner): PublicInsurer => ({
+  id: p.id,
+  name: p.name,
+  mark: p.mark,
+  status: p.status,
+  logo: p.logo,
+  hotline: p.hotline,
+  claimsEmail: p.claimsEmail,
+  website: p.website,
+  address: p.address,
+  dataProtectionEmail: p.dataProtectionEmail,
+  refundTerms: p.refundTerms,
+  claimTerms: p.claimTerms,
+  termsUrl: p.termsUrl,
+  synthetic: p.synthetic,
+});
+/** Insurer organisations (portals) an admin can route a brand to. */
+export type InsurerPortal = { id: string; name: string; members: number };
+export type InsurerPortalList = { items: InsurerPortal[] };
+export type SettingAsset = { sha256: string; mime: string; bytes: number };
+
+/**
  * Write-only secrets per section, by name `<provider>.<field>`. The API stores them encrypted
  * and only ever answers whether each is set (migration 050).
  */
 export const settingSecretNames: Record<LiveSettingSection, readonly string[]> = {
   contacts: [],
   signin_providers: signinProviderIds.map((p) => `${p}.client_secret`),
+  insurer_partners: [],
 };
 /** A secret as typed: no whitespace, 8 to 512 characters. */
 export const secretValueSchema = z
@@ -197,15 +406,21 @@ export const secretChangesSchema = z.record(z.string(), secretValueSchema.nullab
 /** Whether a secret is set, never its value. */
 export type SecretStatus = { name: string; setAt: string; setByName: string };
 
-export type SettingBodies = { contacts: Contacts; signin_providers: SigninProviders };
+export type SettingBodies = {
+  contacts: Contacts;
+  signin_providers: SigninProviders;
+  insurer_partners: InsurerPartners;
+};
 export type SettingBody = SettingBodies[LiveSettingSection];
 export const settingBodySchemas = {
   contacts: contactsSchema,
   signin_providers: signinProvidersSchema,
+  insurer_partners: insurerPartnersSchema,
 } as const;
 export const settingDefaults: SettingBodies = {
   contacts: emptyContacts,
   signin_providers: emptySigninProviders,
+  insurer_partners: defaultInsurerPartners,
 };
 
 /** Validates a body for its section; throws a ZodError (400 VALIDATION_ERROR at the API). */
