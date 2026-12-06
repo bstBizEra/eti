@@ -9,6 +9,8 @@ export const date = z
     const parsed = new Date(value);
     return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
   }, 'Use a valid calendar date');
+export const travellerGenders = ['M', 'F', 'X'] as const;
+export type TravellerGender = (typeof travellerGenders)[number];
 export const travellerSchema = z
   .object({
     name: z.string().trim().min(2).max(160),
@@ -19,6 +21,8 @@ export const travellerSchema = z
       .transform((v) => v.toUpperCase()),
     birthDate: date,
     documentNumber: z.string().trim().min(3).max(40),
+    /** As on the travel document: M, F or X. Optional for older drafts; group payment needs it. */
+    gender: z.enum(travellerGenders).optional(),
     membershipId: z.uuid().optional(),
   })
   .strict();
