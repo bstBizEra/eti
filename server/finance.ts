@@ -4,7 +4,7 @@ import { parse } from 'csv-parse/sync';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import type { Context } from '../shared/contracts.js';
-import { demoCommissionRateBps } from '../shared/agency.js';
+import { productCatalog } from './catalog.js';
 import {
   exceptionResolutions,
   financeApprovers,
@@ -540,7 +540,7 @@ export async function financeParties(db: PoolClient): Promise<FinanceParties> {
       .filter((i) => i.tenantId)
       .map((i) => ({ id: i.id, name: i.name.en })),
     agencies: agencies.map((a) => ({ id: a.id, name: a.name })),
-    commissionRateBps: demoCommissionRateBps,
+    commissionRateBps: (await productCatalog(db)).commissionRateBps,
   };
 }
 
@@ -578,7 +578,7 @@ export async function createStatement(
     partyTenant = agency.id;
     partyName = agency.name;
     insurerId = null;
-    rateBps = demoCommissionRateBps;
+    rateBps = (await productCatalog(db)).commissionRateBps;
   }
   const premiums = (
     await db.query('SELECT * FROM finance_paid_payments($1,$2,$3)', [
