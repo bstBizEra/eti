@@ -3399,3 +3399,40 @@ main#main-content {
     padding: 0;
   }
 }
+
+/* Sample LaoQR on the agency payment step (UX test finding 6): code, amount, time left. */
+.demo-laoqr {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-md);
+  margin: var(--space-md) 0;
+  padding: var(--space-md);
+  border: 1px dashed var(--status-demo-outline);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+.demo-laoqr img,
+.demo-laoqr-placeholder {
+  width: 200px;
+  height: 200px;
+  max-width: 100%;
+}
+.demo-laoqr-placeholder {
+  display: block;
+  background: var(--status-neutral-bg);
+}
+.demo-laoqr figcaption {
+  display: grid;
+  gap: var(--space-xs);
+}
+.demo-laoqr-amount {
+  font-size: 24px;
+}
+.pay-expiry {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}

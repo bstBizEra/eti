@@ -1158,6 +1158,7 @@ export const LO: Record<string, string> = {
   'Demonstration LaoQR code. It cannot be paid.': 'ລະຫັດ LaoQR ສາທິດ. ບໍ່ສາມາດຈ່າຍໄດ້.',
   'Demonstration QR · not payable': 'QR ສາທິດ · ຈ່າຍບໍ່ໄດ້',
   'Expires in': 'ໝົດອາຍຸໃນ',
+  Expired: 'ໝົດອາຍຸແລ້ວ',
   'Checking…': 'ກຳລັງກວດສອບ…',
   Attempt: 'ຄັ້ງທີ',
   'Demonstration simulator': 'ເຄື່ອງຈຳລອງສາທິດ',
