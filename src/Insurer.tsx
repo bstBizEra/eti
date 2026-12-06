@@ -110,7 +110,7 @@ export function InsurerWorkspace({ tasks }: { tasks: InsurerTask[] }) {
 
 type StatusFilter = 'open' | 'overdue' | 'decided' | 'superseded' | 'all';
 type KindFilter = 'all' | 'bind' | 'endorse';
-type Sla = { state: 'ok' | 'soon' | 'overdue' | 'met' | 'late'; elapsedMs: number };
+type Sla = { state: 'waiting' | 'ok' | 'soon' | 'overdue' | 'met' | 'late'; elapsedMs: number };
 
 const minute = 60_000;
 /** "45 min", "3 h 05 min", "2 d 4 h": the largest two units. */
@@ -124,13 +124,17 @@ export function duration(ms: number) {
   return `${mins} min`;
 }
 
-/** SLA state of one item: the clock stops at the first decision (a referral counts). */
+/**
+ * SLA state of one item. The clock starts when the request becomes decidable (a bind once
+ * TeleTour approved the trip) and stops at the first decision (a referral counts).
+ */
 export function slaFor(item: InsurerWorkItem, now: number, slaMinutes: number): Sla {
-  const start = Date.parse(item.receivedAt);
+  if (!item.clockStartsAt) return { state: 'waiting', elapsedMs: 0 };
+  const start = Date.parse(item.clockStartsAt);
   const first = item.history[0];
   const limit = slaMinutes * minute;
   if (first) {
-    const elapsedMs = Date.parse(first.decidedAt) - start;
+    const elapsedMs = Math.max(0, Date.parse(first.decidedAt) - start);
     return { state: elapsedMs > limit ? 'late' : 'met', elapsedMs };
   }
   const elapsedMs = now - start;
@@ -168,6 +172,41 @@ const stamp = (iso: string) =>
     minute: '2-digit',
   });
 const shortHash = (hash: string) => hash.slice(0, 12);
+const day = (date: string) =>
+  new Date(date + 'T00:00:00Z').toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+const teletourLabel = (state: InsurerWorkItem['teletour']['state']) =>
+  ({
+    NOT_SUBMITTED: t('Not submitted yet'),
+    IN_REVIEW: t('In ministry review'),
+    RETURNED: t('Returned to the agency'),
+    REJECTED: t('Rejected'),
+    APPROVED: t('Approved (demo)'),
+  })[state];
+const teletourTone = (state: InsurerWorkItem['teletour']['state']) =>
+  state === 'APPROVED'
+    ? 'demo'
+    : state === 'REJECTED'
+      ? 'danger'
+      : state === 'RETURNED'
+        ? 'pending'
+        : 'neutral';
+function ageBandsText(bands: NonNullable<InsurerWorkItem['trip']>['ageBands']) {
+  const parts = [
+    [bands.under18, t('under 18')],
+    [bands.adult, t('18 to 64')],
+    [bands.over64, t('65 and over')],
+    [bands.unknown, t('age unknown')],
+  ] as const;
+  return parts
+    .filter(([n]) => n > 0)
+    .map(([n, label]) => `${n} ${label}`)
+    .join(' · ');
+}
 
 function ItemStatus({ item, sla }: { item: InsurerWorkItem; sla: Sla }) {
   const decision = item.decision;
@@ -178,6 +217,13 @@ function ItemStatus({ item, sla }: { item: InsurerWorkItem; sla: Sla }) {
       <span className={`badge ${outcomeTone(decision.outcome)}`}>
         <span />
         {outcomeLabel(decision.outcome)}
+      </span>
+    );
+  if (sla.state === 'waiting')
+    return (
+      <span className="badge neutral">
+        <span />
+        {t('Waiting for TeleTour')}
       </span>
     );
   return sla.state === 'overdue' ? (
@@ -196,15 +242,17 @@ function ItemStatus({ item, sla }: { item: InsurerWorkItem; sla: Sla }) {
 function SlaLine({ sla, slaMinutes }: { sla: Sla; slaMinutes: number }) {
   const target = duration(slaMinutes * minute);
   const text =
-    sla.state === 'overdue'
-      ? t('Overdue by {time}').replace('{time}', duration(sla.elapsedMs - slaMinutes * minute))
-      : sla.state === 'met'
-        ? t('Answered in {time}').replace('{time}', duration(sla.elapsedMs))
-        : sla.state === 'late'
-          ? t('Answered late, in {time}').replace('{time}', duration(sla.elapsedMs))
-          : t('{time} of {target}')
-              .replace('{time}', duration(sla.elapsedMs))
-              .replace('{target}', target);
+    sla.state === 'waiting'
+      ? t('Starts when TeleTour approves the trip')
+      : sla.state === 'overdue'
+        ? t('Overdue by {time}').replace('{time}', duration(sla.elapsedMs - slaMinutes * minute))
+        : sla.state === 'met'
+          ? t('Answered in {time}').replace('{time}', duration(sla.elapsedMs))
+          : sla.state === 'late'
+            ? t('Answered late, in {time}').replace('{time}', duration(sla.elapsedMs))
+            : t('{time} of {target}')
+                .replace('{time}', duration(sla.elapsedMs))
+                .replace('{target}', target);
   return (
     <span className={`insurer-sla ${sla.state}`}>
       <Clock size={14} aria-hidden="true" /> {text}
@@ -593,6 +641,44 @@ function CaseDetail({
         </span>
       </p>
       <dl className="insurer-facts">
+        <div>
+          <dt>{t('Trip dates')}</dt>
+          <dd>
+            {item.trip
+              ? `${day(item.trip.startDate)} – ${day(item.trip.endDate)}`
+              : t('Not recorded for this older request')}
+          </dd>
+        </div>
+        <div>
+          <dt>{t('Destination')}</dt>
+          <dd>{item.trip ? item.trip.destination : t('Not recorded for this older request')}</dd>
+        </div>
+        <div>
+          <dt>{t('Travellers by age')}</dt>
+          <dd>
+            {item.trip
+              ? ageBandsText(item.trip.ageBands)
+              : t('Not recorded for this older request')}
+          </dd>
+        </div>
+        <div>
+          <dt>{t('TeleTour')}</dt>
+          <dd>
+            <span className={`badge ${teletourTone(item.teletour.state)}`}>
+              <span />
+              {teletourLabel(item.teletour.state)}
+            </span>
+            {item.teletour.version !== null && (
+              <span className="muted">
+                {' '}
+                · {t('version')} {item.teletour.version}
+              </span>
+            )}
+            {item.teletour.approvedAt && (
+              <span className="muted"> · {stamp(item.teletour.approvedAt)}</span>
+            )}
+          </dd>
+        </div>
         <div>
           <dt>{t('Package')}</dt>
           <dd>{item.productName}</dd>

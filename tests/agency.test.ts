@@ -575,6 +575,15 @@ test('an applied change to a TeleTour group needs a new TeleTour review before a
   await call(security, 'post', `/reviews/${toured.tour!.snapshotId}/decisions`, decision).expect(
     201,
   );
+  // The insurer sees the approved TeleTour version, and its response clock starts at that
+  // approval, not at payment (UX test finding 4).
+  const waiting = (await insurerQueue()).items.find(
+    (i) => i.caseReference === insurance.reference && i.setVersion === 1,
+  )!;
+  assert.equal(waiting.teletour.state, 'APPROVED');
+  assert.equal(waiting.teletour.version, 1);
+  assert.ok(waiting.teletour.approvedAt);
+  assert.ok(waiting.clockStartsAt && waiting.clockStartsAt >= waiting.receivedAt);
   // Insurer A answers in its workspace first; the agency then records that answer.
   await insurerDecides(insurance.reference, 'accept');
   await call(agency, 'post', `/cases/${insurance.id}/simulate-bind`, {

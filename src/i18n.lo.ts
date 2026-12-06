@@ -2792,6 +2792,19 @@ export const LO: Record<string, string> = {
   'This view reads counts only, filtered by the area your account is assigned. No name, passport or case reference reaches this dashboard. Figures are synthetic samples for review and are not official statistics.':
     'ໜ້ານີ້ອ່ານສະເພາະຈຳນວນ ທີ່ກັ່ນຕອງຕາມເຂດທີ່ບັນຊີຂອງທ່ານໄດ້ຮັບມອບໝາຍ. ບໍ່ມີຊື່, ໜັງສືຜ່ານແດນ ຫຼື ເລກອ້າງອີງກໍລະນີໃດ ມາຮອດໜ້ານີ້. ຕົວເລກແມ່ນຕົວຢ່າງສັງເຄາະເພື່ອການທົບທວນ ແລະ ບໍ່ແມ່ນສະຖິຕິທາງການ.',
   'The dashboard could not be loaded. Try again.': 'ບໍ່ສາມາດໂຫຼດໜ້າສະຫຼຸບໄດ້. ກະລຸນາລອງໃໝ່.',
+  // Insurer trip facts (UX test finding 4). DRAFT Lao, native review PENDING.
+  'Starts when TeleTour approves the trip': 'ເລີ່ມນັບເມື່ອ TeleTour ອະນຸມັດການເດີນທາງ',
+  'Not submitted yet': 'ຍັງບໍ່ທັນຍື່ນ',
+  'In ministry review': 'ກຳລັງພິຈາລະນາໂດຍກະຊວງ',
+  'Returned to the agency': 'ສົ່ງຄືນໃຫ້ບໍລິສັດທ່ອງທ່ຽວ',
+  'under 18': 'ອາຍຸຕ່ຳກວ່າ 18',
+  '18 to 64': '18 ຫາ 64 ປີ',
+  '65 and over': '65 ປີຂຶ້ນໄປ',
+  'age unknown': 'ບໍ່ຮູ້ອາຍຸ',
+  'Not recorded for this older request': 'ບໍ່ໄດ້ບັນທຶກສຳລັບຄຳຮ້ອງເກົ່ານີ້',
+  'Travellers by age': 'ຜູ້ເດີນທາງຕາມອາຍຸ',
+  TeleTour: 'TeleTour',
+  'Waiting for TeleTour': 'ລໍຖ້າ TeleTour',
   // Traveller gender and ePolicy hotline (ADR-056 follow-up). DRAFT wording.
   Gender: 'ເພດ',
   Choose: 'ເລືອກ',
