@@ -90,6 +90,11 @@ const AgencyCase = lazy(() => agency().then((m) => ({ default: m.AgencyCase })))
 // The inbox panel loads on first open; only the bell lives in the entry bundle.
 // The phone-first traveller app (ADR-024) is its own bundle, loaded only when its flag is on.
 const traveller = () => import('./traveller/TravellerApp');
+// `/app` is the traveller app's own address (ADR-024): fetch its bundle alongside
+// `/me` instead of after it, so the first paint does not wait for two round trips in a row
+// (Lighthouse LCP budget). Only code is fetched; nothing renders until `/me` allows it.
+if (typeof location !== 'undefined' && location.pathname === '/app')
+  void traveller().catch(() => {});
 const TravellerShell = lazy(() => traveller().then((m) => ({ default: m.TravellerShell })));
 const TravellerHome = lazy(() => traveller().then((m) => ({ default: m.TravellerHome })));
 const TravellerTrips = lazy(() => traveller().then((m) => ({ default: m.TravellerTrips })));
