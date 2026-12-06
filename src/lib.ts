@@ -41,11 +41,18 @@ export type Review = {
     'travellers' | 'companyLicence' | 'guideLicence' | 'vehicleLicence' | 'vehicles'
   > & {
     travellers: Pick<Traveller, 'name' | 'nationality'>[];
-    companyLicence: { expiresOn: string; provenance: string } | null;
-    guideLicence: { expiresOn: string; provenance: string } | null;
-    vehicleLicence: { expiresOn: string; capacity: number; provenance: string } | null;
+    // Declared licence numbers for both ministries (ADR-064); never verification.
+    companyLicence: { number?: string; expiresOn: string; provenance: string } | null;
+    guideLicence: { number?: string; expiresOn: string; provenance: string } | null;
+    vehicleLicence: {
+      number?: string;
+      expiresOn: string;
+      capacity: number;
+      provenance: string;
+    } | null;
     vehicles:
       | {
+          number?: string;
           expiresOn: string;
           capacity: number;
           travellerIndexes: number[];
