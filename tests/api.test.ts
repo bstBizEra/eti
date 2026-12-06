@@ -1560,7 +1560,19 @@ test('legacy pending review cannot be paid then returned, and unpaid return can 
 });
 
 test('inactive legacy grants and changed purchaser role cannot bypass the frozen review order', async () => {
-  const operator = await actor(2),
+  // A dedicated submitter of the seeded agency: changing the seeded operator's role instead
+  // would deny the purchases of other test files running concurrently on the same database.
+  const seeded = await actor(2),
+    purchaser = randomUUID();
+  await db.pool.query(
+    "INSERT INTO users(id,issuer,subject,name) VALUES($1,'local-development',$2,'Synthetic changed-role submitter')",
+    [purchaser, purchaser],
+  );
+  await db.pool.query("INSERT INTO memberships(user_id,tenant_id,role) VALUES($1,$2,'submitter')", [
+    purchaser,
+    seeded.tenant,
+  ]);
+  const operator = await actorId(purchaser),
     tourism = await actor(3),
     security = await actor(4);
   const { group, snapshotId } = await legacyReviewCase(operator, tourism, security);
@@ -1573,22 +1585,16 @@ test('inactive legacy grants and changed purchaser role cannot bypass the frozen
     productId: 'gold-demo',
     insurerId: 'demo-a',
   }).expect(409);
-  try {
-    await db.pool.query(
-      "UPDATE memberships SET role='customer' WHERE user_id=$1 AND tenant_id=$2",
-      [user(2), operator.tenant],
-    );
-    await send(operator, 'post', `/cases/${group.id}/quotes`, {
-      productId: 'gold-demo',
-      insurerId: 'demo-a',
-    }).expect(403);
-  } finally {
-    await db.pool.query(
-      "UPDATE memberships SET role='submitter' WHERE user_id=$1 AND tenant_id=$2",
-      [user(2), operator.tenant],
-    );
-  }
+  await db.pool.query("UPDATE memberships SET role='customer' WHERE user_id=$1 AND tenant_id=$2", [
+    purchaser,
+    operator.tenant,
+  ]);
+  await send(operator, 'post', `/cases/${group.id}/quotes`, {
+    productId: 'gold-demo',
+    insurerId: 'demo-a',
+  }).expect(403);
 });
+
 test('QA-26 revoked membership takes effect on next request', async () => {
   // A dedicated customer: deactivating a seeded user would sign it out of other test files
   // running concurrently on the same database.
