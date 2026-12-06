@@ -1,0 +1,288 @@
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import request from 'supertest';
+import type { INestApplication } from '@nestjs/common';
+import { createApp } from '../server/app.js';
+import { loadConfig } from '../server/config.js';
+import { Database } from '../server/database.js';
+import type { Role } from '../shared/contracts.js';
+import {
+  contactsSchema,
+  emptyContacts,
+  needsSecondApprover,
+  settingSections,
+  type PublicContacts,
+  type SettingsSystem,
+  type SettingVersion,
+  type SettingVersionList,
+} from '../shared/settings.js';
+import type { AuditPage } from '../shared/audit.js';
+
+// Admin Settings (ADR-060, migration 049): versioned business settings behind
+// `admin.settings`, written by operations admins. Contacts are author-published with a full
+// audit record; every other section needs a second admin or finance member (four-eyes).
+
+let app: INestApplication, db: Database;
+const origin = 'http://127.0.0.1:5180';
+const user = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const operations = user(2900);
+const admin = 2901,
+  staff = 2902,
+  secondAdmin = 2903,
+  finance = 2904;
+const flagIds: string[] = [];
+before(async () => {
+  const config = loadConfig();
+  if (
+    config.production ||
+    !['localhost', '127.0.0.1'].includes(new URL(config.databaseUrl).hostname)
+  )
+    throw new Error('Tests require an isolated local synthetic database.');
+  app = await createApp({ ...config, origin, devLogin: true });
+  db = app.get(Database);
+});
+after(async () => {
+  if (flagIds.length)
+    await db.pool.query('DELETE FROM feature_flag_rules WHERE id=ANY($1::uuid[])', [flagIds]);
+  await app?.close();
+});
+async function flagOn(tenantId: string, flag = 'admin.settings') {
+  const id = randomUUID();
+  flagIds.push(id);
+  await db.pool.query(
+    'INSERT INTO feature_flag_rules(id,flag_key,tenant_id,enabled) VALUES($1,$2,$3,true) ON CONFLICT DO NOTHING',
+    [id, flag, tenantId],
+  );
+}
+async function actor(n: number) {
+  const agent = request.agent(app.getHttpServer());
+  await agent
+    .post('/api/v1/auth/dev')
+    .set('Origin', origin)
+    .send({ userId: user(n) })
+    .expect(201);
+  const { body } = await agent.get('/api/v1/me').expect(200);
+  return {
+    agent,
+    csrf: body.csrf as string,
+    tenant: body.tenantId as string,
+    role: body.role as Role,
+    flags: body.flags as Record<string, boolean>,
+  };
+}
+type Actor = Awaited<ReturnType<typeof actor>>;
+const send = (a: Actor, method: 'post' | 'put', path: string, body: unknown = {}) =>
+  a.agent[method]('/api/v1' + path)
+    .set('Origin', origin)
+    .set('X-CSRF-Token', a.csrf)
+    .send(body);
+const get = (a: Actor, path: string) => a.agent.get('/api/v1' + path);
+
+const contacts = {
+  ...emptyContacts,
+  supportHotline: '+856 21 000 111',
+  hotlineHours: { en: '24 hours, 7 days', lo: 'ຕະຫຼອດ 24 ຊົ່ວໂມງ' },
+  supportEmail: 'help@etravel.example',
+  website: 'https://etravel.example',
+};
+
+test('contracts: contacts validate public data only; sections and four-eyes match the migration', () => {
+  assert.equal(contactsSchema.safeParse(contacts).success, true);
+  assert.equal(contactsSchema.safeParse(emptyContacts).success, true);
+  // Empty strings become null, so a cleared field prints nothing.
+  assert.equal(contactsSchema.parse({ ...contacts, supportEmail: '  ' }).supportEmail, null);
+  for (const bad of [
+    { supportHotline: 'call me' },
+    { supportHotline: '12' },
+    { supportEmail: 'not-an-email' },
+    { website: 'http://insecure.example' },
+    { website: 'javascript:alert(1)' },
+    { extra: 'field' },
+  ])
+    assert.equal(contactsSchema.safeParse({ ...contacts, ...bad }).success, false, bad);
+  assert.deepEqual(settingSections, [
+    'contacts',
+    'signin_providers',
+    'insurer_partners',
+    'products',
+  ]);
+  assert.equal(needsSecondApprover('contacts'), false);
+  for (const s of ['signin_providers', 'insurer_partners', 'products'] as const)
+    assert.equal(needsSecondApprover(s), true, s);
+});
+
+test('settings stay dark: 404 while admin.settings is off, and the flag defaults off', async () => {
+  const flag = (
+    await db.pool.query("SELECT default_enabled FROM feature_flags WHERE key='admin.settings'")
+  ).rows[0];
+  assert.equal(flag.default_enabled, false);
+  // A tenant with no flag rule: the seeded agency submitter (not an operations tenant).
+  const outsider = await actor(2);
+  await get(outsider, '/admin/settings/versions').expect(404);
+});
+
+test('admin settings: author drafts and publishes contacts; roles, author-only edits and frozen versions', async () => {
+  await flagOn(operations);
+  const a = await actor(admin),
+    s = await actor(staff),
+    second = await actor(secondAdmin),
+    f = await actor(finance);
+  assert.equal(a.tenant, operations);
+
+  // Readers: admin, staff and finance. Only admins write.
+  for (const reader of [a, s, f]) await get(reader, '/admin/settings/versions').expect(200);
+  await send(s, 'post', '/admin/settings/versions', { section: 'contacts' }).expect(403);
+  await send(f, 'post', '/admin/settings/versions', { section: 'contacts' }).expect(403);
+  // Sections of later steps are not served yet.
+  await send(a, 'post', '/admin/settings/versions', { section: 'products' }).expect(400);
+
+  const draft = (
+    await send(a, 'post', '/admin/settings/versions', { section: 'contacts' }).expect(201)
+  ).body as SettingVersion;
+  assert.equal(draft.status, 'draft');
+  assert.deepEqual(draft.body, emptyContacts);
+
+  // Validation, stale revision and author-only edits.
+  await send(a, 'put', `/admin/settings/versions/${draft.id}`, {
+    body: { ...contacts, supportHotline: 'ring ring' },
+    expectedRevision: draft.revision,
+  }).expect(400);
+  await send(second, 'put', `/admin/settings/versions/${draft.id}`, {
+    body: contacts,
+    expectedRevision: draft.revision,
+  }).expect(403);
+  const saved = (
+    await send(a, 'put', `/admin/settings/versions/${draft.id}`, {
+      body: contacts,
+      note: 'Hotline for the ePolicy',
+      expectedRevision: draft.revision,
+    }).expect(200)
+  ).body as SettingVersion;
+  assert.equal(saved.revision, draft.revision + 1);
+  assert.equal(saved.body.supportHotline, '+856 21 000 111');
+  await send(a, 'put', `/admin/settings/versions/${draft.id}`, {
+    body: contacts,
+    expectedRevision: draft.revision,
+  }).expect(409);
+
+  // Another admin cannot publish someone else's draft; the author can, in one step.
+  await send(second, 'post', `/admin/settings/versions/${draft.id}/publish`).expect(403);
+  const published = (
+    await send(a, 'post', `/admin/settings/versions/${draft.id}/publish`).expect(201)
+  ).body as SettingVersion;
+  assert.equal(published.status, 'approved');
+  assert.equal(published.decidedByName, published.createdByName);
+  await send(a, 'post', `/admin/settings/versions/${draft.id}/publish`).expect(409);
+
+  // Signed out: the public contacts carry the published values.
+  const pub = (await request(app.getHttpServer()).get('/api/v1/settings/contacts').expect(200))
+    .body as PublicContacts;
+  assert.equal(pub.supportHotline, '+856 21 000 111');
+  assert.equal(pub.supportEmail, 'help@etravel.example');
+  assert.equal(pub.version, published.version);
+
+  // A second version from the active one replaces it; the first is kept as retired.
+  const next = (
+    await send(a, 'post', '/admin/settings/versions', {
+      section: 'contacts',
+      fromVersionId: published.id,
+    }).expect(201)
+  ).body as SettingVersion;
+  assert.deepEqual(next.body, published.body);
+  await send(a, 'put', `/admin/settings/versions/${next.id}`, {
+    body: { ...contacts, supportHotline: '+856 21 000 222' },
+    expectedRevision: next.revision,
+  }).expect(200);
+  // Submit then decide also works for contacts, by the author.
+  await send(a, 'post', `/admin/settings/versions/${next.id}/submit`).expect(201);
+  await send(a, 'post', `/admin/settings/versions/${next.id}/decision`, {
+    approve: false,
+  }).expect(422);
+  await send(a, 'post', `/admin/settings/versions/${next.id}/decision`, {
+    approve: true,
+  }).expect(201);
+  const list = (await get(a, '/admin/settings/versions?section=contacts').expect(200))
+    .body as SettingVersionList;
+  assert.equal(list.items.filter((v) => v.status === 'approved').length, 1);
+  assert.equal(list.items.find((v) => v.id === published.id)?.status, 'retired');
+  const after = (await request(app.getHttpServer()).get('/api/v1/settings/contacts').expect(200))
+    .body as PublicContacts;
+  assert.equal(after.supportHotline, '+856 21 000 222');
+
+  // Diff between the two versions names the changed hotline only.
+  const diff = (await get(a, `/admin/settings/diff?from=${published.id}&to=${next.id}`).expect(200))
+    .body as { changes: { path: string }[] };
+  assert.deepEqual(
+    diff.changes.map((c) => c.path),
+    ['supportHotline'],
+  );
+
+  // The database freezes decided versions and refuses deletes, whatever the API does.
+  await assert.rejects(
+    db.pool.query('UPDATE setting_versions SET body=$2 WHERE id=$1', [
+      published.id,
+      JSON.stringify(emptyContacts),
+    ]),
+    /Only a draft setting version can change/,
+  );
+  await assert.rejects(db.pool.query('DELETE FROM setting_versions WHERE id=$1', [published.id]));
+
+  // Console audit names every step (the audit viewer sits behind admin.console).
+  await flagOn(operations, 'admin.console');
+  const audit = (await get(a, '/admin/audit?limit=100').expect(200)).body as AuditPage;
+  const actions = audit.items
+    .filter((e) => e.subject === `settings: contacts v${published.version}`)
+    .map((e) => e.action);
+  for (const action of [
+    'settings.draft_created',
+    'settings.draft_edited',
+    'settings.submitted',
+    'settings.published',
+    'settings.retired',
+  ])
+    assert.ok(actions.includes(action), action);
+});
+
+test('four-eyes sections: the database refuses an author approving a sensitive section', async () => {
+  // No API serves `products` yet (step 052); exercise the CHECK and trigger directly as the
+  // migration identity so the four-eyes rule exists before any sensitive section ships.
+  const id = randomUUID();
+  await db.pool
+    .query(
+      "INSERT INTO setting_versions(id,tenant_id,section,version,body,created_by,status,submitted_by,decided_by,decided_at,submitted_at) VALUES($1,$2,'products',99000,'{}',$3,'approved',$3,$3,now(),now())",
+      [id, operations, user(admin)],
+    )
+    .then(
+      () => assert.fail('An author-approved products version was accepted'),
+      (e: Error) => assert.match(e.message, /setting_versions_check|violates check constraint/),
+    );
+});
+
+test('public contacts and the system section: no secrets, flags read-only', async () => {
+  const pub = (await request(app.getHttpServer()).get('/api/v1/settings/contacts').expect(200))
+    .body as PublicContacts;
+  assert.deepEqual(
+    Object.keys(pub).sort(),
+    [...Object.keys(emptyContacts), 'version', 'approvedAt'].sort(),
+  );
+  // Only public sections are served by the security-definer reader.
+  const other = await db.pool.query("SELECT * FROM settings_public('signin_providers')");
+  assert.equal(other.rowCount, 0);
+
+  await flagOn(operations);
+  const s = await actor(staff);
+  const system = (await get(s, '/admin/settings/system').expect(200)).body as SettingsSystem;
+  const flag = system.flags.find((x) => x.key === 'admin.settings');
+  assert.ok(flag);
+  assert.equal(flag.defaultEnabled, false);
+  assert.equal(flag.enabledForYou, true);
+  assert.ok(system.limits.some((l) => l.id === 'reveal_minutes'));
+  // There is no write path for flags in Settings.
+  await send(s, 'post', '/admin/settings/system', {}).expect(404);
+
+  // Customers and partners never reach the admin endpoints.
+  const customer = await actor(1);
+  await flagOn(customer.tenant);
+  await get(customer, '/admin/settings/versions').expect(403);
+});

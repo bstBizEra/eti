@@ -1,0 +1,102 @@
+import { test, expect, type Page } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+import { withTenantFlag } from './flags.fixture.js';
+
+// Admin Settings (ADR-060) inside the admin console: off hides the screen; an admin edits
+// and publishes the contacts section, which the signed-out contacts endpoint then serves.
+// The phone check covers the stacked layout and the read-only System section.
+
+const operations = '00000000-0000-4000-8000-000000002900';
+
+async function axe(page: Page) {
+  const result = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  return result.violations.map((v) => ({ id: v.id, targets: v.nodes.map((n) => n.target) }));
+}
+async function signIn(page: Page, account: string) {
+  await page.goto('/');
+  await page.getByLabel('Demonstration account').selectOption({ label: account });
+}
+const both = <T>(run: () => Promise<T>) =>
+  withTenantFlag('admin.console', operations, () =>
+    withTenantFlag('admin.settings', operations, run),
+  );
+
+test('settings: off hides the screen; an admin publishes contacts for the ePolicy', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'Desktop journey; phone covered below.');
+  await withTenantFlag('admin.console', operations, async () => {
+    await signIn(page, 'Anousone · eTravel admin');
+    await expect(page.getByRole('heading', { name: 'Exception queue', level: 1 })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Settings' })).toHaveCount(0);
+  });
+  await both(async () => {
+    await page.reload();
+    await page.getByRole('link', { name: 'Settings' }).click();
+    await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Contacts and hotline' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+
+    await page.getByRole('button', { name: 'Edit contacts' }).click();
+    await expect(
+      page.getByText('Draft created. Change the values, save, then publish.'),
+    ).toBeVisible();
+    const hotline = page.getByLabel('Support hotline');
+    // An invalid number is explained and cannot be saved.
+    await hotline.fill('call us');
+    await expect(page.getByText(/Use digits, spaces/)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Save draft' })).toBeDisabled();
+    await hotline.fill('+856 21 999 000');
+    await page.getByLabel('Support email').fill('help@etravel.example');
+    await page.getByRole('group', { name: 'Hotline hours' }).getByLabel('English').fill('24/7');
+    await expect(page.getByRole('button', { name: 'Publish' })).toBeDisabled();
+    await page.getByRole('button', { name: 'Save draft' }).click();
+    await expect(page.getByText('Draft saved.')).toBeVisible();
+    expect(await axe(page)).toEqual([]);
+    await page.getByRole('button', { name: 'Publish' }).click();
+    await expect(
+      page.getByText('Published. The ePolicy and traveller screens use these contacts now.'),
+    ).toBeVisible();
+    const facts = page.locator('.settings-facts').first();
+    await expect(facts).toContainText('+856 21 999 000');
+    await expect(page.getByRole('region', { name: 'Settings versions table' })).toContainText(
+      'Published · active',
+    );
+
+    // Signed out, the contacts endpoint serves the published hotline.
+    const pub = await page.request.get('/api/v1/settings/contacts');
+    expect(pub.ok()).toBe(true);
+    expect((await pub.json()).supportHotline).toBe('+856 21 999 000');
+
+    // System: feature flags are read-only here.
+    await page.getByRole('button', { name: 'System (read-only)' }).click();
+    await expect(page.getByRole('heading', { name: 'Feature flags' })).toBeVisible();
+    await expect(
+      page.getByRole('region', { name: 'Feature flags table' }).getByText('admin.settings'),
+    ).toBeVisible();
+    expect(await axe(page)).toEqual([]);
+  });
+});
+
+test('settings on a phone: stacked sections, readable for finance', async ({ page }, info) => {
+  test.skip(info.project.name !== 'mobile', 'Phone layout check.');
+  await both(async () => {
+    await signIn(page, 'Vanh · eTravel finance');
+    // Wait for the signed-in console before navigating, or the route change races sign-in.
+    await expect(page.getByRole('heading', { name: 'Exception queue', level: 1 })).toBeVisible();
+    await page.getByRole('link', { name: 'Settings' }).click();
+    await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible();
+    // Finance reads but does not write contacts.
+    await expect(page.getByRole('heading', { name: 'Contacts and hotline' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Edit contacts' })).toHaveCount(0);
+    // The version history (when present) scrolls inside its own region, never the page.
+    await expect(page.getByText('Loading…')).toHaveCount(0);
+    const width = await page.evaluate(() => document.documentElement.scrollWidth);
+    expect(width).toBeLessThanOrEqual(page.viewportSize()!.width);
+    expect(await axe(page)).toEqual([]);
+  });
+});
