@@ -6,12 +6,17 @@ import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { t } from '../i18n';
 
-/** A KPI value with its change and the time its source was last refreshed. */
+/**
+ * A KPI value with its change and the time its source was last refreshed. With
+ * `comparison` ("vs November"), the change and its baseline move into a footer band
+ * (pattern adapted from Board UI's stat card, ADR-064).
+ */
 export function KpiTile({
   label,
   value,
   change,
   sourceTime,
+  comparison,
 }: {
   label: string;
   value: string;
@@ -19,22 +24,39 @@ export function KpiTile({
   change?: number;
   /** When the figure was computed. Every dashboard tile shows its freshness. */
   sourceTime: string;
+  /** What the change is measured against, shown in the footer band. */
+  comparison?: string;
 }) {
   const direction = change === undefined ? null : change > 0 ? 'up' : change < 0 ? 'down' : 'flat';
+  const changeMark = direction && (
+    <span className={`kpi-change ${direction}`}>
+      {direction === 'up' ? '▲' : direction === 'down' ? '▼' : '■'}{' '}
+      {direction === 'flat' ? t('No change') : `${change! > 0 ? '+' : ''}${change}%`}
+    </span>
+  );
+  const source = (
+    <span className="kpi-source">
+      {t('Updated')} <time dateTime={sourceTime}>{sourceTime.slice(0, 16).replace('T', ' ')}</time>
+    </span>
+  );
+  if (comparison)
+    return (
+      <section className="kpi-tile with-footer" aria-label={label}>
+        <span className="kpi-label">{label}</span>
+        <strong className="kpi-value">{value}</strong>
+        {source}
+        <footer className="kpi-footer">
+          <span>{comparison}</span>
+          {changeMark}
+        </footer>
+      </section>
+    );
   return (
     <section className="kpi-tile" aria-label={label}>
       <span className="kpi-label">{label}</span>
       <strong className="kpi-value">{value}</strong>
-      {direction && (
-        <span className={`kpi-change ${direction}`}>
-          {direction === 'up' ? '▲' : direction === 'down' ? '▼' : '■'}{' '}
-          {direction === 'flat' ? t('No change') : `${change! > 0 ? '+' : ''}${change}%`}
-        </span>
-      )}
-      <span className="kpi-source">
-        {t('Updated')}{' '}
-        <time dateTime={sourceTime}>{sourceTime.slice(0, 16).replace('T', ' ')}</time>
-      </span>
+      {changeMark}
+      {source}
     </section>
   );
 }
