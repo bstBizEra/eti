@@ -62,6 +62,8 @@ test('methods are public; the flag default gates the code endpoints', async () =
   assert.deepEqual((await http().get('/api/v1/auth/methods').expect(200)).body, {
     otp: true,
     channels: ['email', 'sms'],
+    // Social providers need the traveller broker (ADR-054); none is configured here.
+    providers: [],
   });
   await setFlag(false);
   try {
@@ -90,6 +92,15 @@ test('happy path: a new destination registers a traveller with a personal worksp
   ).rows[0];
   assert.equal(user.issuer, 'etravel-otp');
   assert.equal(user.subject, first.me.userId, 'the subject never carries the destination');
+  // Migration 043: the one-time-code account also has its 'otp' identity row.
+  assert.deepEqual(
+    (
+      await db.pool.query('SELECT issuer,subject,provider FROM user_identities WHERE user_id=$1', [
+        first.me.userId,
+      ])
+    ).rows,
+    [{ issuer: 'etravel-otp', subject: first.me.userId, provider: 'otp' }],
+  );
   // The session works for normal writes: the customer saves a profile in its own tenant.
   await first.agent
     .put('/api/v1/profile')

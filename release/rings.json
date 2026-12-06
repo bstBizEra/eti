@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 4,
   "description": "eTravel ringed rollout (ADR-046). A flag may be switched on only when every gate of its ring and of all lower rings is met with evidence. Mark a gate met only in a reviewed pull request that sets status to met and links the evidence. Disabling is never gated.",
   "rings": [
     {
@@ -106,7 +106,12 @@
         "traveller.signin",
         "pilot.analytics",
         "platform.uploads",
-        "traveller.public-verify"
+        "traveller.public-verify",
+        "traveller.signin.google",
+        "traveller.signin.microsoft",
+        "traveller.signin.facebook",
+        "traveller.signin.line",
+        "traveller.signin.wechat"
       ],
       "gates": [
         {
@@ -164,6 +169,112 @@
           "owner": "Operations lead",
           "status": "open",
           "evidence": null
+        },
+        {
+          "id": "traveller-broker",
+          "description": "Traveller identity broker (ADR-053) run on the target environment, separate from the staff broker: pinned release, own database and admin, client eti-traveller with S256 PKCE, RS256 and stable hashed subjects; eTI traveller sign-in (ADR-054) tested end to end there.",
+          "owner": "Engineering lead",
+          "status": "open",
+          "evidence": null,
+          "flags": [
+            "traveller.signin.google",
+            "traveller.signin.microsoft",
+            "traveller.signin.facebook",
+            "traveller.signin.line",
+            "traveller.signin.wechat"
+          ]
+        },
+        {
+          "id": "social-consent-copy",
+          "description": "Consent screen wording for account creation through a social provider approved in Lao and English by the data protection owner and a named Lao reviewer.",
+          "owner": "Data protection owner",
+          "status": "open",
+          "evidence": null,
+          "flags": [
+            "traveller.signin.google",
+            "traveller.signin.microsoft",
+            "traveller.signin.facebook",
+            "traveller.signin.line",
+            "traveller.signin.wechat"
+          ]
+        },
+        {
+          "id": "privacy-notice-social",
+          "description": "Lao and English privacy notice and terms page covering social sign-in published on the public sign-in domain; every provider registration links to it.",
+          "owner": "Data protection owner",
+          "status": "open",
+          "evidence": null,
+          "flags": [
+            "traveller.signin.google",
+            "traveller.signin.microsoft",
+            "traveller.signin.facebook",
+            "traveller.signin.line",
+            "traveller.signin.wechat"
+          ]
+        },
+        {
+          "id": "google-app-verified",
+          "description": "Google OAuth consent screen and web client registered to the operating entity and verified for the requested scopes, with the production callback domain.",
+          "owner": "Operations lead",
+          "status": "open",
+          "evidence": null,
+          "flags": ["traveller.signin.google"]
+        },
+        {
+          "id": "microsoft-app-registered",
+          "description": "Microsoft Entra app registration for personal accounts owned by the operating entity, with the production callback and secret rotation owner recorded.",
+          "owner": "Operations lead",
+          "status": "open",
+          "evidence": null,
+          "flags": ["traveller.signin.microsoft"]
+        },
+        {
+          "id": "meta-business-verified",
+          "description": "Meta business verification complete and the Facebook Login app (public_profile, email at Advanced Access) live under the operating entity.",
+          "owner": "Operations lead",
+          "status": "open",
+          "evidence": null,
+          "flags": ["traveller.signin.facebook"]
+        },
+        {
+          "id": "facebook-data-deletion",
+          "description": "Facebook data-deletion callback or instructions URL live and tested, with an owner for deletion requests.",
+          "owner": "Data protection owner",
+          "status": "open",
+          "evidence": null,
+          "flags": ["traveller.signin.facebook"]
+        },
+        {
+          "id": "line-token-proof",
+          "description": "Staging proof that LINE Login ID tokens (HS256) are validated correctly through the broker, or an approved adapter, with a stable subject.",
+          "owner": "Engineering lead",
+          "status": "open",
+          "evidence": null,
+          "flags": ["traveller.signin.line"]
+        },
+        {
+          "id": "line-email-permission",
+          "description": "LINE Login channel under a LINE Business ID with the e-mail permission application decided (granted, or not needed because eTI stores no e-mail).",
+          "owner": "Operations lead",
+          "status": "open",
+          "evidence": null,
+          "flags": ["traveller.signin.line"]
+        },
+        {
+          "id": "wechat-website-app-approved",
+          "description": "WeChat Open Platform developer qualification and an approved Website Application with the production callback domain.",
+          "owner": "Operations lead",
+          "status": "open",
+          "evidence": null,
+          "flags": ["traveller.signin.wechat"]
+        },
+        {
+          "id": "wechat-identifier-proof",
+          "description": "Staging proof of the WeChat identifier used as the broker subject (openid or unionid) and that it is stable across sign-ins; desktop QR flow with phone fallback to the one-time code.",
+          "owner": "Engineering lead",
+          "status": "open",
+          "evidence": null,
+          "flags": ["traveller.signin.wechat"]
         }
       ]
     },

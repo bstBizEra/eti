@@ -27,6 +27,7 @@ import { Database } from './database.js';
 import { Auth, fail } from './auth.js';
 import { Platform } from './platform.js';
 import { DevelopmentOtpSender, Otp } from './otp.js';
+import { TravellerSignin } from './traveller.js';
 import { loadFlags } from './flags.js';
 import {
   EventLimiter,
@@ -319,6 +320,7 @@ class Api {
     @Inject(Platform) private platform: Platform,
     @Inject(UploadStore) private storage: UploadStore,
     @Inject(Otp) private otp: Otp,
+    @Inject(TravellerSignin) private traveller: TravellerSignin,
     @Inject(PilotEvents) private pilot: PilotEvents,
     @Inject(Integrations) private integrations: Integrations,
   ) {}
@@ -1030,8 +1032,27 @@ class Api {
   }
   // Traveller one-time-code sign-in (ADR-025). 503 in production until a gateway is
   // accepted (ADR-016); 404 while the `traveller.signin` flag's global default is off.
-  @Get('auth/methods') methods() {
-    return this.otp.methods();
+  @Get('auth/methods') async methods() {
+    // Social providers (ADR-054): broker configured and the provider flag's default on.
+    return { ...(await this.otp.methods()), providers: await this.traveller.providers() };
+  }
+  // Traveller broker sign-in (ADR-054). 404 while TRAVELLER_OIDC_* is unset or the provider's
+  // `traveller.signin.<provider>` default is off. A first sign-in waits for consent.
+  @Get('auth/traveller/login') travellerLogin(@Req() req: Request, @Res() res: Response) {
+    return this.traveller.login(req, res);
+  }
+  @Get('auth/traveller/callback') travellerCallback(@Req() req: Request, @Res() res: Response) {
+    return this.traveller.callback(req, res);
+  }
+  @Get('auth/traveller/consent') travellerConsentDetails(@Req() req: Request) {
+    return this.traveller.consentDetails(req);
+  }
+  @Post('auth/traveller/consent') travellerConsent(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+    @Body() body: unknown,
+  ) {
+    return this.traveller.consent(req, res, body);
   }
   @Post('auth/otp/start') @HttpCode(202) otpStart(@Req() req: Request, @Body() body: unknown) {
     return this.otp.start(req, body);
@@ -1954,6 +1975,7 @@ export async function createApp(config: Config = loadConfig()) {
         ? new DevelopmentOtpSender(config)
         : undefined,
     ),
+    traveller = new TravellerSignin(database, auth),
     storage = new UploadStore(
       integrations.synthetic('storage.objects')
         ? new LocalObjectStorage(config.uploadDir, config.key)
@@ -1970,6 +1992,7 @@ export async function createApp(config: Config = loadConfig()) {
         { provide: Platform, useValue: platform },
         { provide: UploadStore, useValue: storage },
         { provide: Otp, useValue: otp },
+        { provide: TravellerSignin, useValue: traveller },
         { provide: PilotEvents, useValue: pilot },
         { provide: Integrations, useValue: integrations },
       ],

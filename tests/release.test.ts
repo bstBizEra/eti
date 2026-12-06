@@ -79,6 +79,11 @@ test('release manifest: rings 0-5 as planned, every gate open, flags exist in th
           'pilot.analytics',
           'platform.uploads',
           'traveller.public-verify',
+          'traveller.signin.google',
+          'traveller.signin.microsoft',
+          'traveller.signin.facebook',
+          'traveller.signin.line',
+          'traveller.signin.wechat',
         ],
       ],
       [
@@ -107,7 +112,8 @@ test('release manifest: rings 0-5 as planned, every gate open, flags exist in th
     'sos.live_alert',
   ]);
   // Version 2 gates (version 3 adds the staging waiver): hosting and staff sign-in before anything, Lao wording and SMS before the pilot.
-  assert.equal(manifest.version, 3);
+  // Version 4 (ADR-054): the five traveller social sign-in flags join ring 2 with flag-scoped gates.
+  assert.equal(manifest.version, 4);
   const gateIds = (ring: number) => manifest.rings[ring].gates.map((g) => g.id);
   for (const id of ['hosting-contract', 'identity-broker']) assert.ok(gateIds(0).includes(id), id);
   for (const id of ['lao-wording', 'sms-gateway']) assert.ok(gateIds(2).includes(id), id);
@@ -135,10 +141,24 @@ test('release manifest: rings 0-5 as planned, every gate open, flags exist in th
     listed.filter((f) => !flags.some((r) => r.key === f)),
     [],
   );
-  assert.deepEqual(
-    flags.filter((f) => f.default_enabled).map((f) => f.key),
-    [],
+  // Shipped dark: the column defaults to false and no migration seeds or sets a default on.
+  // Read from the schema and the SQL, not the live rows: sign-in test files switch global
+  // defaults on while they run (traveller.signin, traveller.signin.<provider>), in parallel.
+  assert.equal(
+    (
+      await db.pool.query<{ d: string }>(
+        `SELECT column_default AS d FROM information_schema.columns
+         WHERE table_name='feature_flags' AND column_name='default_enabled'`,
+      )
+    ).rows[0].d,
+    'false',
   );
+  for (const file of readdirSync('server/migrations').filter((f) => f.endsWith('.sql')))
+    assert.doesNotMatch(
+      readFileSync(`server/migrations/${file}`, 'utf8'),
+      /SET\s+default_enabled\s*=\s*true|INSERT INTO feature_flags\s*\([^)]*default_enabled/i,
+      file,
+    );
   // Role names the schema accepts match the feature_flag_rules CHECK.
   const check = (
     await db.pool.query<{ def: string }>(
@@ -245,6 +265,69 @@ test('release gates: enable refused while a gate of the ring or a lower ring is 
     () => parseArgs(['enable', '--ring', '2', '--flags', 'gop', '--tenants', t1], {}),
     /not in ring 2/,
   );
+});
+
+test('release gates: social sign-in gates guard only their provider flags (ADR-054)', () => {
+  const providers = ['google', 'microsoft', 'facebook', 'line', 'wechat'];
+  const all = providers.map((p) => `traveller.signin.${p}`);
+  const ring2 = manifest.rings[2];
+  const scoped = (id: string) => ring2.gates.find((g) => g.id === id)?.flags;
+  for (const id of ['traveller-broker', 'social-consent-copy', 'privacy-notice-social'])
+    assert.deepEqual(scoped(id), all, id);
+  // Every ring-2 gate without a flag list is a pilot gate; every scoped one is a social gate.
+  assert.equal(ring2.gates.filter((g) => g.flags).length, 11);
+  const perProvider: Record<string, string[]> = {
+    google: ['google-app-verified'],
+    microsoft: ['microsoft-app-registered'],
+    facebook: ['meta-business-verified', 'facebook-data-deletion'],
+    line: ['line-token-proof', 'line-email-permission'],
+    wechat: ['wechat-website-app-approved', 'wechat-identifier-proof'],
+  };
+  for (const [provider, ids] of Object.entries(perProvider))
+    for (const id of ids) assert.deepEqual(scoped(id), [`traveller.signin.${provider}`], id);
+  const shared = ['traveller-broker', 'social-consent-copy', 'privacy-notice-social'];
+  const social = [...shared, ...Object.values(perProvider).flat()];
+  // Social gates open: the pilot flags of ring 2 can still be switched on...
+  const socialOpen = metManifest(social);
+  for (const flag of ['traveller.app', 'traveller.signin', 'pilot.analytics'])
+    assert.equal(
+      parseArgs(['enable', '--flags', flag, '--tenants', t1], {}, socialOpen).flags[0],
+      flag,
+    );
+  // ...but no provider flag.
+  for (const flag of all)
+    refusal(
+      () => parseArgs(['enable', '--flags', flag, '--tenants', t1], {}, socialOpen),
+      /Release gate\(s\) not met: ring 2 /,
+    );
+  // One provider's open gate blocks only that provider.
+  const lineOpen = metManifest(['line-token-proof']);
+  assert.deepEqual(
+    parseArgs(
+      ['enable', '--flags', 'traveller.signin.google,traveller.signin.wechat', '--tenants', t1],
+      {},
+      lineOpen,
+    ).flags,
+    ['traveller.signin.google', 'traveller.signin.wechat'],
+  );
+  refusal(
+    () => parseArgs(['enable', '--flags', 'traveller.signin.line', '--tenants', t1], {}, lineOpen),
+    /^Release gate\(s\) not met: ring 2 line-token-proof\./,
+  );
+  assert.deepEqual(
+    unmetGates(metManifest(['facebook-data-deletion']), ['traveller.signin.facebook']).map(
+      (u) => u.gate.id,
+    ),
+    ['facebook-data-deletion'],
+  );
+  // A shared gate blocks every provider and nothing else.
+  const sharedOpen = metManifest(['privacy-notice-social']);
+  for (const flag of all)
+    assert.deepEqual(
+      unmetGates(sharedOpen, [flag]).map((u) => u.gate.id),
+      ['privacy-notice-social'],
+    );
+  assert.deepEqual(unmetGates(sharedOpen, ['traveller.app']), []);
 });
 
 test('release gates: sos.live_alert also needs the ring-5 live drill', () => {

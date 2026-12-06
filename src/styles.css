@@ -2967,6 +2967,30 @@ main#main-content {
 .otp-sign-in {
   margin-top: var(--space-20);
 }
+/* Traveller broker sign-in (ADR-054): one full-width button per provider, then consent. */
+.social-sign-in ul {
+  list-style: none;
+  margin: var(--space-md) 0 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-sm);
+}
+.social-sign-in .button {
+  justify-content: center;
+}
+.traveller-consent p {
+  font-size: 15px;
+  line-height: 1.6;
+}
+.consent-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  margin-top: var(--space-md);
+}
+.consent-actions .button {
+  flex: 1 1 12rem;
+}
 .otp-sign-in h3 {
   display: flex;
   align-items: center;
