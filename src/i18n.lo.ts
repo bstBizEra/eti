@@ -2770,6 +2770,13 @@ export const LO: Record<string, string> = {
     'ສາມາດຂໍການຄ້ຳປະກັນການຊຳລະສຳລັບການນອນໂຮງໝໍໄດ້.',
   'No guarantee of payment here: the traveller pays the hospital and claims the cost from the insurer later.':
     'ບໍ່ມີການຄ້ຳປະກັນການຊຳລະຢູ່ບ່ອນນີ້: ຜູ້ເດີນທາງຈ່າຍໃຫ້ໂຮງໝໍກ່ອນ ແລະ ເບີກຄືນຈາກບໍລິສັດປະກັນໄພພາຍຫຼັງ.',
+  // Issue after payment (ADR-034 amendment). DRAFT Lao, native review PENDING.
+  'ePolicy issued after payment (demo)': 'ອອກ ePolicy ຫຼັງການຊຳລະແລ້ວ (ສາທິດ)',
+  'Issued right after the successful payment under delegated insurer authority. The insurer reviews it afterwards. Demonstration only: no insurance coverage until a signed delegation agreement exists.':
+    'ອອກທັນທີຫຼັງການຊຳລະສຳເລັດ ພາຍໃຕ້ອຳນາດທີ່ບໍລິສັດປະກັນໄພມອບໝາຍ. ບໍລິສັດປະກັນໄພກວດສອບພາຍຫຼັງ. ສາທິດເທົ່ານັ້ນ: ບໍ່ມີຄວາມຄຸ້ມຄອງຈົນກວ່າຈະມີສັນຍາມອບອຳນາດທີ່ລົງນາມແລ້ວ.',
+  'The insurer declined after issue': 'ບໍລິສັດປະກັນໄພປະຕິເສດຫຼັງຈາກອອກແລ້ວ',
+  'This is an exception: cancel the trip insurance and assess a refund. The ePolicy stays on record until then.':
+    'ນີ້ແມ່ນກໍລະນີພິເສດ: ຍົກເລີກປະກັນໄພການເດີນທາງ ແລະ ປະເມີນການຄືນເງິນ. ePolicy ຍັງຢູ່ໃນບັນທຶກຈົນກວ່າຈະດຳເນີນການ.',
   // Government oversight dashboard (ADR-058)
   'Traveller nights': 'ຄືນພັກຂອງນັກທ່ອງທ່ຽວ',
   'Group tours approved': 'ທົວກຸ່ມທີ່ໄດ້ຮັບອະນຸມັດ',
