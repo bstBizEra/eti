@@ -30,6 +30,7 @@ import { DevelopmentOtpSender, Otp } from './otp.js';
 import { TravellerSignin } from './traveller.js';
 import { SignInMethods } from './linking.js';
 import { loadFlags } from './flags.js';
+import { govDashboard, govDashboardFlag } from './govDashboard.js';
 import { GroupCheckout } from './groupCheckout.js';
 import { groupCheckoutFlag } from '../shared/groupCheckout.js';
 import {
@@ -1897,6 +1898,15 @@ class Api {
     for (const action of actions)
       results.push(await this.db.tx(ctx, (db) => applyBorderAction(db, ctx, action)));
     return { results, synthetic: true };
+  }
+  // Government oversight dashboard (ADR-058). 404 while `gov.dashboard` is off for the
+  // actor (rollout switch), 403 for any role but gov_*; RLS limits cells to the officer's
+  // jurisdiction and the response carries counts only.
+  @Get('gov/dashboard') async govDashboard(@Req() req: Request) {
+    const ctx = await this.auth.context(req);
+    const flags = await this.db.tx(ctx, (db) => loadFlags(db, ctx));
+    if (!flags[govDashboardFlag]) fail(404, 'NOT_FOUND', 'Not found.');
+    return this.db.tx(ctx, (db) => govDashboard(db, ctx, req.query));
   }
   @Post('cases/:id/verification-handles') async prepareVerification(
     @Req() req: Request,
