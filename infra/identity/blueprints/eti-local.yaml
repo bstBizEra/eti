@@ -151,7 +151,7 @@ entries:
       slug: eti-invalidation
     attrs:
       name: eTI sign-out
-      title: ອອກຈາກລະບົບ / Signing out of eTravel Insurance
+      title: Signing out of eTravel Insurance
       designation: invalidation
       authentication: none
   - model: authentik_stages_user_logout.userlogoutstage
@@ -184,8 +184,7 @@ entries:
       slug: eti-authentication
     attrs:
       name: eTI sign-in
-      # Lao from src/i18n.lo.ts (draft pending Lao review); authentik has no Lao interface.
-      title: ເຂົ້າສູ່ລະບົບ / Sign in to eTravel Insurance
+      title: Sign in to eTravel Insurance
       designation: authentication
       authentication: require_unauthenticated
   - model: authentik_stages_identification.identificationstage
