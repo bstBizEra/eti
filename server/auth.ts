@@ -152,6 +152,8 @@ export class Auth {
         nonce,
         code_challenge: await oidc.calculatePKCECodeChallenge(verifier),
         code_challenge_method: 'S256',
+        // Ask the broker for credentials every time, so signing out of eTI lets another person sign in.
+        prompt: 'login',
       }).href,
     );
   }

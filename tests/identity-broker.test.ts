@@ -109,6 +109,8 @@ test('ADR-050 blueprint keeps invitation-only enrollment, required TOTP and MFA-
     /target: !KeyOf authentication-flow\n\s+stage: !KeyOf authentication-login/,
   );
   assert.match(entry('eti-require-s256-pkce'), /code_challenge_method"\) == "S256"/);
+  // prompt=login (server/auth.ts) must reach the sign-in flow from a browser that is still signed in.
+  assert.match(blueprint, /slug: eti-authentication\n(?:(?!\n {2}- model:)[\s\S])*\n\s+authentication: none\n/);
   assert.match(blueprint, /client_secret: !Env ETI_OIDC_CLIENT_SECRET/);
   assert.match(blueprint, /grant_types: \[authorization_code\]/);
 });
