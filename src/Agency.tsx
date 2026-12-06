@@ -23,6 +23,7 @@ import type { CaseDetail, Traveller } from '../shared/contracts';
 import { CountrySelect, ErrorBox, Field, PageHeading } from './components';
 import { api, ApiError, date, destinationLabel, money, type Me } from './lib';
 import { t } from './i18n';
+import { KIND_TONE } from './status';
 import { isEnabled } from './flags';
 import './agency.css';
 
@@ -53,12 +54,14 @@ const stages: { id: AgencyStage; label: () => string }[] = [
   { id: 'insurer_decision', label: () => t('Insurer decision (demo)') },
 ];
 const stageLabel = (stage: AgencyStage) => stages.find((s) => s.id === stage)!.label();
+// Chip colour by state, as src/status.ts: the agency pays next (action); a finished
+// demonstration step is grey outlined, never green.
 const stageTone: Record<AgencyStage, string> = {
-  draft: 'neutral',
-  submitted: 'pending',
-  awaiting_payment: 'pending',
-  paid: 'demo',
-  insurer_decision: 'demo',
+  draft: KIND_TONE.idle,
+  submitted: KIND_TONE.waiting,
+  awaiting_payment: KIND_TONE.action,
+  paid: KIND_TONE.demo,
+  insurer_decision: KIND_TONE.demo,
 };
 const rosterLabel: Record<RosterStatus, () => string> = {
   editable: () => t('Roster editable'),
@@ -76,12 +79,12 @@ const requestLabel: Record<EndorsementRequestStatus, () => string> = {
   applied: () => t('Applied'),
 };
 const requestTone: Record<EndorsementRequestStatus, string> = {
-  pending: 'pending',
-  referred: 'pending',
-  accepted: 'demo',
-  declined: 'danger',
-  superseded: 'neutral',
-  applied: 'demo',
+  pending: KIND_TONE.waiting,
+  referred: KIND_TONE.action,
+  accepted: KIND_TONE.demo,
+  declined: KIND_TONE.blocked,
+  superseded: KIND_TONE.idle,
+  applied: KIND_TONE.demo,
 };
 const caseLink = (item: Pick<AgencyCaseItem, 'id' | 'kind'>) =>
   (item.kind === 'group' ? '#tour/' : '#case/') + item.id;

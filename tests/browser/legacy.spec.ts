@@ -100,7 +100,8 @@ test('upgraded legacy group can complete the browser demonstration bind', async 
   await expect(page.getByRole('heading', { name: 'Insurance status' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'TeleTour status' })).toBeVisible();
   await expect(page.locator('.verification-grid section').first().locator('.badge')).toHaveText(
-    'demo confirmed',
+    // One status dictionary (finding 9): the same words as the agency, hospital and border.
+    'Insurer confirmed (demo)',
   );
   await expect(page.locator('.verification-grid section').last().locator('.badge')).toHaveText(
     'Not submitted',
