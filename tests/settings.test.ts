@@ -10,6 +10,8 @@ import type { Role } from '../shared/contracts.js';
 import {
   contactsSchema,
   defaultEmergencyNumbersSetting,
+  defaultGovDashboardPolicy,
+  govDashboardPolicySchema,
   defaultInsurerPartners,
   defaultProductsSetting,
   emergencyNumbersSchema,
@@ -133,6 +135,7 @@ test('contracts: contacts validate public data only; sections and four-eyes matc
     'insurer_partners',
     'products',
     'emergency_numbers',
+    'gov_dashboard_policy',
   ]);
   assert.equal(needsSecondApprover('contacts'), false);
   for (const s of ['signin_providers', 'insurer_partners', 'products'] as const)
@@ -815,4 +818,67 @@ test('products and emergency numbers: four-eyes approval reprices quotes and upd
     .body as PublicEmergencyNumbers;
   assert.equal(listed.numbers.find((n) => n.id === 'tourist_police')?.number, '1192');
   await approveNew('emergency_numbers', () => defaultEmergencyNumbersSetting);
+});
+
+test('government dashboard policy: bounds, four-eyes approval writes the policy row', async () => {
+  // Bounds mirror the gov_dashboard_policy CHECKs (migration 053).
+  assert.equal(govDashboardPolicySchema.safeParse(defaultGovDashboardPolicy).success, true);
+  for (const bad of [
+    { minCell: 2, monthsShown: 6 },
+    { minCell: 51, monthsShown: 6 },
+    { minCell: 5, monthsShown: 25 },
+    { minCell: 5.5, monthsShown: 6 },
+    { minCell: 5, monthsShown: 6, extra: 1 },
+  ])
+    assert.equal(govDashboardPolicySchema.safeParse(bad).success, false, JSON.stringify(bad));
+
+  await flagOn(operations);
+  const a = await actor(admin),
+    second = await actor(secondAdmin);
+  const policy = () =>
+    db.tx({ userId: user(admin), tenantId: operations }, async (tx) => {
+      const r = await tx.query<{ min_cell: number; months_shown: number; updated_at: Date }>(
+        'SELECT min_cell,months_shown,updated_at FROM gov_dashboard_policy',
+      );
+      return r.rows[0];
+    });
+  const draft = (
+    await send(a, 'post', '/admin/settings/versions', { section: 'gov_dashboard_policy' }).expect(
+      201,
+    )
+  ).body as SettingVersion;
+  assert.deepEqual(draft.body, defaultGovDashboardPolicy);
+  // Out of bounds is refused at the API, before it can reach the table.
+  await send(a, 'put', `/admin/settings/versions/${draft.id}`, {
+    body: { minCell: 1, monthsShown: 6 },
+    expectedRevision: draft.revision,
+  }).expect(400);
+  // The gov dashboard test reads the live policy concurrently, so this keeps the default values
+  // and proves the write through updated_at.
+  const saved = (
+    await send(a, 'put', `/admin/settings/versions/${draft.id}`, {
+      body: defaultGovDashboardPolicy,
+      expectedRevision: draft.revision,
+    }).expect(200)
+  ).body as SettingVersion;
+  await send(a, 'post', `/admin/settings/versions/${saved.id}/submit`).expect(201);
+  const before = await policy();
+  // The author cannot approve their own change; nothing is written.
+  await send(a, 'post', `/admin/settings/versions/${saved.id}/decision`, { approve: true }).expect(
+    403,
+  );
+  assert.equal((await policy()).updated_at.getTime(), before.updated_at.getTime());
+  await send(second, 'post', `/admin/settings/versions/${saved.id}/decision`, {
+    approve: true,
+  }).expect(201);
+  const after = await policy();
+  assert.equal(after.min_cell, 5);
+  assert.equal(after.months_shown, 6);
+  assert.ok(after.updated_at.getTime() > before.updated_at.getTime());
+  // The runtime role still cannot write the row directly.
+  await assert.rejects(
+    db.tx({ userId: user(admin), tenantId: operations }, (tx) =>
+      tx.query('UPDATE gov_dashboard_policy SET min_cell=3'),
+    ),
+  );
 });

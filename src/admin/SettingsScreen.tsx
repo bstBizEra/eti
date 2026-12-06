@@ -27,6 +27,7 @@ import {
   signinProviderNames,
   type Contacts,
   type EmergencyNumbersSetting,
+  type GovDashboardPolicySetting,
   type ProductSetting,
   type ProductsSetting,
   type InsurerPartner,
@@ -91,6 +92,7 @@ const sectionNames: Record<LiveSettingSection, string> = {
   insurer_partners: 'Insurer partners and portals',
   products: 'Products, rates and commission',
   emergency_numbers: 'Emergency numbers',
+  gov_dashboard_policy: 'Government dashboard privacy',
 };
 
 export function SettingsScreen({ me, rulesOn }: { me: Me; rulesOn: boolean }) {
@@ -116,6 +118,7 @@ export function SettingsScreen({ me, rulesOn }: { me: Me; rulesOn: boolean }) {
           {tabButton('insurer_partners', sectionNames.insurer_partners)}
           {tabButton('products', sectionNames.products)}
           {tabButton('emergency_numbers', sectionNames.emergency_numbers)}
+          {tabButton('gov_dashboard_policy', sectionNames.gov_dashboard_policy)}
           {rulesOn && (
             <a href="#rules">
               {t('Refund, claim and GOP rules')} <ExternalLink size={14} aria-hidden="true" />
@@ -195,6 +198,20 @@ export function SettingsScreen({ me, rulesOn }: { me: Me; rulesOn: boolean }) {
                 <EmergencyView value={version.body as EmergencyNumbersSetting} />
               )}
               Fields={EmergencyFields}
+            />
+          )}
+          {tab === 'gov_dashboard_policy' && (
+            <VersionedSection
+              key="gov_dashboard_policy"
+              me={me}
+              section="gov_dashboard_policy"
+              intro="How the government dashboard protects privacy: counts below the minimum are shown only as fewer than that number, and the trend covers the latest months. A second admin or finance member approves every change; the dashboard uses it from approval."
+              empty="No version is approved yet. The dashboard hides counts under 5 and shows 6 months."
+              editLabel="Edit dashboard privacy"
+              View={({ version }) => (
+                <GovPolicyView value={version.body as GovDashboardPolicySetting} />
+              )}
+              Fields={GovPolicyFields}
             />
           )}
           {tab === 'system' && <SystemSection me={me} />}
@@ -1677,6 +1694,57 @@ const emergencyNames: Record<(typeof emergencyIds)[number], string> = {
   ambulance: 'Ambulance',
   tourist_police: 'Tourist police',
 };
+
+function GovPolicyView({ value }: { value: GovDashboardPolicySetting }) {
+  return (
+    <dl className="admin-facts settings-facts">
+      <div>
+        <dt>{t('Smallest count shown')}</dt>
+        <dd>
+          {value.minCell} · {t('Counts under {n} are hidden').replace('{n}', String(value.minCell))}
+        </dd>
+      </div>
+      <div>
+        <dt>{t('Months in the trend')}</dt>
+        <dd>{value.monthsShown}</dd>
+      </div>
+    </dl>
+  );
+}
+
+function GovPolicyFields({ body: raw, setBody, issues }: FieldsProps) {
+  const body = raw as GovDashboardPolicySetting;
+  const id = useId();
+  const field = (key: keyof GovDashboardPolicySetting, label: string, min: number, max: number) => (
+    <label className="field">
+      <span>{t(label)}</span>
+      <input
+        type="number"
+        min={min}
+        max={max}
+        step={1}
+        value={body[key]}
+        aria-invalid={issues.has(key) || undefined}
+        aria-describedby={issues.has(key) ? `${id}-${key}` : `${id}-${key}-hint`}
+        onChange={(e) => setBody({ ...body, [key]: Math.round(Number(e.target.value)) })}
+      />
+      <small id={`${id}-${key}-hint`} className="muted">
+        {t('From {min} to {max}').replace('{min}', String(min)).replace('{max}', String(max))}
+      </small>
+      {issues.get(key) && (
+        <small id={`${id}-${key}`} className="field-error">
+          {t(issues.get(key)!)}
+        </small>
+      )}
+    </label>
+  );
+  return (
+    <>
+      {field('minCell', 'Smallest count shown', 3, 50)}
+      {field('monthsShown', 'Months in the trend', 3, 24)}
+    </>
+  );
+}
 
 function EmergencyView({ value }: { value: EmergencyNumbersSetting }) {
   return (

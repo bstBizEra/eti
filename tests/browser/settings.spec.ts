@@ -235,6 +235,13 @@ test('settings: products and emergency numbers explain invalid bands and sources
     ).toBeVisible();
     await expect(page.getByRole('button', { name: 'Save draft' })).toBeDisabled();
     expect(await axe(page)).toEqual([]);
+    // Government dashboard privacy: the minimum hidden count cannot go under 3.
+    await page.getByRole('button', { name: 'Government dashboard privacy' }).click();
+    await page.getByRole('button', { name: 'Edit dashboard privacy' }).click();
+    await page.getByRole('spinbutton', { name: 'Smallest count shown' }).fill('2');
+    await expect(page.getByText('Hide counts under 3 at least.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Save draft' })).toBeDisabled();
+    expect(await axe(page)).toEqual([]);
   });
 });
 

@@ -3029,4 +3029,14 @@ export const LO: Record<string, string> = {
   'List each service once.': 'ລະບຸແຕ່ລະບໍລິການຄັ້ງດຽວ.',
   'Use 3 to 60 letters, digits, dots, dashes or underscores.':
     'ໃຊ້ຕົວອັກສອນ, ຕົວເລກ, ຈຸດ, ຂີດ 3 ຫາ 60 ຕົວ.',
+  'Government dashboard privacy': 'ຄວາມເປັນສ່ວນຕົວຂອງແດຊບອດລັດຖະບານ',
+  'How the government dashboard protects privacy: counts below the minimum are shown only as fewer than that number, and the trend covers the latest months. A second admin or finance member approves every change; the dashboard uses it from approval.':
+    'ວິທີທີ່ແດຊບອດລັດຖະບານປົກປ້ອງຄວາມເປັນສ່ວນຕົວ: ຈຳນວນທີ່ຕ່ຳກວ່າຂັ້ນຕ່ຳຈະສະແດງພຽງວ່າໜ້ອຍກວ່າຕົວເລກນັ້ນ, ແລະ ແນວໂນ້ມສະແດງເດືອນລ່າສຸດ. ຜູ້ດູແລ ຫຼື ພະນັກງານການເງິນຄົນທີສອງອະນຸມັດທຸກການປ່ຽນແປງ; ແດຊບອດໃຊ້ຕັ້ງແຕ່ອະນຸມັດ.',
+  'No version is approved yet. The dashboard hides counts under 5 and shows 6 months.':
+    'ຍັງບໍ່ມີສະບັບທີ່ອະນຸມັດ. ແດຊບອດເຊື່ອງຈຳນວນທີ່ຕ່ຳກວ່າ 5 ແລະ ສະແດງ 6 ເດືອນ.',
+  'Edit dashboard privacy': 'ແກ້ໄຂຄວາມເປັນສ່ວນຕົວຂອງແດຊບອດ',
+  'Smallest count shown': 'ຈຳນວນນ້ອຍສຸດທີ່ສະແດງ',
+  'Months in the trend': 'ຈຳນວນເດືອນໃນແນວໂນ້ມ',
+  'From {min} to {max}': 'ຈາກ {min} ຫາ {max}',
+  'Hide counts under 3 at least.': 'ຕ້ອງເຊື່ອງຈຳນວນທີ່ຕ່ຳກວ່າ 3 ຢ່າງໜ້ອຍ.',
 };

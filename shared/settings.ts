@@ -21,6 +21,7 @@ export const settingSections = [
   'insurer_partners',
   'products',
   'emergency_numbers',
+  'gov_dashboard_policy',
 ] as const;
 export type SettingSection = (typeof settingSections)[number];
 /** Sections the API serves today; the rest arrive in later steps and answer 404 until then. */
@@ -30,6 +31,7 @@ export const liveSettingSections = [
   'insurer_partners',
   'products',
   'emergency_numbers',
+  'gov_dashboard_policy',
 ] as const satisfies readonly SettingSection[];
 export type LiveSettingSection = (typeof liveSettingSections)[number];
 export const isLiveSection = (s: string): s is LiveSettingSection =>
@@ -581,6 +583,21 @@ export const defaultEmergencyNumbersSetting: EmergencyNumbersSetting = {
 export type PublicEmergencyNumbers = { version: number | null; numbers: EmergencyNumber[] };
 
 /**
+ * Government dashboard disclosure policy (ADR-058, migration 053 table gov_dashboard_policy).
+ * A count from 1 to minCell-1 is shown as "fewer than minCell"; the trend shows the latest
+ * monthsShown months. Four-eyes; approving a version writes the one-row table (migration 057).
+ * Bounds mirror the table CHECKs.
+ */
+export const govDashboardPolicySchema = z
+  .object({
+    minCell: z.number().int().min(3, 'Hide counts under 3 at least.').max(50),
+    monthsShown: z.number().int().min(3).max(24),
+  })
+  .strict();
+export type GovDashboardPolicySetting = z.infer<typeof govDashboardPolicySchema>;
+export const defaultGovDashboardPolicy: GovDashboardPolicySetting = { minCell: 5, monthsShown: 6 };
+
+/**
  * Write-only secrets per section, by name `<provider>.<field>`. The API stores them encrypted
  * and only ever answers whether each is set (migration 050).
  */
@@ -590,6 +607,7 @@ export const settingSecretNames: Record<LiveSettingSection, readonly string[]> =
   insurer_partners: [],
   products: [],
   emergency_numbers: [],
+  gov_dashboard_policy: [],
 };
 /** A secret as typed: no whitespace, 8 to 512 characters. */
 export const secretValueSchema = z
@@ -606,6 +624,7 @@ export type SettingBodies = {
   insurer_partners: InsurerPartners;
   products: ProductsSetting;
   emergency_numbers: EmergencyNumbersSetting;
+  gov_dashboard_policy: GovDashboardPolicySetting;
 };
 export type SettingBody = SettingBodies[LiveSettingSection];
 export const settingBodySchemas = {
@@ -614,6 +633,7 @@ export const settingBodySchemas = {
   insurer_partners: insurerPartnersSchema,
   products: productsSettingSchema,
   emergency_numbers: emergencyNumbersSchema,
+  gov_dashboard_policy: govDashboardPolicySchema,
 } as const;
 export const settingDefaults: SettingBodies = {
   contacts: emptyContacts,
@@ -621,6 +641,7 @@ export const settingDefaults: SettingBodies = {
   insurer_partners: defaultInsurerPartners,
   products: defaultProductsSetting,
   emergency_numbers: defaultEmergencyNumbersSetting,
+  gov_dashboard_policy: defaultGovDashboardPolicy,
 };
 
 /** Validates a body for its section; throws a ZodError (400 VALIDATION_ERROR at the API). */
