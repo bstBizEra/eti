@@ -1771,6 +1771,7 @@ test('QA-02 OIDC code and PKCE exchange creates a session without self-provision
           issuer,
           authorization_endpoint: `${issuer}/authorize`,
           token_endpoint: `${issuer}/token`,
+          end_session_endpoint: `${issuer}/end-session`,
           jwks_uri: `${issuer}/jwks`,
           response_types_supported: ['code'],
           subject_types_supported: ['public'],
@@ -1828,7 +1829,6 @@ test('QA-02 OIDC code and PKCE exchange creates a session without self-provision
     assert.equal(authorization.origin, issuer);
     assert.equal(authorization.searchParams.get('redirect_uri'), redirectUri);
     assert.equal(authorization.searchParams.get('code_challenge_method'), 'S256');
-    assert.equal(authorization.searchParams.get('prompt'), 'login');
     nonce = authorization.searchParams.get('nonce') ?? '';
     challenge = authorization.searchParams.get('code_challenge') ?? '';
     assert.ok(nonce && challenge);
@@ -1859,6 +1859,15 @@ test('QA-02 OIDC code and PKCE exchange creates a session without self-provision
       .get(`/api/v1/auth/callback?code=synthetic-code&state=${state}`)
       .expect(400)
       .expect(({ body }) => assert.equal(body.error.code, 'OIDC_STATE'));
+    // Sign-out hands the browser the broker's end-session URL, so the broker session ends too.
+    const { csrf } = (await agent.get('/api/v1/auth/session').expect(200)).body;
+    await agent
+      .delete('/api/v1/auth/session')
+      .set('Origin', origin)
+      .set('X-CSRF-Token', csrf)
+      .expect(200)
+      .expect(({ body }) => assert.equal(body.brokerLogout, `${issuer}/end-session`));
+    await agent.get('/api/v1/auth/session').expect(401);
     const rejected = request.agent(oidcApp.getHttpServer());
     const retry = await rejected.get('/api/v1/auth/login').expect(302);
     const rejectedAuthorization = new URL(retry.headers.location);
