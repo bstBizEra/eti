@@ -256,25 +256,26 @@ export function parseManifest(csv: string): {
   });
   return { rows, errors, sourceRows };
 }
+/**
+ * What a ministry reviewer (tourism or security stage) sees of a snapshot: the tourist list
+ * (name and nationality), the travel plan, and the declared company, guide and vehicle
+ * licences with their numbers to look up (Vily, 6 December 2026, UX test finding 11). Every
+ * licence stays DECLARED_UNVERIFIED. Traveller document numbers and birth dates stay out.
+ */
 export function reviewerProjection(p: Application) {
+  const declared = (l: { number: string; expiresOn: string } | undefined) =>
+    l ? { number: l.number, expiresOn: l.expiresOn, provenance: 'DECLARED_UNVERIFIED' } : null;
   return {
     ...p,
     travellers: p.travellers.map(({ name, nationality }) => ({ name, nationality })),
-    companyLicence: p.companyLicence
-      ? { expiresOn: p.companyLicence.expiresOn, provenance: 'DECLARED_UNVERIFIED' }
-      : null,
-    guideLicence: p.guideLicence
-      ? { expiresOn: p.guideLicence.expiresOn, provenance: 'DECLARED_UNVERIFIED' }
-      : null,
+    companyLicence: declared(p.companyLicence),
+    guideLicence: declared(p.guideLicence),
     vehicleLicence: p.vehicleLicence
-      ? {
-          expiresOn: p.vehicleLicence.expiresOn,
-          capacity: p.vehicleLicence.capacity,
-          provenance: 'DECLARED_UNVERIFIED',
-        }
+      ? { ...declared(p.vehicleLicence)!, capacity: p.vehicleLicence.capacity }
       : null,
     vehicles:
       p.vehicles?.map((vehicle) => ({
+        number: vehicle.number,
         expiresOn: vehicle.expiresOn,
         capacity: vehicle.capacity,
         travellerIndexes: vehicle.travellerIds.map((id) =>

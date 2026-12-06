@@ -1,4 +1,4 @@
-/* Feedback motion (ADR-065). Small, one-shot transitions that confirm what just happened.
+/* Feedback motion (ADR-067). Small, one-shot transitions that confirm what just happened.
    The ideas follow common patterns catalogued by transitions.dev; the code here is our own
    and uses only the motion tokens. Everything sits behind prefers-reduced-motion:
    no-preference, so people who ask for less motion see the same state, words and colour

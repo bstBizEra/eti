@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-// ADR-065: feedback motion runs only when the reader allows motion, once, and briefly.
+// ADR-067: feedback motion runs only when the reader allows motion, once, and briefly.
 const css = readFileSync('src/ui/motion.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 
 const mediaBlock = (source: string, query: string) => {
