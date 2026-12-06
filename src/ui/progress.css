@@ -1,0 +1,131 @@
+/* Progress kit (ADR-068): timeline, progress ring, count-up. Tokens only, so the dark palette
+   applies. Motion sits behind prefers-reduced-motion: no-preference, runs once and ends
+   within 600ms; the resting state is drawn for everyone. */
+
+/* Timeline: one line, a marker per event, the newest marker filled. */
+.timeline {
+  position: relative;
+  display: grid;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 0 0 0 var(--space-xl);
+  list-style: none;
+}
+.timeline::before {
+  content: '';
+  position: absolute;
+  inset: 8px auto 8px 7px;
+  width: 2px;
+  border-radius: 2px;
+  background: linear-gradient(var(--line), var(--brand));
+}
+.timeline-entry {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2xs) var(--space-sm);
+  font-size: 15px;
+}
+.timeline-marker {
+  position: absolute;
+  top: 4px;
+  left: calc(-1 * var(--space-xl));
+  width: 16px;
+  height: 16px;
+  box-sizing: border-box;
+  border: 2px solid var(--muted);
+  border-radius: 50%;
+  background: var(--surface);
+}
+.timeline-entry.tone-info .timeline-marker {
+  border-color: var(--status-info-fg);
+}
+.timeline-entry.tone-success .timeline-marker {
+  border-color: var(--status-success-fg);
+}
+.timeline-entry.tone-danger .timeline-marker {
+  border-color: var(--status-danger-fg);
+}
+.timeline-entry.latest .timeline-marker {
+  background: currentColor;
+  border-color: var(--brand);
+  color: var(--brand);
+  box-shadow: 0 0 0 3px var(--surface);
+}
+.timeline-entry.latest .timeline-title {
+  font-weight: 600;
+}
+.timeline-time {
+  color: var(--muted);
+  font-size: 13px;
+}
+.timeline-empty {
+  color: var(--muted);
+}
+
+/* Progress ring */
+.progress-ring {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+}
+.progress-ring svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+.progress-ring circle {
+  fill: none;
+  stroke-width: 4;
+}
+.progress-ring-track {
+  stroke: var(--line);
+}
+.progress-ring-value {
+  stroke: var(--brand);
+  stroke-linecap: round;
+}
+.progress-ring-center {
+  position: relative;
+  font-size: 13px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.trip-day {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .timeline-entry {
+    animation: progress-rise var(--motion-settle) var(--ease-out) both;
+    animation-delay: calc(var(--i, 0) * 40ms);
+  }
+  .progress-ring-value {
+    animation: progress-sweep 600ms var(--ease-out) both;
+  }
+  /* Movement only, no fade: text keeps full contrast from the first frame. */
+  @keyframes progress-rise {
+    from {
+      transform: translateY(var(--motion-rise));
+    }
+  }
+  @keyframes progress-sweep {
+    from {
+      stroke-dasharray: 0 100;
+    }
+  }
+}
+
+/* Lao stacks vowel and tone marks: no Latin tracking, 13px floor (styles.css rule). */
+.timeline-time:lang(lo),
+.progress-ring-center:lang(lo) {
+  letter-spacing: 0;
+  font-size: 13px;
+}

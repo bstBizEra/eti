@@ -17,6 +17,8 @@ import { Badge, Brand, useLanguage, QrReference } from '../components';
 import { t } from '../i18n';
 import { PullToRefresh } from './PullToRefresh';
 import type { WalletSnapshot } from './walletSnapshot';
+import { localDate } from './tripPhase';
+import { TripDayRing } from '../ui/progress';
 import './traveller.css';
 
 const savedTime = (iso: string) => {
@@ -115,6 +117,11 @@ function WalletCardView({ card }: { card: WalletCard }) {
           <CalendarDays size={16} aria-hidden="true" /> {date(card.startDate)} –{' '}
           {date(card.endDate)}
         </p>
+        <TripDayRing
+          startDate={card.startDate}
+          endDate={card.endDate}
+          today={localDate(new Date())}
+        />
         <p className="wallet-meta">
           <ShieldCheck size={16} aria-hidden="true" />{' '}
           {card.packageName ?? t('Package not recorded')}

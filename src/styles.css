@@ -5,6 +5,7 @@
 @import './ui/kit.css';
 @import './ui/a11y.css';
 @import './ui/motion.css';
+@import './ui/progress.css';
 
 :root {
   font-family: 'Inter Variable', 'Noto Sans Lao', system-ui, sans-serif;
