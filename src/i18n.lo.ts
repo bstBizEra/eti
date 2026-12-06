@@ -2666,8 +2666,6 @@ export const LO: Record<string, string> = {
   'Group roster': 'ລາຍຊື່ກຸ່ມ',
   'Paste from a spreadsheet': 'ວາງຈາກຕາຕະລາງ',
   'Rows to add': 'ແຖວທີ່ຈະເພີ່ມ',
-  'One traveller per line: full name, nationality (LA), date of birth (YYYY-MM-DD), document number. Tabs or commas.':
-    'ຜູ້ເດີນທາງໜຶ່ງຄົນຕໍ່ແຖວ: ຊື່ ແລະ ນາມສະກຸນ, ສັນຊາດ (LA), ວັນເດືອນປີເກີດ (ປປປປ-ດດ-ວວ), ເລກທີເອກະສານ. ຂັ້ນດ້ວຍແທັບ ຫຼື ຈຸດ.',
   'Add pasted rows': 'ເພີ່ມແຖວທີ່ວາງ',
   'Use synthetic test data only. Real passport numbers must not be entered in this demonstration.':
     'ໃຊ້ຂໍ້ມູນທົດສອບຈຳລອງເທົ່ານັ້ນ. ຫ້າມປ້ອນເລກໜັງສືຜ່ານແດນແທ້ໃນການສາທິດນີ້.',
@@ -2764,4 +2762,16 @@ export const LO: Record<string, string> = {
     'ສາມາດຂໍການຄ້ຳປະກັນການຊຳລະສຳລັບການນອນໂຮງໝໍໄດ້.',
   'No guarantee of payment here: the traveller pays the hospital and claims the cost from the insurer later.':
     'ບໍ່ມີການຄ້ຳປະກັນການຊຳລະຢູ່ບ່ອນນີ້: ຜູ້ເດີນທາງຈ່າຍໃຫ້ໂຮງໝໍກ່ອນ ແລະ ເບີກຄືນຈາກບໍລິສັດປະກັນໄພພາຍຫຼັງ.',
+  // Traveller gender and ePolicy hotline (ADR-056 follow-up). DRAFT wording.
+  Gender: 'ເພດ',
+  Choose: 'ເລືອກ',
+  'Male (M)': 'ຊາຍ (M)',
+  'Female (F)': 'ຍິງ (F)',
+  'Unspecified (X)': 'ບໍ່ລະບຸ (X)',
+  Male: 'ຊາຍ',
+  Female: 'ຍິງ',
+  Unspecified: 'ບໍ່ລະບຸ',
+  'Add the gender of every traveller before payment.': 'ເພີ່ມເພດຂອງຜູ້ເດີນທາງທຸກຄົນກ່ອນຊຳລະ.',
+  'One traveller per line: full name, nationality (LA), date of birth (YYYY-MM-DD), document number, gender (M, F or X). Tabs or commas.':
+    'ຜູ້ເດີນທາງໜຶ່ງຄົນຕໍ່ແຖວ: ຊື່ ແລະ ນາມສະກຸນ, ສັນຊາດ (LA), ວັນເດືອນປີເກີດ (ປປປປ-ດດ-ວວ), ເລກທີເອກະສານ, ເພດ (M, F ຫຼື X). ຂັ້ນດ້ວຍແທັບ ຫຼື ຈຸດ.',
 };

@@ -165,6 +165,7 @@ export function EPolicy({ me, caseId, index }: { me: Me; caseId: string; index: 
               <tr>
                 <Th en="No." />
                 <Th en="Insured Name" />
+                <Th en="Gender" />
                 <Th en="Passport No." />
                 <Th en="Date of Birth" />
                 <Th en="Nationality" />
@@ -175,6 +176,16 @@ export function EPolicy({ me, caseId, index }: { me: Me; caseId: string; index: 
                 <tr key={c.token}>
                   <td>{c.index + 1}</td>
                   <td>{traveller.name}</td>
+                  <td>
+                    {traveller.gender ? (
+                      <>
+                        <span lang="lo">{lo(genderWord[traveller.gender])}</span> /{' '}
+                        {traveller.gender}
+                      </>
+                    ) : (
+                      '—'
+                    )}
+                  </td>
                   <td>{mask(traveller.documentNumber)}</td>
                   <td>{date(traveller.birthDate)}</td>
                   <td>{traveller.nationality}</td>
@@ -315,6 +326,9 @@ export function EPolicy({ me, caseId, index }: { me: Me; caseId: string; index: 
     </div>
   );
 }
+
+/** English words whose Lao draft is shown beside the document's M, F or X. */
+const genderWord = { M: 'Male', F: 'Female', X: 'Unspecified' } as const;
 
 /** The Lao draft of an English label, or nothing while the Lao text has not loaded. */
 const lo = (en: string) => laoText(en) ?? '';
