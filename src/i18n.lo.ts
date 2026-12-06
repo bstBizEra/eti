@@ -597,6 +597,7 @@ export const LO: Record<string, string> = {
   '· Location:': '· ສະຖານທີ່:',
   '· village': '· ບ້ານ',
   'Snapshot:': 'ສະບັບບັນທຶກ:',
+  'Reference IDs': 'ລະຫັດອ້າງອີງ',
   'Your stage decision': 'ການຕັດສິນຂອງທ່ານໃນຂັ້ນຕອນນີ້',
   'Demonstration review': 'ການກວດກາສາທິດ',
   'This action does not record an official ministry approval.':
