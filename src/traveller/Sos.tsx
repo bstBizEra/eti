@@ -10,7 +10,7 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import type { CaseSummary } from '../../shared/contracts';
-import { emergencyNumbers } from '../../shared/emergencyNumbers';
+import { useEmergencyNumbers } from '../catalog';
 import { api, type Me } from '../lib';
 import { isEnabled } from '../flags';
 import { sosDeskFlag, type SosMyCase, type SosStatus } from '../../shared/sos';
@@ -411,6 +411,7 @@ export function TravellerSos({
   today?: string;
 }) {
   const lao = getLang() === 'lo';
+  const emergencyNumbers = useEmergencyNumbers();
   const focus = focusTrip(cases, today);
   const current = focus.phase === 'during' || focus.phase === 'before' ? focus.trip : null;
   return (

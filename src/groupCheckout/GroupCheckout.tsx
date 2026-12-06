@@ -21,7 +21,9 @@ import {
   type GroupCertificate,
   type GroupReceipt,
 } from '../../shared/groupCheckout';
-import { bandFor, insurers, products } from '../../shared/products';
+import { bandFor } from '../../shared/products';
+import { productText, useCatalog } from '../catalog';
+import { insurerNames, useInsurers } from '../insurers';
 import { api, date, emptyTraveller, money, type ActionProps } from '../lib';
 import { CountrySelect, Field, PageHeading, QrReference } from '../components';
 import { PlacePicker, useLaoReferences } from '../references';
@@ -57,6 +59,8 @@ export function GroupCheckout({ me, busy, act, caseId }: ActionProps & { caseId?
   const [roster, setRoster] = useState<Traveller[]>([emptyTraveller()]);
   const [productId, setProductId] = useState('gold-demo');
   const [insurerId, setInsurerId] = useState('');
+  const insurers = useInsurers();
+  const products = useCatalog();
   const [method, setMethod] = useState<'lao_qr' | 'card'>('lao_qr');
   const [attested, setAttested] = useState(false);
   const [termsAccepted, setTermsAccepted] = useState(false);
@@ -86,8 +90,8 @@ export function GroupCheckout({ me, busy, act, caseId }: ActionProps & { caseId?
     };
   }, [caseId, me]);
 
-  const receipt = detail ? groupReceipt(detail) : null;
-  const price = groupPrice(productId, trip.startDate, trip.endDate, roster.length);
+  const receipt = detail ? groupReceipt(detail, insurerNames(insurers)) : null;
+  const price = groupPrice(productId, trip.startDate, trip.endDate, roster.length, products);
   const rosterValid = roster.length > 0 && roster.every(complete);
   const canPay = me.role === 'submitter';
 
@@ -253,7 +257,10 @@ export function GroupCheckout({ me, busy, act, caseId }: ActionProps & { caseId?
               <Row term={t('Trip')} value={tripSummary} />
               <Row
                 term={t('Package')}
-                value={products.find((p) => p.id === productId)?.name ?? ''}
+                value={productText(
+                  products.find((p) => p.id === productId),
+                  'name',
+                )}
               />
               <Row
                 term={t('Insurer')}
@@ -392,7 +399,8 @@ function TripStep({
   onNext: () => void;
 }) {
   const { catalog, error } = useLaoReferences();
-  const offered = products.some((p) => bandFor(p.id, trip.startDate, trip.endDate));
+  const products = useCatalog();
+  const offered = products.some((p) => bandFor(p.id, trip.startDate, trip.endDate, products));
   return (
     <form
       className="panel gc-panel"
@@ -691,6 +699,7 @@ function PriceCard({ price }: { price: ReturnType<typeof groupPrice> }) {
 }
 
 function Certificates({ detail: d, receipt: r }: { detail: CaseDetail; receipt: GroupReceipt }) {
+  const products = useCatalog();
   const product = products.find((p) => p.name === r.productName);
   return (
     <>

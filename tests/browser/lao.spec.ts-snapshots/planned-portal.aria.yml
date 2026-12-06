@@ -1,8 +1,8 @@
 - main:
     - heading "ພື້ນທີ່ເຮັດວຽກນີ້ຍັງບໍ່ເປີດເທື່ອ" [level=1]
     - paragraph: ບັນຊີຂອງທ່ານເປັນຂອງປອດທັນທີ່ຈະເປີດໃນໄລຍະຕໍ່ໄປ. ມັນຍັງບໍ່ສາມາດສະແດງກໍລະນີ, ການຊຳລະ ຫຼື ການອະນຸມັດໄດ້.
-    - paragraph: Government · Phase 4
+    - paragraph: ລັດຖະບານ · Phase 4
     - heading "ພື້ນທີ່ທີ່ໄດ້ຮັບມອບໝາຍ" [level=2]
     - list:
-        - listitem: 'Province: Louang Phabang'
+        - listitem: 'ແຂວງ: Louang Phabang'
     - button "ອອກຈາກລະບົບ"

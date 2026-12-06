@@ -1,5 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
-import { bandFor, insurers, products } from '../../shared/products';
+import { bandFor } from '../../shared/products';
+import { productText, useCatalog } from '../catalog';
+import { useInsurers } from '../insurers';
 import { ArrowUpRight, Check, ArrowLeft, AlertCircle, Download, LockKeyhole } from 'lucide-react';
 import type { CaseDetail, ImportPage } from '../../shared/contracts';
 import { api, label, money, date, destinationLabel, shownStatus, type ActionProps } from '../lib';
@@ -30,6 +32,8 @@ export function ApplicationDetail({
   traveller?: boolean;
 }) {
   // shortcut: draft plan choice is local until quoted; persist it when approved product terms exist.
+  const insurers = useInsurers();
+  const products = useCatalog();
   const [attested, setAttested] = useState(false),
     [accepted, setAccepted] = useState(false),
     [paymentMethod, setPaymentMethod] = useState<'card' | 'lao_qr'>('lao_qr'),
@@ -421,7 +425,12 @@ export function ApplicationDetail({
                         </div>
                         <div>
                           <dt>{t('Package')}</dt>
-                          <dd>{products.find((p) => p.id === productId)?.name}</dd>
+                          <dd>
+                            {productText(
+                              products.find((p) => p.id === productId),
+                              'name',
+                            )}
+                          </dd>
                         </div>
                         <div>
                           <dt>{t('Requested dates')}</dt>
@@ -476,7 +485,7 @@ export function ApplicationDetail({
                         busy ||
                         !!payment ||
                         !insurerId ||
-                        !bandFor(productId, d.startDate, d.endDate)
+                        !bandFor(productId, d.startDate, d.endDate, products)
                       }
                       onClick={() =>
                         void act(() =>
