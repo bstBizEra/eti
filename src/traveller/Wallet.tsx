@@ -13,7 +13,7 @@ import type { WalletCard } from '../../shared/contracts';
 import { needsConfirmation, telHref } from '../../shared/emergencyNumbers';
 import { useEmergencyNumbers } from '../catalog';
 import { date, destinationLabel } from '../lib';
-import { Badge, Brand, useLanguage } from '../components';
+import { Badge, Brand, useLanguage, QrReference } from '../components';
 import { t } from '../i18n';
 import type { WalletSnapshot } from './walletSnapshot';
 import './traveller.css';
@@ -187,7 +187,10 @@ function WalletQR({ token, name }: { token: string; name: string }) {
           alt={t('Demonstration verification QR for {name}').replace('{name}', name)}
         />
       )}
-      <figcaption>{t('Demonstration QR · not proof of insurance')}</figcaption>
+      <figcaption>
+        <QrReference token={token} />
+        {t('Demonstration QR · not proof of insurance')}
+      </figcaption>
     </figure>
   );
 }

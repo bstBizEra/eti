@@ -25,7 +25,7 @@ import { bandFor } from '../../shared/products';
 import { productText, useCatalog } from '../catalog';
 import { insurerNames, useInsurers } from '../insurers';
 import { api, date, emptyTraveller, money, type ActionProps, dateTime } from '../lib';
-import { CountrySelect, Field, PageHeading } from '../components';
+import { CountrySelect, Field, PageHeading, QrReference } from '../components';
 import { PlacePicker, useLaoReferences } from '../references';
 import { CoverChoice } from '../applications/CoverChoice';
 import { destinationText } from '../applications/shared';
@@ -824,12 +824,17 @@ function Certificate({
           <Row term={t('Cover')} value={cover} />
         </dl>
         {image && (
-          <img
-            src={image}
-            width={132}
-            height={132}
-            alt={`${t('Verification QR for')} ${cert.name}`}
-          />
+          <figure className="gc-cert-qr">
+            <img
+              src={image}
+              width={132}
+              height={132}
+              alt={`${t('Verification QR for')} ${cert.name}`}
+            />
+            <figcaption>
+              <QrReference token={cert.token} />
+            </figcaption>
+          </figure>
         )}
       </div>
       <footer>

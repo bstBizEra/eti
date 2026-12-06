@@ -1,6 +1,8 @@
 import {
   createContext,
   useContext,
+  useEffect,
+  useState,
   useId,
   cloneElement,
   isValidElement,
@@ -10,9 +12,32 @@ import {
 } from 'react';
 import { PlaneTakeoff, AlertCircle } from 'lucide-react';
 import { label, ApiError } from './lib';
+import { formatShortRef, shortRefFromToken } from '../shared/qrRef';
 import { COMMON_COUNTRIES, countries, countryName } from './countries';
 import { t } from './i18n';
 import { statusTone } from './status';
+/**
+ * The 8-character reference printed under a traveller QR (finding 7), for a checkpoint
+ * officer to type when the camera cannot read the code. Never proof of cover.
+ */
+export function QrReference({ token }: { token: string }) {
+  const [ref, setRef] = useState('');
+  useEffect(() => {
+    let active = true;
+    void shortRefFromToken(token)
+      .then((value) => active && setRef(value))
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [token]);
+  if (!ref) return null;
+  return (
+    <span className="qr-reference">
+      {t('Reference')} <span translate="no">{formatShortRef(ref)}</span>
+    </span>
+  );
+}
 export function Badge({ value }: { value: string }) {
   return (
     <span className={`badge ${statusTone(value)}`}>
