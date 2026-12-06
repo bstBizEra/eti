@@ -50,11 +50,24 @@ export type BorderArrival = {
   confirmations: BorderConfirmation[];
 };
 
+/**
+ * A code expected at the officer's checkpoint on another day (UX test finding 8): just
+ * enough to answer "known, arrives 9 Dec" instead of "unknown code". No name, status or
+ * group, and nothing can be confirmed from it.
+ */
+export type BorderOtherDay = Pick<
+  BorderArrival,
+  'checkpointCode' | 'direction' | 'expectedDate' | 'qrRef' | 'qrHash'
+>;
+/** How far the other-day index reaches: a week back and a month ahead. */
+export const borderOtherDays = { back: 7, ahead: 30 } as const;
+
 export type BorderArrivals = {
   checkpoints: { code: string; label: string }[];
   window: { from: string; to: string };
   generatedAt: string;
   items: BorderArrival[];
+  otherDays: BorderOtherDay[];
   synthetic: true;
   noCoverage: true;
   noPermit: true;

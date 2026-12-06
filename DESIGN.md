@@ -339,6 +339,15 @@ ADR-064. Patterns adapted from Board UI (MIT, `THIRD_PARTY_NOTICES.md`) and rebu
 - **ScrollFade**: a keyboard-scrollable region whose top edge fades into `--surface` over the first 24px of scrolling. Keep headings outside the region. Board UI's backdrop blur is left out to keep phones fast.
 - Lao: no Latin letter-spacing and a 13px floor on table headers, legends and the period switch. Long Lao headers make the table scroll inside its region instead of widening the page (checked at 320px).
 
+## Feedback motion
+
+ADR-067. `src/ui/motion.css`, loaded with the base stylesheet. These are short, one-shot movements that confirm what just happened. The ideas come from patterns catalogued on transitions.dev, but the code is our own, so none of its licensed code is copied. Every animation sits inside `@media (prefers-reduced-motion: no-preference)`. With reduced motion, the same state, words and colour appear without movement. Nothing loops, nothing runs longer than 600ms, and nothing blocks reading or input. `tests/motion.test.ts` holds these rules.
+
+- **Success state** (`StateMessage` with `tone="success"`): the icon settles in and its tick draws once.
+- **Error state, field errors** (`.field-error`) and **form alerts** (`.error-copy[role=alert]`): one 280ms shake when they appear.
+- **Phone tab bar**: a 3px brand bar marks the current destination for everyone, so the mark is not colour alone. It grows in when motion is allowed.
+- **`.motion-pop`**: opt-in pop for a value that just changed.
+
 ## Do's and Don'ts
 
 ### Do:
