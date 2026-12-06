@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Countdown, DemoLaoQr } from './DemoLaoQr';
 import { bandFor, insurers, products } from '../../shared/products';
 import { ArrowUpRight, Check, ArrowLeft, AlertCircle, Download, LockKeyhole } from 'lucide-react';
 import type { CaseDetail, ImportPage } from '../../shared/contracts';
@@ -518,6 +519,7 @@ export function ApplicationDetail({
                   {t('· terms')} {q.termsVersion}
                   {t('. No real cover is offered.')}
                 </p>
+                {!payment && !quoteExpired && <Countdown expiresAt={q.expiresAt} />}
                 {quoteExpired && !payment ? (
                   <p role="status">
                     {t('This quote has expired. Request a fresh quote to continue.')}
@@ -620,6 +622,14 @@ export function ApplicationDetail({
                           ? t('Card')
                           : t('Legacy demonstration')}
                     </p>
+                    {payment.status === 'PENDING' && payment.method === 'lao_qr' && (
+                      <DemoLaoQr
+                        paymentId={payment.id}
+                        amountMinor={payment.amountMinor}
+                        currency={payment.currency}
+                        expiresAt={q.expiresAt}
+                      />
+                    )}
                     {payment.status === 'PENDING' && (
                       <div className="simulation-controls">
                         <p>{t('No money will move. Choose a test outcome.')}</p>
