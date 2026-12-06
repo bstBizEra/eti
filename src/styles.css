@@ -3435,6 +3435,8 @@ main#main-content {
   gap: var(--space-6);
   font-weight: 650;
   font-variant-numeric: tabular-nums;
+}
+
 /* Reviewer screen: catalogue IDs and the snapshot hash folded away (UX test finding 11). */
 .review-ids {
   margin-top: var(--space-md);
