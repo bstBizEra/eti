@@ -1,0 +1,2 @@
+{{- /* The authentik page with the eTI Lao script added (see README.md). */ -}}
+{{ httpInclude .OriginalReq.RequestURI | replace "</head>" "<script src=\"/eti-brand/i18n/lo.js\" defer></script></head>" }}

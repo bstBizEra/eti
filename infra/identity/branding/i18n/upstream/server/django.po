@@ -1,0 +1,55 @@
+# Lao translation of authentik 2026.11.0 server messages (locale/<lang>/LC_MESSAGES/django.po).
+# Draft by the eTravel Insurance project; needs review by a native Lao speaker.
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: authentik 2026.11.0\n"
+"Language: lo\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+#, fuzzy
+msgid "Log in"
+msgstr "ເຂົ້າສູ່ລະບົບ"
+
+#, fuzzy
+msgid "Failed to authenticate."
+msgstr "ເຂົ້າສູ່ລະບົບບໍ່ສຳເລັດ."
+
+#, fuzzy
+msgid "Invalid password"
+msgstr "ລະຫັດຜ່ານບໍ່ຖືກຕ້ອງ"
+
+#, fuzzy
+msgid "Code does not match"
+msgstr "ລະຫັດບໍ່ກົງກັນ"
+
+#, fuzzy
+msgid "No (allowed) MFA authenticator configured."
+msgstr "ຍັງບໍ່ໄດ້ຕັ້ງຄ່າແອັບຢືນຢັນຕົວຕົນ."
+
+#, fuzzy
+msgid "Email sent."
+msgstr "ສົ່ງອີເມວແລ້ວ."
+
+#, fuzzy
+msgid "Successfully verified Email."
+msgstr "ຢືນຢັນອີເມວສຳເລັດແລ້ວ."
+
+#, fuzzy
+msgid "Link was already used, please request a new link."
+msgstr "ລິ້ງນີ້ຖືກໃຊ້ແລ້ວ, ກະລຸນາຂໍລິ້ງໃໝ່."
+
+#, fuzzy
+msgid "Passwords don't match."
+msgstr "ລະຫັດຜ່ານບໍ່ກົງກັນ."
+
+#, fuzzy
+msgid "Password is too weak."
+msgstr "ລະຫັດຜ່ານງ່າຍເກີນໄປ."
+
+#, fuzzy
+msgid "Invalid invite/invite not found"
+msgstr "ຄຳເຊີນບໍ່ຖືກຕ້ອງ ຫຼື ບໍ່ພົບຄຳເຊີນ"
