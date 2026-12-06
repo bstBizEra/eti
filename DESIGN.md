@@ -328,6 +328,15 @@ Kit (`src/ui/kit.tsx`, styles in `src/ui/kit.css`), for the Phase 1 traveller PW
 
 **Traveller app shell (ADR-024, behind `traveller.app`, off by default).** Phone-first: a slim sticky header (brand, short language toggle `ລາວ`/`EN`, sign-out), a one-line demonstration strip, one centred column at most 560px wide, and the BottomTabBar Home · Trips · SOS · Claims · Me, which the traveller app keeps visible from 720px because it is its only navigation. Home follows the trip in focus: before (days to go), during (travel safely) or after (welcome back), each with the trip's dates, reference, status badge and one primary action; with no trips it offers **Insure a trip**. Quick actions sit in a two-column grid of 88px tiles. Home always says the app is not a monitored emergency service. Styles live in `src/traveller/traveller.css`, loaded with the traveller chunk only.
 
+## Feedback motion
+
+ADR-065. `src/ui/motion.css`, loaded with the base stylesheet. These are short, one-shot movements that confirm what just happened. The ideas come from patterns catalogued on transitions.dev, but the code is our own, so none of its licensed code is copied. Every animation sits inside `@media (prefers-reduced-motion: no-preference)`. With reduced motion, the same state, words and colour appear without movement. Nothing loops, nothing runs longer than 600ms, and nothing blocks reading or input. `tests/motion.test.ts` holds these rules.
+
+- **Success state** (`StateMessage` with `tone="success"`): the icon settles in and its tick draws once.
+- **Error state, field errors** (`.field-error`) and **form alerts** (`.error-copy[role=alert]`): one 280ms shake when they appear.
+- **Phone tab bar**: a 3px brand bar marks the current destination for everyone, so the mark is not colour alone. It grows in when motion is allowed.
+- **`.motion-pop`**: opt-in pop for a value that just changed.
+
 ## Do's and Don'ts
 
 ### Do:
