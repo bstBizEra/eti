@@ -1702,3 +1702,35 @@ test('case audit trail filters, loads older events and reflows at 320px', async 
   ).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
+
+test('TeleTour "Create a group trip" stacks the rate card under the form on a phone', async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.getByLabel('Demonstration account').selectOption({ label: 'Sone · tour operator' });
+  await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
+  await page.goto('/agency#new/tour');
+  await expect(page.getByRole('heading', { name: 'Create a group trip' })).toBeVisible();
+  const fields = page.locator('.new-form .trip-fields');
+  const card = page.locator('.new-form .rate-card');
+  await expect(card).toBeVisible();
+  // UX test 2026-12-06 finding 2: the fields keep the form's width and the card sits below.
+  const form = (await page.locator('.new-form').boundingBox())!;
+  const f = (await fields.boundingBox())!;
+  const c = (await card.boundingBox())!;
+  expect(f.width).toBeGreaterThan(form.width * 0.8);
+  expect(c.y).toBeGreaterThanOrEqual(f.y + f.height - 1);
+  await expect(page.getByLabel('Planned entry · Border of Access')).toBeVisible();
+  const entry = (await page.getByLabel('Planned entry · Border of Access').boundingBox())!;
+  expect(entry.width).toBeGreaterThan(200);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  const audit = await new AxeBuilder({ page })
+    .include('main')
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  expect(audit.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual(
+    [],
+  );
+  await page.screenshot({ path: info.outputPath('group-trip-phone.png'), fullPage: true });
+});

@@ -362,8 +362,11 @@ code {
   font-size: 12px;
   color: var(--muted);
 }
-/* Stack when the step itself is narrow (case page with its side panel, tablets, phones). */
-.journey-body {
+/* Stack when the step itself is narrow (case page with its side panel, tablets, phones).
+   The TeleTour "Create a group trip" form sits outside a journey step, so it is a container
+   too; without it the rate card squeezed the fields to a few letters on phones. */
+.journey-body,
+.new-form {
   container-type: inline-size;
 }
 @container (max-width: 760px) {
