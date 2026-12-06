@@ -169,93 +169,108 @@ test('Insurer claims: medical reviewer decides; claims handler sees no medical d
   page,
 }, info) => {
   test.skip(info.project.name !== 'desktop', 'Insurer workspace on desktop; phone checked inside.');
-  await withTenantFlag('claims', insurerA, () =>
-    withTenantFlag('claims', travellerTenant, () =>
-      withTenantFlag('traveller.app', travellerTenant, async () => {
-        const { api, post } = await daoApi();
-        const trip = await paidTrip(post);
-        let claim = await post('/claims', {
-          caseId: trip.id,
-          travellerIndex: 0,
-          claimType: 'medical',
-          incidentDate: day(-1),
-          incidentPlace: 'Luang Prabang',
-          amountClaimed: 2_500_000,
-          payoutBank: 'Sample Bank (synthetic)',
-          payoutLast4: '9876',
-          medicalSummary: 'Synthetic sample: sprained wrist',
-        });
-        for (const document of claim.requiredDocuments)
-          claim = await post(`/claims/${claim.id}/documents`, {
-            document,
-            mediaType: 'image/jpeg',
-            byteSize: 120_000,
+  // insurer.workspace is on so the medical reviewer's landing (finding 10) is a real choice.
+  await withTenantFlag('insurer.workspace', insurerA, () =>
+    withTenantFlag('claims', insurerA, () =>
+      withTenantFlag('claims', travellerTenant, () =>
+        withTenantFlag('traveller.app', travellerTenant, async () => {
+          const { api, post } = await daoApi();
+          const trip = await paidTrip(post);
+          let claim = await post('/claims', {
+            caseId: trip.id,
+            travellerIndex: 0,
+            claimType: 'medical',
+            incidentDate: day(-1),
+            incidentPlace: 'Luang Prabang',
+            amountClaimed: 2_500_000,
+            payoutBank: 'Sample Bank (synthetic)',
+            payoutLast4: '9876',
+            medicalSummary: 'Synthetic sample: sprained wrist',
           });
-        await post(`/claims/${claim.id}/submit`, {});
-        await api.dispose();
+          for (const document of claim.requiredDocuments)
+            claim = await post(`/claims/${claim.id}/documents`, {
+              document,
+              mediaType: 'image/jpeg',
+              byteSize: 120_000,
+            });
+          await post(`/claims/${claim.id}/submit`, {});
+          await api.dispose();
 
-        await page.goto('/');
-        await page
-          .getByLabel('Demonstration account')
-          .selectOption({ label: 'Pim · Insurer A medical reviewer' });
-        await expect(page.getByRole('heading', { name: 'Claims', level: 1 })).toBeVisible();
-        await expect(page.getByText('You are a medical reviewer')).toBeVisible();
-        await page.getByRole('button', { name: new RegExp(claim.reference) }).click();
-        const detail = page.getByRole('region', { name: 'Claim detail' });
-        await expect(detail.getByRole('heading', { name: claim.reference })).toBeVisible();
-        await expect(detail).toContainText('Synthetic sample: sprained wrist');
-        await expect(detail).toContainText('···· 9876');
-        expect(await axe(page)).toEqual([]);
-        await detail.getByRole('radio', { name: 'Decline' }).check();
-        await detail.getByLabel('Reason for the traveller').fill('The costs are outside the cover');
-        await detail.getByRole('button', { name: 'Record decision' }).click();
-        await expect(detail.getByText('Decision recorded (demonstration).')).toBeVisible();
-        await expect(detail.locator('.claim-tracks')).toContainText('Declined (demo)');
-        await page.screenshot({
-          path: info.outputPath('claims-insurer-desktop.png'),
-          fullPage: true,
-        });
+          await page.goto('/');
+          await page
+            .getByLabel('Demonstration account')
+            .selectOption({ label: 'Pim · Insurer A medical reviewer' });
+          await expect(page.getByRole('heading', { name: 'Claims', level: 1 })).toBeVisible();
+          await expect(page.getByText('You are a medical reviewer')).toBeVisible();
+          // Finding 10: a medical reviewer lands on claims without the bind queue or refunds.
+          await expect(page.getByRole('button', { name: 'Work queue' })).toHaveCount(0);
+          await expect(page.getByRole('button', { name: 'Refunds' })).toHaveCount(0);
+          await page.getByRole('button', { name: new RegExp(claim.reference) }).click();
+          const detail = page.getByRole('region', { name: 'Claim detail' });
+          await expect(detail.getByRole('heading', { name: claim.reference })).toBeVisible();
+          await expect(detail).toContainText('Synthetic sample: sprained wrist');
+          await expect(detail).toContainText('···· 9876');
+          expect(await axe(page)).toEqual([]);
+          await detail.getByRole('radio', { name: 'Decline' }).check();
+          await detail
+            .getByLabel('Reason for the traveller')
+            .fill('The costs are outside the cover');
+          await detail.getByRole('button', { name: 'Record decision' }).click();
+          await expect(detail.getByText('Decision recorded (demonstration).')).toBeVisible();
+          await expect(detail.locator('.claim-tracks')).toContainText('Declined (demo)');
+          await page.screenshot({
+            path: info.outputPath('claims-insurer-desktop.png'),
+            fullPage: true,
+          });
 
-        // Claims handler: same claim, no medical text.
-        await page
-          .getByLabel('Switch demonstration account')
-          .selectOption({ label: 'Insurer A · demo portal' });
-        await page.getByLabel('Queue').selectOption('all');
-        await page.getByRole('button', { name: new RegExp(claim.reference) }).click();
-        await expect(detail).toContainText('Visible to medical reviewers only.');
-        await expect(page.getByText('sprained wrist')).toHaveCount(0);
-        expect(await axe(page)).toEqual([]);
+          // Claims handler: same claim, no medical text.
+          await page
+            .getByLabel('Switch demonstration account')
+            .selectOption({ label: 'Insurer A · demo portal' });
+          await expect(page.getByRole('button', { name: 'Work queue' })).toBeVisible();
+          await page.getByRole('button', { name: 'Claims', exact: true }).click();
+          await page.getByLabel('Queue').selectOption('all');
+          await page.getByRole('button', { name: new RegExp(claim.reference) }).click();
+          await expect(detail).toContainText('Visible to medical reviewers only.');
+          await expect(page.getByText('sprained wrist')).toHaveCount(0);
+          expect(await axe(page)).toEqual([]);
 
-        // Traveller on a phone appeals; the claim reopens for a different reviewer.
-        await page.setViewportSize({ width: 390, height: 844 });
-        await page
-          .getByLabel('Switch demonstration account')
-          .selectOption({ label: 'Dao · unrelated traveller' });
-        await page.goto(`/#claims/${claim.id}`);
-        await expect(page.getByRole('heading', { name: claim.reference, level: 1 })).toBeVisible();
-        await expect(page.getByText('The costs are outside the cover')).toBeVisible();
-        await page
-          .getByLabel('Why should the insurer look again?')
-          .fill('My invoice shows the treatment was covered');
-        await page.getByRole('button', { name: 'Send appeal' }).click();
-        await expect(page.locator('.claim-tracks').first()).toContainText('Awaiting decision');
-        await expect(page.getByRole('button', { name: 'Send appeal' })).toHaveCount(0);
-        expect(await noSideScroll(page)).toBe(true);
-        expect(await axe(page)).toEqual([]);
-        await page.screenshot({ path: info.outputPath('claims-appeal-phone.png'), fullPage: true });
+          // Traveller on a phone appeals; the claim reopens for a different reviewer.
+          await page.setViewportSize({ width: 390, height: 844 });
+          await page
+            .getByLabel('Switch demonstration account')
+            .selectOption({ label: 'Dao · unrelated traveller' });
+          await page.goto(`/#claims/${claim.id}`);
+          await expect(
+            page.getByRole('heading', { name: claim.reference, level: 1 }),
+          ).toBeVisible();
+          await expect(page.getByText('The costs are outside the cover')).toBeVisible();
+          await page
+            .getByLabel('Why should the insurer look again?')
+            .fill('My invoice shows the treatment was covered');
+          await page.getByRole('button', { name: 'Send appeal' }).click();
+          await expect(page.locator('.claim-tracks').first()).toContainText('Awaiting decision');
+          await expect(page.getByRole('button', { name: 'Send appeal' })).toHaveCount(0);
+          expect(await noSideScroll(page)).toBe(true);
+          expect(await axe(page)).toEqual([]);
+          await page.screenshot({
+            path: info.outputPath('claims-appeal-phone.png'),
+            fullPage: true,
+          });
 
-        // The first reviewer sees the appeal but is told another reviewer must decide.
-        await page.setViewportSize({ width: 1440, height: 1000 });
-        await page.request.post('/api/v1/auth/dev', {
-          headers: { Origin: base },
-          data: { userId: '00000000-0000-4000-8000-000000003502' },
-        });
-        await page.goto('/');
-        await page.getByLabel('Queue').selectOption('appeals');
-        await page.getByRole('button', { name: new RegExp(claim.reference) }).click();
-        await expect(detail).toContainText('A different reviewer must decide the appeal.');
-        await expect(detail.getByRole('button', { name: 'Record decision' })).toHaveCount(0);
-      }),
+          // The first reviewer sees the appeal but is told another reviewer must decide.
+          await page.setViewportSize({ width: 1440, height: 1000 });
+          await page.request.post('/api/v1/auth/dev', {
+            headers: { Origin: base },
+            data: { userId: '00000000-0000-4000-8000-000000003502' },
+          });
+          await page.goto('/');
+          await page.getByLabel('Queue').selectOption('appeals');
+          await page.getByRole('button', { name: new RegExp(claim.reference) }).click();
+          await expect(detail).toContainText('A different reviewer must decide the appeal.');
+          await expect(detail.getByRole('button', { name: 'Record decision' })).toHaveCount(0);
+        }),
+      ),
     ),
   );
 });
