@@ -202,6 +202,56 @@ export class Otp {
     };
   }
   /**
+   * Checks `code` against the destination's latest live challenge and consumes it on a match.
+   * A wrong guess is counted and the transaction must still commit, so this returns false
+   * instead of throwing.
+   */
+  private async consume(db: PoolClient, destinationHash: string, code: string) {
+    const challenge = (
+      await db.query(
+        'SELECT id,code_hash,attempts,expires_at>now() AS live FROM otp_challenges WHERE destination_hash=$1 AND consumed_at IS NULL ORDER BY created_at DESC LIMIT 1 FOR UPDATE',
+        [destinationHash],
+      )
+    ).rows[0];
+    if (!challenge || !challenge.live || challenge.attempts >= otpPolicy.maxAttempts) return false;
+    const expected = Buffer.from(challenge.code_hash, 'hex'),
+      actual = Buffer.from(this.codeHash(challenge.id, code), 'hex');
+    if (!timingSafeEqual(expected, actual)) {
+      await db.query('UPDATE otp_challenges SET attempts=attempts+1 WHERE id=$1', [challenge.id]);
+      return false;
+    }
+    await db.query('UPDATE otp_challenges SET verified_at=now(),consumed_at=now() WHERE id=$1', [
+      challenge.id,
+    ]);
+    return true;
+  }
+  /** Whether the one-time code can be offered at all here (environment, sender, flag). */
+  async available() {
+    return (await this.methods()).otp;
+  }
+  /**
+   * Adds a verified destination to the signed-in traveller as an `otp` method (ADR-055,
+   * recovery path for a social-only account). The caller has checked CSRF, the traveller and a
+   * fresh sign-in. Same code checks as sign-in; the definer function `traveller_link_otp`
+   * refuses a destination that already signs another account in. Returns the function's word,
+   * or null when the code is wrong or expired.
+   */
+  async link(req: Request, actor: { userId: string; tenantId: string }, body: unknown) {
+    await this.guard(req);
+    const { channel, destination, code } = verifySchema.parse(body);
+    const destinationHash = this.destinationHash(channel, destination);
+    return this.db.tx(actor, async (db) => {
+      await db.query("SELECT set_config('app.otp_destination',$1,true)", [destinationHash]);
+      if (!(await this.consume(db, destinationHash, code))) return null;
+      return (
+        await db.query<{ result: string }>('SELECT traveller_link_otp($1,$2) AS result', [
+          channel,
+          encrypt({ channel, destination }, `otp-destination:${actor.userId}`, this.db.config.key),
+        ])
+      ).rows[0].result;
+    });
+  }
+  /**
    * Checks the latest code for the destination. On success, signs in the account that owns
    * the destination or creates one (personal organisation + customer membership), then opens
    * a normal session. Recovery is the same flow to the verified destination.
@@ -211,23 +261,7 @@ export class Otp {
     const { channel, destination, code } = verifySchema.parse(body);
     const destinationHash = this.destinationHash(channel, destination);
     const outcome = await this.scoped(destinationHash, async (db) => {
-      const challenge = (
-        await db.query(
-          'SELECT id,code_hash,attempts,expires_at>now() AS live FROM otp_challenges WHERE destination_hash=$1 AND consumed_at IS NULL ORDER BY created_at DESC LIMIT 1 FOR UPDATE',
-          [destinationHash],
-        )
-      ).rows[0];
-      if (!challenge || !challenge.live || challenge.attempts >= otpPolicy.maxAttempts) return null;
-      const expected = Buffer.from(challenge.code_hash, 'hex'),
-        actual = Buffer.from(this.codeHash(challenge.id, code), 'hex');
-      if (!timingSafeEqual(expected, actual)) {
-        // Committed: the transaction returns normally so the counted attempt is kept.
-        await db.query('UPDATE otp_challenges SET attempts=attempts+1 WHERE id=$1', [challenge.id]);
-        return null;
-      }
-      await db.query('UPDATE otp_challenges SET verified_at=now(),consumed_at=now() WHERE id=$1', [
-        challenge.id,
-      ]);
+      if (!(await this.consume(db, destinationHash, code))) return null;
       const existing = (
         await db.query('SELECT user_id FROM otp_identities WHERE destination_hash=$1', [
           destinationHash,

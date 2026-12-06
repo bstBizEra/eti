@@ -898,3 +898,418 @@ test('ADR-054 configuration: all three values or none; production needs HTTPS an
   assert.equal(displayName('x'.repeat(300)).length, 160);
   assert.equal(providerFlag('wechat'), 'traveller.signin.wechat');
 });
+
+// ADR-055: linked sign-in methods in Account, against the same mocked issuer. Kept in this file
+// so the provider flags this file switches are never toggled by a parallel test process.
+const linkResult = (res: request.Response) => cookieValue(res, 'etravel_link_result');
+/** A new traveller signed in through the broker (fresh session) with one identity. */
+async function newTraveller(provider = 'google') {
+  const sub = `synthetic-${randomUUID()}`;
+  const done = await complete(sub, { provider });
+  const accepted = await accept(done.agent).expect(201);
+  const me = (await done.agent.get('/api/v1/me').expect(200)).body;
+  return { agent: done.agent, csrf: accepted.body.csrf as string, me, sub };
+}
+type Traveller = Awaited<ReturnType<typeof newTraveller>>;
+const methods = (t: Pick<Traveller, 'agent'>) => t.agent.get('/api/v1/account/sign-in-methods');
+const linkStart = (t: Pick<Traveller, 'agent' | 'csrf'>, provider: string) =>
+  t.agent
+    .post('/api/v1/account/sign-in-methods/link')
+    .set('Origin', origin)
+    .set('X-CSRF-Token', t.csrf)
+    .send({ provider });
+const unlink = (t: Pick<Traveller, 'agent' | 'csrf'>, id: string) =>
+  t.agent
+    .delete(`/api/v1/account/sign-in-methods/${id}`)
+    .set('Origin', origin)
+    .set('X-CSRF-Token', t.csrf);
+/** Start a link and let the broker "return" with `sub`; returns the callback response. */
+async function link(t: Traveller, provider: string, sub: string, flow: Partial<Flow> = {}) {
+  const started = await linkStart(t, provider).expect(200);
+  const url = new URL(started.body.authorizeUrl);
+  const code = `code-${randomUUID()}`;
+  flows.set(code, {
+    sub,
+    nonce: url.searchParams.get('nonce')!,
+    challenge: url.searchParams.get('code_challenge')!,
+    hint: url.searchParams.get(providerHintParam) ?? undefined,
+    ...flow,
+  });
+  const state = url.searchParams.get('state')!;
+  const callback = await t.agent.get(`/api/v1/auth/traveller/callback?code=${code}&state=${state}`);
+  return { callback, state, url, started };
+}
+const ownerOf = async (sub: string) =>
+  (await db.pool.query('SELECT user_id FROM user_identities WHERE subject=$1', [sub])).rows.map(
+    (r) => r.user_id,
+  );
+const events = async (userId: string) =>
+  (
+    await db.pool.query(
+      "SELECT action,provider,reason FROM traveller_signin_events WHERE user_id=$1 AND action NOT IN ('identity.account_created','identity.signed_in') ORDER BY created_at,id",
+      [userId],
+    )
+  ).rows;
+const makeStale = (userId: string, value = "now()-interval '6 minutes'") =>
+  db.pool.query(`UPDATE sessions SET authenticated_at=${value} WHERE user_id=$1`, [userId]);
+
+test('ADR-055 list: own methods only, no subject, with providers and freshness', async () => {
+  const t = await newTraveller('line');
+  const body = (await methods(t).expect(200)).body;
+  assert.deepEqual(Object.keys(body).sort(), ['fresh', 'methods', 'otp', 'providers']);
+  assert.equal(body.fresh, true);
+  assert.deepEqual(body.providers, [...travellerProviders]);
+  assert.equal(body.methods.length, 1);
+  assert.deepEqual(Object.keys(body.methods[0]).sort(), [
+    'id',
+    'lastUsedAt',
+    'linkedAt',
+    'provider',
+  ]);
+  assert.equal(body.methods[0].provider, 'line');
+  assert.ok(!JSON.stringify(body).includes(t.sub), 'subject returned');
+  assert.ok(!JSON.stringify(body).includes(issuer), 'issuer returned');
+  // Unauthenticated: 401.
+  await request(broker.getHttpServer()).get('/api/v1/account/sign-in-methods').expect(401);
+});
+
+test('ADR-055 link happy path: fresh session, idp_hint, single-use link transaction, broker logout', async () => {
+  const t = await newTraveller('google');
+  const linked = `synthetic-${randomUUID()}`;
+  const { callback, state, url, started } = await link(t, 'microsoft', linked);
+  // The authorization request matches sign-in: hint, S256, state, nonce; no prompt or max_age.
+  assert.equal(url.origin + url.pathname, `${issuer}authorize/`);
+  assert.equal(url.searchParams.get(providerHintParam), 'microsoft');
+  assert.equal(url.searchParams.get('code_challenge_method'), 'S256');
+  assert.equal(url.searchParams.get('redirect_uri'), redirectUri());
+  assert.ok(url.searchParams.get('nonce'));
+  assert.equal(url.searchParams.has('prompt'), false);
+  assert.equal(url.searchParams.has('max_age'), false);
+  assert.match(
+    String(started.headers['set-cookie']),
+    /etravel_traveller_link=[^;]+; Max-Age=600; Path=\/api\/v1\/auth\/traveller;.*HttpOnly; SameSite=Lax/,
+  );
+  // The link transaction never sat in the sign-in table.
+  assert.equal(
+    (
+      await db.pool.query('SELECT 1 FROM traveller_oidc_transactions WHERE state_hash=$1', [
+        hash(state),
+      ])
+    ).rowCount,
+    0,
+  );
+  endsBrokerSession(callback);
+  assert.equal(linkResult(callback), 'linked');
+  // Linking does not open a new session.
+  assert.equal(cookieValue(callback, 'etravel_session'), undefined);
+  assert.deepEqual(await ownerOf(linked), [t.me.userId]);
+  const list = (await methods(t).expect(200)).body.methods;
+  assert.deepEqual(
+    list.map((m: { provider: string }) => m.provider),
+    ['google', 'microsoft'],
+  );
+  // Single use: the transaction is gone.
+  assert.equal(
+    (
+      await db.pool.query('SELECT 1 FROM traveller_link_transactions WHERE state_hash=$1', [
+        hash(state),
+      ])
+    ).rowCount,
+    0,
+  );
+  await t.agent
+    .get(`/api/v1/auth/traveller/callback?code=x&state=${state}`)
+    .set('Cookie', `etravel_traveller_link=${state}`)
+    .expect(400);
+  // The linked identity now signs in to the same account, for its own provider only.
+  const again = await complete(linked, { provider: 'microsoft' });
+  endsBrokerSession(again.callback);
+  assert.equal((await again.agent.get('/api/v1/me').expect(200)).body.userId, t.me.userId);
+  assert.deepEqual(await events(t.me.userId), [
+    { action: 'identity.linked', provider: 'microsoft', reason: null },
+  ]);
+  const dump = JSON.stringify((await db.pool.query('SELECT * FROM traveller_signin_events')).rows);
+  assert.ok(!dump.includes(linked), 'subject in audit');
+});
+
+test('ADR-055 same identity again is a no-op; another user holding it is a collision', async () => {
+  const a = await newTraveller('google');
+  const same = await link(a, 'google', a.sub);
+  endsBrokerSession(same.callback);
+  assert.equal(linkResult(same.callback), 'unchanged');
+  assert.equal((await methods(a).expect(200)).body.methods.length, 1);
+  const b = await newTraveller('facebook');
+  const taken = await link(b, 'google', a.sub);
+  endsBrokerSession(taken.callback);
+  assert.equal(linkResult(taken.callback), 'collision');
+  assert.deepEqual(await ownerOf(a.sub), [a.me.userId]);
+  assert.equal((await methods(b).expect(200)).body.methods.length, 1);
+  assert.deepEqual(await events(b.me.userId), [
+    { action: 'identity.link_refused', provider: 'google', reason: 'collision' },
+  ]);
+  assert.deepEqual(await events(a.me.userId), []);
+});
+
+test('ADR-055 the idp claim must name the provider being linked', async () => {
+  const t = await newTraveller('google');
+  const sub = `synthetic-${randomUUID()}`;
+  for (const idp of ['google', null]) {
+    const { callback } = await link(t, 'facebook', sub, { idp });
+    endsBrokerSession(callback);
+    assert.equal(linkResult(callback), 'refused');
+  }
+  assert.deepEqual(await ownerOf(sub), []);
+  assert.deepEqual(await events(t.me.userId), [
+    { action: 'identity.link_refused', provider: 'facebook', reason: 'idp_mismatch' },
+    { action: 'identity.link_refused', provider: 'facebook', reason: 'idp_missing' },
+  ]);
+  // A forged token (wrong audience) is refused before anything is linked.
+  const forged = await linkStart(t, 'line').expect(200);
+  const url = new URL(forged.body.authorizeUrl);
+  const code = `code-${randomUUID()}`;
+  flows.set(code, {
+    sub,
+    nonce: url.searchParams.get('nonce')!,
+    challenge: url.searchParams.get('code_challenge')!,
+    aud: 'eti',
+  });
+  await t.agent
+    .get(`/api/v1/auth/traveller/callback?code=${code}&state=${url.searchParams.get('state')}`)
+    .expect(401);
+  assert.deepEqual(await ownerOf(sub), []);
+});
+
+test('ADR-055 stale sign-in, missing CSRF, wrong origin and switched-off provider are refused', async () => {
+  const t = await newTraveller('google');
+  // CSRF and origin come first.
+  await t.agent
+    .post('/api/v1/account/sign-in-methods/link')
+    .set('Origin', origin)
+    .send({ provider: 'line' })
+    .expect(403)
+    .expect(({ body }) => assert.equal(body.error.code, 'CSRF_DENIED'));
+  await t.agent
+    .post('/api/v1/account/sign-in-methods/link')
+    .set('Origin', 'https://evil.example')
+    .set('X-CSRF-Token', t.csrf)
+    .send({ provider: 'line' })
+    .expect(403)
+    .expect(({ body }) => assert.equal(body.error.code, 'ORIGIN_DENIED'));
+  await t.agent
+    .delete(`/api/v1/account/sign-in-methods/${randomUUID()}`)
+    .set('Origin', origin)
+    .expect(403)
+    .expect(({ body }) => assert.equal(body.error.code, 'CSRF_DENIED'));
+  await linkStart(t, 'github').expect(400);
+  await setFlags(false, ['line']);
+  try {
+    await linkStart(t, 'line').expect(404);
+  } finally {
+    await setFlags(true, ['line']);
+  }
+  // Over five minutes since the sign-in (or a session from before migration 044): refused.
+  for (const value of ["now()-interval '6 minutes'", 'NULL']) {
+    await makeStale(t.me.userId, value);
+    assert.equal((await methods(t).expect(200)).body.fresh, false);
+    await linkStart(t, 'line')
+      .expect(403)
+      .expect(({ body }) => assert.equal(body.error.code, 'REAUTH_REQUIRED'));
+    const id = (await methods(t)).body.methods[0].id;
+    await unlink(t, id)
+      .expect(403)
+      .expect(({ body }) => assert.equal(body.error.code, 'REAUTH_REQUIRED'));
+  }
+  assert.equal(
+    (
+      await db.pool.query('SELECT 1 FROM traveller_link_transactions WHERE user_id=$1', [
+        t.me.userId,
+      ])
+    ).rowCount,
+    0,
+  );
+  assert.deepEqual(await events(t.me.userId), [
+    { action: 'identity.link_refused', provider: 'line', reason: 'stale_session' },
+    { action: 'identity.unlink_refused', provider: null, reason: 'stale_session' },
+    { action: 'identity.link_refused', provider: 'line', reason: 'stale_session' },
+    { action: 'identity.unlink_refused', provider: null, reason: 'stale_session' },
+  ]);
+  // A new real sign-in is fresh again; nothing else refreshes it.
+  const again = await complete(t.sub);
+  endsBrokerSession(again.callback);
+  const csrf = (await again.agent.get('/api/v1/auth/session').expect(200)).body.csrf;
+  assert.equal((await methods({ agent: again.agent }).expect(200)).body.fresh, true);
+  await linkStart({ agent: again.agent, csrf }, 'line').expect(200);
+});
+
+test('ADR-055 staff, partner and development users cannot manage sign-in methods', async () => {
+  for (const userId of [
+    '00000000-0000-4000-8000-000000000002',
+    // A development customer has no identity row: not a traveller account either.
+    '00000000-0000-4000-8000-000000000006',
+  ]) {
+    const agent = request.agent(broker.getHttpServer());
+    const { csrf } = (
+      await agent.post('/api/v1/auth/dev').set('Origin', origin).send({ userId }).expect(201)
+    ).body;
+    await agent
+      .get('/api/v1/account/sign-in-methods')
+      .expect(403)
+      .expect(({ body }) => assert.equal(body.error.code, 'NOT_TRAVELLER'));
+    await linkStart({ agent, csrf }, 'google')
+      .expect(403)
+      .expect(({ body }) => assert.equal(body.error.code, 'NOT_TRAVELLER'));
+    await unlink({ agent, csrf }, randomUUID()).expect(403);
+    assert.deepEqual((await events(userId)).slice(-2), [
+      { action: 'identity.link_refused', provider: 'google', reason: 'not_traveller' },
+      { action: 'identity.unlink_refused', provider: null, reason: 'not_traveller' },
+    ]);
+  }
+  // The definer functions refuse them too, whatever the API does.
+  await db.tx({ userId: '00000000-0000-4000-8000-000000000002', tenantId: '' }, async (client) => {
+    assert.equal(
+      (await client.query('SELECT traveller_link($1,$2,$3) AS r', [issuer, 'x', 'google'])).rows[0]
+        .r,
+      'not_traveller',
+    );
+    assert.equal(
+      (await client.query('SELECT traveller_unlink($1) AS r', [randomUUID()])).rows[0].r,
+      'not_traveller',
+    );
+  });
+  await db.tx(undefined, async (client) => {
+    assert.equal(
+      (await client.query('SELECT traveller_link($1,$2,$3) AS r', [issuer, 'x', 'google'])).rows[0]
+        .r,
+      'not_traveller',
+    );
+  });
+});
+
+test('ADR-055 a link transaction is bound to its session, single use and expires', async () => {
+  const t = await newTraveller('google');
+  const sub = `synthetic-${randomUUID()}`;
+  // Expired.
+  const first = await linkStart(t, 'line').expect(200);
+  const state = new URL(first.body.authorizeUrl).searchParams.get('state')!;
+  await db.pool.query(
+    "UPDATE traveller_link_transactions SET created_at=now()-interval '20 minutes',expires_at=now()-interval '11 minutes' WHERE state_hash=$1",
+    [hash(state)],
+  );
+  await t.agent
+    .get(`/api/v1/auth/traveller/callback?code=x&state=${state}`)
+    .expect(400)
+    .expect(({ body }) => assert.equal(body.error.code, 'OIDC_REPLAY'));
+  // The database refuses a link transaction that lives longer than ten minutes.
+  await assert.rejects(
+    db.pool.query(
+      "INSERT INTO traveller_link_transactions(state_hash,user_id,session_hash,verifier,nonce,provider,expires_at) VALUES($1,$2,$3,'v','n','google',now()+interval '11 minutes')",
+      ['f'.repeat(64), t.me.userId, 'f'.repeat(64)],
+    ),
+    /check constraint/,
+  );
+  // Another session of the same user, and another user's session, cannot redeem it.
+  const started = await linkStart(t, 'line').expect(200);
+  const url = new URL(started.body.authorizeUrl);
+  const code = `code-${randomUUID()}`;
+  flows.set(code, {
+    sub,
+    nonce: url.searchParams.get('nonce')!,
+    challenge: url.searchParams.get('code_challenge')!,
+    hint: 'line',
+  });
+  const s = url.searchParams.get('state')!;
+  const other = await newTraveller('google');
+  await other.agent
+    .get(`/api/v1/auth/traveller/callback?code=${code}&state=${s}`)
+    .set('Cookie', `etravel_traveller_link=${s}`)
+    .expect(400);
+  const sameUser = await complete(t.sub);
+  await sameUser.agent
+    .get(`/api/v1/auth/traveller/callback?code=${code}&state=${s}`)
+    .set('Cookie', `etravel_traveller_link=${s}`)
+    .expect(400);
+  // Signed out: no session, no link.
+  await request(broker.getHttpServer())
+    .get(`/api/v1/auth/traveller/callback?code=${code}&state=${s}`)
+    .set('Cookie', `etravel_traveller_link=${s}`)
+    .expect(401);
+  assert.deepEqual(await ownerOf(sub), []);
+  // RLS: another user cannot see or plant a link transaction.
+  await db.tx({ userId: other.me.userId, tenantId: other.me.tenantId }, async (client) => {
+    assert.equal(
+      (
+        await client.query('SELECT 1 FROM traveller_link_transactions WHERE user_id=$1', [
+          t.me.userId,
+        ])
+      ).rowCount,
+      0,
+    );
+  });
+  await assert.rejects(
+    db.tx({ userId: other.me.userId, tenantId: other.me.tenantId }, (client) =>
+      client.query(
+        "INSERT INTO traveller_link_transactions(state_hash,user_id,session_hash,verifier,nonce,provider,expires_at) VALUES($1,$2,$3,'v','n','google',now()+interval '5 minutes')",
+        ['e'.repeat(64), t.me.userId, 'e'.repeat(64)],
+      ),
+    ),
+    /row-level security/,
+  );
+});
+
+test('ADR-055 two users racing for one identity end with exactly one owner', async () => {
+  const sub = `synthetic-${randomUUID()}`;
+  const [a, b] = await Promise.all([newTraveller('google'), newTraveller('line')]);
+  const results = await Promise.all([link(a, 'wechat', sub), link(b, 'wechat', sub)]);
+  assert.deepEqual(results.map((r) => linkResult(r.callback)).sort(), ['collision', 'linked']);
+  const owners = await ownerOf(sub);
+  assert.equal(owners.length, 1);
+  assert.ok([a.me.userId, b.me.userId].includes(owners[0]));
+});
+
+test('ADR-055 unlink: own rows only, never the last method, concurrent unlinks keep one', async () => {
+  const t = await newTraveller('google');
+  const extra = `synthetic-${randomUUID()}`;
+  assert.equal(linkResult((await link(t, 'microsoft', extra)).callback), 'linked');
+  const list = (await methods(t).expect(200)).body.methods as { id: string; provider: string }[];
+  const google = list.find((m) => m.provider === 'google')!,
+    microsoft = list.find((m) => m.provider === 'microsoft')!;
+  // Another user's row is not found (and not changed).
+  const other = await newTraveller('line');
+  const otherId = (await methods(other).expect(200)).body.methods[0].id;
+  await unlink(t, otherId).expect(404);
+  await unlink(t, 'not-a-uuid').expect(404);
+  assert.equal((await methods(other).expect(200)).body.methods.length, 1);
+  // Remove the linked method: it no longer signs in to this account.
+  assert.deepEqual((await unlink(t, microsoft.id).expect(200)).body, { status: 'UNLINKED' });
+  assert.deepEqual(await ownerOf(extra), []);
+  const after = await complete(extra, { provider: 'microsoft' });
+  endsBrokerSession(after.callback, 'consent');
+  // The last method stays.
+  await unlink(t, google.id)
+    .expect(409)
+    .expect(({ body }) => assert.equal(body.error.code, 'LAST_METHOD'));
+  assert.deepEqual(await ownerOf(t.sub), [t.me.userId]);
+  assert.deepEqual(await events(t.me.userId), [
+    { action: 'identity.linked', provider: 'microsoft', reason: null },
+    { action: 'identity.unlink_refused', provider: null, reason: 'not_found' },
+    { action: 'identity.unlinked', provider: 'microsoft', reason: null },
+    { action: 'identity.unlink_refused', provider: null, reason: 'last_method' },
+  ]);
+  // Two methods removed at once: exactly one goes.
+  const u = await newTraveller('google');
+  assert.equal(
+    linkResult((await link(u, 'facebook', `synthetic-${randomUUID()}`)).callback),
+    'linked',
+  );
+  const ids = (await methods(u).expect(200)).body.methods.map((m: { id: string }) => m.id);
+  const both = await Promise.all(ids.map((id: string) => unlink(u, id)));
+  assert.deepEqual(both.map((r) => r.status).sort(), [200, 409]);
+  assert.equal((await methods(u).expect(200)).body.methods.length, 1);
+  // The runtime role still cannot delete identity rows directly.
+  await assert.rejects(
+    db.tx({ userId: u.me.userId, tenantId: u.me.tenantId }, (client) =>
+      client.query('DELETE FROM user_identities WHERE user_id=$1', [u.me.userId]),
+    ),
+    /permission denied/,
+  );
+});

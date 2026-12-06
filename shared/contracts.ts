@@ -186,7 +186,19 @@ export type CaseDetail = CaseSummary & {
   payments: Payment[];
   bind: { status: string } | null;
   provisional: { status: string; createdAt: string } | null;
-  insurerTask: { status: string } | null;
+  /**
+   * The group case's insurer task (migration 011) with the insurer's own answer on the bind
+   * version when the insurer workspace (ADR-034) recorded one. `insurerDecides` is true while
+   * `insurer.workspace` is on for both the agency and the case's insurer: the agency then
+   * cannot pick an outcome
+   * itself and only records the insurer's final answer on the case (ADR-034 amendment).
+   */
+  insurerTask: {
+    status: 'PRE_REVIEW_DEMO' | InsurerDecisionOutcome;
+    insurerDecides: boolean;
+    decidedAt: string | null;
+    reason: string | null;
+  } | null;
   /**
    * An applied endorsement (ADR-035) changed the roster after the latest TeleTour version,
    * so that approval no longer applies and a new TeleTour version needs review.

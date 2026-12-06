@@ -74,6 +74,8 @@ export class ApiError extends Error {
     public status: number,
     message: string,
     public fields: FieldError[] = [],
+    /** The API's error code (e.g. REAUTH_REQUIRED), when the response carried one. */
+    public code?: string,
   ) {
     super(message);
   }
@@ -102,6 +104,7 @@ export async function api<T>(
       response.status,
       data?.error?.message ?? 'Request failed.',
       data?.error?.fields ?? [],
+      typeof data?.error?.code === 'string' ? data.error.code : undefined,
     );
   }
   return (await response.json()) as T;
@@ -134,6 +137,9 @@ export const label = (value: string) =>
       ISSUANCE_PENDING: 'Insurance issuance pending',
       ISSUANCE_BLOCKED_PERMIT: 'Insurance issuance blocked by TeleTour decision',
       PRE_REVIEW_DEMO: 'Pre-review (demo)',
+      ACCEPTED_DEMO: 'Insurer accepted (demo)',
+      DECLINED_DEMO: 'Insurer declined (demo)',
+      REFERRED_DEMO: 'Insurer needs information (demo)',
       SIMULATED_CONFIRMED: 'Insurer confirmed (demo)',
       SIMULATED_DECLINED: 'Insurer declined (demo)',
       SIMULATED_UNKNOWN: 'Insurer outcome unknown',

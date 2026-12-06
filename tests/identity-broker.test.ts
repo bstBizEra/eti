@@ -28,6 +28,7 @@ import {
   signJwt,
   verifyLineIdToken,
 } from '../scripts/mock-social-provider.js';
+import { LO } from '../src/i18n.lo.js';
 
 const infra = (file: string) => readFileSync(path.join('infra', 'identity', file), 'utf8');
 
@@ -159,6 +160,53 @@ test('broker pages carry the eTravel Insurance Platform brand and change no sign
   // The logo is the eTI mark only: no ministry seal or insurer logo.
   for (const theme of ['light', 'dark'])
     assert.doesNotMatch(infra(`branding/logo-${theme}.svg`), /<image|href=/);
+});
+
+test('broker Lao script is injected by Caddy and keeps to reviewed, pinned strings', () => {
+  // The strings match authentik's English text for this exact image; a new authentik
+  // version needs the strings checked again (branding/i18n/README.md).
+  const lo = JSON.parse(infra('branding/i18n/lo.json')) as {
+    authentik: string;
+    strings: { en: string; lo: string; source: string; review: boolean }[];
+  };
+  assert.match(infra('compose.yaml'), new RegExp(`authentik/server:${lo.authentik}@sha256:`));
+  const seen = new Set<string>();
+  for (const s of lo.strings) {
+    assert.ok(!seen.has(s.en), s.en);
+    seen.add(s.en);
+    assert.match(s.lo, /[຀-໿]/, s.en);
+    assert.equal(s.review, true, `${s.en}: no Lao reviewer has signed off yet`);
+    // Words eTI already has come from src/i18n.lo.ts, so the two cannot drift apart.
+    if (s.source.startsWith('eti:')) assert.equal(s.lo, LO[s.source.slice(4)], s.en);
+    else assert.equal(s.source, 'new', s.en);
+  }
+  // Every eTI flow title is translated.
+  for (const title of infra('blueprints/eti-local.yaml').matchAll(/^\s+title: (.+)$/gm))
+    assert.ok(seen.has(title[1]), title[1]);
+  // Caddy adds the script to the four flow pages only, and keeps authentik's headers.
+  const caddy = infra('Caddyfile');
+  assert.match(
+    caddy,
+    /path_regexp \^\/if\/flow\/eti-\(authentication\|enrollment\|recovery\|invalidation\)\/\$/,
+  );
+  assert.match(caddy, /not header Caddy-Templates-Include \*/);
+  for (const header of [
+    'X-Frame-Options DENY',
+    'Referrer-Policy same-origin',
+    'X-Content-Type-Options nosniff',
+  ])
+    assert.ok(caddy.includes(`header ${header}`), header);
+  assert.match(
+    infra('branding/i18n/flow-page.html'),
+    /httpInclude \.OriginalReq\.RequestURI \| replace "<\/head>" "<script src=\\"\/eti-brand\/i18n\/lo\.js\\" defer><\/script><\/head>"/,
+  );
+  // The script reads only same-origin files and never builds HTML or code from text.
+  const script = infra('branding/i18n/lo.js');
+  assert.doesNotMatch(
+    script,
+    /https?:\/\/|innerHTML|outerHTML|insertAdjacentHTML|eval\(|new Function|document\.write/,
+  );
+  assert.match(script, /fetch\('\/eti-brand\/i18n\/lo\.json'/);
 });
 
 test('ADR-050 proof helpers accept only broker flow links and honour cookie deletion', () => {

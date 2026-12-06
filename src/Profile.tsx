@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import type { Profile } from '../shared/contracts';
 import { api, type ActionProps } from './lib';
 import { Field, PageHeading, CountrySelect } from './components';
@@ -6,6 +6,8 @@ import { Field, PageHeading, CountrySelect } from './components';
 import { t } from './i18n';
 import { isEnabled } from './flags';
 import { PassportScan } from './PassportScan';
+// Linked sign-in methods (ADR-055): travellers only, own chunk.
+const SignInMethods = lazy(() => import('./SignInMethods'));
 export function ProfileEditor({ me, busy, act }: ActionProps) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loadError, setLoadError] = useState(false);
@@ -139,6 +141,11 @@ export function ProfileEditor({ me, busy, act }: ActionProps) {
           </form>
         )}
       </div>
+      {me.role === 'customer' && (
+        <Suspense fallback={null}>
+          <SignInMethods me={me} />
+        </Suspense>
+      )}
     </>
   );
 }

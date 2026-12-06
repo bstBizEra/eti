@@ -16,6 +16,33 @@ https://localhost:9443 {
 		root * /srv/eti-brand
 		file_server
 	}
+	# Lao for the four eTI flow pages (branding/i18n/README.md). authentik has no Lao, so Caddy
+	# adds one same-origin script to the page. The inner request carries Caddy's
+	# Caddy-Templates-Include header, so it goes straight to authentik.
+	@eti_flow_page {
+		method GET
+		path_regexp ^/if/flow/eti-(authentication|enrollment|recovery|invalidation)/$
+		not header Caddy-Templates-Include *
+	}
+	handle @eti_flow_page {
+		root * /srv/eti-brand/i18n
+		rewrite * /flow-page.html
+		# authentik's own page headers do not pass through the include; keep its security headers.
+		header X-Frame-Options DENY
+		header Referrer-Policy same-origin
+		header X-Content-Type-Options nosniff
+		header Cache-Control no-store
+		templates
+		file_server
+	}
+	# The inner request is plain HTTP inside Caddy; tell authentik the page is HTTPS so its
+	# API links stay on https://localhost:9443.
+	@eti_flow_include header Caddy-Templates-Include *
+	handle @eti_flow_include {
+		reverse_proxy server:9000 {
+			header_up X-Forwarded-Proto https
+		}
+	}
 	reverse_proxy server:9000
 }
 

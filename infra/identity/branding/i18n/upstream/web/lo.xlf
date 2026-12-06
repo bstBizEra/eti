@@ -1,0 +1,156 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Draft by the eTravel Insurance project; needs review by a native Lao speaker. Ids are lit-localize ids from authentik 2026.11.0 (web/xliff/). -->
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+<file target-language="lo" source-language="en" original="lit-localize-inputs" datatype="plaintext">
+<body>
+<trans-unit id="sa03aa46068460c95">
+  <source>Forgot username or password?</source>
+  <target state="needs-review-translation">ລືມຊື່ຜູ້ໃຊ້ ຫຼື ລະຫັດຜ່ານ?</target>
+</trans-unit>
+<trans-unit id="sf910cca0f06bbc31">
+  <source>Enter the email address or username associated with your account.</source>
+  <target state="needs-review-translation">ໃສ່ທີ່ຢູ່ອີເມວ ຫຼື ຊື່ຜູ້ໃຊ້ທີ່ຜູກກັບບັນຊີຂອງທ່ານ.</target>
+</trans-unit>
+<trans-unit id="s03f42eea72154959">
+  <source>Username</source>
+  <target state="needs-review-translation">ຊື່ຜູ້ໃຊ້</target>
+</trans-unit>
+<trans-unit id="sd1f44f1a8bc20e67">
+  <source>Email</source>
+  <target state="needs-review-translation">ອີເມວ</target>
+</trans-unit>
+<trans-unit id="s8939f574b096054a">
+  <source>Not you?</source>
+  <target state="needs-review-translation">ບໍ່ແມ່ນທ່ານບໍ?</target>
+</trans-unit>
+<trans-unit id="sf6e1665c7022a1f8">
+  <source>Password</source>
+  <target state="needs-review-translation">ລະຫັດຜ່ານ</target>
+</trans-unit>
+<trans-unit id="scf5ce91bfba10a61">
+  <source>Please enter your password</source>
+  <target state="needs-review-translation">ກະລຸນາໃສ່ລະຫັດຜ່ານຂອງທ່ານ</target>
+</trans-unit>
+<trans-unit id="s2f7f35f6a5b733f5">
+  <source>Show password</source>
+  <target state="needs-review-translation">ສະແດງລະຫັດຜ່ານ</target>
+</trans-unit>
+<trans-unit id="s452f791e0ff6a13e">
+  <source>Hide password</source>
+  <target state="needs-review-translation">ເຊື່ອງລະຫັດຜ່ານ</target>
+</trans-unit>
+<trans-unit id="s6bb30c61df4cf486">
+  <source>Caps Lock is enabled.</source>
+  <target state="needs-review-translation">Caps Lock ເປີດຢູ່.</target>
+</trans-unit>
+<trans-unit id="s85366fac18679f28">
+  <source>Forgot password?</source>
+  <target state="needs-review-translation">ລືມລະຫັດຜ່ານ?</target>
+</trans-unit>
+<trans-unit id="s81ecf2d4386b8e84">
+  <source>Continue</source>
+  <target state="needs-review-translation">ສືບຕໍ່</target>
+</trans-unit>
+<trans-unit id="s90064dd5c4dde2c6">
+  <source>Please scan the QR code above using the Microsoft Authenticator, Google Authenticator, or other authenticator apps on your device, and enter the code the device displays below to finish setting up the MFA device.</source>
+  <target state="needs-review-translation">ກະລຸນາສະແກນລະຫັດ QR ຂ້າງເທິງດ້ວຍ Microsoft Authenticator, Google Authenticator ຫຼື ແອັບຢືນຢັນຕົວຕົນອື່ນໃນອຸປະກອນຂອງທ່ານ, ແລ້ວໃສ່ລະຫັດທີ່ອຸປະກອນສະແດງໄວ້ຂ້າງລຸ່ມນີ້ ເພື່ອຕັ້ງຄ່າອຸປະກອນ MFA ໃຫ້ສຳເລັດ.</target>
+</trans-unit>
+<trans-unit id="s43e859bf711e3599">
+  <source>Copy TOTP Config</source>
+  <target state="needs-review-translation">ສຳເນົາການຕັ້ງຄ່າ TOTP</target>
+</trans-unit>
+<trans-unit id="sc78d16417878afd0">
+  <source>Copy Secret</source>
+  <target state="needs-review-translation">ສຳເນົາລະຫັດລັບ</target>
+</trans-unit>
+<trans-unit id="s40f44c0d88807fd5">
+  <source>TOTP Code</source>
+  <target state="needs-review-translation">ລະຫັດ TOTP</target>
+</trans-unit>
+<trans-unit id="s95474cc8c73dd9c0">
+  <source>Type your TOTP code...</source>
+  <target state="needs-review-translation">ພິມລະຫັດ TOTP ຂອງທ່ານ...</target>
+</trans-unit>
+<trans-unit id="s844fea0bfb10a72a">
+  <source>Authentication code</source>
+  <target state="needs-review-translation">ລະຫັດຢືນຢັນຕົວຕົນ</target>
+</trans-unit>
+<trans-unit id="s14e8ac4d377a1a99">
+  <source>Type an authentication code...</source>
+  <target state="needs-review-translation">ພິມລະຫັດຢືນຢັນຕົວຕົນ...</target>
+</trans-unit>
+<trans-unit id="s610fced3957d0471">
+  <source>Select an authentication method</source>
+  <target state="needs-review-translation">ເລືອກວິທີຢືນຢັນຕົວຕົນ</target>
+</trans-unit>
+<trans-unit id="s98bb2ae796f1ceef">
+  <source>Select another authentication method</source>
+  <target state="needs-review-translation">ເລືອກວິທີຢືນຢັນຕົວຕົນອື່ນ</target>
+</trans-unit>
+<trans-unit id="sd6a025d66f2637d1">
+  <source>Traditional authenticator</source>
+  <target state="needs-review-translation">ແອັບຢືນຢັນຕົວຕົນ</target>
+</trans-unit>
+<trans-unit id="sb25e689e00c61829">
+  <source>Use a code-based authenticator.</source>
+  <target state="needs-review-translation">ໃຊ້ແອັບທີ່ສ້າງລະຫັດ.</target>
+</trans-unit>
+<trans-unit id="sbd19064fc3f405c1">
+  <source>Check your Inbox for a verification email.</source>
+  <target state="needs-review-translation">ກວດເບິ່ງກ່ອງຈົດໝາຍຂອງທ່ານ ເພື່ອຫາອີເມວຢືນຢັນ.</target>
+</trans-unit>
+<trans-unit id="s934c5d00f93dda66">
+  <source>Resend Email</source>
+  <target state="needs-review-translation">ສົ່ງອີເມວອີກຄັ້ງ</target>
+</trans-unit>
+<trans-unit id="s296fbffaaa7c910a">
+  <source>Required.</source>
+  <target state="needs-review-translation">ຈຳເປັນ.</target>
+</trans-unit>
+<trans-unit id="sc57b150b53a3b9e6">
+  <source>This field is required.</source>
+  <target state="needs-review-translation">ຕ້ອງໃສ່ຂໍ້ມູນນີ້.</target>
+</trans-unit>
+<trans-unit id="sa11e92683c5860c7">
+  <source>Request has been denied.</source>
+  <target state="needs-review-translation">ຄຳຮ້ອງຂໍຖືກປະຕິເສດ.</target>
+</trans-unit>
+<trans-unit id="sa17ce23517e56461">
+  <source>Authentication form</source>
+  <target state="needs-review-translation">ແບບຟອມເຂົ້າສູ່ລະບົບ</target>
+</trans-unit>
+<trans-unit id="s05a941e4b4bfca9f">
+  <source>Additional actions</source>
+  <target state="needs-review-translation">ການດຳເນີນການເພີ່ມເຕີມ</target>
+</trans-unit>
+<trans-unit id="s7f073c746d0f6324">
+  <source>Form actions</source>
+  <target state="needs-review-translation">ປຸ່ມຂອງແບບຟອມ</target>
+</trans-unit>
+<trans-unit id="sdea479482318489d">
+  <source>Status messages</source>
+  <target state="needs-review-translation">ຂໍ້ຄວາມສະຖານະ</target>
+</trans-unit>
+<trans-unit id="s15d6fabebb4ef2d8">
+  <source>User information</source>
+  <target state="needs-review-translation">ຂໍ້ມູນຜູ້ໃຊ້</target>
+</trans-unit>
+<trans-unit id="sc091f75b942ec081">
+  <source>QR-Code to setup a time-based one-time password</source>
+  <target state="needs-review-translation">ລະຫັດ QR ສຳລັບຕັ້ງຄ່າລະຫັດຄັ້ງດຽວຕາມເວລາ</target>
+</trans-unit>
+<trans-unit id="s6db67c7681b8be6e">
+  <source>Copy time-based one-time password configuration</source>
+  <target state="needs-review-translation">ສຳເນົາການຕັ້ງຄ່າລະຫັດຄັ້ງດຽວຕາມເວລາ</target>
+</trans-unit>
+<trans-unit id="sdf2794b96386c868">
+  <source>Copy time-based one-time password secret</source>
+  <target state="needs-review-translation">ສຳເນົາລະຫັດລັບຂອງລະຫັດຄັ້ງດຽວຕາມເວລາ</target>
+</trans-unit>
+<trans-unit id="sa5562e0115ffbccd">
+  <source>Time-based one-time password</source>
+  <target state="needs-review-translation">ລະຫັດຄັ້ງດຽວຕາມເວລາ</target>
+</trans-unit>
+</body>
+</file>
+</xliff>
