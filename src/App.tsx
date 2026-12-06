@@ -90,6 +90,11 @@ const AgencyCase = lazy(() => agency().then((m) => ({ default: m.AgencyCase })))
 // The inbox panel loads on first open; only the bell lives in the entry bundle.
 // The phone-first traveller app (ADR-024) is its own bundle, loaded only when its flag is on.
 const traveller = () => import('./traveller/TravellerApp');
+// `/app` is the traveller app's own address (ADR-024): fetch its bundle alongside
+// `/me` instead of after it, so the first paint does not wait for two round trips in a row
+// (Lighthouse LCP budget). Only code is fetched; nothing renders until `/me` allows it.
+if (typeof location !== 'undefined' && location.pathname === '/app')
+  void traveller().catch(() => {});
 const TravellerShell = lazy(() => traveller().then((m) => ({ default: m.TravellerShell })));
 const TravellerHome = lazy(() => traveller().then((m) => ({ default: m.TravellerHome })));
 const TravellerTrips = lazy(() => traveller().then((m) => ({ default: m.TravellerTrips })));
@@ -362,6 +367,8 @@ export function App() {
   useEffect(() => {
     // Traveller broker sign-in (ADR-054) ends the broker session and lands on APP_ORIGIN/; a
     // one-use cookie says whether the consent screen or a refusal notice comes next.
+    // A link round trip (ADR-055) lands the same way; Account shows its one-use result.
+    if (/(?:^|;\s*)etravel_link_result=/.test(document.cookie)) location.hash = 'settings';
     const next = /(?:^|;\s*)etravel_traveller_next=(consent|refused)(?:;|$)/.exec(document.cookie);
     if (!next) return;
     document.cookie = 'etravel_traveller_next=; Max-Age=0; Path=/; SameSite=Lax';

@@ -2991,6 +2991,45 @@ main#main-content {
 .consent-actions .button {
   flex: 1 1 12rem;
 }
+/* Linked sign-in methods in Account (ADR-055). One row per method; wraps at phone width. */
+.sign-in-methods {
+  margin-top: var(--space-lg);
+}
+.sign-in-methods h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+.method-list,
+.method-connect {
+  list-style: none;
+  margin: var(--space-md) 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-sm);
+}
+.method-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs) var(--space-md);
+  padding: var(--space-sm) 0;
+  border-bottom: 1px solid var(--line);
+}
+.method-name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  flex: 1 1 10rem;
+}
+.method-dates {
+  font-size: 13px;
+  flex: 1 1 12rem;
+}
+.method-add h3 {
+  font-size: 17px;
+  margin: var(--space-lg) 0 var(--space-xs);
+}
 .otp-sign-in h3 {
   display: flex;
   align-items: center;
