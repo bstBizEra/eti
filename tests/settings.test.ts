@@ -18,6 +18,13 @@ import {
   type SettingVersionList,
 } from '../shared/settings.js';
 import type { AuditPage } from '../shared/audit.js';
+import {
+  envFromSettings,
+  envKeys,
+  envValue,
+  mergeEnv,
+  readApproved,
+} from '../scripts/settings-sync-social.js';
 
 // Admin Settings (ADR-060, migration 049): versioned business settings behind
 // `admin.settings`, written by operations admins. Contacts are author-published with a full
@@ -285,4 +292,160 @@ test('public contacts and the system section: no secrets, flags read-only', asyn
   const customer = await actor(1);
   await flagOn(customer.tenant);
   await get(customer, '/admin/settings/versions').expect(403);
+});
+
+// ------------------------------------------------- step 2: sign-in providers (ADR-061)
+
+const providers = {
+  providers: {
+    google: { clientId: '123-abc.apps.googleusercontent.com' },
+    microsoft: { clientId: '00000000-1111-2222-3333-444444444444', audience: 'consumers' },
+    facebook: { clientId: null },
+    line: { clientId: '1650000000' },
+    wechat: { clientId: null },
+  },
+};
+const googleSecret = 'GOCSPX-synthetic-test-secret-1';
+
+test('sign-in providers: write-only encrypted secrets, four-eyes approval, broker sync input', async () => {
+  await flagOn(operations);
+  const a = await actor(admin),
+    second = await actor(secondAdmin),
+    f = await actor(finance);
+  const draft = (
+    await send(a, 'post', '/admin/settings/versions', { section: 'signin_providers' }).expect(201)
+  ).body as SettingVersion;
+  assert.deepEqual(draft.secrets, []);
+  // Unknown secret names and malformed values are refused; neither is echoed back.
+  const unknown = await send(a, 'put', `/admin/settings/versions/${draft.id}`, {
+    body: providers,
+    expectedRevision: draft.revision,
+    secrets: { 'google.api_key': 'abcdefghij' },
+  }).expect(422);
+  assert.doesNotMatch(JSON.stringify(unknown.body), /abcdefghij/);
+  const spaced = await send(a, 'put', `/admin/settings/versions/${draft.id}`, {
+    body: providers,
+    expectedRevision: draft.revision,
+    secrets: { 'google.client_secret': 'has a space inside' },
+  }).expect(400);
+  assert.doesNotMatch(JSON.stringify(spaced.body), /has a space inside/);
+
+  const saved = (
+    await send(a, 'put', `/admin/settings/versions/${draft.id}`, {
+      body: providers,
+      expectedRevision: draft.revision,
+      secrets: { 'google.client_secret': googleSecret, 'line.client_secret': 'line-secret-123' },
+    }).expect(200)
+  ).body as SettingVersion;
+  // The response says which secrets are set, never their values.
+  assert.deepEqual(
+    saved.secrets.map((s) => s.name),
+    ['google.client_secret', 'line.client_secret'],
+  );
+  assert.doesNotMatch(JSON.stringify(saved), /GOCSPX|line-secret-123/);
+  const list = (await get(a, '/admin/settings/versions?section=signin_providers').expect(200))
+    .body as SettingVersionList;
+  assert.doesNotMatch(JSON.stringify(list), /GOCSPX|line-secret-123/);
+  // Stored encrypted: the ciphertext is not the value.
+  const stored = (
+    await db.pool.query('SELECT cipher FROM setting_secrets WHERE version_id=$1', [draft.id])
+  ).rows.map((r) => r.cipher as string);
+  assert.equal(stored.length, 2);
+  for (const c of stored) assert.doesNotMatch(c, /GOCSPX|line-secret/);
+
+  // The runtime role cannot read the ciphertext, even inside its own tenant.
+  await assert.rejects(
+    db.tx({ userId: user(admin), tenantId: operations }, (tx) =>
+      tx.query('SELECT cipher FROM setting_secrets'),
+    ),
+    /permission denied/,
+  );
+
+  // Remove one secret, then submit: the author may not approve (four-eyes) or publish.
+  const trimmed = (
+    await send(a, 'put', `/admin/settings/versions/${draft.id}`, {
+      body: providers,
+      expectedRevision: saved.revision,
+      secrets: { 'line.client_secret': null },
+    }).expect(200)
+  ).body as SettingVersion;
+  assert.deepEqual(
+    trimmed.secrets.map((s) => s.name),
+    ['google.client_secret'],
+  );
+  await send(a, 'post', `/admin/settings/versions/${draft.id}/publish`).expect(403);
+  await send(a, 'post', `/admin/settings/versions/${draft.id}/submit`).expect(201);
+  // Frozen: secrets of a submitted version cannot change, even directly in the database.
+  await assert.rejects(
+    db.tx({ userId: user(admin), tenantId: operations }, (tx) =>
+      tx.query('DELETE FROM setting_secrets WHERE version_id=$1', [draft.id]),
+    ),
+    /Secrets change only on a draft/,
+  );
+  await send(a, 'post', `/admin/settings/versions/${draft.id}/decision`, {
+    approve: true,
+  }).expect(403);
+  const approved = (
+    await send(f, 'post', `/admin/settings/versions/${draft.id}/decision`, {
+      approve: true,
+    }).expect(201)
+  ).body as SettingVersion;
+  assert.equal(approved.status, 'approved');
+
+  // A new draft from the approved version carries the secret over (still write-only), and
+  // keeps who set it and when.
+  const next = (
+    await send(second, 'post', '/admin/settings/versions', {
+      section: 'signin_providers',
+      fromVersionId: approved.id,
+    }).expect(201)
+  ).body as SettingVersion;
+  assert.deepEqual(next.secrets, approved.secrets);
+  const diff = (
+    await get(second, `/admin/settings/diff?from=${approved.id}&to=${next.id}`).expect(200)
+  ).body as { changes: unknown[] };
+  assert.deepEqual(diff.changes, []);
+  // Signed out: sign-in provider settings are never public.
+  const pub = await request(app.getHttpServer()).get('/api/v1/settings/signin_providers');
+  assert.equal(pub.status, 404);
+
+  // The broker sync reads the approved values with the key (operations identity only).
+  const approvedForBroker = await readApproved(db.pool, loadConfig().key);
+  assert.ok(approvedForBroker);
+  assert.equal(approvedForBroker.secrets['google.client_secret'], googleSecret);
+  const { values, plan } = envFromSettings(approvedForBroker.body, approvedForBroker.secrets);
+  assert.equal(values.TRAVELLER_GOOGLE_CLIENT_ID, providers.providers.google.clientId);
+  assert.equal(values.TRAVELLER_GOOGLE_CLIENT_SECRET, googleSecret);
+  assert.deepEqual(
+    plan.map((p) => [p.provider, p.status]),
+    [
+      ['google', 'write'],
+      ['microsoft', 'missing_secret'],
+      ['facebook', 'missing_client_id'],
+      ['line', 'missing_secret'],
+      ['wechat', 'missing_client_id'],
+    ],
+  );
+});
+
+test('broker env merge: replaces keys in place, appends new ones, quotes unsafe values', () => {
+  const before = 'PG_PASS=keep\nTRAVELLER_GOOGLE_CLIENT_ID=mock-google\n# comment\n';
+  const merged = mergeEnv(before, {
+    TRAVELLER_GOOGLE_CLIENT_ID: 'real.apps.googleusercontent.com',
+    TRAVELLER_GOOGLE_CLIENT_SECRET: 'a$b c',
+  });
+  assert.equal(
+    merged.text,
+    "PG_PASS=keep\nTRAVELLER_GOOGLE_CLIENT_ID=real.apps.googleusercontent.com\n# comment\nTRAVELLER_GOOGLE_CLIENT_SECRET='a$b c'\n",
+  );
+  assert.deepEqual(merged.changed, [
+    'TRAVELLER_GOOGLE_CLIENT_ID',
+    'TRAVELLER_GOOGLE_CLIENT_SECRET',
+  ]);
+  assert.deepEqual(mergeEnv(merged.text, { TRAVELLER_GOOGLE_CLIENT_SECRET: 'a$b c' }).changed, []);
+  assert.throws(() => envValue("it's"), /quote or line break/);
+  assert.deepEqual(envKeys('wechat'), {
+    id: 'TRAVELLER_WECHAT_CLIENT_ID',
+    secret: 'TRAVELLER_WECHAT_CLIENT_SECRET',
+  });
 });

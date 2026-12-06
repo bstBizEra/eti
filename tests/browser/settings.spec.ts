@@ -82,6 +82,62 @@ test('settings: off hides the screen; an admin publishes contacts for the ePolic
   });
 });
 
+test('settings: sign-in provider secrets are write-only and need a second approver', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'Desktop journey.');
+  await both(async () => {
+    await signIn(page, 'Anousone · eTravel admin');
+    await expect(page.getByRole('heading', { name: 'Exception queue', level: 1 })).toBeVisible();
+    await page.getByRole('link', { name: 'Settings' }).click();
+    await page.getByRole('button', { name: 'Social sign-in providers' }).click();
+    await page.getByRole('button', { name: 'Edit sign-in providers' }).click();
+    await expect(
+      page.getByText('Draft created. Change the values, save, then submit for approval.'),
+    ).toBeVisible();
+    await page.getByLabel('Google · Client ID').fill('123-test.apps.googleusercontent.com');
+    const secret = page.getByLabel('Google · Client secret');
+    await expect(secret).toHaveAttribute('type', 'password');
+    await secret.fill('short');
+    await expect(page.getByText('A secret has 8 to 512 characters and no spaces.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Save draft' })).toBeDisabled();
+    await secret.fill('GOCSPX-browser-test-secret');
+    await page.getByRole('button', { name: 'Save draft' }).click();
+    await expect(page.getByText('Draft saved.')).toBeVisible();
+    // The stored secret is never shown again: the field is empty with a "Set" hint.
+    await expect(page.getByLabel('Google · Client secret')).toHaveValue('');
+    await expect(page.getByLabel('Google · Client secret')).toHaveAttribute(
+      'placeholder',
+      'Set · leave empty to keep it',
+    );
+    expect(await page.content()).not.toContain('GOCSPX-browser-test-secret');
+    expect(await axe(page)).toEqual([]);
+    await page.getByRole('button', { name: 'Submit for approval' }).click();
+    await expect(
+      page.getByText(
+        'You wrote or submitted this version. A different admin or finance member must decide.',
+      ),
+    ).toBeVisible();
+    await expect(page.getByRole('button', { name: /Approve version/ })).toHaveCount(0);
+
+    // A second admin approves.
+    await page.getByLabel('Demonstration account').selectOption({
+      label: 'Chanthala · second eTravel admin',
+    });
+    await expect(page.getByRole('heading', { name: 'Exception queue', level: 1 })).toBeVisible();
+    await page.getByRole('link', { name: 'Settings' }).click();
+    await page.getByRole('button', { name: 'Social sign-in providers' }).click();
+    await expect(page.getByRole('heading', { name: /Awaiting decision/ })).toBeVisible();
+    await page.getByRole('button', { name: /Approve version/ }).click();
+    await expect(page.getByText('Approved. This version is now active.')).toBeVisible();
+    const table = page.getByRole('region', { name: 'Sign-in providers' }).first();
+    await expect(table).toContainText('123-test.apps.googleusercontent.com');
+    await expect(table.getByRole('row', { name: /Google/ })).toContainText('Set');
+    expect(await page.content()).not.toContain('GOCSPX-browser-test-secret');
+    expect(await axe(page)).toEqual([]);
+  });
+});
+
 test('settings on a phone: stacked sections, readable for finance', async ({ page }, info) => {
   test.skip(info.project.name !== 'mobile', 'Phone layout check.');
   await both(async () => {

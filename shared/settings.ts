@@ -18,7 +18,10 @@ export const settingSections = [
 ] as const;
 export type SettingSection = (typeof settingSections)[number];
 /** Sections the API serves today; the rest arrive in later steps and answer 404 until then. */
-export const liveSettingSections = ['contacts'] as const satisfies readonly SettingSection[];
+export const liveSettingSections = [
+  'contacts',
+  'signin_providers',
+] as const satisfies readonly SettingSection[];
 export type LiveSettingSection = (typeof liveSettingSections)[number];
 export const isLiveSection = (s: string): s is LiveSettingSection =>
   (liveSettingSections as readonly string[]).includes(s);
@@ -114,10 +117,96 @@ export const emptyContacts: Contacts = {
   complaintsEmail: null,
 };
 
-export type SettingBodies = { contacts: Contacts };
+/**
+ * Traveller social sign-in providers (ADR-061). The release flags `traveller.signin.<id>` still
+ * switch each provider on (ADR-046); these settings only carry its OAuth client registration.
+ * The broker source slug equals the id (infra/identity/traveller-blueprints/eti-traveller.yaml).
+ */
+export const signinProviderIds = ['google', 'microsoft', 'facebook', 'line', 'wechat'] as const;
+export type SigninProviderId = (typeof signinProviderIds)[number];
+export const signinProviderNames: Record<SigninProviderId, string> = {
+  google: 'Google',
+  microsoft: 'Microsoft',
+  facebook: 'Facebook',
+  line: 'LINE',
+  wechat: 'WeChat',
+};
+/** Where each provider's developer console issues the client ID and secret. */
+export const signinProviderConsoles: Record<SigninProviderId, string> = {
+  google: 'Google Cloud Console · APIs & Services · Credentials (OAuth client ID, Web)',
+  microsoft: 'Microsoft Entra admin center · App registrations',
+  facebook: 'Meta for Developers · App · Facebook Login',
+  line: 'LINE Developers Console · LINE Login channel',
+  wechat: 'WeChat Open Platform · Website Application (AppID / AppSecret)',
+};
+/** An OAuth client ID as providers issue them: no spaces, no quotes. */
+const clientId = z
+  .string()
+  .trim()
+  .max(200)
+  .transform((v) => (v === '' ? null : v))
+  .nullable()
+  .refine(
+    (v) => v === null || /^[A-Za-z0-9._@:/+-]{3,200}$/.test(v),
+    'A client ID has letters, digits and . _ @ : / + - only, without spaces.',
+  );
+const providerSchema = z.object({ clientId }).strict();
+export const signinProvidersSchema = z
+  .object({
+    providers: z
+      .object({
+        google: providerSchema,
+        microsoft: providerSchema
+          .extend({
+            /** Entra sign-in audience: personal accounts (Hotmail/Outlook) use `consumers`. */
+            audience: z.enum(['consumers', 'common', 'organizations']),
+          })
+          .strict(),
+        facebook: providerSchema,
+        line: providerSchema,
+        wechat: providerSchema,
+      })
+      .strict(),
+  })
+  .strict();
+export type SigninProviders = z.infer<typeof signinProvidersSchema>;
+export const emptySigninProviders: SigninProviders = {
+  providers: {
+    google: { clientId: null },
+    microsoft: { clientId: null, audience: 'consumers' },
+    facebook: { clientId: null },
+    line: { clientId: null },
+    wechat: { clientId: null },
+  },
+};
+
+/**
+ * Write-only secrets per section, by name `<provider>.<field>`. The API stores them encrypted
+ * and only ever answers whether each is set (migration 050).
+ */
+export const settingSecretNames: Record<LiveSettingSection, readonly string[]> = {
+  contacts: [],
+  signin_providers: signinProviderIds.map((p) => `${p}.client_secret`),
+};
+/** A secret as typed: no whitespace, 8 to 512 characters. */
+export const secretValueSchema = z
+  .string()
+  .regex(/^\S{8,512}$/, 'A secret has 8 to 512 characters and no spaces.');
+/** Secret changes on a draft edit: a new value, or null to remove it. */
+export const secretChangesSchema = z.record(z.string(), secretValueSchema.nullable());
+/** Whether a secret is set, never its value. */
+export type SecretStatus = { name: string; setAt: string; setByName: string };
+
+export type SettingBodies = { contacts: Contacts; signin_providers: SigninProviders };
 export type SettingBody = SettingBodies[LiveSettingSection];
-export const settingBodySchemas = { contacts: contactsSchema } as const;
-export const settingDefaults: SettingBodies = { contacts: emptyContacts };
+export const settingBodySchemas = {
+  contacts: contactsSchema,
+  signin_providers: signinProvidersSchema,
+} as const;
+export const settingDefaults: SettingBodies = {
+  contacts: emptyContacts,
+  signin_providers: emptySigninProviders,
+};
 
 /** Validates a body for its section; throws a ZodError (400 VALIDATION_ERROR at the API). */
 export function parseSettingBody<S extends LiveSettingSection>(
@@ -147,6 +236,8 @@ export type SettingVersion = {
   decidedAt: string | null;
   decisionReason: string | null;
   retiredAt: string | null;
+  /** Which write-only secrets this version carries (never their values). */
+  secrets: SecretStatus[];
 };
 export type SettingVersionList = { items: SettingVersion[] };
 

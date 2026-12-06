@@ -5,7 +5,7 @@ import type { CaseDetail, ImportPage } from '../../shared/contracts';
 import { api, label, money, date, destinationLabel, shownStatus, type ActionProps } from '../lib';
 import { Field, Badge, PageHeading } from '../components';
 import { t } from '../i18n';
-import { insurerName, type StepState, JourneyStep, StatusBoard } from './shared';
+import { insurerName, type StepState, JourneyStep, StatusBoard, useCoverChoice } from './shared';
 import { GroupVerification } from './GroupVerification';
 import { CoverChoice } from './CoverChoice';
 import { DraftEditor } from './DraftEditor';
@@ -33,15 +33,15 @@ export function ApplicationDetail({
   const [attested, setAttested] = useState(false),
     [accepted, setAccepted] = useState(false),
     [paymentMethod, setPaymentMethod] = useState<'card' | 'lao_qr'>('lao_qr'),
-    // No insurer is pre-selected: the platform must not steer business to one insurer.
-    [insurerId, setInsurerId] = useState(''),
     [changeCover, setChangeCover] = useState(false),
-    [productId, setProductId] = useState('gold-demo'),
     [bindOutcome, setBindOutcome] = useState('confirm'),
     [imports, setImports] = useState(d.imports),
     [importsNextCursor, setImportsNextCursor] = useState(d.importsNextCursor),
     [importsBusy, setImportsBusy] = useState(false),
     [importsError, setImportsError] = useState(false);
+  // No insurer is pre-selected for a new case (the platform must not steer business to one
+  // insurer); the user's own choice in the draft carries into the cover step (finding 5).
+  const { insurerId, setInsurerId, productId, setProductId } = useCoverChoice(d.id);
   const importAbort = useRef<AbortController | null>(null);
   useEffect(() => {
     setImports(d.imports);
@@ -84,8 +84,6 @@ export function ApplicationDetail({
     setAccepted(false);
   }, [d.id, d.version]);
   useEffect(() => {
-    setInsurerId('');
-    setProductId('gold-demo');
     setChangeCover(false);
   }, [d.id]);
   const payment = d.payments[0],

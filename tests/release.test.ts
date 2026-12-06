@@ -95,6 +95,7 @@ test('release manifest: rings 0-5 as planned, every gate open, flags exist in th
           'teletour.v2',
           'portal.border',
           'portal.hospital',
+          'gov.dashboard',
         ],
       ],
       [
@@ -119,7 +120,8 @@ test('release manifest: rings 0-5 as planned, every gate open, flags exist in th
   // Version 4 (ADR-054): the five traveller social sign-in flags join ring 2 with flag-scoped gates.
   // Version 5 (ADR-056): group tour insurance checkout joins ring 4 (money).
   // Version 6 (ADR-060): Admin Settings joins ring 1 (staff dogfood).
-  assert.equal(manifest.version, 6);
+  // Version 7 (ADR-058): the government oversight dashboard joins ring 3 (partner portals).
+  assert.equal(manifest.version, 7);
   const gateIds = (ring: number) => manifest.rings[ring].gates.map((g) => g.id);
   for (const id of ['hosting-contract', 'identity-broker']) assert.ok(gateIds(0).includes(id), id);
   for (const id of ['lao-wording', 'sms-gateway']) assert.ok(gateIds(2).includes(id), id);
