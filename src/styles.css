@@ -3425,6 +3425,8 @@ main#main-content {
 }
 .hospital-network.out {
   background: #fff4e0;
+}
+
 /* Reviewer screen: catalogue IDs and the snapshot hash folded away (UX test finding 11). */
 .review-ids {
   margin-top: var(--space-md);
