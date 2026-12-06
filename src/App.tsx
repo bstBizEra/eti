@@ -1101,14 +1101,14 @@ export function App() {
           },
           {
             id: 'applications',
-            name: t('Insure Application'),
+            name: t('Insurance application'),
             icon: BriefcaseBusiness,
           },
           ...(groupCheckout
             ? [{ id: 'group-insurance', name: t('Group tour insurance'), icon: ShieldCheck }]
             : []),
           ...(groupOperator
-            ? [{ id: 'tele-tour', name: t('Tele Tour Contract'), icon: UsersRound }]
+            ? [{ id: 'tele-tour', name: t('TeleTour contract'), icon: UsersRound }]
             : []),
           { id: 'refund', name: t('Refund'), icon: RotateCcw },
           { id: 'claim', name: t('Claim'), icon: ClipboardPlus },
@@ -1390,7 +1390,7 @@ export function App() {
                 <>
                   <PageHeading
                     eyebrow={t('GROUP TRAVEL')}
-                    title={t('Tele Tour Contract')}
+                    title={t('TeleTour contract')}
                     subtitle={t(
                       'Open a group case to prepare or review its separate TeleTour submission.',
                     )}
@@ -1509,7 +1509,7 @@ export function App() {
                 <>
                   <PageHeading
                     eyebrow={t('YOUR TRAVEL DESK')}
-                    title={t('Insure Application')}
+                    title={t('Insurance application')}
                     subtitle={t('One place for every trip, traveller, and next step.')}
                     action={
                       <a className="button primary" href="#new">

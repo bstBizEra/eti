@@ -242,6 +242,30 @@ test('GOP lifecycle: scoped reads, info request, decision, invoice, synthetic re
     await send(vanh, '/hospital/gop', gopBody(checkId))
       .expect(409)
       .expect(({ body }) => assert.equal(body.error.code, 'CHECK_REQUIRED'));
+    // Network rule (migration 058): the seed marks the sample Capital Hospital in every demo
+    // network, not the Provincial one. The cover card shows the package benefits and the
+    // network answer; out of network, no guarantee: the traveller pays and claims later.
+    const inNetwork = (
+      await send(keo, '/hospital/cover-checks', {
+        facilityId: capitalHospital,
+        reference: trip.token,
+        purpose: 'admission',
+      }).expect(201)
+    ).body;
+    assert.equal(inNetwork.card.package.inNetwork, true);
+    assert.equal(inNetwork.card.package.name, 'Gold');
+    assert.ok(inNetwork.card.package.benefits.length > 0);
+    const outside = (
+      await send(vanh, '/hospital/cover-checks', {
+        facilityId: user(2103),
+        reference: trip.token,
+        purpose: 'admission',
+      }).expect(201)
+    ).body;
+    assert.equal(outside.card.package.inNetwork, false);
+    await send(vanh, '/hospital/gop', gopBody(outside.checkId))
+      .expect(409)
+      .expect(({ body }) => assert.equal(body.error.code, 'NOT_IN_NETWORK'));
     // The check kept the trip dates it showed (migration 046), readable to Keo's desk only;
     // the runtime role cannot add a second copy, forge one for another actor, or change it.
     await db.tx({ userId: keoId, tenantId: keoTenant }, async (c) => {

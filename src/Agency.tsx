@@ -21,7 +21,7 @@ import type {
 } from '../shared/agency';
 import type { CaseDetail, Traveller } from '../shared/contracts';
 import { CountrySelect, ErrorBox, Field, PageHeading } from './components';
-import { api, ApiError, date, destinationLabel, money, type Me } from './lib';
+import { api, ApiError, date, destinationLabel, money, type Me, dateTime } from './lib';
 import { t } from './i18n';
 import { KIND_TONE } from './status';
 import { isEnabled } from './flags';
@@ -685,7 +685,7 @@ function RequestItem({
         {t('Roster change: {from} → {to} travellers')
           .replace('{from}', String(request.previousTravellerCount))
           .replace('{to}', String(request.travellerCount))}{' '}
-        · {t('sent')} {new Date(request.createdAt).toLocaleString('en-GB')}
+        · {t('sent')} {dateTime(request.createdAt)}
       </p>
       {request.added.length > 0 && (
         <p>
@@ -707,7 +707,7 @@ function RequestItem({
       )}
       {request.appliedAt && (
         <p className="muted">
-          {t('Applied')} {new Date(request.appliedAt).toLocaleString('en-GB')}
+          {t('Applied')} {dateTime(request.appliedAt)}
         </p>
       )}
       {request.canApply &&

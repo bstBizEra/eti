@@ -320,6 +320,7 @@ export function HospitalPortal({
   const [gopAdded, setGopAdded] = useState<GopRequest | null>(null);
   const gop = isEnabled(me, 'gop');
   const resultHeading = useRef<HTMLHeadingElement>(null);
+  const [noCamera, setNoCamera] = useState(false);
   const canScan = typeof window !== 'undefined' && !!barcodeDetector() && !!navigator.mediaDevices;
   useEffect(() => {
     const abort = new AbortController();
@@ -443,24 +444,34 @@ export function HospitalPortal({
                   onChange={(e) => setReference(e.target.value)}
                 />
               </Field>
-              {canScan &&
-                (scanning ? (
-                  <QrScanner
-                    onRead={(text) => {
-                      setReference(text);
-                      setScanning(false);
-                    }}
-                    onClose={() => setScanning(false)}
-                  />
-                ) : (
-                  <button
-                    type="button"
-                    className="button secondary full"
-                    onClick={() => setScanning(true)}
-                  >
-                    <QrCode size={18} aria-hidden="true" /> {t('Scan QR with camera')}
-                  </button>
-                ))}
+              {scanning ? (
+                <QrScanner
+                  onRead={(text) => {
+                    setReference(text);
+                    setScanning(false);
+                  }}
+                  onClose={() => setScanning(false)}
+                />
+              ) : (
+                <button
+                  type="button"
+                  className="button secondary full"
+                  onClick={() => {
+                    // Finding 7: always offered; a browser without a QR reader says so.
+                    if (canScan) setScanning(true);
+                    else setNoCamera(true);
+                  }}
+                >
+                  <QrCode size={18} aria-hidden="true" /> {t('Scan QR with camera')}
+                </button>
+              )}
+              {noCamera && !canScan && (
+                <p className="traveller-note" role="status">
+                  {t(
+                    'This browser cannot read QR codes with the camera. Paste the QR link the traveller shares, or open the code on their phone.',
+                  )}
+                </p>
+              )}
               <Field
                 label={t('Purpose of this check')}
                 hint={t('Every check is recorded with its purpose.')}
@@ -540,7 +551,39 @@ export function HospitalPortal({
                         'Three separate synthetic records. None of them is insurance coverage. Names are partly hidden; document numbers and medical data are never shown.',
                       )}
                     </p>
-                    {gop && result.card.validity === 'VALID' && (
+                    {result.card.package && (
+                      <section className="hospital-package" aria-label={t('Package benefits')}>
+                        <h3>
+                          {t('Package benefits')} · {result.card.package.name} ·{' '}
+                          {result.card.package.insurerName}
+                        </h3>
+                        <p
+                          className={
+                            'hospital-network ' + (result.card.package.inNetwork ? 'in' : 'out')
+                          }
+                        >
+                          <strong>
+                            {result.card.package.inNetwork
+                              ? t('In the insurer’s network (demo)')
+                              : t('Not in the insurer’s network')}
+                          </strong>{' '}
+                          {result.card.package.inNetwork
+                            ? t('A guarantee of payment can be requested for an admission.')
+                            : t(
+                                'No guarantee of payment here: the traveller pays the hospital and claims the cost from the insurer later.',
+                              )}
+                        </p>
+                        <ul>
+                          {result.card.package.benefits.map((benefit) => (
+                            <li key={benefit}>{benefit}</li>
+                          ))}
+                        </ul>
+                        {result.card.package.note && (
+                          <p className="traveller-note">{result.card.package.note}</p>
+                        )}
+                      </section>
+                    )}
+                    {gop && result.card.validity === 'VALID' && result.card.package?.inNetwork && (
                       <Suspense
                         fallback={
                           <p className="panel" role="status">

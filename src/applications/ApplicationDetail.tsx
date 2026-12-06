@@ -1,10 +1,20 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Countdown, DemoLaoQr } from './DemoLaoQr';
 import { bandFor } from '../../shared/products';
 import { productText, useCatalog } from '../catalog';
 import { useInsurers } from '../insurers';
 import { ArrowUpRight, Check, ArrowLeft, AlertCircle, Download, LockKeyhole } from 'lucide-react';
 import type { CaseDetail, ImportPage } from '../../shared/contracts';
-import { api, label, money, date, destinationLabel, shownStatus, type ActionProps } from '../lib';
+import {
+  api,
+  label,
+  money,
+  date,
+  destinationLabel,
+  shownStatus,
+  type ActionProps,
+  dateTime,
+} from '../lib';
 import { Field, Badge, PageHeading } from '../components';
 import { t } from '../i18n';
 import { insurerName, type StepState, JourneyStep, StatusBoard, useCoverChoice } from './shared';
@@ -525,6 +535,7 @@ export function ApplicationDetail({
                   {t('· terms')} {q.termsVersion}
                   {t('. No real cover is offered.')}
                 </p>
+                {!payment && !quoteExpired && <Countdown expiresAt={q.expiresAt} />}
                 {quoteExpired && !payment ? (
                   <p role="status">
                     {t('This quote has expired. Request a fresh quote to continue.')}
@@ -627,6 +638,14 @@ export function ApplicationDetail({
                           ? t('Card')
                           : t('Legacy demonstration')}
                     </p>
+                    {payment.status === 'PENDING' && payment.method === 'lao_qr' && (
+                      <DemoLaoQr
+                        paymentId={payment.id}
+                        amountMinor={payment.amountMinor}
+                        currency={payment.currency}
+                        expiresAt={q.expiresAt}
+                      />
+                    )}
                     {payment.status === 'PENDING' && (
                       <div className="simulation-controls">
                         <p>{t('No money will move. Choose a test outcome.')}</p>
@@ -689,9 +708,7 @@ export function ApplicationDetail({
               <div className="journey-block simulation-controls">
                 <p>
                   <strong>{label(insurerFinal)}</strong>
-                  {insurerTask?.decidedAt
-                    ? ` · ${new Date(insurerTask.decidedAt).toLocaleString()}`
-                    : ''}
+                  {insurerTask?.decidedAt ? ` · ${dateTime(insurerTask.decidedAt)}` : ''}
                 </p>
                 {insurerTask?.reason && (
                   <p>
@@ -766,12 +783,33 @@ export function ApplicationDetail({
                 </button>
               </div>
             )}
-            {d.bind && !traveller && (
+            {d.bind && !traveller && d.bind.authority === 'delegated_demo' && (
+              <div className="notice">
+                <strong>{t('ePolicy issued after payment (demo)')}</strong>
+                <span>
+                  {t(
+                    'Issued right after the successful payment under delegated insurer authority. The insurer reviews it afterwards. Demonstration only: no insurance coverage until a signed delegation agreement exists.',
+                  )}
+                </span>
+              </div>
+            )}
+            {d.bind && !traveller && d.bind.authority !== 'delegated_demo' && (
               <div className="notice">
                 <strong>{label(d.bind.status)}</strong>
                 <span>
                   {t(
                     'Simulation results provide no insurance coverage. A real policy requires authoritative insurer confirmation.',
+                  )}
+                </span>
+              </div>
+            )}
+            {d.bind?.authority === 'delegated_demo' && insurerFinal === 'DECLINED_DEMO' && (
+              <div className="notice" role="alert">
+                <strong>{t('The insurer declined after issue')}</strong>
+                <span>
+                  {insurerTask?.reason ? `${t('Insurer note:')} ${insurerTask.reason} ` : ''}
+                  {t(
+                    'This is an exception: cancel the trip insurance and assess a refund. The ePolicy stays on record until then.',
                   )}
                 </span>
               </div>

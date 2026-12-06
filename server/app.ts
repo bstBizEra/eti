@@ -1691,9 +1691,20 @@ class Api {
             lookup.tokenHash,
           )
         : null;
+    // Package, insurer and network for this facility (migration 058): GOP only in network.
+    const facts =
+      verification && lookup.tokenHash
+        ? await this.platform.coverFactsAs(
+            { tenantId: lookup.case_tenant_id!, ownerId: lookup.owner_id! },
+            lookup.tokenHash,
+            input.facilityId,
+          )
+        : null;
     if (verification?.trip)
-      await this.db.tx(ctx, (db) => recordCheckTrip(db, lookup.check_id, verification.trip!));
-    return coverResult(input, lookup, verification, this.platform.now());
+      await this.db.tx(ctx, (db) =>
+        recordCheckTrip(db, lookup.check_id, verification.trip!, facts),
+      );
+    return coverResult(input, lookup, verification, this.platform.now(), facts);
   }
   @Post('hospital/notices') async hospitalNotice(
     @Req() req: Request,
