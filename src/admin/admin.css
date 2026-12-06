@@ -319,3 +319,30 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+.settings-provider {
+  display: grid;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: var(--space-sm) var(--space-md) var(--space-md);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+.settings-provider legend {
+  padding: 0 var(--space-xs);
+  font-weight: 600;
+}
+.settings-provider .fineprint {
+  margin: 0;
+}
+.settings-provider > .button {
+  justify-self: start;
+}
+.settings-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  overflow-wrap: anywhere;
+}
+.settings-diff {
+  margin: 0 0 var(--space-md);
+  padding-left: var(--space-lg);
+  overflow-wrap: anywhere;
+}
