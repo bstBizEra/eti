@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { formatShortRef, shortRefFromToken } from '../../shared/qrRef.js';
 import AxeBuilder from '@axe-core/playwright';
 import { withTenantFlag } from './flags.fixture.js';
 
@@ -113,6 +114,15 @@ test('a tour operator insures a group: roster, price, mock payment and certifica
     await expect(certificates.first()).toContainText('Specimen Group Browser One');
     await expect(certificates.first()).toContainText(/ET-\d{4}-[0-9A-F]{8}-T001/);
     await expect(certificates.first().getByRole('img')).toBeVisible();
+    // Finding 7: the 8-character reference printed under the QR derives from its token.
+    const href = await certificates
+      .first()
+      .getByRole('link', { name: 'Open verification' })
+      .getAttribute('href');
+    const expectedRef = formatShortRef(await shortRefFromToken(href!.split('/').pop()!));
+    await expect(certificates.first().locator('.qr-reference')).toHaveText(
+      `Reference ${expectedRef}`,
+    );
     await expect(
       page.getByText('Insurer confirmation waits for the TeleTour approval of this group'),
     ).toBeVisible();

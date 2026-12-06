@@ -3399,3 +3399,16 @@ main#main-content {
     padding: 0;
   }
 }
+
+/* Short reference under every traveller QR (UX test finding 7). */
+.qr-reference {
+  display: block;
+  margin-top: var(--space-6);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 650;
+}
+.qr-reference > span {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  letter-spacing: 0.08em;
+}

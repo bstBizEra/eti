@@ -320,6 +320,7 @@ export function HospitalPortal({
   const [gopAdded, setGopAdded] = useState<GopRequest | null>(null);
   const gop = isEnabled(me, 'gop');
   const resultHeading = useRef<HTMLHeadingElement>(null);
+  const [noCamera, setNoCamera] = useState(false);
   const canScan = typeof window !== 'undefined' && !!barcodeDetector() && !!navigator.mediaDevices;
   useEffect(() => {
     const abort = new AbortController();
@@ -443,24 +444,34 @@ export function HospitalPortal({
                   onChange={(e) => setReference(e.target.value)}
                 />
               </Field>
-              {canScan &&
-                (scanning ? (
-                  <QrScanner
-                    onRead={(text) => {
-                      setReference(text);
-                      setScanning(false);
-                    }}
-                    onClose={() => setScanning(false)}
-                  />
-                ) : (
-                  <button
-                    type="button"
-                    className="button secondary full"
-                    onClick={() => setScanning(true)}
-                  >
-                    <QrCode size={18} aria-hidden="true" /> {t('Scan QR with camera')}
-                  </button>
-                ))}
+              {scanning ? (
+                <QrScanner
+                  onRead={(text) => {
+                    setReference(text);
+                    setScanning(false);
+                  }}
+                  onClose={() => setScanning(false)}
+                />
+              ) : (
+                <button
+                  type="button"
+                  className="button secondary full"
+                  onClick={() => {
+                    // Finding 7: always offered; a browser without a QR reader says so.
+                    if (canScan) setScanning(true);
+                    else setNoCamera(true);
+                  }}
+                >
+                  <QrCode size={18} aria-hidden="true" /> {t('Scan QR with camera')}
+                </button>
+              )}
+              {noCamera && !canScan && (
+                <p className="traveller-note" role="status">
+                  {t(
+                    'This browser cannot read QR codes with the camera. Paste the QR link the traveller shares, or open the code on their phone.',
+                  )}
+                </p>
+              )}
               <Field
                 label={t('Purpose of this check')}
                 hint={t('Every check is recorded with its purpose.')}
