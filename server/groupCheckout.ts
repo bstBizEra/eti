@@ -36,6 +36,9 @@ export class GroupCheckout {
     if (paid(d)) return this.certificates(ctx, d);
     if (d.version !== body.expectedVersion)
       fail(409, 'VERSION_CONFLICT', 'The roster changed after your review. Review it again.');
+    // The ePolicy shows each insured traveller's gender, as on the travel document.
+    if (d.payload.travellers.some((t) => !t.gender))
+      fail(422, 'GENDER_REQUIRED', 'Add the gender of every traveller before payment.');
     if (d.status === 'DRAFT')
       d = await this.platform.submit(ctx, caseId, {
         expectedVersion: body.expectedVersion,
