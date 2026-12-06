@@ -2807,4 +2807,36 @@ export const LO: Record<string, string> = {
   Off: 'ປິດ',
   English: 'ອັງກິດ',
   Lao: 'ລາວ',
+  // Admin Settings step 2 (ADR-061). DRAFT Lao, pending native review.
+  'Social sign-in providers': 'ຜູ້ໃຫ້ບໍລິການເຂົ້າສູ່ລະບົບຜ່ານສັງຄົມອອນລາຍ',
+  'OAuth client registrations for traveller sign-in. Secrets are stored encrypted and can never be shown again. The release flag for each provider still decides whether travellers see it.':
+    'ການລົງທະບຽນ OAuth ສຳລັບການເຂົ້າສູ່ລະບົບຂອງຜູ້ເດີນທາງ. ລະຫັດລັບຖືກເຂົ້າລະຫັດ ແລະ ຈະບໍ່ສະແດງອີກ. ສະວິດເປີດໃຊ້ຂອງແຕ່ລະຜູ້ໃຫ້ບໍລິການຍັງເປັນຕົວຕັດສິນວ່າຜູ້ເດີນທາງຈະເຫັນຫຼືບໍ່.',
+  'No provider settings are approved yet. Travellers can only use providers whose client ID and secret are approved and synced to the sign-in broker.':
+    'ຍັງບໍ່ມີການອະນຸມັດການຕັ້ງຄ່າຜູ້ໃຫ້ບໍລິການ. ຜູ້ເດີນທາງໃຊ້ໄດ້ສະເພາະຜູ້ໃຫ້ບໍລິການທີ່ Client ID ແລະ ລະຫັດລັບຖືກອະນຸມັດ ແລະ ຊິງໄປຫາລະບົບເຂົ້າສູ່ລະບົບແລ້ວ.',
+  'Edit sign-in providers': 'ແກ້ໄຂຜູ້ໃຫ້ບໍລິການເຂົ້າສູ່ລະບົບ',
+  'Each change needs a second admin or finance member to approve it.':
+    'ທຸກການປ່ຽນແປງຕ້ອງມີຜູ້ດູແລ ຫຼື ພະນັກງານການເງິນຄົນທີສອງອະນຸມັດ.',
+  'Draft created. Change the values, save, then submit for approval.':
+    'ສ້າງຮ່າງແລ້ວ. ປ່ຽນຂໍ້ມູນ, ບັນທຶກ, ແລ້ວສົ່ງຂໍອະນຸມັດ.',
+  'No change from the active version.': 'ບໍ່ມີການປ່ຽນແປງຈາກສະບັບທີ່ໃຊ້ງານ.',
+  'Approved. This version is now active.': 'ອະນຸມັດແລ້ວ. ສະບັບນີ້ໃຊ້ງານແລ້ວ.',
+  'Rejected.': 'ປະຕິເສດແລ້ວ.',
+  'An admin or finance member decides this version.':
+    'ຜູ້ດູແລ ຫຼື ພະນັກງານການເງິນເປັນຜູ້ຕັດສິນສະບັບນີ້.',
+  'Reason (needed to reject, at least 10 characters)':
+    'ເຫດຜົນ (ຕ້ອງມີເມື່ອປະຕິເສດ, ຢ່າງໜ້ອຍ 10 ຕົວອັກສອນ)',
+  Provider: 'ຜູ້ໃຫ້ບໍລິການ',
+  'Client secret': 'ລະຫັດລັບ Client',
+  Audience: 'ກຸ່ມຜູ້ໃຊ້',
+  'Who can sign in with Microsoft': 'ໃຜສາມາດເຂົ້າສູ່ລະບົບດ້ວຍ Microsoft',
+  'Personal accounts (Hotmail, Outlook.com)': 'ບັນຊີສ່ວນຕົວ (Hotmail, Outlook.com)',
+  'Personal and work or school accounts': 'ບັນຊີສ່ວນຕົວ ແລະ ບັນຊີວຽກ ຫຼື ໂຮງຮຽນ',
+  'Work or school accounts only': 'ບັນຊີວຽກ ຫຼື ໂຮງຮຽນເທົ່ານັ້ນ',
+  'Will be removed when you save': 'ຈະຖືກລຶບເມື່ອທ່ານບັນທຶກ',
+  'Set · leave empty to keep it': 'ຕັ້ງແລ້ວ · ປະຫວ່າງໄວ້ເພື່ອຮັກສາໄວ້',
+  'Remove the stored secret': 'ລຶບລະຫັດລັບທີ່ເກັບໄວ້',
+  'A secret has 8 to 512 characters and no spaces.':
+    'ລະຫັດລັບມີ 8 ຫາ 512 ຕົວອັກສອນ ແລະ ບໍ່ມີຍະຫວ່າງ.',
+  'Sign-in providers': 'ຜູ້ໃຫ້ບໍລິການເຂົ້າສູ່ລະບົບ',
+  Set: 'ຕັ້ງແລ້ວ',
 };

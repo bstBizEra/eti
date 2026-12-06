@@ -825,7 +825,7 @@ class Api {
     @Body() body: unknown,
   ) {
     return this.settings(req, true, settingAuthorRoles, (db, ctx) =>
-      editSettingDraft(db, ctx, id, body),
+      editSettingDraft(db, ctx, id, body, this.db.config.key),
     );
   }
   @Post('admin/settings/versions/:id/submit') settingsSubmit(

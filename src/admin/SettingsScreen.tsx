@@ -8,13 +8,24 @@ import { api, ApiError, type Me } from '../lib';
 import { ErrorBox, PageHeading } from '../components';
 import { t } from '../i18n';
 import {
-  contactsSchema,
+  needsSecondApprover,
+  secretValueSchema,
+  settingApproverRoles,
   settingAuthorRoles,
+  settingBodySchemas,
+  signinProviderConsoles,
+  signinProviderIds,
+  signinProviderNames,
   type Contacts,
+  type LiveSettingSection,
+  type SettingBody,
+  type SettingDiff,
   type SettingStatus,
   type SettingVersion,
   type SettingVersionList,
   type SettingsSystem,
+  type SigninProviderId,
+  type SigninProviders,
 } from '../../shared/settings';
 
 const when = (iso: string | null) =>
@@ -53,16 +64,22 @@ function Status({ status }: { status: SettingStatus }) {
   );
 }
 
-type Tab = 'contacts' | 'system';
+type Tab = LiveSettingSection | 'system';
 /** Sections that arrive in later steps of the Settings plan (ADR-060). */
-const upcoming = [
-  'Sign-in providers (Google, Microsoft, Facebook, LINE, WeChat)',
-  'Insurer partners and portals',
-  'Products, rates and commission',
-];
+const upcoming = ['Insurer partners and portals', 'Products, rates and commission'];
+
+const sectionNames: Record<LiveSettingSection, string> = {
+  contacts: 'Contacts and hotline',
+  signin_providers: 'Social sign-in providers',
+};
 
 export function SettingsScreen({ me, rulesOn }: { me: Me; rulesOn: boolean }) {
   const [tab, setTab] = useState<Tab>('contacts');
+  const tabButton = (id: Tab, label: string) => (
+    <button type="button" aria-current={tab === id ? 'page' : undefined} onClick={() => setTab(id)}>
+      {t(label)}
+    </button>
+  );
   return (
     <div className="settings-screen">
       <PageHeading
@@ -74,25 +91,14 @@ export function SettingsScreen({ me, rulesOn }: { me: Me; rulesOn: boolean }) {
       />
       <div className="settings-layout">
         <nav className="settings-nav" aria-label={t('Settings sections')}>
-          <button
-            type="button"
-            aria-current={tab === 'contacts' ? 'page' : undefined}
-            onClick={() => setTab('contacts')}
-          >
-            {t('Contacts and hotline')}
-          </button>
+          {tabButton('contacts', sectionNames.contacts)}
+          {tabButton('signin_providers', sectionNames.signin_providers)}
           {rulesOn && (
             <a href="#rules">
               {t('Refund, claim and GOP rules')} <ExternalLink size={14} aria-hidden="true" />
             </a>
           )}
-          <button
-            type="button"
-            aria-current={tab === 'system' ? 'page' : undefined}
-            onClick={() => setTab('system')}
-          >
-            {t('System (read-only)')}
-          </button>
+          {tabButton('system', 'System (read-only)')}
           <p className="settings-nav-label">{t('Next steps')}</p>
           <ul className="settings-upcoming">
             {upcoming.map((u) => (
@@ -101,7 +107,31 @@ export function SettingsScreen({ me, rulesOn }: { me: Me; rulesOn: boolean }) {
           </ul>
         </nav>
         <div className="settings-body">
-          {tab === 'contacts' ? <ContactsSection me={me} /> : <SystemSection me={me} />}
+          {tab === 'contacts' && (
+            <VersionedSection
+              key="contacts"
+              me={me}
+              section="contacts"
+              intro="Printed on the ePolicy and shown to travellers. Public information only: never a personal phone number."
+              empty="Nothing is published yet. The ePolicy prints no hotline until a version is published."
+              editLabel="Edit contacts"
+              View={({ version }) => <ContactsView value={version.body as Contacts} />}
+              Fields={ContactsFields}
+            />
+          )}
+          {tab === 'signin_providers' && (
+            <VersionedSection
+              key="signin_providers"
+              me={me}
+              section="signin_providers"
+              intro="OAuth client registrations for traveller sign-in. Secrets are stored encrypted and can never be shown again. The release flag for each provider still decides whether travellers see it."
+              empty="No provider settings are approved yet. Travellers can only use providers whose client ID and secret are approved and synced to the sign-in broker."
+              editLabel="Edit sign-in providers"
+              View={({ version }) => <ProvidersView version={version} />}
+              Fields={ProvidersFields}
+            />
+          )}
+          {tab === 'system' && <SystemSection me={me} />}
         </div>
       </div>
     </div>
@@ -118,17 +148,50 @@ const fieldLabels: Record<string, string> = {
   complaintsEmail: 'Complaints email',
 };
 
-function ContactsSection({ me }: { me: Me }) {
+type Run = (method: string, path: string, body: unknown, done: string) => Promise<void>;
+type SecretChanges = Record<string, string | null>;
+type FieldsProps = {
+  version: SettingVersion;
+  body: SettingBody;
+  setBody: (b: SettingBody) => void;
+  issues: Map<string, string>;
+  secrets: SecretChanges;
+  setSecrets: (s: SecretChanges) => void;
+};
+
+/**
+ * One versioned section: the active version, the actor's own draft (editor), versions that
+ * wait for a decision, and the history. Self-publish sections (contacts) show Publish; the
+ * rest show Submit, and a second admin or finance member approves or rejects.
+ */
+function VersionedSection({
+  me,
+  section,
+  intro,
+  empty,
+  editLabel,
+  View,
+  Fields,
+}: {
+  me: Me;
+  section: LiveSettingSection;
+  intro: string;
+  empty: string;
+  editLabel: string;
+  View: (p: { version: SettingVersion }) => ReactNode;
+  Fields: (p: FieldsProps) => ReactNode;
+}) {
   const [list, setList] = useState<SettingVersion[] | null>(null),
     [error, setError] = useState<ApiError | null>(null),
     [notice, setNotice] = useState(''),
     [working, setWorking] = useState(false),
     [revision, setRevision] = useState(0);
   const author = (settingAuthorRoles as readonly string[]).includes(me.role);
+  const approver = (settingApproverRoles as readonly string[]).includes(me.role);
   useEffect(() => {
     const abort = new AbortController();
     api<SettingVersionList>(
-      '/admin/settings/versions?section=contacts',
+      `/admin/settings/versions?section=${section}`,
       me,
       'GET',
       undefined,
@@ -139,9 +202,11 @@ function ContactsSection({ me }: { me: Me }) {
         if (!abort.signal.aborted) setError(e instanceof ApiError ? e : new ApiError(0, String(e)));
       });
     return () => abort.abort();
-  }, [me.userId, me.tenantId, revision]);
+  }, [me.userId, me.tenantId, revision, section]);
   const active = list?.find((v) => v.status === 'approved');
   const myDraft = list?.find((v) => v.status === 'draft' && v.createdById === me.userId);
+  const waiting = list?.filter((v) => v.status === 'submitted') ?? [];
+  const headingId = `settings-${section}-heading`;
 
   async function run(method: string, path: string, body: unknown, done: string) {
     setWorking(true);
@@ -164,13 +229,14 @@ function ContactsSection({ me }: { me: Me }) {
       <p className="admin-notice" role="status">
         {notice}
       </p>
-      <section className="panel" aria-labelledby="settings-contacts-heading">
-        <h2 id="settings-contacts-heading">{t('Contacts and hotline')}</h2>
-        <p className="fineprint">
-          {t(
-            'Printed on the ePolicy and shown to travellers. Public information only: never a personal phone number.',
-          )}
-        </p>
+      <section className="panel" aria-labelledby={headingId}>
+        <h2 id={headingId}>{t(sectionNames[section])}</h2>
+        <p className="fineprint">{t(intro)}</p>
+        {needsSecondApprover(section) && (
+          <p className="fineprint">
+            {t('Each change needs a second admin or finance member to approve it.')}
+          </p>
+        )}
         {!list && !error && <p role="status">{t('Loading…')}</p>}
         {list &&
           (active ? (
@@ -179,14 +245,10 @@ function ContactsSection({ me }: { me: Me }) {
                 {t('Version')} {active.version} · {t('published')} {when(active.decidedAt)} ·{' '}
                 {active.decidedByName}
               </p>
-              <ContactsView value={active.body} />
+              <View version={active} />
             </>
           ) : (
-            <p>
-              {t(
-                'Nothing is published yet. The ePolicy prints no hotline until a version is published.',
-              )}
-            </p>
+            <p>{t(empty)}</p>
           ))}
         {list && author && !myDraft && (
           <button
@@ -197,25 +259,244 @@ function ContactsSection({ me }: { me: Me }) {
               void run(
                 'POST',
                 '/admin/settings/versions',
-                { section: 'contacts', ...(active ? { fromVersionId: active.id } : {}) },
-                t('Draft created. Change the values, save, then publish.'),
+                { section, ...(active ? { fromVersionId: active.id } : {}) },
+                needsSecondApprover(section)
+                  ? t('Draft created. Change the values, save, then submit for approval.')
+                  : t('Draft created. Change the values, save, then publish.'),
               )
             }
           >
-            <PencilLine size={18} /> {t('Edit contacts')}
+            <PencilLine size={18} /> {t(editLabel)}
           </button>
         )}
       </section>
       {myDraft && (
-        <ContactsEditor
+        <DraftEditor
           key={myDraft.id + ':' + myDraft.revision}
           version={myDraft}
           working={working}
           run={run}
+          Fields={Fields}
         />
       )}
+      {waiting.map((v) => (
+        <DecisionPanel
+          key={v.id + ':' + v.status}
+          me={me}
+          version={v}
+          active={active}
+          approver={approver}
+          working={working}
+          run={run}
+          View={View}
+        />
+      ))}
       {list && list.length > 0 && <History versions={list} />}
     </>
+  );
+}
+
+function DraftEditor({
+  version: v,
+  working,
+  run,
+  Fields,
+}: {
+  version: SettingVersion;
+  working: boolean;
+  run: Run;
+  Fields: (p: FieldsProps) => ReactNode;
+}) {
+  const [body, setBody] = useState<SettingBody>(v.body),
+    [note, setNote] = useState(v.note ?? ''),
+    [secrets, setSecrets] = useState<SecretChanges>({});
+  const id = useId();
+  const check = settingBodySchemas[v.section].safeParse(body);
+  const issues = new Map(
+    check.success ? [] : check.error.issues.map((i) => [i.path.join('.'), i.message] as const),
+  );
+  const badSecret = Object.values(secrets).some(
+    (value) => value !== null && !secretValueSchema.safeParse(value).success,
+  );
+  const dirty =
+    JSON.stringify(body) !== JSON.stringify(v.body) ||
+    note !== (v.note ?? '') ||
+    Object.keys(secrets).length > 0;
+  const selfPublish = !needsSecondApprover(v.section);
+  const save = (event: FormEvent) => {
+    event.preventDefault();
+    void run(
+      'PUT',
+      `/admin/settings/versions/${v.id}`,
+      {
+        body,
+        note: note.trim() || null,
+        expectedRevision: v.revision,
+        ...(Object.keys(secrets).length ? { secrets } : {}),
+      },
+      t('Draft saved.'),
+    );
+  };
+  return (
+    <section className="panel" aria-labelledby={`${id}-heading`}>
+      <h2 id={`${id}-heading`}>
+        {t('Draft')} · {t('version')} {v.version}
+      </h2>
+      <form className="settings-editor" onSubmit={save} aria-label={t('Edit draft')}>
+        <Fields
+          version={v}
+          body={body}
+          setBody={setBody}
+          issues={issues}
+          secrets={secrets}
+          setSecrets={setSecrets}
+        />
+        <label className="field">
+          <span>{t('Change note (optional)')}</span>
+          <input value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} />
+        </label>
+        <div className="admin-actions">
+          <button
+            className="button primary"
+            disabled={working || !dirty || !check.success || badSecret}
+          >
+            {t('Save draft')}
+          </button>
+          <button
+            type="button"
+            className="button secondary"
+            disabled={working || dirty || !check.success}
+            onClick={() =>
+              void run(
+                'POST',
+                `/admin/settings/versions/${v.id}/${selfPublish ? 'publish' : 'submit'}`,
+                {},
+                selfPublish
+                  ? t('Published. The ePolicy and traveller screens use these contacts now.')
+                  : t('Submitted. A different admin or finance member decides.'),
+              )
+            }
+          >
+            {selfPublish ? t('Publish') : t('Submit for approval')}
+          </button>
+        </div>
+        {dirty && (
+          <p className="fineprint">
+            {selfPublish
+              ? t('Save your changes before publishing.')
+              : t('Save your changes before submitting.')}
+          </p>
+        )}
+      </form>
+    </section>
+  );
+}
+
+function DecisionPanel({
+  me,
+  version: v,
+  active,
+  approver,
+  working,
+  run,
+  View,
+}: {
+  me: Me;
+  version: SettingVersion;
+  active: SettingVersion | undefined;
+  approver: boolean;
+  working: boolean;
+  run: Run;
+  View: (p: { version: SettingVersion }) => ReactNode;
+}) {
+  const [reason, setReason] = useState('');
+  const [diff, setDiff] = useState<SettingDiff | null>(null);
+  const reasonId = useId();
+  const own = v.createdById === me.userId || v.submittedById === me.userId;
+  const mayDecide = approver && (!own || !needsSecondApprover(v.section));
+  useEffect(() => {
+    if (!active) return;
+    const abort = new AbortController();
+    api<SettingDiff>(
+      `/admin/settings/diff?from=${active.id}&to=${v.id}`,
+      me,
+      'GET',
+      undefined,
+      abort.signal,
+    )
+      .then(setDiff)
+      .catch(() => undefined);
+    return () => abort.abort();
+  }, [active?.id, v.id, me.userId]);
+  return (
+    <section className="panel" aria-labelledby={`${reasonId}-heading`}>
+      <h2 id={`${reasonId}-heading`}>
+        {t('Awaiting decision')} · {t('version')} {v.version}
+      </h2>
+      <p>
+        {t('Submitted')} {when(v.submittedAt)} · {v.submittedByName}
+        {v.note && <span className="muted"> · {v.note}</span>}
+      </p>
+      {diff && (
+        <ul className="settings-diff">
+          {diff.changes.length === 0 && <li>{t('No change from the active version.')}</li>}
+          {diff.changes.map((c) => (
+            <li key={c.path}>
+              <code>{c.path}</code>: {String(c.before ?? '–')} → {String(c.after ?? '–')}
+            </li>
+          ))}
+        </ul>
+      )}
+      <View version={v} />
+      {mayDecide ? (
+        <div className="settings-editor">
+          <label className="field">
+            <span>{t('Reason (needed to reject, at least 10 characters)')}</span>
+            <input value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} />
+          </label>
+          <div className="admin-actions">
+            <button
+              type="button"
+              className="button primary"
+              disabled={working}
+              onClick={() =>
+                void run(
+                  'POST',
+                  `/admin/settings/versions/${v.id}/decision`,
+                  { approve: true, ...(reason.trim() ? { reason: reason.trim() } : {}) },
+                  t('Approved. This version is now active.'),
+                )
+              }
+            >
+              {t('Approve version')} {v.version}
+            </button>
+            <button
+              type="button"
+              className="button secondary"
+              disabled={working || reason.trim().length < 10}
+              onClick={() =>
+                void run(
+                  'POST',
+                  `/admin/settings/versions/${v.id}/decision`,
+                  { approve: false, reason: reason.trim() },
+                  t('Rejected.'),
+                )
+              }
+            >
+              {t('Reject')}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <p className="fineprint">
+          {own
+            ? t(
+                'You wrote or submitted this version. A different admin or finance member must decide.',
+              )
+            : t('An admin or finance member decides this version.')}
+        </p>
+      )}
+    </section>
   );
 }
 
@@ -247,37 +528,12 @@ function ContactsView({ value }: { value: Contacts }) {
   );
 }
 
-type Run = (method: string, path: string, body: unknown, done: string) => Promise<void>;
-
-function ContactsEditor({
-  version: v,
-  working,
-  run,
-}: {
-  version: SettingVersion;
-  working: boolean;
-  run: Run;
-}) {
-  const [body, setBody] = useState<Contacts>(v.body),
-    [note, setNote] = useState(v.note ?? '');
+function ContactsFields({ body: raw, setBody, issues }: FieldsProps) {
+  const body = raw as Contacts;
   const id = useId();
-  const check = contactsSchema.safeParse(body);
-  const issues = new Map(
-    check.success ? [] : check.error.issues.map((i) => [i.path.join('.'), i.message] as const),
-  );
-  const dirty = JSON.stringify(body) !== JSON.stringify(v.body) || note !== (v.note ?? '');
   const set = (key: keyof Contacts, value: string) => setBody({ ...body, [key]: value });
   const setPair = (key: 'hotlineHours' | 'officeAddress', lang: 'en' | 'lo', value: string) =>
     setBody({ ...body, [key]: { ...body[key], [lang]: value } });
-  const save = (event: FormEvent) => {
-    event.preventDefault();
-    void run(
-      'PUT',
-      `/admin/settings/versions/${v.id}`,
-      { body, note: note.trim() || null, expectedRevision: v.revision },
-      t('Draft saved.'),
-    );
-  };
   const text = (key: keyof Contacts, type = 'text', hint?: string) => (
     <label className="field">
       <span>{t(fieldLabels[key])}</span>
@@ -321,45 +577,172 @@ function ContactsEditor({
     </fieldset>
   );
   return (
-    <section className="panel" aria-labelledby={`${id}-heading`}>
-      <h2 id={`${id}-heading`}>
-        {t('Draft')} · {t('version')} {v.version}
-      </h2>
-      <form className="settings-editor" onSubmit={save} aria-label={t('Edit contacts draft')}>
-        {text('supportHotline', 'tel', 'Printed on the ePolicy, for example +856 21 000 000.')}
-        {pair('hotlineHours')}
-        {text('supportEmail', 'email')}
-        {text('messagingNumber', 'tel')}
-        {text('website', 'url', 'Start with https://')}
-        {pair('officeAddress', true)}
-        {text('complaintsEmail', 'email')}
-        <label className="field">
-          <span>{t('Change note (optional)')}</span>
-          <input value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} />
-        </label>
-        <div className="admin-actions">
-          <button className="button primary" disabled={working || !dirty || !check.success}>
-            {t('Save draft')}
-          </button>
-          <button
-            type="button"
-            className="button secondary"
-            disabled={working || dirty || !check.success}
-            onClick={() =>
-              void run(
-                'POST',
-                `/admin/settings/versions/${v.id}/publish`,
-                {},
-                t('Published. The ePolicy and traveller screens use these contacts now.'),
-              )
-            }
-          >
-            {t('Publish')}
-          </button>
-        </div>
-        {dirty && <p className="fineprint">{t('Save your changes before publishing.')}</p>}
-      </form>
-    </section>
+    <>
+      {text('supportHotline', 'tel', 'Printed on the ePolicy, for example +856 21 000 000.')}
+      {pair('hotlineHours')}
+      {text('supportEmail', 'email')}
+      {text('messagingNumber', 'tel')}
+      {text('website', 'url', 'Start with https://')}
+      {pair('officeAddress', true)}
+      {text('complaintsEmail', 'email')}
+    </>
+  );
+}
+
+const secretOf = (version: SettingVersion, p: SigninProviderId) =>
+  version.secrets.find((s) => s.name === `${p}.client_secret`);
+
+function ProvidersView({ version }: { version: SettingVersion }) {
+  const body = version.body as SigninProviders;
+  return (
+    <div className="table-scroll" tabIndex={0} role="region" aria-label={t('Sign-in providers')}>
+      <table className="admin-table">
+        <thead>
+          <tr>
+            <th scope="col">{t('Provider')}</th>
+            <th scope="col">{t('Client ID')}</th>
+            <th scope="col">{t('Client secret')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {signinProviderIds.map((p) => {
+            const secret = secretOf(version, p);
+            return (
+              <tr key={p}>
+                <th scope="row">{signinProviderNames[p]}</th>
+                <td className="settings-mono">
+                  {body.providers[p].clientId ?? <span className="muted">{t('Not set')}</span>}
+                  {p === 'microsoft' && (
+                    <div className="muted">
+                      {t('Audience')}: {body.providers.microsoft.audience}
+                    </div>
+                  )}
+                </td>
+                <td>
+                  {secret ? (
+                    <span className="badge success">
+                      <span />
+                      {t('Set')} {when(secret.setAt)} · {secret.setByName}
+                    </span>
+                  ) : (
+                    <span className="muted">{t('Not set')}</span>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function ProvidersFields({
+  version,
+  body: raw,
+  setBody,
+  issues,
+  secrets,
+  setSecrets,
+}: FieldsProps) {
+  const body = raw as SigninProviders;
+  const id = useId();
+  const setProvider = (p: SigninProviderId, patch: Record<string, string>) =>
+    setBody({
+      providers: { ...body.providers, [p]: { ...body.providers[p], ...patch } },
+    } as SigninProviders);
+  return (
+    <>
+      {signinProviderIds.map((p) => {
+        const name = `${p}.client_secret`;
+        const stored = secretOf(version, p);
+        const typed = secrets[name];
+        const issue = issues.get(`providers.${p}.clientId`);
+        const secretIssue =
+          typeof typed === 'string' && !secretValueSchema.safeParse(typed).success
+            ? 'A secret has 8 to 512 characters and no spaces.'
+            : null;
+        return (
+          <fieldset className="settings-provider" key={p}>
+            <legend>{signinProviderNames[p]}</legend>
+            <p className="fineprint">{t(signinProviderConsoles[p])}</p>
+            <label className="field">
+              <span>
+                {signinProviderNames[p]} · {t('Client ID')}
+              </span>
+              <input
+                className="settings-mono"
+                autoComplete="off"
+                spellCheck={false}
+                value={body.providers[p].clientId ?? ''}
+                aria-invalid={!!issue || undefined}
+                aria-describedby={issue ? `${id}-${p}-id` : undefined}
+                onChange={(e) => setProvider(p, { clientId: e.target.value })}
+              />
+              {issue && (
+                <small id={`${id}-${p}-id`} className="field-error">
+                  {t(issue)}
+                </small>
+              )}
+            </label>
+            {p === 'microsoft' && (
+              <label className="field">
+                <span>{t('Who can sign in with Microsoft')}</span>
+                <select
+                  value={body.providers.microsoft.audience}
+                  onChange={(e) => setProvider('microsoft', { audience: e.target.value })}
+                >
+                  <option value="consumers">{t('Personal accounts (Hotmail, Outlook.com)')}</option>
+                  <option value="common">{t('Personal and work or school accounts')}</option>
+                  <option value="organizations">{t('Work or school accounts only')}</option>
+                </select>
+              </label>
+            )}
+            <label className="field">
+              <span>
+                {signinProviderNames[p]} · {t('Client secret')}
+              </span>
+              <input
+                type="password"
+                className="settings-mono"
+                autoComplete="new-password"
+                spellCheck={false}
+                value={typeof typed === 'string' ? typed : ''}
+                placeholder={
+                  typed === null
+                    ? t('Will be removed when you save')
+                    : stored
+                      ? t('Set · leave empty to keep it')
+                      : t('Not set')
+                }
+                aria-invalid={!!secretIssue || undefined}
+                aria-describedby={secretIssue ? `${id}-${p}-secret` : undefined}
+                onChange={(e) => {
+                  const next = { ...secrets };
+                  if (e.target.value === '') delete next[name];
+                  else next[name] = e.target.value;
+                  setSecrets(next);
+                }}
+              />
+              {secretIssue && (
+                <small id={`${id}-${p}-secret`} className="field-error">
+                  {t(secretIssue)}
+                </small>
+              )}
+            </label>
+            {stored && typed === undefined && (
+              <button
+                type="button"
+                className="button secondary"
+                onClick={() => setSecrets({ ...secrets, [name]: null })}
+              >
+                {t('Remove the stored secret')}
+              </button>
+            )}
+          </fieldset>
+        );
+      })}
+    </>
   );
 }
 
