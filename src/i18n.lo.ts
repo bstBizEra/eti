@@ -3081,4 +3081,10 @@ export const LO: Record<string, string> = {
   'Step {n} of {total}: {name}': 'ຂັ້ນຕອນ {n} ຈາກ {total}: {name}',
   Dismiss: 'ປິດ',
   'Travellers saved.': 'ບັນທຶກລາຍຊື່ຜູ້ເດີນທາງແລ້ວ.',
+  // Pull-to-refresh (ADR-069), draft pending Lao review.
+  Refresh: 'ໂຫຼດຄືນ',
+  'Refreshing…': 'ກຳລັງໂຫຼດຄືນ…',
+  'Pull to refresh': 'ດຶງລົງເພື່ອໂຫຼດຄືນ',
+  'Release to refresh': 'ປ່ອຍເພື່ອໂຫຼດຄືນ',
+  'Updated {time}': 'ອັບເດດ {time}',
 };

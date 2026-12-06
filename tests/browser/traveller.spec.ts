@@ -59,3 +59,43 @@ test('without the flag a traveller keeps the current travel desk', async ({ page
   await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Traveller navigation' })).toHaveCount(0);
 });
+
+test('pulling the trips list down reloads it; the Refresh button does the same', async ({
+  page,
+}, info) => {
+  await withTenantFlag('traveller.app', travellerTenant, async () => {
+    await page.goto('/');
+    await page
+      .getByLabel('Demonstration account')
+      .selectOption({ label: 'Dao · unrelated traveller' });
+    await page
+      .getByRole('navigation', { name: 'Traveller navigation' })
+      .getByRole('link', { name: 'Trips' })
+      .click();
+    await expect(page.getByRole('heading', { name: 'Trips', level: 1 })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Refresh' })).toBeVisible();
+
+    // A real touch drag from the top of the page (ADR-069): 200px of finger is 96px of pull.
+    const cdp = await page.context().newCDPSession(page);
+    const box = (await page.locator('.ptr').boundingBox())!;
+    const x = box.x + box.width / 2;
+    const touch = (type: string, y: number) =>
+      cdp.send('Input.dispatchTouchEvent', {
+        type,
+        touchPoints: type === 'touchEnd' ? [] : [{ x, y }],
+      });
+    const reloaded = page.waitForResponse((r) => r.url().endsWith('/api/v1/cases') && r.ok());
+    await touch('touchStart', box.y + 10);
+    for (let y = 40; y <= 200; y += 40) await touch('touchMove', box.y + 10 + y);
+    await expect(page.locator('.ptr-hint')).toHaveText('Release to refresh');
+    await page.screenshot({ path: info.outputPath('trips-pull.png') });
+    await touch('touchEnd', 0);
+    await reloaded;
+    await expect(page.getByRole('status').filter({ hasText: /^Updated \d\d:\d\d$/ })).toBeVisible();
+
+    const again = page.waitForResponse((r) => r.url().endsWith('/api/v1/cases') && r.ok());
+    await page.getByRole('button', { name: 'Refresh' }).click();
+    await again;
+    expect(await axe(page)).toEqual([]);
+  });
+});

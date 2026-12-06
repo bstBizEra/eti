@@ -144,6 +144,14 @@ test('offline wallet: a paid trip opens with QR and emergency numbers offline; s
     );
     await page.screenshot({ path: info.outputPath('wallet-online.png'), fullPage: true });
 
+    // Pull-to-refresh (ADR-069) always has a button too: it reloads the wallet from the API.
+    await expect(page.getByRole('status').filter({ hasText: /^Updated \d\d:\d\d$/ })).toBeVisible();
+    const reloaded = page.waitForResponse((r) => r.url().endsWith('/api/v1/wallet') && r.ok());
+    await page.getByRole('button', { name: 'Refresh' }).click();
+    await reloaded;
+    await expect(page.getByRole('status').filter({ hasText: /^Updated \d\d:\d\d$/ })).toBeVisible();
+    await expect(card).toBeVisible();
+
     // Each paid trip links to its wallet card.
     await page.goto(`/app#case/${trip.id}`);
     await page.getByRole('link', { name: 'Open in My policies' }).click();
@@ -170,6 +178,8 @@ test('offline wallet: a paid trip opens with QR and emergency numbers offline; s
     await expect(
       page.getByRole('region', { name: 'Emergency numbers in Laos' }).getByRole('link'),
     ).toHaveCount(3);
+    // Offline there is nothing to refresh from, so no refresh control is offered.
+    await expect(page.getByRole('button', { name: 'Refresh' })).toHaveCount(0);
     // Offline mode offers no signed-in navigation.
     await expect(page.getByRole('navigation', { name: 'Traveller navigation' })).toHaveCount(0);
     expect(await axe(page)).toEqual([]);
