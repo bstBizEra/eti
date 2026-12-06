@@ -757,12 +757,33 @@ export function ApplicationDetail({
                 </button>
               </div>
             )}
-            {d.bind && !traveller && (
+            {d.bind && !traveller && d.bind.authority === 'delegated_demo' && (
+              <div className="notice">
+                <strong>{t('ePolicy issued after payment (demo)')}</strong>
+                <span>
+                  {t(
+                    'Issued right after the successful payment under delegated insurer authority. The insurer reviews it afterwards. Demonstration only: no insurance coverage until a signed delegation agreement exists.',
+                  )}
+                </span>
+              </div>
+            )}
+            {d.bind && !traveller && d.bind.authority !== 'delegated_demo' && (
               <div className="notice">
                 <strong>{label(d.bind.status)}</strong>
                 <span>
                   {t(
                     'Simulation results provide no insurance coverage. A real policy requires authoritative insurer confirmation.',
+                  )}
+                </span>
+              </div>
+            )}
+            {d.bind?.authority === 'delegated_demo' && insurerFinal === 'DECLINED_DEMO' && (
+              <div className="notice" role="alert">
+                <strong>{t('The insurer declined after issue')}</strong>
+                <span>
+                  {insurerTask?.reason ? `${t('Insurer note:')} ${insurerTask.reason} ` : ''}
+                  {t(
+                    'This is an exception: cancel the trip insurance and assess a refund. The ePolicy stays on record until then.',
                   )}
                 </span>
               </div>

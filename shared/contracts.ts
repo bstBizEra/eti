@@ -188,7 +188,11 @@ export type CaseDetail = CaseSummary & {
   verification: { token: string; travellerIndex: number; membershipId: string }[];
   quotes: Quote[];
   payments: Payment[];
-  bind: { status: string } | null;
+  /**
+   * `authority` is `delegated_demo` when the demo ePolicy was issued right after payment under
+   * delegated insurer authority (`bind.delegated`, migration 057), else `simulated`.
+   */
+  bind: { status: string; authority: 'simulated' | 'delegated_demo' } | null;
   provisional: { status: string; createdAt: string } | null;
   /**
    * The group case's insurer task (migration 011) with the insurer's own answer on the bind
