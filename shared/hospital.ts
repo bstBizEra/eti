@@ -87,6 +87,18 @@ export type CoverCard = {
   insurer: { status: CoverStatus };
   payment: { status: CoverStatus };
   ePolicy: { status: 'EPOLICY_NOT_ISSUED' | 'CANNOT_CONFIRM' };
+  /**
+   * The paid package's proposed benefits and whether this facility is in the trip insurer's
+   * demonstration network (ADR-042 amendment). A guarantee of payment is offered only in
+   * network; elsewhere the traveller pays and claims later. Null while nothing is paid.
+   */
+  package?: {
+    name: string;
+    benefits: string[];
+    note: string | null;
+    insurerName: string;
+    inNetwork: boolean;
+  } | null;
 };
 
 export type CoverCheckResult = {
