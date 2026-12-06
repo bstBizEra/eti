@@ -336,6 +336,17 @@ ADR-066. `src/ui/a11y.tsx` and `src/ui/a11y.css`. They follow the patterns of As
 - **announce() / useAnnounce()**: one polite live region (`[data-announcer]`), created on first use, so no shell change is needed. `useAnnounce(stepAnnouncement(steps, step), step)` says "Step 3 of 5: Cover & price" when the step changes, but not on first load.
 - **showToast()**: a short confirmation above the content and the phone tab bar. It closes after 6 s, stays while hovered or focused, and has a 44px **Dismiss** button. It is announced politely and slides in only when motion is allowed. Use it only for news that is visible elsewhere or needs no action (WCAG 2.2.1), never for errors or decisions.
 
+## Dashboard kit
+
+ADR-064. Patterns adapted from Board UI (MIT, `THIRD_PARTY_NOTICES.md`) and rebuilt on the tokens above in plain CSS. No Tailwind, chart, animation or widget library. Screens import `src/ui/dashboard` (it brings `src/ui/dashboard.css`), so the kit loads with that screen's lazy chunk.
+
+- **KpiTile footer** (`comparison` prop, in `kit.tsx`): the baseline ("vs November") and the change pill sit in a canvas-tinted band under the value. The pill keeps its ▲/▼/■ mark and signed figure, so colour is never the only signal.
+- **ChartCard**: a title, an optional description and source time, and a legend that names every `--viz-*` colour used. An optional period switch is built from native radios, so arrow keys work and the switch has a form name. The chart's figures appear as a table under **Show as table**. The chart itself is the caller's own SVG or RankedBars.
+- **DataTable**: sortable columns with `aria-sort` and a button per header at the 44px floor. The header stays in view inside a labelled, keyboard-scrollable region (max 28rem). A **Compact rows** toggle (`aria-pressed`) suits long queues. Previous/next paging is announced in a status line. Numbers align to the end with tabular figures. Use the existing `.badge` classes for status cells.
+- **Skeleton**: one visually hidden status line names what is loading. The blocks are `aria-hidden` and pulse only under `prefers-reduced-motion: no-preference`.
+- **ScrollFade**: a keyboard-scrollable region whose top edge fades into `--surface` over the first 24px of scrolling. Keep headings outside the region. Board UI's backdrop blur is left out to keep phones fast.
+- Lao: no Latin letter-spacing and a 13px floor on table headers, legends and the period switch. Long Lao headers make the table scroll inside its region instead of widening the page (checked at 320px).
+
 ## Feedback motion
 
 ADR-067. `src/ui/motion.css`, loaded with the base stylesheet. These are short, one-shot movements that confirm what just happened. The ideas come from patterns catalogued on transitions.dev, but the code is our own, so none of its licensed code is copied. Every animation sits inside `@media (prefers-reduced-motion: no-preference)`. With reduced motion, the same state, words and colour appear without movement. Nothing loops, nothing runs longer than 600ms, and nothing blocks reading or input. `tests/motion.test.ts` holds these rules.
