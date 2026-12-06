@@ -24,4 +24,6 @@ export const loadLao = (): Promise<void> =>
       throw error;
     },
   ));
+/** The Lao draft for an English source string whatever the chosen language, once loaded. */
+export const laoText = (en: string) => LO?.[en] ?? null;
 export const t = (en: string) => (current === 'lo' && LO ? (LO[en] ?? en) : en);

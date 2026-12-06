@@ -1,0 +1,330 @@
+/*
+ * Demonstration ePolicy (ADR-056) in the bilingual layout of the 20260325 travel insurance
+ * policy schedule template: green masthead rule, gradient section bands, ruled tables.
+ * The colours are the template's own, scoped to the sheet.
+ */
+.epolicy-page {
+  display: grid;
+  gap: var(--space-lg);
+  justify-items: center;
+}
+.epolicy-tools {
+  width: min(100%, 210mm);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-md);
+}
+.epolicy-tools .back-link {
+  margin-right: auto;
+}
+.epolicy-tools .fineprint {
+  flex-basis: 100%;
+  margin: 0;
+}
+.epolicy-sheet {
+  --ep-green: #2e7d32;
+  --ep-green-line: #74bd70;
+  --ep-line: #777;
+  --ep-ink: #2b2b2b;
+  --ep-muted: #555;
+  position: relative;
+  overflow: hidden;
+  width: min(100%, 210mm);
+  min-height: 297mm;
+  box-sizing: border-box;
+  padding: 12mm 10mm 9mm;
+  background: #fff;
+  color: var(--ep-ink);
+  border: 1px solid var(--line);
+  box-shadow: 0 8px 28px rgb(7 62 59 / 10%);
+  font-family: 'Noto Sans Lao', 'Noto Sans', 'Lao UI', Arial, sans-serif;
+  font-size: 9pt;
+  line-height: 1.35;
+  page: epolicy;
+}
+.epolicy-watermark {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 4mm;
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: rgb(165 43 40 / 9%);
+  transform: rotate(-28deg);
+  pointer-events: none;
+  white-space: nowrap;
+  z-index: 0;
+}
+.epolicy-watermark::before {
+  content: attr(data-lo);
+}
+.epolicy-watermark::after {
+  content: attr(data-text);
+}
+.epolicy-sheet > :not(.epolicy-watermark) {
+  position: relative;
+  z-index: 1;
+}
+.ep-masthead {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 5px solid var(--ep-green-line);
+  padding-bottom: 7px;
+  margin-bottom: 10px;
+}
+.ep-brand {
+  color: var(--ep-green);
+  font-weight: 700;
+  font-size: 13pt;
+  line-height: 1.25;
+}
+.ep-brand small {
+  display: block;
+  font-size: 8pt;
+}
+.ep-marks {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.ep-marks img {
+  height: 40px;
+  width: auto;
+  max-width: 64px;
+  object-fit: contain;
+}
+.ep-heading {
+  text-align: right;
+}
+.ep-version {
+  font-size: 7.5pt;
+  color: var(--ep-muted);
+  font-weight: 700;
+}
+.ep-title-lo {
+  font-weight: 700;
+  font-size: 12pt;
+}
+.ep-title-en {
+  font-weight: 700;
+  font-size: 10.5pt;
+}
+.ep-section {
+  margin: 5px 0 6px;
+}
+.ep-section-title {
+  margin: 0;
+  background: linear-gradient(100deg, #66b56d 0%, #a6dfb8 58%, #d8f3e4 100%);
+  border: 1px solid #79be8a;
+  border-bottom: 0;
+  color: #173e2d;
+  text-align: center;
+  padding: 3px 6px;
+  font-size: 9.5pt;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.ep-section-title span {
+  display: block;
+}
+.ep-section-title span + span {
+  font-size: 8.5pt;
+}
+.epolicy-sheet table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  background: transparent;
+}
+.epolicy-sheet th,
+.epolicy-sheet td {
+  border: 1px solid var(--ep-line);
+  padding: 3px 5px;
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.epolicy-sheet th {
+  font-weight: 600;
+  background: #f1faf4;
+  font-size: 8pt;
+}
+.ep-lo {
+  display: block;
+}
+.ep-policy th,
+.ep-policy td,
+.ep-insured th,
+.ep-insured td {
+  text-align: center;
+  font-size: 8pt;
+}
+.ep-insured th:first-child,
+.ep-insured td:first-child {
+  width: 9%;
+}
+.ep-insured th:nth-child(2),
+.ep-insured td:nth-child(2) {
+  width: 33%;
+}
+.ep-cover th {
+  width: 42%;
+}
+.ep-cover th,
+.ep-cover td,
+.ep-premium th,
+.ep-premium td {
+  padding: 2px 5px;
+}
+.ep-premium th {
+  width: 30%;
+}
+.ep-benefits td {
+  font-size: 7.5pt;
+  padding: 2px 5px;
+  line-height: 1.3;
+}
+.ep-benefits th:last-child,
+.ep-benefits td:last-child {
+  width: 42%;
+}
+.ep-terms {
+  font-size: 7.5pt;
+  line-height: 1.3;
+}
+.ep-terms h2 {
+  font-size: 9pt;
+  margin: 4px 0 2px;
+}
+.ep-terms p {
+  margin: 2px 0;
+}
+.ep-muted {
+  color: var(--ep-muted);
+}
+.ep-footer {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  align-items: end;
+  gap: 12px;
+  margin-top: 6px;
+  font-size: 7.5pt;
+}
+.ep-qr {
+  margin: 0;
+  text-align: center;
+  border: 1px dashed #888;
+  padding: 6px 4px;
+}
+.ep-qr p {
+  margin: 0 0 4px;
+}
+.ep-qr img {
+  display: block;
+  margin: 0 auto 3px;
+}
+.ep-developer {
+  display: grid;
+  gap: 1px;
+  color: var(--ep-green);
+  font-weight: 600;
+  text-align: center;
+}
+.ep-developer strong {
+  font-size: 10pt;
+}
+.ep-sig {
+  display: grid;
+  gap: 2px;
+  text-align: center;
+}
+.ep-sig-line {
+  border-bottom: 1px dotted #777;
+  padding-bottom: 6px;
+  margin-bottom: 3px;
+  color: var(--ep-muted);
+  font-style: italic;
+}
+@media (max-width: 760px) {
+  .epolicy-sheet {
+    min-height: 0;
+    padding: var(--space-md);
+    font-size: 9pt;
+  }
+  .ep-masthead {
+    grid-template-columns: 1fr;
+    justify-items: start;
+  }
+  .ep-heading {
+    text-align: left;
+  }
+  .ep-policy th,
+  .ep-policy td,
+  .ep-insured th,
+  .ep-insured td {
+    font-size: 7pt;
+    padding: 3px 2px;
+  }
+  .ep-footer {
+    grid-template-columns: 1fr;
+  }
+}
+/* A named page, so the A4 size and margins apply to the ePolicy alone. */
+@page epolicy {
+  size: A4;
+  margin: 10mm;
+}
+@media print {
+  /*
+   * Only the sheet prints. Everything that is neither the sheet, inside it, nor one of its
+   * ancestors is removed (the skip link and app chrome included), and the ancestors lose
+   * their layout, so a long group schedule flows onto as many pages as it needs.
+   */
+  body:has(.epolicy-sheet) *:not(.epolicy-sheet, .epolicy-sheet *, :has(.epolicy-sheet)) {
+    display: none !important;
+  }
+  body:has(.epolicy-sheet),
+  body:has(.epolicy-sheet) :has(.epolicy-sheet) {
+    display: block !important;
+    position: static !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    width: auto !important;
+    max-width: none !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    background: #fff !important;
+    box-shadow: none !important;
+  }
+  body:has(.epolicy-sheet) .epolicy-sheet {
+    width: auto;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+    overflow: visible;
+  }
+  /* Fixed, so the watermark repeats on every printed page. */
+  .epolicy-watermark {
+    position: fixed;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .ep-section-title,
+  .epolicy-sheet th {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .ep-footer,
+  .ep-masthead,
+  .epolicy-sheet tr {
+    break-inside: avoid;
+  }
+}

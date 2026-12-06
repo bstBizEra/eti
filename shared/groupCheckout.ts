@@ -67,6 +67,8 @@ export function certificateNumber(reference: string, travellerIndex: number) {
 }
 
 export type GroupCertificate = {
+  /** Roster position, from 0. */
+  index: number;
   number: string;
   name: string;
   nationality: string;
@@ -117,7 +119,7 @@ export function groupReceipt(d: CaseDetail): GroupReceipt | null {
     })
     .filter((c): c is NonNullable<typeof c> => !!c)
     .sort((a, b) => a.i - b.i)
-    .map(({ i: _i, ...c }) => c);
+    .map(({ i, ...c }) => ({ index: i, ...c }));
   return {
     reference: d.reference,
     productName: quote.productName,

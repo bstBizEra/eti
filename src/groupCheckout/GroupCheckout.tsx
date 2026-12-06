@@ -715,9 +715,14 @@ function Certificates({ detail: d, receipt: r }: { detail: CaseDetail; receipt: 
                 : t('Insurer confirmation waits for the TeleTour approval of this group')}
             </li>
           </ul>
-          <a className="button secondary" href={`#case/${d.id}`}>
-            {t('Open in Insure Application')}
-          </a>
+          <div className="gc-next-actions">
+            <a className="button secondary" href={`#epolicy/${d.id}`}>
+              {t('Group policy schedule (PDF)')}
+            </a>
+            <a className="button secondary" href={`#case/${d.id}`}>
+              {t('Open in Insure Application')}
+            </a>
+          </div>
           <p className="fineprint">
             {t(
               'Demonstration certificates are not insurance policies. An insurer policy number appears only after authoritative issuance.',
@@ -732,6 +737,7 @@ function Certificates({ detail: d, receipt: r }: { detail: CaseDetail; receipt: 
             <Certificate
               key={c.token}
               cert={c}
+              epolicy={`#epolicy/${d.id}/${c.index}`}
               trip={`${date(d.payload.startDate)} – ${date(d.payload.endDate)}`}
               destination={d.payload.destination}
               cover={`${product?.name ?? r.productName} · ${t(r.insurerName)}`}
@@ -748,8 +754,10 @@ function Certificate({
   trip,
   destination,
   cover,
+  epolicy,
 }: {
   cert: GroupCertificate;
+  epolicy: string;
   trip: string;
   destination: string;
   cover: string;
@@ -766,8 +774,15 @@ function Certificate({
   return (
     <article className="gc-cert" aria-label={`${t('Certificate')} ${cert.number}`}>
       <header>
-        <span className="eyebrow">{t('DEMONSTRATION CERTIFICATE')}</span>
-        <strong>{cert.number}</strong>
+        <div className="gc-cert-marks" aria-hidden="true">
+          <img src="/brand/moct.png" alt="" />
+          <img src="/brand/laos.png" alt="" />
+          <img src="/brand/mops.png" alt="" />
+        </div>
+        <div>
+          <span className="eyebrow">{t('DEMONSTRATION CERTIFICATE')}</span>
+          <strong>{cert.number}</strong>
+        </div>
       </header>
       <div className="gc-cert-body">
         <dl>
@@ -787,6 +802,7 @@ function Certificate({
         )}
       </div>
       <footer>
+        <a href={epolicy}>{t('ePolicy PDF')}</a>
         <a href={`#verify/${cert.token}`}>{t('Open verification')}</a>
         <span>{t('Not an insurance policy')}</span>
       </footer>

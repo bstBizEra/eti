@@ -248,16 +248,42 @@
 .gc-cert {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-top: 4px solid var(--brand);
+  border-top: 5px solid #74bd70;
   border-radius: var(--radius-md);
   padding: var(--space-lg);
   display: grid;
   gap: var(--space-md);
   break-inside: avoid;
 }
+/* Certificate cards follow the 20260325 policy schedule template: green rule and marks. */
 .gc-cert header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-md);
+  padding-bottom: var(--space-sm);
+  border-bottom: 1px solid #a6dfb8;
+}
+.gc-cert header > div:last-child {
   display: grid;
   gap: var(--space-2xs);
+  text-align: right;
+}
+.gc-cert-marks {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.gc-cert-marks img {
+  height: 30px;
+  width: auto;
+  max-width: 48px;
+  object-fit: contain;
+}
+.gc-next-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
 }
 .gc-cert header strong {
   font-size: 16px;

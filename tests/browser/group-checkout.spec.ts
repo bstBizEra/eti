@@ -122,6 +122,47 @@ test('a tour operator insures a group: roster, price, mock payment and certifica
     // Reload returns to the certificates; the case page shows the paid stage.
     const id = page.url().split('#group-insurance/')[1];
     expect(id).toBeTruthy();
+
+    // Per-traveller ePolicy: one A4 sheet with the demonstration watermark, printed to PDF.
+    await certificates.nth(1).getByRole('link', { name: 'ePolicy PDF' }).click();
+    const sheet = page.locator('.epolicy-sheet');
+    await expect(sheet).toContainText('Specimen Group Browser Two');
+    await expect(sheet).toContainText(/ET-\d{4}-[0-9A-F]{8}-T002/);
+    await expect(sheet.locator('.epolicy-watermark')).toHaveAttribute(
+      'data-text',
+      'DEMONSTRATION · NOT VALID COVER',
+    );
+    await expect(sheet).not.toContainText('TEST-GCB-002');
+    // Bilingual policy schedule layout (20260325 template), Lao loaded even in English.
+    await expect(
+      sheet.getByRole('heading', { name: /ລາຍຊື່ຜູ້ຖືກປະກັນ.*Insured List/ }),
+    ).toBeVisible();
+    await expect(sheet.getByRole('img', { name: 'Ministry of Public Security' })).toBeVisible();
+    await expect(sheet.getByRole('img', { name: /^Verification QR/ })).toBeVisible();
+    await expect(page).toHaveTitle(/^ePolicy-ET-\d{4}-[0-9A-F]{8}-T002$/);
+    expect(await axe(page)).toEqual([]);
+    expect(await noScroll(page)).toBe(true);
+    if (info.project.name === 'desktop') {
+      const pdf = await page.pdf({ format: 'A4', printBackground: true });
+      // One page: the count of page objects in the generated PDF.
+      expect(pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g)?.length).toBe(1);
+      await info.attach('epolicy.pdf', { body: pdf, contentType: 'application/pdf' });
+    }
+    await page.getByRole('link', { name: 'Back to certificates' }).click();
+    await expect(page.getByRole('heading', { name: 'Payment successful (mock)' })).toBeVisible();
+
+    // The whole group's schedule lists every insured traveller on one document.
+    await page.getByRole('link', { name: 'Group policy schedule (PDF)' }).click();
+    const group = page.locator('.epolicy-sheet');
+    await expect(group.locator('.ep-insured tbody tr')).toHaveCount(4);
+    await expect(page).toHaveTitle(/^ePolicy-ET-\d{4}-[0-9A-F]{8}$/);
+    expect(await axe(page)).toEqual([]);
+    expect(await noScroll(page)).toBe(true);
+    if (info.project.name === 'desktop') {
+      const pdf = await page.pdf({ format: 'A4', printBackground: true });
+      await info.attach('group-schedule.pdf', { body: pdf, contentType: 'application/pdf' });
+    }
+    await page.getByRole('link', { name: 'Back to certificates' }).click();
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Payment successful (mock)' })).toBeVisible();
     await page.getByRole('link', { name: 'Open in Insure Application' }).click();
