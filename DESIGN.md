@@ -348,6 +348,14 @@ ADR-067. `src/ui/motion.css`, loaded with the base stylesheet. These are short, 
 - **Phone tab bar**: a 3px brand bar marks the current destination for everyone, so the mark is not colour alone. It grows in when motion is allowed.
 - **`.motion-pop`**: opt-in pop for a value that just changed.
 
+## Progress kit
+
+ADR-068. `src/ui/progress.tsx` and `src/ui/progress.css`, loaded with the base stylesheet. The ideas come from Aceternity's timeline (idea only, because its licence is custom) and Magic UI's circular progress bar and number ticker (MIT). The code is our own and uses tokens only. Each piece states its final value in words, so meaning never depends on motion or colour. Motion follows the feedback motion rules above. `tests/progress.test.ts` holds these rules.
+
+- **`Timeline`**: events oldest first on one line, with a marker each. The newest marker is filled, and screen readers hear "(Latest)". The marker colour follows the event's tone, and the title always says what happened. With motion allowed, entries rise in once (movement only, no fade, so text keeps its contrast), staggered by at most 240ms. Used on the traveller's and the insurer's claim timelines.
+- **`ProgressRing`**: a ring that fills to a value. It is a `progressbar` named by the visible words next to it, and the number in the middle is decoration. **`TripDayRing`** shows "Day 3 of 10" on a wallet card while the trip is under way, and nothing before or after the trip.
+- **`CountUp`**: a KPI figure counts up once from zero in 600ms when a tile first appears. Only plain whole numbers count up. Readers who ask for less motion see the final figure straight away. `KpiTile` uses it for every value.
+
 ## Do's and Don'ts
 
 ### Do:

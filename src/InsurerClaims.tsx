@@ -5,6 +5,7 @@ import { ErrorBox, Field } from './components';
 import { api, ApiError, date, money, type Me } from './lib';
 import { t } from './i18n';
 import { ClaimTracks, SyntheticClaimNotice } from './traveller/Claims';
+import { Timeline } from './ui/progress';
 import './claims.css';
 
 // Insurer claim queue (ADR-041), a lazy chunk inside the insurer workspace. Claims handlers
@@ -447,16 +448,14 @@ function InsurerClaimDetail({
         </div>
       )}
       <h3>{t('Timeline')}</h3>
-      <ol className="claim-timeline">
-        {claim.events.map((e, i) => (
-          <li key={i}>
-            <span>
-              {e.track} · {e.status.replace(/_/g, ' ')}
-            </span>
-            <time dateTime={e.createdAt}>{new Date(e.createdAt).toLocaleString()}</time>
-          </li>
-        ))}
-      </ol>
+      <Timeline
+        entries={claim.events.map((e, i) => ({
+          key: String(i),
+          title: `${e.track} · ${e.status.replace(/_/g, ' ')}`,
+          time: e.createdAt,
+          tone: e.track === 'decision' ? 'info' : e.track === 'money' ? 'success' : 'neutral',
+        }))}
+      />
     </div>
   );
 }
