@@ -1584,6 +1584,13 @@ export const LO: Record<string, string> = {
     'ການເດີນທາງຖືກຖອນຫຼັງຈາກດາວໂຫຼດລາຍຊື່. ບໍ່ໄດ້ບັນທຶກ.',
   'This code is not on the list saved for your checkpoint. Do not record a crossing from this screen; follow the standard checkpoint procedure.':
     'ລະຫັດນີ້ບໍ່ຢູ່ໃນລາຍຊື່ທີ່ບັນທຶກໄວ້ສຳລັບດ່ານຂອງທ່ານ. ຢ່າບັນທຶກການຂ້າມດ່ານຈາກໜ້ານີ້; ປະຕິບັດຕາມຂັ້ນຕອນມາດຕະຖານຂອງດ່ານ.',
+  'Not expected today': 'ບໍ່ໄດ້ຄາດໝາຍມື້ນີ້',
+  'Expected to enter on {date}': 'ຄາດວ່າຈະເຂົ້າວັນທີ {date}',
+  'Was expected to enter on {date}': 'ເຄີຍຄາດວ່າຈະເຂົ້າວັນທີ {date}',
+  'Expected to leave on {date}': 'ຄາດວ່າຈະອອກວັນທີ {date}',
+  'Was expected to leave on {date}': 'ເຄີຍຄາດວ່າຈະອອກວັນທີ {date}',
+  'This is a known code for your checkpoint, but not for today or tomorrow. Do not record a crossing from this screen; follow the standard checkpoint procedure.':
+    'ລະຫັດນີ້ເປັນທີ່ຮູ້ຈັກສຳລັບດ່ານຂອງທ່ານ, ແຕ່ບໍ່ແມ່ນສຳລັບມື້ນີ້ ຫຼື ມື້ອື່ນ. ຢ່າບັນທຶກການຂ້າມດ່ານຈາກໜ້ານີ້; ປະຕິບັດຕາມຂັ້ນຕອນມາດຕະຖານຂອງດ່ານ.',
   'This is not a readable QR reference. Check the 8 characters and try again.':
     'ນີ້ບໍ່ແມ່ນເລກອ້າງອີງ QR ທີ່ອ່ານໄດ້. ກວດ 8 ຕົວອັກສອນ ແລ້ວລອງໃໝ່.',
   'This phone sent a conflicting action. Not recorded.':
