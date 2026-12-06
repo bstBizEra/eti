@@ -478,8 +478,8 @@ test('endorsements need a fresh decision on the newest version; stale versions a
 
 test('hospital network marks are the insurer’s own and label only its travellers’ finder', async () => {
   const facility = // Not the sample Capital Hospital, which the seed marks in every demo network.
-  (await db.pool.query('SELECT id FROM facilities WHERE active ORDER BY name_en DESC LIMIT 1'))
-    .rows[0].id as string;
+    (await db.pool.query('SELECT id FROM facilities WHERE active ORDER BY name_en DESC LIMIT 1'))
+      .rows[0].id as string;
   const net = (await call(insurerA, 'get', '/insurer/workspace/network').expect(200)).body;
   assert.equal(net.insurerId, 'demo-a');
   assert.ok(net.items.some((f: { facilityId: string }) => f.facilityId === facility));
