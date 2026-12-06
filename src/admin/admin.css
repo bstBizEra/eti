@@ -388,3 +388,16 @@
 .settings-add {
   margin-top: var(--space-md);
 }
+.settings-band {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  align-items: end;
+}
+.settings-band .field {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+.settings-pair > .button {
+  justify-self: start;
+}

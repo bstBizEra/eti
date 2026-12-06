@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { CaseDetail, Traveller, TravellerGender } from './contracts.js';
 import { travellerSchema } from './contracts.js';
-import { bandFor, insurers, products, travelDays } from './products.js';
+import { bandFor, insurers, products, travelDays, type Catalog } from './products.js';
 
 /**
  * Group tour insurance checkout (ADR-056). A tour operator buys proposed cover for a whole
@@ -46,9 +46,10 @@ export function groupPrice(
   startDate: string,
   endDate: string,
   travellerCount: number,
+  catalog: Catalog = products,
 ): GroupPrice | null {
-  const product = products.find((p) => p.id === productId);
-  const band = bandFor(productId, startDate, endDate);
+  const product = catalog.find((p) => p.id === productId);
+  const band = bandFor(productId, startDate, endDate, catalog);
   const days = travelDays(startDate, endDate);
   if (!product || !band || days === null || !Number.isInteger(travellerCount) || travellerCount < 1)
     return null;

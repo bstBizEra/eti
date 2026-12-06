@@ -5,6 +5,11 @@
 // of their bundle.
 import { z } from 'zod';
 import { diffRuleBodies, type RuleChange } from './rules.js';
+import { products as defaultProducts, type Product } from './products.js';
+import {
+  emergencyNumbers as defaultEmergencyNumbers,
+  type EmergencyNumber,
+} from './emergencyNumbers.js';
 
 /** Feature flag for the Settings screen and every admin settings endpoint (default off). */
 export const settingsFlag = 'admin.settings';
@@ -15,6 +20,7 @@ export const settingSections = [
   'signin_providers',
   'insurer_partners',
   'products',
+  'emergency_numbers',
 ] as const;
 export type SettingSection = (typeof settingSections)[number];
 /** Sections the API serves today; the rest arrive in later steps and answer 404 until then. */
@@ -22,6 +28,8 @@ export const liveSettingSections = [
   'contacts',
   'signin_providers',
   'insurer_partners',
+  'products',
+  'emergency_numbers',
 ] as const satisfies readonly SettingSection[];
 export type LiveSettingSection = (typeof liveSettingSections)[number];
 export const isLiveSection = (s: string): s is LiveSettingSection =>
@@ -40,6 +48,8 @@ export const needsSecondApprover = (s: SettingSection) =>
 export const publicSettingSections = [
   'contacts',
   'insurer_partners',
+  'products',
+  'emergency_numbers',
 ] as const satisfies readonly SettingSection[];
 
 export const settingStatuses = ['draft', 'submitted', 'approved', 'rejected', 'retired'] as const;
@@ -389,6 +399,188 @@ export type InsurerPortalList = { items: InsurerPortal[] };
 export type SettingAsset = { sha256: string; mime: string; bytes: number };
 
 /**
+ * Products, rates and commission (ADR-063, migration 052). Replaces the proposed workbook
+ * packages and rate bands in shared/products.ts and the demonstration agency commission rate.
+ * The server prices every quote from the approved version; a quote keeps the price, name and
+ * terms version it was made with. Only `active` products can be quoted; a product already on
+ * quotes cannot be removed (withdraw it instead). Four-eyes.
+ */
+export const productStatuses = ['active', 'withdrawn'] as const;
+export const productLimit = 8;
+const bandSchema = z
+  .object({
+    minDays: z.number().int().min(1).max(366),
+    maxDays: z.number().int().min(1).max(366),
+    /** Per traveller, in minor units (LAK has none: kip). */
+    amountMinor: z.number().int().min(1).max(100_000_000_000),
+  })
+  .strict()
+  .refine((b) => b.minDays <= b.maxDays, { message: 'The last day comes before the first.' });
+const bilingualRequired = (max: number) =>
+  z
+    .object({
+      en: z.string().trim().min(1, 'Enter the English text.').max(max),
+      lo: optionalText(max),
+    })
+    .strict();
+export const productSettingSchema = z
+  .object({
+    id: z
+      .string()
+      .trim()
+      .regex(/^[a-z][a-z0-9-]{1,39}$/, 'Use 2 to 40 lowercase letters, digits or dashes.'),
+    name: bilingualRequired(60),
+    description: bilingualRequired(300),
+    currency: z.literal('LAK'),
+    bands: z.array(bandSchema).min(1, 'Add at least one price band.').max(12),
+    features: z.array(bilingualRequired(300)).max(15),
+    exclusions: bilingualRequired(1000),
+    /** Names the approved wording; printed on quotes and the ePolicy. */
+    termsVersion: z
+      .string()
+      .trim()
+      .regex(/^[A-Za-z0-9._-]{3,60}$/, 'Use 3 to 60 letters, digits, dots, dashes or underscores.'),
+    status: z.enum(productStatuses),
+    synthetic: z.boolean(),
+  })
+  .strict()
+  .superRefine((p, ctx) => {
+    const sorted = [...p.bands].sort((a, b) => a.minDays - b.minDays);
+    for (let i = 1; i < sorted.length; i++)
+      if (sorted[i].minDays <= sorted[i - 1].maxDays)
+        ctx.addIssue({
+          code: 'custom',
+          path: ['bands'],
+          message: 'Price bands overlap. Each trip length needs exactly one price.',
+        });
+  });
+export type ProductSetting = z.infer<typeof productSettingSchema>;
+export const productsSettingSchema = z
+  .object({
+    products: z.array(productSettingSchema).min(1).max(productLimit),
+    /** Agency commission on paid premiums, in basis points (1000 = 10%). */
+    commissionRateBps: z.number().int().min(0).max(3000),
+  })
+  .strict()
+  .superRefine((b, ctx) => {
+    const seen = new Set<string>();
+    b.products.forEach((p, i) => {
+      if (seen.has(p.id))
+        ctx.addIssue({
+          code: 'custom',
+          path: ['products', i, 'id'],
+          message: 'Each product needs its own id.',
+        });
+      seen.add(p.id);
+    });
+    if (!b.products.some((p) => p.status === 'active'))
+      ctx.addIssue({
+        code: 'custom',
+        path: ['products'],
+        message: 'Keep at least one active product.',
+      });
+    if (new TextEncoder().encode(JSON.stringify(b)).length > 58000)
+      ctx.addIssue({ code: 'custom', path: ['products'], message: 'Too much text.' });
+  });
+export type ProductsSetting = z.infer<typeof productsSettingSchema>;
+/** Demonstration agency commission (ADR-044) until a products version is approved. */
+export const defaultCommissionRateBps = 1000;
+export const defaultProductsSetting: ProductsSetting = {
+  products: defaultProducts.map((p) => ({
+    id: p.id,
+    name: { en: p.name, lo: null },
+    description: { en: p.description, lo: null },
+    currency: 'LAK' as const,
+    bands: p.bands.map((b) => ({ ...b })),
+    features: p.features.map((f) => ({ en: f, lo: null })),
+    exclusions: { en: p.exclusions, lo: null },
+    termsVersion: p.termsVersion,
+    status: 'active' as const,
+    synthetic: p.synthetic,
+  })),
+  commissionRateBps: defaultCommissionRateBps,
+};
+/** A settings product in the shape pricing and screens use (shared/products.ts). */
+export const productFromSetting = (p: ProductSetting): Product => ({
+  id: p.id,
+  name: p.name.en,
+  description: p.description.en,
+  currency: p.currency,
+  bands: [...p.bands].sort((a, b) => a.minDays - b.minDays),
+  features: p.features.map((f) => f.en),
+  exclusions: p.exclusions.en,
+  termsVersion: p.termsVersion,
+  synthetic: p.synthetic,
+  lo: {
+    name: p.name.lo,
+    description: p.description.lo,
+    features: p.features.map((f) => f.lo),
+    exclusions: p.exclusions.lo,
+  },
+});
+/** Signed-out catalogue (GET /api/v1/products): active products only, and the commission. */
+export type PublicCatalog = {
+  version: number | null;
+  products: Product[];
+  commissionRateBps: number;
+};
+
+/**
+ * Lao emergency numbers (ADR-063): the traveller app's offline wallet and SOS list. Four fixed
+ * services; each number stays `unconfirmed` until the Ministry of Public Security confirms it,
+ * and a `confirmed` number must name the confirming letter or notice. Four-eyes.
+ */
+export const emergencyIds = ['police', 'fire', 'ambulance', 'tourist_police'] as const;
+const emergencyEntrySchema = z
+  .object({
+    id: z.enum(emergencyIds),
+    number: z
+      .string()
+      .trim()
+      .regex(/^[0-9]{3,6}$/, 'Use 3 to 6 digits, as dialled.'),
+    /** Both languages: the SOS list is shown offline in either. */
+    label: z
+      .object({
+        en: z.string().trim().min(1, 'Enter the English text.').max(60),
+        lo: z.string().trim().min(1, 'Enter the Lao text.').max(60),
+      })
+      .strict(),
+    status: z.enum(['unconfirmed', 'confirmed']),
+    source: z.string().trim().min(3, 'Name the source.').max(200),
+  })
+  .strict()
+  .superRefine((n, ctx) => {
+    if (n.status === 'confirmed' && /pending/i.test(n.source))
+      ctx.addIssue({
+        code: 'custom',
+        path: ['source'],
+        message: 'A confirmed number names the Ministry letter or notice that confirms it.',
+      });
+  });
+export const emergencyNumbersSchema = z
+  .object({ numbers: z.array(emergencyEntrySchema).min(3).max(emergencyIds.length) })
+  .strict()
+  .superRefine((b, ctx) => {
+    // Police, fire and ambulance are always listed; tourist police is optional.
+    for (const id of ['police', 'fire', 'ambulance'] as const)
+      if (!b.numbers.some((n) => n.id === id))
+        ctx.addIssue({ code: 'custom', path: ['numbers'], message: `Add the ${id} number.` });
+    if (new Set(b.numbers.map((n) => n.id)).size !== b.numbers.length)
+      ctx.addIssue({ code: 'custom', path: ['numbers'], message: 'List each service once.' });
+  });
+export type EmergencyNumbersSetting = z.infer<typeof emergencyNumbersSchema>;
+export const defaultEmergencyNumbersSetting: EmergencyNumbersSetting = {
+  numbers: defaultEmergencyNumbers.map((n) => ({
+    id: n.id,
+    number: n.number,
+    label: { en: n.label.en, lo: n.label.lo },
+    status: n.status,
+    source: n.source,
+  })),
+};
+export type PublicEmergencyNumbers = { version: number | null; numbers: EmergencyNumber[] };
+
+/**
  * Write-only secrets per section, by name `<provider>.<field>`. The API stores them encrypted
  * and only ever answers whether each is set (migration 050).
  */
@@ -396,6 +588,8 @@ export const settingSecretNames: Record<LiveSettingSection, readonly string[]> =
   contacts: [],
   signin_providers: signinProviderIds.map((p) => `${p}.client_secret`),
   insurer_partners: [],
+  products: [],
+  emergency_numbers: [],
 };
 /** A secret as typed: no whitespace, 8 to 512 characters. */
 export const secretValueSchema = z
@@ -410,17 +604,23 @@ export type SettingBodies = {
   contacts: Contacts;
   signin_providers: SigninProviders;
   insurer_partners: InsurerPartners;
+  products: ProductsSetting;
+  emergency_numbers: EmergencyNumbersSetting;
 };
 export type SettingBody = SettingBodies[LiveSettingSection];
 export const settingBodySchemas = {
   contacts: contactsSchema,
   signin_providers: signinProvidersSchema,
   insurer_partners: insurerPartnersSchema,
+  products: productsSettingSchema,
+  emergency_numbers: emergencyNumbersSchema,
 } as const;
 export const settingDefaults: SettingBodies = {
   contacts: emptyContacts,
   signin_providers: emptySigninProviders,
   insurer_partners: defaultInsurerPartners,
+  products: defaultProductsSetting,
+  emergency_numbers: defaultEmergencyNumbersSetting,
 };
 
 /** Validates a body for its section; throws a ZodError (400 VALIDATION_ERROR at the API). */

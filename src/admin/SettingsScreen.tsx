@@ -4,11 +4,14 @@
 // edits and, for sensitive sections, a second approver.
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
 import { ExternalLink, PencilLine, Plus } from 'lucide-react';
-import { api, ApiError, type Me } from '../lib';
+import { api, ApiError, money, type Me } from '../lib';
 import { ErrorBox, PageHeading } from '../components';
 import type { AdminPendingAccessList } from '../../shared/admin';
 import { t } from '../i18n';
 import {
+  emergencyIds,
+  productLimit,
+  productStatuses,
   agreementStatuses,
   insurerLimit,
   insurerStatuses,
@@ -23,6 +26,9 @@ import {
   signinProviderIds,
   signinProviderNames,
   type Contacts,
+  type EmergencyNumbersSetting,
+  type ProductSetting,
+  type ProductsSetting,
   type InsurerPartner,
   type InsurerPartners,
   type InsurerPortal,
@@ -77,12 +83,14 @@ function Status({ status }: { status: SettingStatus }) {
 
 type Tab = LiveSettingSection | 'system';
 /** Sections that arrive in later steps of the Settings plan (ADR-060). */
-const upcoming = ['Products, rates and commission'];
+const upcoming: string[] = [];
 
 const sectionNames: Record<LiveSettingSection, string> = {
   contacts: 'Contacts and hotline',
   signin_providers: 'Social sign-in providers',
   insurer_partners: 'Insurer partners and portals',
+  products: 'Products, rates and commission',
+  emergency_numbers: 'Emergency numbers',
 };
 
 export function SettingsScreen({ me, rulesOn }: { me: Me; rulesOn: boolean }) {
@@ -106,18 +114,24 @@ export function SettingsScreen({ me, rulesOn }: { me: Me; rulesOn: boolean }) {
           {tabButton('contacts', sectionNames.contacts)}
           {tabButton('signin_providers', sectionNames.signin_providers)}
           {tabButton('insurer_partners', sectionNames.insurer_partners)}
+          {tabButton('products', sectionNames.products)}
+          {tabButton('emergency_numbers', sectionNames.emergency_numbers)}
           {rulesOn && (
             <a href="#rules">
               {t('Refund, claim and GOP rules')} <ExternalLink size={14} aria-hidden="true" />
             </a>
           )}
           {tabButton('system', 'System (read-only)')}
-          <p className="settings-nav-label">{t('Next steps')}</p>
-          <ul className="settings-upcoming">
-            {upcoming.map((u) => (
-              <li key={u}>{t(u)}</li>
-            ))}
-          </ul>
+          {upcoming.length > 0 && (
+            <>
+              <p className="settings-nav-label">{t('Next steps')}</p>
+              <ul className="settings-upcoming">
+                {upcoming.map((u) => (
+                  <li key={u}>{t(u)}</li>
+                ))}
+              </ul>
+            </>
+          )}
         </nav>
         <div className="settings-body">
           {tab === 'contacts' && (
@@ -157,6 +171,32 @@ export function SettingsScreen({ me, rulesOn }: { me: Me; rulesOn: boolean }) {
             />
           )}
           {tab === 'insurer_partners' && <PortalsPanel me={me} />}
+          {tab === 'products' && (
+            <VersionedSection
+              key="products"
+              me={me}
+              section="products"
+              intro="Packages, price bands per traveller and benefit summaries that travellers and agencies see, and the agency commission rate. Every quote is priced from the approved version and keeps the price it was made with."
+              empty="No products version is approved yet. The proposed workbook packages Gold and Platinum are in use."
+              editLabel="Edit products and rates"
+              View={({ version }) => <ProductsView value={version.body as ProductsSetting} />}
+              Fields={ProductsFields}
+            />
+          )}
+          {tab === 'emergency_numbers' && (
+            <VersionedSection
+              key="emergency_numbers"
+              me={me}
+              section="emergency_numbers"
+              intro="Numbers the traveller app shows in the offline wallet and on the SOS screen. A number stays pending until the Ministry of Public Security confirms it; a confirmed number names the confirming letter or notice."
+              empty="No emergency numbers version is approved yet. The commonly published numbers, pending Ministry confirmation, are in use."
+              editLabel="Edit emergency numbers"
+              View={({ version }) => (
+                <EmergencyView value={version.body as EmergencyNumbersSetting} />
+              )}
+              Fields={EmergencyFields}
+            />
+          )}
           {tab === 'system' && <SystemSection me={me} />}
         </div>
       </div>
@@ -1300,6 +1340,484 @@ function PortalsPanel({ me }: { me: Me }) {
         </form>
       )}
     </section>
+  );
+}
+
+const productStatusLabels: Record<ProductSetting['status'], string> = {
+  active: 'Active',
+  withdrawn: 'Withdrawn',
+};
+const percent = (bps: number) => `${(bps / 100).toLocaleString('en-GB')}%`;
+
+function ProductsView({ value }: { value: ProductsSetting }) {
+  return (
+    <>
+      <p>
+        {t('Agency commission')}: <strong>{percent(value.commissionRateBps)}</strong>
+      </p>
+      <div className="table-scroll" tabIndex={0} role="region" aria-label={t('Products and rates')}>
+        <table className="admin-table">
+          <thead>
+            <tr>
+              <th scope="col">{t('Package')}</th>
+              <th scope="col">{t('Status')}</th>
+              <th scope="col">{t('Price per person')}</th>
+              <th scope="col">{t('Terms version')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {value.products.map((p) => (
+              <tr key={p.id}>
+                <th scope="row">
+                  {p.name.en}
+                  {p.name.lo && (
+                    <span className="muted" lang="lo">
+                      {' '}
+                      · {p.name.lo}
+                    </span>
+                  )}
+                  <div className="muted settings-mono">{p.id}</div>
+                </th>
+                <td>
+                  {t(productStatusLabels[p.status])}
+                  {p.synthetic && <div className="muted">{t('Synthetic placeholder')}</div>}
+                </td>
+                <td>
+                  {[...p.bands]
+                    .sort((a, b) => a.minDays - b.minDays)
+                    .map((b) => (
+                      <div key={b.minDays}>
+                        {b.minDays === b.maxDays ? b.minDays : `${b.minDays}–${b.maxDays}`}{' '}
+                        {t('days')}: {money(b.amountMinor, p.currency)}
+                      </div>
+                    ))}
+                </td>
+                <td className="settings-mono">{p.termsVersion}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
+
+function ProductsFields({ body: raw, setBody, issues }: FieldsProps) {
+  const body = raw as ProductsSetting;
+  const id = useId();
+  const [newName, setNewName] = useState('');
+  const update = (i: number, patch: Partial<ProductSetting>) =>
+    setBody({
+      ...body,
+      products: body.products.map((p, n) => (n === i ? { ...p, ...patch } : p)),
+    } as ProductsSetting);
+  const issueAt = (path: string) => issues.get(path);
+  const err = (path: string) => {
+    const message = issueAt(path);
+    return message ? (
+      <small id={`${id}-${path}`} className="field-error">
+        {t(message)}
+      </small>
+    ) : null;
+  };
+  const aria = (path: string) => ({
+    'aria-invalid': !!issueAt(path) || undefined,
+    'aria-describedby': issueAt(path) ? `${id}-${path}` : undefined,
+  });
+  const pair = (i: number, key: 'name' | 'description' | 'exclusions', label: string) => {
+    const p = body.products[i];
+    return (
+      <fieldset className="settings-pair">
+        <legend>{t(label)}</legend>
+        {(['en', 'lo'] as const).map((lang) => (
+          <label className="field" key={lang}>
+            <span>{lang === 'en' ? t('English') : t('Lao')}</span>
+            {key === 'name' ? (
+              <input
+                lang={lang}
+                value={p[key][lang] ?? ''}
+                {...aria(`products.${i}.${key}.${lang}`)}
+                onChange={(e) => update(i, { [key]: { ...p[key], [lang]: e.target.value } })}
+              />
+            ) : (
+              <textarea
+                rows={2}
+                lang={lang}
+                value={p[key][lang] ?? ''}
+                {...aria(`products.${i}.${key}.${lang}`)}
+                onChange={(e) => update(i, { [key]: { ...p[key], [lang]: e.target.value } })}
+              />
+            )}
+            {err(`products.${i}.${key}.${lang}`)}
+          </label>
+        ))}
+      </fieldset>
+    );
+  };
+  const addProduct = () => {
+    const name = newName.trim();
+    const base =
+      name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 36) || 'package';
+    let unique = /^[a-z]/.test(base) ? base : `p-${base}`,
+      n = 2;
+    while (body.products.some((p) => p.id === unique)) unique = `${base}-${n++}`;
+    setBody({
+      ...body,
+      products: [
+        ...body.products,
+        {
+          id: unique,
+          name: { en: name, lo: null },
+          description: { en: name, lo: null },
+          currency: 'LAK',
+          bands: [{ minDays: 1, maxDays: 7, amountMinor: 100000 }],
+          features: [],
+          exclusions: { en: 'Proposed terms; insurer approval required.', lo: null },
+          termsVersion: `draft-${new Date().toISOString().slice(0, 10)}`,
+          status: 'withdrawn',
+          synthetic: false,
+        },
+      ],
+    });
+    setNewName('');
+  };
+  return (
+    <>
+      <label className="field">
+        <span>{t('Agency commission (%)')}</span>
+        <input
+          type="number"
+          min={0}
+          max={30}
+          step={0.01}
+          value={body.commissionRateBps / 100}
+          {...aria('commissionRateBps')}
+          onChange={(e) =>
+            setBody({ ...body, commissionRateBps: Math.round(Number(e.target.value) * 100) })
+          }
+        />
+        {err('commissionRateBps')}
+      </label>
+      {body.products.map((p, i) => (
+        <fieldset className="settings-provider" key={i}>
+          <legend>
+            {p.name.en || p.id} <span className="muted settings-mono">· {p.id}</span>
+          </legend>
+          {p.synthetic && (
+            <p className="fineprint">{t('Proposed workbook package: not an insurer offer.')}</p>
+          )}
+          {pair(i, 'name', 'Package name')}
+          {pair(i, 'description', 'Description')}
+          <label className="field">
+            <span>{t('Status')}</span>
+            <select
+              value={p.status}
+              onChange={(e) => update(i, { status: e.target.value as ProductSetting['status'] })}
+            >
+              {productStatuses.map((s) => (
+                <option key={s} value={s}>
+                  {t(productStatusLabels[s])}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span>{t('Terms version')}</span>
+            <input
+              className="settings-mono"
+              value={p.termsVersion}
+              {...aria(`products.${i}.termsVersion`)}
+              onChange={(e) => update(i, { termsVersion: e.target.value })}
+            />
+            {err(`products.${i}.termsVersion`)}
+          </label>
+          <fieldset className="settings-pair">
+            <legend>{t('Price bands per traveller (LAK)')}</legend>
+            {p.bands.map((b, n) => {
+              const setBand = (patch: Partial<typeof b>) =>
+                update(i, { bands: p.bands.map((x, k) => (k === n ? { ...x, ...patch } : x)) });
+              return (
+                <div className="settings-band" key={n}>
+                  <label className="field">
+                    <span>{t('From day')}</span>
+                    <input
+                      type="number"
+                      min={1}
+                      value={b.minDays}
+                      onChange={(e) => setBand({ minDays: Number(e.target.value) })}
+                    />
+                  </label>
+                  <label className="field">
+                    <span>{t('To day')}</span>
+                    <input
+                      type="number"
+                      min={1}
+                      value={b.maxDays}
+                      onChange={(e) => setBand({ maxDays: Number(e.target.value) })}
+                    />
+                  </label>
+                  <label className="field">
+                    <span>{t('Price per person')}</span>
+                    <input
+                      type="number"
+                      min={1}
+                      value={b.amountMinor}
+                      onChange={(e) => setBand({ amountMinor: Number(e.target.value) })}
+                    />
+                  </label>
+                  {p.bands.length > 1 && (
+                    <button
+                      type="button"
+                      className="button secondary"
+                      onClick={() => update(i, { bands: p.bands.filter((_, k) => k !== n) })}
+                    >
+                      {t('Remove band')}
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+            {err(`products.${i}.bands`)}
+            {p.bands.length < 12 && (
+              <button
+                type="button"
+                className="button secondary"
+                onClick={() => {
+                  const last = p.bands.reduce((m, b) => Math.max(m, b.maxDays), 0);
+                  update(i, {
+                    bands: [
+                      ...p.bands,
+                      { minDays: last + 1, maxDays: last + 7, amountMinor: 100000 },
+                    ],
+                  });
+                }}
+              >
+                <Plus size={16} /> {t('Add price band')}
+              </button>
+            )}
+          </fieldset>
+          <fieldset className="settings-pair">
+            <legend>{t('Benefits (label: value)')}</legend>
+            {p.features.map((f, n) => (
+              <div className="settings-band" key={n}>
+                {(['en', 'lo'] as const).map((lang) => (
+                  <label className="field" key={lang}>
+                    <span>
+                      {t('Benefit')} {n + 1} · {lang === 'en' ? t('English') : t('Lao')}
+                    </span>
+                    <input
+                      lang={lang}
+                      value={f[lang] ?? ''}
+                      {...aria(`products.${i}.features.${n}.${lang}`)}
+                      onChange={(e) =>
+                        update(i, {
+                          features: p.features.map((x, k) =>
+                            k === n ? { ...x, [lang]: e.target.value } : x,
+                          ),
+                        })
+                      }
+                    />
+                  </label>
+                ))}
+                <button
+                  type="button"
+                  className="button secondary"
+                  onClick={() => update(i, { features: p.features.filter((_, k) => k !== n) })}
+                >
+                  {t('Remove benefit')}
+                </button>
+              </div>
+            ))}
+            {p.features.length < 15 && (
+              <button
+                type="button"
+                className="button secondary"
+                onClick={() => update(i, { features: [...p.features, { en: '', lo: null }] })}
+              >
+                <Plus size={16} /> {t('Add benefit')}
+              </button>
+            )}
+          </fieldset>
+          {pair(i, 'exclusions', 'Terms and exclusions')}
+        </fieldset>
+      ))}
+      {issues.get('products') && <p className="field-error">{t(issues.get('products')!)}</p>}
+      {body.products.length < productLimit && (
+        <div className="settings-add">
+          <label className="field">
+            <span>{t('New package name')}</span>
+            <input value={newName} maxLength={60} onChange={(e) => setNewName(e.target.value)} />
+          </label>
+          <button
+            type="button"
+            className="button secondary"
+            disabled={newName.trim().length < 2}
+            onClick={addProduct}
+          >
+            <Plus size={16} /> {t('Add package')}
+          </button>
+        </div>
+      )}
+      <p className="fineprint">
+        {t(
+          'A new package starts Withdrawn: set it to Active when its price and terms are agreed. A package already on quotes cannot be removed: withdraw it.',
+        )}
+      </p>
+    </>
+  );
+}
+
+const emergencyNames: Record<(typeof emergencyIds)[number], string> = {
+  police: 'Police',
+  fire: 'Fire',
+  ambulance: 'Ambulance',
+  tourist_police: 'Tourist police',
+};
+
+function EmergencyView({ value }: { value: EmergencyNumbersSetting }) {
+  return (
+    <div className="table-scroll" tabIndex={0} role="region" aria-label={t('Emergency numbers')}>
+      <table className="admin-table">
+        <thead>
+          <tr>
+            <th scope="col">{t('Service')}</th>
+            <th scope="col">{t('Number')}</th>
+            <th scope="col">{t('Status')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {value.numbers.map((n) => (
+            <tr key={n.id}>
+              <th scope="row">
+                {n.label.en}{' '}
+                <span className="muted" lang="lo">
+                  · {n.label.lo}
+                </span>
+              </th>
+              <td className="settings-mono">{n.number}</td>
+              <td>
+                {n.status === 'confirmed' ? t('Confirmed') : t('Pending Ministry confirmation')}
+                <div className="muted">{n.source}</div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function EmergencyFields({ body: raw, setBody, issues }: FieldsProps) {
+  const body = raw as EmergencyNumbersSetting;
+  const id = useId();
+  type Entry = EmergencyNumbersSetting['numbers'][number];
+  const update = (i: number, patch: Partial<Entry>) =>
+    setBody({ numbers: body.numbers.map((n, k) => (k === i ? { ...n, ...patch } : n)) });
+  const missing = emergencyIds.filter((x) => !body.numbers.some((n) => n.id === x));
+  const err = (path: string) =>
+    issues.get(path) ? (
+      <small id={`${id}-${path}`} className="field-error">
+        {t(issues.get(path)!)}
+      </small>
+    ) : null;
+  const aria = (path: string) => ({
+    'aria-invalid': issues.has(path) || undefined,
+    'aria-describedby': issues.has(path) ? `${id}-${path}` : undefined,
+  });
+  return (
+    <>
+      {body.numbers.map((n, i) => (
+        <fieldset className="settings-provider" key={n.id}>
+          <legend>{t(emergencyNames[n.id])}</legend>
+          <label className="field">
+            <span>
+              {t(emergencyNames[n.id])} · {t('Number to dial')}
+            </span>
+            <input
+              inputMode="numeric"
+              className="settings-mono"
+              value={n.number}
+              {...aria(`numbers.${i}.number`)}
+              onChange={(e) => update(i, { number: e.target.value })}
+            />
+            {err(`numbers.${i}.number`)}
+          </label>
+          <label className="field">
+            <span>{t('Label (English)')}</span>
+            <input
+              value={n.label.en}
+              onChange={(e) => update(i, { label: { ...n.label, en: e.target.value } })}
+            />
+          </label>
+          <label className="field">
+            <span>{t('Label (Lao)')}</span>
+            <input
+              lang="lo"
+              value={n.label.lo}
+              onChange={(e) => update(i, { label: { ...n.label, lo: e.target.value } })}
+            />
+          </label>
+          <label className="field">
+            <span>
+              {t(emergencyNames[n.id])} · {t('Confirmation')}
+            </span>
+            <select
+              value={n.status}
+              onChange={(e) => update(i, { status: e.target.value as Entry['status'] })}
+            >
+              <option value="unconfirmed">{t('Pending Ministry confirmation')}</option>
+              <option value="confirmed">{t('Confirmed by the Ministry')}</option>
+            </select>
+          </label>
+          <label className="field">
+            <span>
+              {t(emergencyNames[n.id])} · {t('Source')}
+            </span>
+            <input
+              value={n.source}
+              {...aria(`numbers.${i}.source`)}
+              onChange={(e) => update(i, { source: e.target.value })}
+            />
+            {err(`numbers.${i}.source`)}
+          </label>
+          {n.id === 'tourist_police' && (
+            <button
+              type="button"
+              className="button secondary"
+              onClick={() => setBody({ numbers: body.numbers.filter((x) => x.id !== n.id) })}
+            >
+              {t('Remove tourist police')}
+            </button>
+          )}
+        </fieldset>
+      ))}
+      {missing.includes('tourist_police') && (
+        <button
+          type="button"
+          className="button secondary"
+          onClick={() =>
+            setBody({
+              numbers: [
+                ...body.numbers,
+                {
+                  id: 'tourist_police',
+                  number: '',
+                  label: { en: 'Tourist police', lo: 'ຕຳຫຼວດທ່ອງທ່ຽວ' },
+                  status: 'unconfirmed',
+                  source: 'Pending MoPS confirmation',
+                },
+              ],
+            })
+          }
+        >
+          <Plus size={16} /> {t('Add tourist police')}
+        </button>
+      )}
+    </>
   );
 }
 

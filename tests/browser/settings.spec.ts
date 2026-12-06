@@ -206,6 +206,38 @@ test('settings: an admin onboards an insurer with a portal and logo; a second ad
   });
 });
 
+test('settings: products and emergency numbers explain invalid bands and sources before saving', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'Desktop journey.');
+  await both(async () => {
+    await signIn(page, 'Anousone · eTravel admin');
+    await expect(page.getByRole('heading', { name: 'Exception queue', level: 1 })).toBeVisible();
+    await page.getByRole('link', { name: 'Settings' }).click();
+    await page.getByRole('button', { name: 'Products, rates and commission' }).click();
+    const table = page.getByRole('region', { name: 'Products and rates' });
+    if (await table.count()) await expect(table).toContainText('Gold');
+    else await expect(page.getByText(/proposed workbook packages Gold and Platinum/)).toBeVisible();
+    await page.getByRole('button', { name: 'Edit products and rates' }).click();
+    const gold = page.getByRole('group', { name: /Gold/ }).first();
+    // An overlapping band is explained and blocks saving; nothing is priced from a draft.
+    await gold.getByRole('button', { name: 'Add price band' }).click();
+    await gold.getByLabel('From day').last().fill('2');
+    await expect(gold.getByText('Price bands overlap.', { exact: false })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Save draft' })).toBeDisabled();
+    expect(await axe(page)).toEqual([]);
+
+    await page.getByRole('button', { name: 'Emergency numbers' }).click();
+    await page.getByRole('button', { name: 'Edit emergency numbers' }).click();
+    await page.getByRole('combobox', { name: 'Police · Confirmation' }).selectOption('confirmed');
+    await expect(
+      page.getByText('A confirmed number names the Ministry letter or notice that confirms it.'),
+    ).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Save draft' })).toBeDisabled();
+    expect(await axe(page)).toEqual([]);
+  });
+});
+
 test('settings on a phone: stacked sections, readable for finance', async ({ page }, info) => {
   test.skip(info.project.name !== 'mobile', 'Phone layout check.');
   await both(async () => {
@@ -221,6 +253,16 @@ test('settings on a phone: stacked sections, readable for finance', async ({ pag
     await expect(page.getByText('Loading…')).toHaveCount(0);
     const width = await page.evaluate(() => document.documentElement.scrollWidth);
     expect(width).toBeLessThanOrEqual(page.viewportSize()!.width);
+    expect(await axe(page)).toEqual([]);
+    // Products and rates read the same way on a phone.
+    await page.getByRole('button', { name: 'Products, rates and commission' }).click();
+    await expect(
+      page.getByRole('heading', { name: 'Products, rates and commission' }),
+    ).toBeVisible();
+    await expect(page.getByText('Loading…')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Edit products and rates' })).toHaveCount(0);
+    const productsWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+    expect(productsWidth).toBeLessThanOrEqual(page.viewportSize()!.width);
     expect(await axe(page)).toEqual([]);
   });
 });

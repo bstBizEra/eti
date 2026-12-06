@@ -2933,4 +2933,62 @@ export const LO: Record<string, string> = {
   'Use a date like 2026-12-31.': 'ໃຊ້ວັນທີ ເຊັ່ນ 2026-12-31.',
   'Too much text. Shorten the terms summaries and link the full wording.':
     'ຂໍ້ຄວາມຫຼາຍເກີນໄປ. ຫຍໍ້ສະຫຼຸບເງື່ອນໄຂ ແລະ ໃສ່ລິ້ງເງື່ອນໄຂເຕັມ.',
+  // Products, rates and emergency numbers (ADR-063). DRAFT Lao, pending native review.
+  'Emergency numbers': 'ເບີໂທສຸກເສີນ',
+  'Packages, price bands per traveller and benefit summaries that travellers and agencies see, and the agency commission rate. Every quote is priced from the approved version and keeps the price it was made with.':
+    'ແພັກເກດ, ລາຄາຕໍ່ຜູ້ເດີນທາງຕາມຈຳນວນມື້ ແລະ ສະຫຼຸບຜົນປະໂຫຍດ ທີ່ຜູ້ເດີນທາງ ແລະ ບໍລິສັດນຳທ່ຽວເຫັນ, ແລະ ອັດຕາຄ່ານາຍໜ້າ. ທຸກໃບສະເໜີລາຄາຄິດໄລ່ຈາກສະບັບທີ່ອະນຸມັດ ແລະ ຮັກສາລາຄາເດີມໄວ້.',
+  'No products version is approved yet. The proposed workbook packages Gold and Platinum are in use.':
+    'ຍັງບໍ່ມີສະບັບຜະລິດຕະພັນທີ່ອະນຸມັດ. ກຳລັງໃຊ້ແພັກເກດສະເໜີ Gold ແລະ Platinum.',
+  'Edit products and rates': 'ແກ້ໄຂຜະລິດຕະພັນ ແລະ ອັດຕາ',
+  'Numbers the traveller app shows in the offline wallet and on the SOS screen. A number stays pending until the Ministry of Public Security confirms it; a confirmed number names the confirming letter or notice.':
+    'ເບີທີ່ແອັບຜູ້ເດີນທາງສະແດງໃນກະເປົາອອບລາຍ ແລະ ໜ້າ SOS. ເບີຈະລໍຖ້າຈົນກວ່າກະຊວງປ້ອງກັນຄວາມສະຫງົບຢືນຢັນ; ເບີທີ່ຢືນຢັນແລ້ວຕ້ອງລະບຸໜັງສື ຫຼື ແຈ້ງການຢືນຢັນ.',
+  'No emergency numbers version is approved yet. The commonly published numbers, pending Ministry confirmation, are in use.':
+    'ຍັງບໍ່ມີສະບັບເບີສຸກເສີນທີ່ອະນຸມັດ. ກຳລັງໃຊ້ເບີທີ່ເຜີຍແຜ່ທົ່ວໄປ ທີ່ລໍຖ້າກະຊວງຢືນຢັນ.',
+  'Edit emergency numbers': 'ແກ້ໄຂເບີສຸກເສີນ',
+  'Products and rates': 'ຜະລິດຕະພັນ ແລະ ອັດຕາ',
+  'Price per person': 'ລາຄາຕໍ່ຄົນ',
+  'Agency commission (%)': 'ຄ່ານາຍໜ້າບໍລິສັດນຳທ່ຽວ (%)',
+  'Proposed workbook package: not an insurer offer.':
+    'ແພັກເກດສະເໜີ: ບໍ່ແມ່ນຂໍ້ສະເໜີຂອງບໍລິສັດປະກັນໄພ.',
+  'Package name': 'ຊື່ແພັກເກດ',
+  Description: 'ລາຍລະອຽດ',
+  'Price bands per traveller (LAK)': 'ລາຄາຕໍ່ຜູ້ເດີນທາງຕາມຈຳນວນມື້ (ກີບ)',
+  'From day': 'ແຕ່ມື້',
+  'To day': 'ຫາມື້',
+  'Add price band': 'ເພີ່ມຊ່ວງລາຄາ',
+  'Benefits (label: value)': 'ຜົນປະໂຫຍດ (ຫົວຂໍ້: ຄ່າ)',
+  'Remove benefit': 'ລຶບຜົນປະໂຫຍດ',
+  'Add benefit': 'ເພີ່ມຜົນປະໂຫຍດ',
+  'Terms and exclusions': 'ເງື່ອນໄຂ ແລະ ຂໍ້ຍົກເວັ້ນ',
+  'New package name': 'ຊື່ແພັກເກດໃໝ່',
+  'Add package': 'ເພີ່ມແພັກເກດ',
+  'A new package starts Withdrawn: set it to Active when its price and terms are agreed. A package already on quotes cannot be removed: withdraw it.':
+    'ແພັກເກດໃໝ່ເລີ່ມເປັນ ຖອນອອກ: ຕັ້ງເປັນ ໃຊ້ງານ ເມື່ອຕົກລົງລາຄາ ແລະ ເງື່ອນໄຂແລ້ວ. ແພັກເກດທີ່ມີໃບສະເໜີລາຄາແລ້ວລຶບບໍ່ໄດ້: ໃຫ້ຖອນອອກ.',
+  Fire: 'ດັບເພີງ',
+  Ambulance: 'ລົດໂຮງໝໍ',
+  Service: 'ບໍລິການ',
+  Number: 'ເບີ',
+  Confirmed: 'ຢືນຢັນແລ້ວ',
+  'Number to dial': 'ເບີທີ່ຕ້ອງໂທ',
+  'Label (English)': 'ປ້າຍ (ອັງກິດ)',
+  'Label (Lao)': 'ປ້າຍ (ລາວ)',
+  Confirmation: 'ການຢືນຢັນ',
+  'Confirmed by the Ministry': 'ກະຊວງຢືນຢັນແລ້ວ',
+  'Remove tourist police': 'ລຶບຕຳຫຼວດທ່ອງທ່ຽວ',
+  'Add tourist police': 'ເພີ່ມຕຳຫຼວດທ່ອງທ່ຽວ',
+  'Price bands overlap. Each trip length needs exactly one price.':
+    'ຊ່ວງລາຄາຊ້ອນກັນ. ແຕ່ລະຈຳນວນມື້ຕ້ອງມີລາຄາດຽວ.',
+  'Keep at least one active product.': 'ຕ້ອງມີຢ່າງໜ້ອຍໜຶ່ງຜະລິດຕະພັນທີ່ໃຊ້ງານ.',
+  'Each product needs its own id.': 'ແຕ່ລະຜະລິດຕະພັນຕ້ອງມີລະຫັດຂອງຕົນເອງ.',
+  'Add at least one price band.': 'ເພີ່ມຢ່າງໜ້ອຍໜຶ່ງຊ່ວງລາຄາ.',
+  'The last day comes before the first.': 'ມື້ສຸດທ້າຍມາກ່ອນມື້ທຳອິດ.',
+  'Enter the English text.': 'ປ້ອນຂໍ້ຄວາມພາສາອັງກິດ.',
+  'Enter the Lao text.': 'ປ້ອນຂໍ້ຄວາມພາສາລາວ.',
+  'Use 3 to 6 digits, as dialled.': 'ໃຊ້ຕົວເລກ 3 ຫາ 6 ຕົວ ຕາມທີ່ໂທ.',
+  'Name the source.': 'ລະບຸແຫຼ່ງທີ່ມາ.',
+  'A confirmed number names the Ministry letter or notice that confirms it.':
+    'ເບີທີ່ຢືນຢັນແລ້ວຕ້ອງລະບຸໜັງສື ຫຼື ແຈ້ງການຂອງກະຊວງ.',
+  'List each service once.': 'ລະບຸແຕ່ລະບໍລິການຄັ້ງດຽວ.',
+  'Use 3 to 60 letters, digits, dots, dashes or underscores.':
+    'ໃຊ້ຕົວອັກສອນ, ຕົວເລກ, ຈຸດ, ຂີດ 3 ຫາ 60 ຕົວ.',
 };

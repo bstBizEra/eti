@@ -87,7 +87,6 @@ import {
 } from './people.js';
 import { uploadMaxBytes } from '../shared/contracts.js';
 import { createHash } from 'node:crypto';
-import { products } from '../shared/products.js';
 import { loadConfig, type Config } from './config.js';
 import { Integrations } from './integrations.js';
 import {
@@ -175,6 +174,7 @@ import {
   withdrawRefund,
 } from './refunds.js';
 import { insurerDirectory, publicInsurers } from './insurerDirectory.js';
+import { productCatalog, publicCatalog, publicEmergencyNumbers } from './catalog.js';
 import { financeFlag } from '../shared/finance.js';
 import {
   assertFinanceReader,
@@ -1153,11 +1153,37 @@ class Api {
       return { status: 'unavailable' };
     }
   }
-  @Get('catalogue') catalogue() {
+  @Get('catalogue') async catalogue() {
+    // Products from Admin Settings (ADR-063); production lists only an approved version.
+    const catalog = await this.db.tx(undefined, async (db) => {
+      await db.query('SET LOCAL transaction_read_only = on');
+      return productCatalog(db);
+    });
     return {
-      products: this.db.config.production ? [] : products,
+      products: this.db.config.production && catalog.version === null ? [] : catalog.active,
       synthetic: !this.db.config.production,
     };
+  }
+  /**
+   * Signed-out products, rate bands and commission (ADR-063): the approved products version,
+   * active products only, or the proposed workbook defaults until one is approved.
+   */
+  @Get('products') productList(@Res({ passthrough: true }) res: Response) {
+    res.setHeader('Cache-Control', 'public, max-age=60');
+    return this.db.tx(undefined, async (db) => {
+      await db.query('SET LOCAL transaction_read_only = on');
+      return publicCatalog(await productCatalog(db));
+    });
+  }
+  /** Signed-out emergency numbers for the wallet and SOS list (ADR-063). */
+  @Get('settings/emergency-numbers') emergencyNumbersList(
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    return this.db.tx(undefined, async (db) => {
+      await db.query('SET LOCAL transaction_read_only = on');
+      return publicEmergencyNumbers(db);
+    });
   }
   @Get('auth/actors') async actors() {
     if (!this.db.config.devLogin) fail(404, 'NOT_FOUND', 'Not found.');

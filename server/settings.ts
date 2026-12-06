@@ -12,6 +12,7 @@ import {
   settingSecretNames,
   logoMaxBytes,
   type InsurerPartners,
+  type ProductsSetting,
   type InsurerPortalList,
   type LiveSettingSection,
   type SettingAsset,
@@ -428,6 +429,20 @@ export async function systemSettings(db: PoolClient, flags: FeatureFlags): Promi
  * partner that should stop selling is suspended instead).
  */
 async function checkReferences(db: PoolClient, section: LiveSettingSection, body: unknown) {
+  if (section === 'products') {
+    // A product on existing quotes stays listed (withdraw it instead), ADR-063.
+    const listed = new Set((body as ProductsSetting).products.map((p) => p.id));
+    for (const r of (
+      await db.query<{ product_id: string }>('SELECT product_id FROM operations_products_in_use()')
+    ).rows)
+      if (!listed.has(r.product_id))
+        fail(
+          422,
+          'PRODUCT_IN_USE',
+          `${r.product_id} is on existing quotes. Withdraw it instead of removing it.`,
+        );
+    return;
+  }
   if (section !== 'insurer_partners') return;
   const { insurers } = body as InsurerPartners;
   const portals = new Set(

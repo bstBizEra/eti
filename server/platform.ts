@@ -1,4 +1,5 @@
-import { products, priceFor } from '../shared/products.js';
+import { priceFor } from '../shared/products.js';
+import { productCatalog, quotableProduct } from './catalog.js';
 import { assertQuotable, insurerDirectory } from './insurerDirectory.js';
 import { insuranceStage, type InsuranceStage } from '../shared/insuranceStage.js';
 import { randomUUID, randomBytes, createHmac, timingSafeEqual } from 'node:crypto';
@@ -1652,20 +1653,25 @@ export class Platform {
     )
       fail(403, 'ROLE_DENIED', 'This workspace cannot purchase this application type.');
   }
-  /** Refuses a brand that is not an active insurer partner with a portal (ADR-062). */
-  async assertInsurerQuotable(ctx: Context, insurerId: string) {
+  /**
+   * Refuses a product that is not active (ADR-063) or a brand that is not an active insurer
+   * partner with a portal (ADR-062), before any checkout step changes anything.
+   */
+  async assertQuotable(ctx: Context, productId: string, insurerId: string) {
     await this.db.tx(ctx, async (db) => {
+      quotableProduct(await productCatalog(db), productId);
       assertQuotable(await insurerDirectory(db), insurerId);
     });
   }
   async quote(ctx: Context, id: string, input: unknown) {
     roles(ctx, ['customer', 'submitter']);
     this.demo();
-    const body = z.object({ productId: z.string(), insurerId: z.string() }).strict().parse(input),
-      product = products.find((p) => p.id === body.productId);
-    if (!product) fail(404, 'PRODUCT_NOT_FOUND', 'Product is unavailable.');
+    const body = z.object({ productId: z.string(), insurerId: z.string() }).strict().parse(input);
     const quoteId = randomUUID();
     await this.db.tx(ctx, async (db) => {
+      // The approved products version prices the quote (ADR-063).
+      const catalog = await productCatalog(db);
+      const product = quotableProduct(catalog, body.productId);
       // Only an active partner with a portal can be quoted (ADR-062).
       assertQuotable(await insurerDirectory(db), body.insurerId);
       const { row, p, snapshot } = await this.ready(db, ctx, id);
@@ -1678,7 +1684,13 @@ export class Platform {
           'PAYMENT_EXISTS',
           'This version already has a payment intent. Complete or reconcile that intent first.',
         );
-      const amount = priceFor(product!.id, p.startDate, p.endDate, p.travellers.length);
+      const amount = priceFor(
+        product.id,
+        p.startDate,
+        p.endDate,
+        p.travellers.length,
+        catalog.active,
+      );
       if (amount === null)
         fail(
           422,
@@ -1693,11 +1705,11 @@ export class Platform {
           ctx.tenantId,
           row.current_snapshot,
           snapshot.insured_hash,
-          product!.id,
-          product!.name,
-          product!.termsVersion,
+          product.id,
+          product.name,
+          product.termsVersion,
           amount,
-          product!.currency,
+          product.currency,
           body.insurerId,
         ],
       );

@@ -1,5 +1,6 @@
 import { type ReactNode } from 'react';
-import { bandFor, travelDays, products, suggestedProduct } from '../../shared/products';
+import { bandFor, travelDays, suggestedProduct } from '../../shared/products';
+import { featureText, productText, useCatalog } from '../catalog';
 import { insurerLogoUrl, useInsurers } from '../insurers';
 import { Sparkles } from 'lucide-react';
 import { money } from '../lib';
@@ -27,11 +28,13 @@ export function CoverChoice({
   /** Show the suggested package with a one-line reason (traveller app, ADR-027). */
   suggest?: boolean;
 }) {
-  const suggestion = suggest ? suggestedProduct(startDate, endDate) : null;
+  // Products and rate bands from Admin Settings (ADR-063); the server prices again.
+  const products = useCatalog();
+  const suggestion = suggest ? suggestedProduct(startDate, endDate, products) : null;
   // Only active partners can be chosen (insurer directory, ADR-062).
   const insurers = useInsurers().filter((i) => i.status === 'active');
   const selectedProduct = products.find((product) => product.id === productId);
-  const band = bandFor(productId, startDate, endDate);
+  const band = bandFor(productId, startDate, endDate, products);
   const days = travelDays(startDate, endDate);
   return (
     <div className="coverage-grid">
@@ -94,7 +97,7 @@ export function CoverChoice({
           </p>
         )}
         {products.map((product) => {
-          const priceBand = bandFor(product.id, startDate, endDate);
+          const priceBand = bandFor(product.id, startDate, endDate, products);
           return (
             <label className="package-option" key={product.id}>
               <input
@@ -106,7 +109,7 @@ export function CoverChoice({
                 onChange={() => onProductChange(product.id)}
               />
               <span>
-                <strong>{product.name}</strong>
+                <strong>{productText(product, 'name')}</strong>
                 <small>
                   {priceBand
                     ? `${priceBand.minDays}–${priceBand.maxDays} ${t('day band ·')} ${money(priceBand.amountMinor, product.currency)} ${t('per person')}`
@@ -128,15 +131,18 @@ export function CoverChoice({
       <section className="coverage-detail" aria-label={t('Proposed package coverage details')}>
         <div className="coverage-band">
           <h3>
-            {selectedProduct?.name ?? 'Package'} {t('· proposed coverage details')}
+            {selectedProduct ? productText(selectedProduct, 'name') : 'Package'}{' '}
+            {t('· proposed coverage details')}
           </h3>
           {band ? (
             <>
-              <span className="coverage-eyeline">{t(selectedProduct!.description)}</span>
-              <span className="coverage-eyeline coverage-headline-label">
-                {t(selectedProduct!.features[0] ?? '').split(': ')[0]}
+              <span className="coverage-eyeline">
+                {productText(selectedProduct, 'description')}
               </span>
-              <strong>{t(selectedProduct!.features[0] ?? '').split(': ')[1] ?? ''}</strong>
+              <span className="coverage-eyeline coverage-headline-label">
+                {featureText(selectedProduct!, 0).split(': ')[0]}
+              </span>
+              <strong>{featureText(selectedProduct!, 0).split(': ')[1] ?? ''}</strong>
               <span className="coverage-tag">{t('Proposed · not coverage')}</span>
             </>
           ) : (
@@ -148,8 +154,8 @@ export function CoverChoice({
         {band && (
           <>
             <dl className="coverage-list">
-              {selectedProduct!.features.slice(1).map((feature) => {
-                const [term, ...rest] = t(feature).split(': ');
+              {selectedProduct!.features.slice(1).map((feature, i) => {
+                const [term, ...rest] = featureText(selectedProduct!, i + 1).split(': ');
                 return (
                   <div key={feature}>
                     <dt>{term}</dt>
@@ -159,8 +165,9 @@ export function CoverChoice({
               })}
             </dl>
             <p className="coverage-terms">
-              <strong>{t('Terms and exclusions:')}</strong> {t(selectedProduct!.exclusions)}{' '}
-              {t('Proposal version')} {selectedProduct!.termsVersion}
+              <strong>{t('Terms and exclusions:')}</strong>{' '}
+              {productText(selectedProduct, 'exclusions')} {t('Proposal version')}{' '}
+              {selectedProduct!.termsVersion}
               {t('. Requested dates are not confirmed cover dates.')}
             </p>
           </>
