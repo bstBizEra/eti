@@ -536,7 +536,12 @@ export function App() {
       } catch (error) {
         if (!(error instanceof ApiError) || error.status !== 401) throw error;
       }
-      await api('/auth/session', credentials, 'DELETE');
+      const { brokerLogout } = await api<{ brokerLogout?: string }>(
+        '/auth/session',
+        credentials,
+        'DELETE',
+      );
+      if (brokerLogout) window.location.assign(brokerLogout);
       // SOS medical IDs live only on this device; signing out removes them (ADR-030).
       clearAllMedicalIds();
       setCases([]);
