@@ -328,6 +328,14 @@ Kit (`src/ui/kit.tsx`, styles in `src/ui/kit.css`), for the Phase 1 traveller PW
 
 **Traveller app shell (ADR-024, behind `traveller.app`, off by default).** Phone-first: a slim sticky header (brand, short language toggle `ລາວ`/`EN`, sign-out), a one-line demonstration strip, one centred column at most 560px wide, and the BottomTabBar Home · Trips · SOS · Claims · Me, which the traveller app keeps visible from 720px because it is its only navigation. Home follows the trip in focus: before (days to go), during (travel safely) or after (welcome back), each with the trip's dates, reference, status badge and one primary action; with no trips it offers **Insure a trip**. Quick actions sit in a two-column grid of 88px tiles. Home always says the app is not a monitored emergency service. Styles live in `src/traveller/traveller.css`, loaded with the traveller chunk only.
 
+## Accessibility building blocks
+
+ADR-066. `src/ui/a11y.tsx` and `src/ui/a11y.css`. They follow the patterns of Astryx (MIT), rebuilt without its StyleX runtime.
+
+- **Stepper**: a numbered `<ol>` with `aria-current="step"` on one step. Each past or current step also says **Completed** or **Current step** in visually hidden text, so the tick and colour are not the only signal. `className` and `numClassName` keep a screen's own look. Group checkout uses it with `gc-steps`.
+- **announce() / useAnnounce()**: one polite live region (`[data-announcer]`), created on first use, so no shell change is needed. `useAnnounce(stepAnnouncement(steps, step), step)` says "Step 3 of 5: Cover & price" when the step changes, but not on first load.
+- **showToast()**: a short confirmation above the content and the phone tab bar. It closes after 6 s, stays while hovered or focused, and has a 44px **Dismiss** button. It is announced politely and slides in only when motion is allowed. Use it only for news that is visible elsewhere or needs no action (WCAG 2.2.1), never for errors or decisions.
+
 ## Do's and Don'ts
 
 ### Do:

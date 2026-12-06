@@ -3039,4 +3039,10 @@ export const LO: Record<string, string> = {
   'Months in the trend': 'ຈຳນວນເດືອນໃນແນວໂນ້ມ',
   'From {min} to {max}': 'ຈາກ {min} ຫາ {max}',
   'Hide counts under 3 at least.': 'ຕ້ອງເຊື່ອງຈຳນວນທີ່ຕ່ຳກວ່າ 3 ຢ່າງໜ້ອຍ.',
+  // Accessibility building blocks (ADR-066), draft pending Lao review.
+  Completed: 'ສຳເລັດແລ້ວ',
+  'Current step': 'ຂັ້ນຕອນປັດຈຸບັນ',
+  'Step {n} of {total}: {name}': 'ຂັ້ນຕອນ {n} ຈາກ {total}: {name}',
+  Dismiss: 'ປິດ',
+  'Travellers saved.': 'ບັນທຶກລາຍຊື່ຜູ້ເດີນທາງແລ້ວ.',
 };
