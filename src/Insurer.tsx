@@ -268,18 +268,38 @@ export function InsurerDesk({ me }: { me: Me }) {
   const refunds = isEnabled(me, 'refund.cancel');
   const gop = isEnabled(me, 'gop');
   const complaints = isEnabled(me, 'support.desk');
+  // A medical reviewer decides medical claims and guarantees of payment: open there and
+  // leave out the bind queue, network and refund tabs (UX test finding 10; UI only, the
+  // API and RLS still decide what each member may do).
+  const medical = me.medicalReviewer === true && (claims || gop);
   const [view, setView] = useState<
     'queue' | 'network' | 'claims' | 'refunds' | 'gop' | 'complaints'
-  >(workspace ? 'queue' : claims ? 'claims' : refunds ? 'refunds' : gop ? 'gop' : 'complaints');
+  >(
+    medical
+      ? claims
+        ? 'claims'
+        : 'gop'
+      : workspace
+        ? 'queue'
+        : claims
+          ? 'claims'
+          : refunds
+            ? 'refunds'
+            : gop
+              ? 'gop'
+              : 'complaints',
+  );
   const tabs = [
-    ...(workspace
+    ...(workspace && !medical
       ? [
           { id: 'queue' as const, label: t('Work queue'), icon: ListChecks },
           { id: 'network' as const, label: t('Hospital network'), icon: Hospital },
         ]
       : []),
     ...(claims ? [{ id: 'claims' as const, label: t('Claims'), icon: ClipboardPlus }] : []),
-    ...(refunds ? [{ id: 'refunds' as const, label: t('Refunds'), icon: RotateCcw }] : []),
+    ...(refunds && !medical
+      ? [{ id: 'refunds' as const, label: t('Refunds'), icon: RotateCcw }]
+      : []),
     ...(gop ? [{ id: 'gop' as const, label: t('Guarantees of payment'), icon: HandCoins }] : []),
     ...(complaints
       ? [{ id: 'complaints' as const, label: t('Complaints received'), icon: MessageSquareWarning }]

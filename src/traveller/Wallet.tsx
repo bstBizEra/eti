@@ -10,7 +10,8 @@ import {
   WifiOff,
 } from 'lucide-react';
 import type { WalletCard } from '../../shared/contracts';
-import { emergencyNumbers, needsConfirmation, telHref } from '../../shared/emergencyNumbers';
+import { needsConfirmation, telHref } from '../../shared/emergencyNumbers';
+import { useEmergencyNumbers } from '../catalog';
 import { date, destinationLabel } from '../lib';
 import { Badge, Brand, useLanguage } from '../components';
 import { t } from '../i18n';
@@ -194,6 +195,8 @@ function WalletQR({ token, name }: { token: string; name: string }) {
 /** Lao emergency numbers from the one shared module; each says when it is unconfirmed. */
 export function EmergencyNumbers() {
   const lang = useLanguage();
+  // From Admin Settings (ADR-063), kept on the phone for offline use.
+  const emergencyNumbers = useEmergencyNumbers();
   return (
     <section className="wallet-emergency" aria-labelledby="wallet-emergency-title">
       <h2 id="wallet-emergency-title">{t('Emergency numbers in Laos')}</h2>

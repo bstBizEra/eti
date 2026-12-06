@@ -1,11 +1,10 @@
-import { useState } from 'react';
 import { type InsuranceStage } from '../../shared/insuranceStage';
 import { ChevronRight, ArrowLeft } from 'lucide-react';
 import type { CaseDetail } from '../../shared/contracts';
 import { date, destinationLabel, type ActionProps } from '../lib';
 import { Badge, PageHeading } from '../components';
 import { t } from '../i18n';
-import { caseInsuranceStage } from './shared';
+import { caseInsuranceStage, useCoverChoice } from './shared';
 import { GroupVerification } from './GroupVerification';
 import { DraftEditor } from './DraftEditor';
 import { TourEditor } from './TourEditor';
@@ -80,8 +79,8 @@ function TourDetailBody({
   act,
   teletour,
 }: ActionProps & { detail: CaseDetail; teletour: TeletourCase | null }) {
-  const [insurerId, setInsurerId] = useState('');
-  const [productId, setProductId] = useState('gold-demo');
+  // Same per-case choice as the insurance page, so it carries between the two (finding 5).
+  const { insurerId, setInsurerId, productId, setProductId } = useCoverChoice(d.id);
   if (d.kind !== 'group') {
     return (
       <div className="panel" role="status">

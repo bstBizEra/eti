@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { CaseDetail, Traveller, TravellerGender } from './contracts.js';
 import { travellerSchema } from './contracts.js';
-import { bandFor, insurers, products, travelDays } from './products.js';
+import { bandFor, insurers, products, travelDays, type Catalog } from './products.js';
 
 /**
  * Group tour insurance checkout (ADR-056). A tour operator buys proposed cover for a whole
@@ -46,9 +46,10 @@ export function groupPrice(
   startDate: string,
   endDate: string,
   travellerCount: number,
+  catalog: Catalog = products,
 ): GroupPrice | null {
-  const product = products.find((p) => p.id === productId);
-  const band = bandFor(productId, startDate, endDate);
+  const product = catalog.find((p) => p.id === productId);
+  const band = bandFor(productId, startDate, endDate, catalog);
   const days = travelDays(startDate, endDate);
   if (!product || !band || days === null || !Number.isInteger(travellerCount) || travellerCount < 1)
     return null;
@@ -95,7 +96,11 @@ export type GroupReceipt = {
  * The receipt for the current version of a paid group case, or null while unpaid. Read
  * from the case detail, so the page and the server never keep a second copy of it.
  */
-export function groupReceipt(d: CaseDetail): GroupReceipt | null {
+/** `names` maps brand ids to the insurer directory names (ADR-062); placeholders otherwise. */
+export function groupReceipt(
+  d: CaseDetail,
+  names: Record<string, string> = {},
+): GroupReceipt | null {
   const payment = d.payments.find((p) => p.status === 'SIMULATED_SUCCEEDED');
   if (d.kind !== 'group' || !payment) return null;
   const quote = d.quotes.find((q) => q.id === payment.quoteId);
@@ -123,7 +128,10 @@ export function groupReceipt(d: CaseDetail): GroupReceipt | null {
   return {
     reference: d.reference,
     productName: quote.productName,
-    insurerName: insurers.find((i) => i.id === quote.insurerId)?.name ?? quote.insurerId,
+    insurerName:
+      names[quote.insurerId] ??
+      insurers.find((i) => i.id === quote.insurerId)?.name ??
+      quote.insurerId,
     method: payment.method,
     paymentReference: success?.reference ?? null,
     paidAt: success?.completedAt ?? null,

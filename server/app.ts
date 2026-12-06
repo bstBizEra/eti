@@ -30,6 +30,7 @@ import { DevelopmentOtpSender, Otp } from './otp.js';
 import { TravellerSignin } from './traveller.js';
 import { SignInMethods } from './linking.js';
 import { loadFlags } from './flags.js';
+import { govDashboard, govDashboardFlag } from './govDashboard.js';
 import { GroupCheckout } from './groupCheckout.js';
 import { groupCheckoutFlag } from '../shared/groupCheckout.js';
 import {
@@ -87,7 +88,6 @@ import {
 } from './people.js';
 import { uploadMaxBytes } from '../shared/contracts.js';
 import { createHash } from 'node:crypto';
-import { products } from '../shared/products.js';
 import { loadConfig, type Config } from './config.js';
 import { Integrations } from './integrations.js';
 import {
@@ -174,7 +174,8 @@ import {
   submitRefund,
   withdrawRefund,
 } from './refunds.js';
-import { demoInsurerTenants } from './platform.js';
+import { insurerDirectory, publicInsurers } from './insurerDirectory.js';
+import { productCatalog, publicCatalog, publicEmergencyNumbers } from './catalog.js';
 import { financeFlag } from '../shared/finance.js';
 import {
   assertFinanceReader,
@@ -257,8 +258,13 @@ import {
   settingsFlag,
 } from '../shared/settings.js';
 import {
+  createInsurerPortal,
   createSettingDraft,
   decideSetting,
+  grantInsurerAccess,
+  listInsurerPortals,
+  publicSettingAsset,
+  uploadSettingAsset,
   diffSettingVersions,
   editSettingDraft,
   getSettingVersion,
@@ -825,7 +831,7 @@ class Api {
     @Body() body: unknown,
   ) {
     return this.settings(req, true, settingAuthorRoles, (db, ctx) =>
-      editSettingDraft(db, ctx, id, body),
+      editSettingDraft(db, ctx, id, body, this.db.config.key),
     );
   }
   @Post('admin/settings/versions/:id/submit') settingsSubmit(
@@ -852,6 +858,55 @@ class Api {
     return this.settings(req, true, settingApproverRoles, (db, ctx) =>
       decideSetting(db, ctx, id, body),
     );
+  }
+  // Insurer partners (ADR-062): portals (insurer organisations) and logo uploads.
+  @Get('admin/settings/portals') settingsPortals(@Req() req: Request) {
+    return this.settings(req, false, settingReaderRoles, (db) => listInsurerPortals(db));
+  }
+  @Post('admin/settings/portals') settingsPortalCreate(@Req() req: Request, @Body() body: unknown) {
+    return this.settings(req, true, settingAuthorRoles, (db, ctx) =>
+      createInsurerPortal(db, ctx, body),
+    );
+  }
+  @Post('admin/settings/portals/:id/members') settingsPortalMember(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.settings(req, true, settingAuthorRoles, (db, ctx) =>
+      grantInsurerAccess(db, ctx, id, body),
+    );
+  }
+  @Post('admin/settings/assets') settingsAsset(@Req() req: Request, @Body() body: unknown) {
+    return this.settings(req, true, settingAuthorRoles, (db, ctx) =>
+      uploadSettingAsset(db, ctx, body),
+    );
+  }
+  /** A settings image (insurer logo) by its sha256; immutable, so cached for a year. */
+  @Get('settings/assets/:sha') async settingsAssetGet(
+    @Param('sha') sha: string,
+    @Res() res: Response,
+  ) {
+    const asset = await this.db.tx(undefined, async (db) => {
+      await db.query('SET LOCAL transaction_read_only = on');
+      return publicSettingAsset(db, sha);
+    });
+    res.setHeader('Content-Type', asset.mime);
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+    res.send(asset.bytes);
+  }
+  /**
+   * The insurer directory (ADR-062): approved insurer partners, public fields only, or the
+   * synthetic A-E placeholders until a version is approved. Signed-out readable.
+   */
+  @Get('insurers') insurers(@Res({ passthrough: true }) res: Response) {
+    res.setHeader('Cache-Control', 'public, max-age=60');
+    return this.db.tx(undefined, async (db) => {
+      await db.query('SET LOCAL transaction_read_only = on');
+      return publicInsurers(await insurerDirectory(db));
+    });
   }
   /**
    * Signed-out public contacts (ADR-060): the hotline and support details printed on the
@@ -891,14 +946,14 @@ class Api {
     @Param('id') id: string,
     @Body() body: unknown,
   ) {
-    return this.refund(req, true, assertRefundRequester, (db, ctx, flags) =>
+    return this.refund(req, true, assertRefundRequester, async (db, ctx, flags) =>
       createRefund(
         db,
         ctx,
         this.db.config.key,
         id,
         body,
-        demoInsurerTenants,
+        (await insurerDirectory(db)).tenants,
         !!flags[uploadFlag] && !!this.storage.objects,
       ),
     );
@@ -1099,11 +1154,37 @@ class Api {
       return { status: 'unavailable' };
     }
   }
-  @Get('catalogue') catalogue() {
+  @Get('catalogue') async catalogue() {
+    // Products from Admin Settings (ADR-063); production lists only an approved version.
+    const catalog = await this.db.tx(undefined, async (db) => {
+      await db.query('SET LOCAL transaction_read_only = on');
+      return productCatalog(db);
+    });
     return {
-      products: this.db.config.production ? [] : products,
+      products: this.db.config.production && catalog.version === null ? [] : catalog.active,
       synthetic: !this.db.config.production,
     };
+  }
+  /**
+   * Signed-out products, rate bands and commission (ADR-063): the approved products version,
+   * active products only, or the proposed workbook defaults until one is approved.
+   */
+  @Get('products') productList(@Res({ passthrough: true }) res: Response) {
+    res.setHeader('Cache-Control', 'public, max-age=60');
+    return this.db.tx(undefined, async (db) => {
+      await db.query('SET LOCAL transaction_read_only = on');
+      return publicCatalog(await productCatalog(db));
+    });
+  }
+  /** Signed-out emergency numbers for the wallet and SOS list (ADR-063). */
+  @Get('settings/emergency-numbers') emergencyNumbersList(
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    return this.db.tx(undefined, async (db) => {
+      await db.query('SET LOCAL transaction_read_only = on');
+      return publicEmergencyNumbers(db);
+    });
   }
   @Get('auth/actors') async actors() {
     if (!this.db.config.devLogin) fail(404, 'NOT_FOUND', 'Not found.');
@@ -1227,21 +1308,30 @@ class Api {
           )
         ).rows,
     );
-    const { jurisdictions, flags, unreadNotifications } = await this.db.tx(ctx, async (db) => ({
-      jurisdictions: (
-        await db.query(
-          'SELECT scope,code,label,catalog_version AS "catalogVersion" FROM jurisdiction_assignments WHERE active ORDER BY scope,label',
-        )
-      ).rows,
-      flags: await loadFlags(db, ctx),
-      unreadNotifications: await unreadCount(db),
-    }));
+    const { jurisdictions, flags, unreadNotifications, medicalReviewer } = await this.db.tx(
+      ctx,
+      async (db) => ({
+        jurisdictions: (
+          await db.query(
+            'SELECT scope,code,label,catalog_version AS "catalogVersion" FROM jurisdiction_assignments WHERE active ORDER BY scope,label',
+          )
+        ).rows,
+        flags: await loadFlags(db, ctx),
+        unreadNotifications: await unreadCount(db),
+        // UI hint only (which insurer screen opens first); RLS still decides every claim row.
+        medicalReviewer:
+          ctx.role === 'insurer' &&
+          (await db.query('SELECT actor_is_medical_reviewer($1) AS ok', [ctx.tenantId])).rows[0]
+            ?.ok === true,
+      }),
+    );
     return {
       ...ctx,
       memberships,
       jurisdictions,
       flags,
       unreadNotifications,
+      medicalReviewer,
       mode: this.db.config.production ? 'live' : 'demonstration',
     };
   }
@@ -2003,6 +2093,15 @@ class Api {
     for (const action of actions)
       results.push(await this.db.tx(ctx, (db) => applyBorderAction(db, ctx, action)));
     return { results, synthetic: true };
+  }
+  // Government oversight dashboard (ADR-058). 404 while `gov.dashboard` is off for the
+  // actor (rollout switch), 403 for any role but gov_*; RLS limits cells to the officer's
+  // jurisdiction and the response carries counts only.
+  @Get('gov/dashboard') async govDashboard(@Req() req: Request) {
+    const ctx = await this.auth.context(req);
+    const flags = await this.db.tx(ctx, (db) => loadFlags(db, ctx));
+    if (!flags[govDashboardFlag]) fail(404, 'NOT_FOUND', 'Not found.');
+    return this.db.tx(ctx, (db) => govDashboard(db, ctx, req.query));
   }
   @Post('cases/:id/verification-handles') async prepareVerification(
     @Req() req: Request,

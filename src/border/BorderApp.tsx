@@ -38,6 +38,7 @@ import {
   type SyncNotice,
 } from './borderStore';
 import { isNetworkFailure } from '../traveller/walletSnapshot';
+import { isKnownStatus, statusTone, statusWord } from '../status';
 import './border.css';
 
 // Border officer phone app (ADR-037). Synthetic data only: nothing recorded here is an
@@ -52,37 +53,13 @@ const reasons: { id: BorderIssueReason; label: string }[] = [
   { id: 'other', label: 'Other' },
 ];
 
-const statusText: Record<string, string> = {
-  NOT_STARTED: 'Not started',
-  PAYMENT_PENDING: 'Payment pending',
-  PAYMENT_FAILED: 'Payment failed (demo)',
-  ISSUANCE_PENDING: 'Insurance issuance pending',
-  ISSUANCE_BLOCKED_PERMIT: 'Insurance issuance blocked by TeleTour decision',
-  DEMO_CONFIRMED: 'Insurer confirmed (demo)',
-  DEMO_DECLINED: 'Insurer declined (demo)',
-  BIND_UNKNOWN: 'Insurer outcome unknown',
-  CANNOT_CONFIRM: 'Cannot confirm',
-  NOT_APPLICABLE: 'Not applicable',
-  NOT_SUBMITTED: 'Not submitted',
-  TOURISM_REVIEW: 'Tourism review',
-  SECURITY_REVIEW: 'Security review',
-  DEMO_APPROVED: 'Demo approved',
-  RETURNED: 'Correction requested',
-  REJECTED: 'Rejected',
-};
-const tone = (s: string) =>
-  s === 'CANNOT_CONFIRM' || s.includes('FAILED') || s.includes('DECLINED') || s === 'REJECTED'
-    ? 'danger'
-    : s.startsWith('DEMO_')
-      ? 'demo'
-      : s === 'NOT_APPLICABLE'
-        ? 'neutral'
-        : 'pending';
 function Status({ value }: { value: string }) {
+  // An unknown status is never guessed: it reads Cannot confirm.
+  const code = isKnownStatus(value) ? value : 'CANNOT_CONFIRM';
   return (
-    <span className={`badge ${tone(value)}`}>
+    <span className={`badge ${statusTone(code)}`}>
       <span />
-      {t(statusText[value] ?? 'Cannot confirm')}
+      {statusWord(code)}
     </span>
   );
 }

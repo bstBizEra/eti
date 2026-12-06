@@ -13,13 +13,13 @@ const referenceDir =
     : 'public/reference';
 const read = (name: string) =>
   JSON.parse(readFileSync(resolve(process.cwd(), referenceDir, name), 'utf8'));
-const places = read('lao-places.json') as {
+export const places = read('lao-places.json') as {
   version: string;
   provinces: { pid: number; name_lo: string; name_en: string }[];
   districts: { did: number; pid: number; name_lo: string; name_en: string }[];
   villages: { vid: number; did: number; name_lo: string; name_en: string }[];
 };
-const borders = read('border-access.json') as {
+export const borders = read('border-access.json') as {
   version: string;
   checkpoints: {
     id: number;
