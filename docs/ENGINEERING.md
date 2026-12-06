@@ -4,6 +4,25 @@ Standalone responsive web is the confirmed first channel. React + TypeScript, Ne
 
 ## Execution
 
+### Traveller broker sign-in in eTI (ADR-054) — 6 December 2026
+
+**Proposed, local implementation (6 December 2026); owner acceptance PENDING.** Migration 043, five new flags seeded off, release manifest v4. Nothing is switched on. Tested against a mocked OIDC issuer only; the ADR-053 local traveller broker, real providers and staging are **NOT_RUN**.
+
+| Piece         | What it does                                                                                                                                                                                                                                                                                   |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Configuration | `TRAVELLER_OIDC_ISSUER`, `_CLIENT_ID`, `_CLIENT_SECRET` (`server/config.ts`): all three or none, never the staff `OIDC_ISSUER`; production needs HTTPS and uses `APP_ORIGIN/api/v1/auth/traveller/callback`. Unset: routes 404, no buttons.                                                    |
+| Login         | `GET /api/v1/auth/traveller/login?provider=` (`server/traveller.ts`): allow-list `google`, `microsoft`, `facebook`, `line`, `wechat` (400 otherwise), 404 while `traveller.signin.<provider>` is off by global default; state, nonce, S256 PKCE; provider hint `etravel_source=<provider>`.    |
+| Callback      | `GET /api/v1/auth/traveller/callback`: state cookie, single-use transaction in `traveller_oidc_transactions`, verified ID token (issuer, audience, nonce, signature). Known (issuer, subject): session and redirect to the app. Unknown: pending record and redirect to `/#traveller-consent`. |
+| Consent       | `GET` / `POST /api/v1/auth/traveller/consent`: provider and display name only; accept runs `traveller_register` (user, personal organisation, `customer` membership, identity, audit); decline deletes the record. Expired or used: 410 `CONSENT_EXPIRED`.                                     |
+| Data          | `user_identities` (UNIQUE issuer+subject, own rows only), `traveller_signin_pending` (≤10 min, HMAC token, sealed subject and name), `traveller_signin_events` (append-only audit). One-time-code accounts get an `otp` identity row.                                                          |
+| Release       | Ring 2 gains the five flags and 11 flag-scoped gates: three shared, the rest per provider, so an open provider gate blocks only that provider and never `traveller.app` or `traveller.signin`.                                                                                                 |
+
+**Rules kept.** Identity is (issuer, subject); e-mail is requested by the broker contract but never read, stored or matched. The staff broker path is unchanged and still yields `NO_MEMBERSHIP`; `traveller_issuer_allowed` refuses any issuer that has users without an identity row, so a staff issuer cannot self-provision even if misconfigured. Tokens are used once and not stored. Provider flags are read by global default before sign-in, like `traveller.signin`: a release CLI tenant rule alone does not show a button.
+
+**Checks (local, PostgreSQL 16; CI uses 17).** `npm test` (API and database, including `tests/traveller-broker.test.ts`), `npm run typecheck`, `npm run format:check`, `npm run test:browser -- tests/browser/social-signin.spec.ts tests/browser/signin.spec.ts tests/browser/lao.spec.ts`. The release manifest test now checks that flags ship dark from the schema and migration SQL instead of the live rows, which sign-in test files switch on in parallel.
+
+**Open.** Broker side of `etravel_source` and whether the broker returns the source actually used (eTI records the requested provider); consent and privacy copy approval and Lao review; linking a second method and recovery for social-only travellers (next step).
+
 ### Staging (ADR-049) — 5 December 2026
 
 ADR-049, no migration, no flag change. A staging environment in DigitalOcean Singapore, described entirely as code, that Vily creates in Vily's own account. **Synthetic sample data only**: no real travellers, identity documents, payments or policies, ever. Production hosting stays the Lao RFP (ADR-002); the hosting review (6 November 2026) found DigitalOcean does not meet the production boundary. Nothing here has been applied: no account, resource, DNS record or secret exists yet.

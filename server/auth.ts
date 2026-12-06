@@ -10,7 +10,8 @@ import type { Context } from '../shared/contracts.js';
 export const fail = (status: number, code: string, message: string): never => {
   throw new HttpException({ code, message }, status);
 };
-const same = (a: string, b: string) => {
+/** Constant-time string comparison (state cookies, CSRF tokens). */
+export const same = (a: string, b: string) => {
   const left = Buffer.from(a),
     right = Buffer.from(b);
   return left.length === right.length && timingSafeEqual(left, right);

@@ -96,6 +96,13 @@ const TravellerTrips = lazy(() => traveller().then((m) => ({ default: m.Travelle
 const TravellerNotice = lazy(() => traveller().then((m) => ({ default: m.TravellerNotice })));
 // One-time-code sign-in (ADR-025) loads only when the server offers it.
 const OtpSignIn = lazy(() => import('./OtpSignIn').then((m) => ({ default: m.OtpSignIn })));
+// Traveller broker sign-in (ADR-054): provider buttons and the consent screen, own chunk.
+const SocialProviders = lazy(() =>
+  import('./SocialSignIn').then((m) => ({ default: m.SocialProviders })),
+);
+const TravellerConsent = lazy(() =>
+  import('./SocialSignIn').then((m) => ({ default: m.TravellerConsent })),
+);
 // My people (ADR-026): saved insured candidates and claim links, inside the traveller app.
 const people = () => import('./traveller/People');
 const PeopleScreen = lazy(() => people().then((m) => ({ default: m.PeopleScreen })));
@@ -179,6 +186,7 @@ export function App() {
     [me, setMe] = useState<Me | null>(null),
     [actors, setActors] = useState<Actor[]>([]),
     [otpOffered, setOtpOffered] = useState(false),
+    [socialProviders, setSocialProviders] = useState<string[]>([]),
     [loading, setLoading] = useState(true),
     [error, setError] = useState<ApiError | null>(null),
     [busy, setBusy] = useState(false),
@@ -334,9 +342,19 @@ export function App() {
   useEffect(() => {
     if (!needsMethods) return;
     const abort = new AbortController();
-    // `traveller.signin` global default (ADR-025): read before any session exists.
-    api<{ otp: boolean }>('/auth/methods', null, 'GET', undefined, abort.signal)
-      .then((methods) => setOtpOffered(methods.otp === true))
+    // `traveller.signin` (ADR-025) and `traveller.signin.<provider>` (ADR-054) global
+    // defaults: read before any session exists.
+    api<{ otp: boolean; providers?: string[] }>(
+      '/auth/methods',
+      null,
+      'GET',
+      undefined,
+      abort.signal,
+    )
+      .then((methods) => {
+        setOtpOffered(methods.otp === true);
+        setSocialProviders(Array.isArray(methods.providers) ? methods.providers : []);
+      })
       .catch(() => {});
     return () => abort.abort();
   }, [needsMethods]);
@@ -657,15 +675,7 @@ export function App() {
             <span className="small-icon">
               <Compass />
             </span>
-            <h2>{t('Welcome to eTravel')}</h2>
-            <p>{t('Sign in to your travel workspace.')}</p>
-            <ErrorBox error={error} clear={() => setError(null)} />
-            {error?.status === 403 && (
-              <button className="button secondary" onClick={() => void logout()}>
-                {t('Sign out')}
-              </button>
-            )}
-            {otpOffered && (
+            {route === 'traveller-consent' ? (
               <Suspense
                 fallback={
                   <p role="status" className="otp-loading">
@@ -673,52 +683,91 @@ export function App() {
                   </p>
                 }
               >
-                <OtpSignIn onSignedIn={enterSession} />
+                <TravellerConsent
+                  onSignedIn={enterSession}
+                  onLeave={() => {
+                    location.hash = '';
+                  }}
+                />
               </Suspense>
-            )}
-            {otpOffered && actors.length > 0 && (
-              <p className="sign-in-divider">
-                <span>{t('Or use a demonstration account')}</span>
-              </p>
-            )}
-            {actors.length ? (
+            ) : (
               <>
-                <div className="notice">
-                  <strong>{t('Local demonstration')}</strong>
-                  <span>
-                    {t(
-                      'Use synthetic data only. No payments, official approvals, or insurance coverage are created.',
-                    )}
-                  </span>
-                </div>
-                <label className="field">
-                  <span>{t('Choose a demonstration account')}</span>
-                  <select
-                    aria-label={t('Demonstration account')}
-                    defaultValue=""
-                    onChange={(e) => void login(e.target.value)}
-                    disabled={busy}
+                <h2>{t('Welcome to eTravel')}</h2>
+                <p>{t('Sign in to your travel workspace.')}</p>
+                <ErrorBox error={error} clear={() => setError(null)} />
+                {error?.status === 403 && (
+                  <button className="button secondary" onClick={() => void logout()}>
+                    {t('Sign out')}
+                  </button>
+                )}
+                {otpOffered && (
+                  <Suspense
+                    fallback={
+                      <p role="status" className="otp-loading">
+                        {t('Loading…')}
+                      </p>
+                    }
                   >
-                    <option value="" disabled>
-                      {t('Select a workspace')}
-                    </option>
-                    {actors.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                    <OtpSignIn onSignedIn={enterSession} />
+                  </Suspense>
+                )}
+                {socialProviders.length > 0 && (
+                  <>
+                    {otpOffered && (
+                      <p className="sign-in-divider">
+                        <span>{t('Or continue with')}</span>
+                      </p>
+                    )}
+                    <Suspense fallback={null}>
+                      <SocialProviders providers={socialProviders} />
+                    </Suspense>
+                  </>
+                )}
+                {(otpOffered || socialProviders.length > 0) && actors.length > 0 && (
+                  <p className="sign-in-divider">
+                    <span>{t('Or use a demonstration account')}</span>
+                  </p>
+                )}
+                {actors.length ? (
+                  <>
+                    <div className="notice">
+                      <strong>{t('Local demonstration')}</strong>
+                      <span>
+                        {t(
+                          'Use synthetic data only. No payments, official approvals, or insurance coverage are created.',
+                        )}
+                      </span>
+                    </div>
+                    <label className="field">
+                      <span>{t('Choose a demonstration account')}</span>
+                      <select
+                        aria-label={t('Demonstration account')}
+                        defaultValue=""
+                        onChange={(e) => void login(e.target.value)}
+                        disabled={busy}
+                      >
+                        <option value="" disabled>
+                          {t('Select a workspace')}
+                        </option>
+                        {actors.map((a) => (
+                          <option key={a.id} value={a.id}>
+                            {a.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </>
+                ) : otpOffered || socialProviders.length > 0 ? null : (
+                  <a className="button primary full" href="/api/v1/auth/login">
+                    {t('Continue with secure sign-in')} <ArrowUpRight size={18} />
+                  </a>
+                )}
+                <p className="fineprint">
+                  <LockKeyhole size={14} />{' '}
+                  {t('Your account permissions control access to each workspace.')}
+                </p>
               </>
-            ) : otpOffered ? null : (
-              <a className="button primary full" href="/api/v1/auth/login">
-                {t('Continue with secure sign-in')} <ArrowUpRight size={18} />
-              </a>
             )}
-            <p className="fineprint">
-              <LockKeyhole size={14} />{' '}
-              {t('Your account permissions control access to each workspace.')}
-            </p>
           </section>
         </main>
         <footer className="welcome-footer">

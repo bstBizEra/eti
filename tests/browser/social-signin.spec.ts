@@ -1,0 +1,139 @@
+import { test, expect, type Page } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+
+// ADR-054. The browser server runs without a traveller broker (TRAVELLER_OIDC_* unset), so the
+// real /auth/methods lists no provider. Provider lists and the pending consent record are
+// stubbed with page.route to check the screens; the API side (broker, flags, consent records)
+// is covered by tests/traveller-broker.test.ts against a mocked issuer. Synthetic names only.
+async function axe(page: Page) {
+  const result = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  return result.violations.map((v) => ({ id: v.id, targets: v.nodes.map((n) => n.target) }));
+}
+const fitsWidth = (page: Page) =>
+  page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+const providersNav = (page: Page) =>
+  page.getByRole('navigation', { name: 'Sign in with a social account' });
+
+async function stubProviders(page: Page, providers: string[]) {
+  await page.route('**/api/v1/auth/methods', async (route) => {
+    const real = await route.fetch();
+    await route.fulfill({ response: real, json: { ...(await real.json()), providers } });
+  });
+}
+
+test('no provider buttons without a broker or with every provider flag off', async ({ page }) => {
+  const methods = page.waitForResponse('**/api/v1/auth/methods');
+  await page.goto('/');
+  expect((await (await methods).json()).providers).toEqual([]);
+  await expect(page.getByRole('heading', { name: 'Welcome to eTravel' })).toBeVisible();
+  await expect(providersNav(page)).toHaveCount(0);
+  await expect(page.getByRole('link', { name: /^Continue with / })).toHaveCount(0);
+});
+
+test('one button per enabled provider, each a link to the traveller login', async ({
+  page,
+}, info) => {
+  await stubProviders(page, ['google', 'line', 'unknown']);
+  await page.goto('/');
+  const nav = providersNav(page);
+  await expect(nav).toBeVisible();
+  const links = nav.getByRole('link');
+  await expect(links).toHaveCount(2);
+  await expect(nav.getByRole('link', { name: 'Continue with Google' })).toHaveAttribute(
+    'href',
+    '/api/v1/auth/traveller/login?provider=google',
+  );
+  await expect(nav.getByRole('link', { name: 'Continue with LINE' })).toHaveAttribute(
+    'href',
+    '/api/v1/auth/traveller/login?provider=line',
+  );
+  await expect(nav.getByRole('link', { name: 'Continue with Facebook' })).toHaveCount(0);
+  // Buttons are reachable by keyboard.
+  await nav.getByRole('link', { name: 'Continue with Google' }).focus();
+  await page.keyboard.press('Tab');
+  await expect(nav.getByRole('link', { name: 'Continue with LINE' })).toBeFocused();
+  expect(await axe(page)).toEqual([]);
+  expect(await fitsWidth(page)).toBe(true);
+  await page.screenshot({ path: info.outputPath('social-buttons.png'), fullPage: true });
+});
+
+test('consent screen: decline stores nothing, accept signs in', async ({ page }, info) => {
+  const pending = { provider: 'line', name: 'Synthetic Line Traveller', expiresAt: '' };
+  const decisions: string[] = [];
+  await page.route('**/api/v1/auth/traveller/consent', async (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: pending });
+    const { decision } = route.request().postDataJSON() as { decision: string };
+    decisions.push(decision);
+    if (decision === 'decline') return route.fulfill({ status: 201, json: { status: 'DECLINED' } });
+    // Accept: stand in for the account the server would create with a synthetic dev session.
+    const signIn = await page.request.post('/api/v1/auth/dev', {
+      headers: { Origin: new URL(page.url()).origin },
+      data: { userId: '00000000-0000-4000-8000-000000000006' },
+    });
+    expect(signIn.ok()).toBe(true);
+    return route.fulfill({ status: 201, json: { status: 'SIGNED_IN', created: true } });
+  });
+  await page.goto('/#traveller-consent');
+  const consent = page.getByRole('region', { name: 'Create your eTravel account' });
+  await expect(consent).toBeVisible();
+  await expect(consent).toContainText('You signed in with LINE as Synthetic Line Traveller.');
+  await expect(consent).toContainText('If you decline, nothing is saved.');
+  await expect(consent.getByRole('alert')).toHaveCount(0);
+  // The usual sign-in options are not shown beside the consent question.
+  await expect(page.getByRole('heading', { name: 'Welcome to eTravel' })).toHaveCount(0);
+  expect(await axe(page)).toEqual([]);
+  expect(await fitsWidth(page)).toBe(true);
+  await page.screenshot({ path: info.outputPath('social-consent.png'), fullPage: true });
+
+  await consent.getByRole('button', { name: 'Decline' }).click();
+  await expect(consent.getByText('You declined. Nothing was saved.')).toBeVisible();
+  await consent.getByRole('button', { name: 'Back to sign-in' }).click();
+  await expect(page.getByRole('heading', { name: 'Welcome to eTravel' })).toBeVisible();
+
+  await page.goto('/#traveller-consent');
+  await page
+    .getByRole('region', { name: 'Create your eTravel account' })
+    .getByRole('button', { name: 'Create account and continue' })
+    .click();
+  await expect(page.getByRole('region', { name: 'Create your eTravel account' })).toHaveCount(0);
+  await expect(page).toHaveURL(/#overview$/);
+  expect(decisions).toEqual(['decline', 'accept']);
+});
+
+test('consent screen: an expired record offers a fresh start', async ({ page }) => {
+  await page.route('**/api/v1/auth/traveller/consent', (route) =>
+    route.fulfill({
+      status: 410,
+      json: {
+        error: {
+          code: 'CONSENT_EXPIRED',
+          message: 'This sign-in has expired or was already used. Start again.',
+        },
+      },
+    }),
+  );
+  await page.goto('/#traveller-consent');
+  const consent = page.getByRole('region', { name: 'Create your eTravel account' });
+  await expect(
+    consent.getByText('This sign-in has expired or was already used. Start again.'),
+  ).toBeVisible();
+  await expect(consent.getByRole('button', { name: 'Create account and continue' })).toHaveCount(0);
+});
+
+test('consent screen and provider buttons in Lao (draft wording)', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('etravel.lang', 'lo'));
+  await stubProviders(page, ['wechat']);
+  await page.route('**/api/v1/auth/traveller/consent', (route) =>
+    route.fulfill({ json: { provider: 'wechat', name: 'Synthetic Traveller', expiresAt: '' } }),
+  );
+  await page.goto('/');
+  await expect(page.getByRole('link', { name: 'ສືບຕໍ່ດ້ວຍ WeChat' })).toBeVisible();
+  await page.goto('/#traveller-consent');
+  const consent = page.getByRole('region', { name: 'ສ້າງບັນຊີ eTravel ຂອງທ່ານ' });
+  await expect(consent).toBeVisible();
+  await expect(consent.getByRole('button', { name: 'ສ້າງບັນຊີ ແລະ ສືບຕໍ່' })).toBeVisible();
+  await expect(consent.getByRole('button', { name: 'ປະຕິເສດ' })).toBeVisible();
+  expect(await fitsWidth(page)).toBe(true);
+});
