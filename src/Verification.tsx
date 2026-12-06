@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ShieldCheck } from 'lucide-react';
-import { api, ApiError, type Me } from './lib';
+import { api, ApiError, type Me, dateTime } from './lib';
 import { Badge, PageHeading } from './components';
 
 import { t } from './i18n';
@@ -65,7 +65,7 @@ export function Verification({ token, me }: { token: string; me: Me }) {
                 <Badge value={result[key].status} />
                 <p>{result[key].source}</p>
                 <p className="muted">
-                  {t('Checked')} {new Date(result[key].lastCheckedAt).toLocaleString()}
+                  {t('Checked')} {dateTime(result[key].lastCheckedAt)}
                 </p>
               </section>
             ))}

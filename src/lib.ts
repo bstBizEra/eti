@@ -126,6 +126,19 @@ export const date = (value: string) =>
     month: 'short',
     year: 'numeric',
   });
+/**
+ * One date-and-time format for every portal (UX test finding 12): "6 Dec 2026, 11:31" on
+ * the Asia/Vientiane clock, whatever the browser's locale or zone. Dates alone use `date`.
+ */
+export const dateTime = (iso: string | Date) =>
+  new Date(iso).toLocaleString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'Asia/Vientiane',
+  });
 export const emptyTraveller = (): Traveller => ({
   name: '',
   nationality: 'LA',

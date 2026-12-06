@@ -65,7 +65,7 @@ function takeLinkResult(): LinkResult | null {
   return match[1] as LinkResult;
 }
 const date = (value: string) =>
-  new Date(value).toLocaleDateString(undefined, {
+  new Date(value).toLocaleDateString('en-GB', {
     year: 'numeric',
     month: 'short',
     day: 'numeric',
