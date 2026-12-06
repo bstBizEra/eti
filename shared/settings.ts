@@ -5,6 +5,11 @@
 // of their bundle.
 import { z } from 'zod';
 import { diffRuleBodies, type RuleChange } from './rules.js';
+import { products as defaultProducts, type Product } from './products.js';
+import {
+  emergencyNumbers as defaultEmergencyNumbers,
+  type EmergencyNumber,
+} from './emergencyNumbers.js';
 
 /** Feature flag for the Settings screen and every admin settings endpoint (default off). */
 export const settingsFlag = 'admin.settings';
@@ -15,12 +20,18 @@ export const settingSections = [
   'signin_providers',
   'insurer_partners',
   'products',
+  'emergency_numbers',
+  'gov_dashboard_policy',
 ] as const;
 export type SettingSection = (typeof settingSections)[number];
 /** Sections the API serves today; the rest arrive in later steps and answer 404 until then. */
 export const liveSettingSections = [
   'contacts',
   'signin_providers',
+  'insurer_partners',
+  'products',
+  'emergency_numbers',
+  'gov_dashboard_policy',
 ] as const satisfies readonly SettingSection[];
 export type LiveSettingSection = (typeof liveSettingSections)[number];
 export const isLiveSection = (s: string): s is LiveSettingSection =>
@@ -36,7 +47,12 @@ export const needsSecondApprover = (s: SettingSection) =>
   !(selfPublishSections as readonly string[]).includes(s);
 
 /** Sections served signed-out by GET /api/v1/settings/<section>. Mirrors settings_public. */
-export const publicSettingSections = ['contacts'] as const satisfies readonly SettingSection[];
+export const publicSettingSections = [
+  'contacts',
+  'insurer_partners',
+  'products',
+  'emergency_numbers',
+] as const satisfies readonly SettingSection[];
 
 export const settingStatuses = ['draft', 'submitted', 'approved', 'rejected', 'retired'] as const;
 export type SettingStatus = (typeof settingStatuses)[number];
@@ -102,6 +118,13 @@ export const contactsSchema = z
     officeAddress: bilingual(300),
     /** Where complaints go when a traveller is unhappy with a decision. */
     complaintsEmail: email,
+    /**
+     * Who answers for personal data at eTravel: a role (for example "Data protection
+     * officer"), never a private person's details. Added in step 3 (ADR-062); older
+     * versions without these keys read as not set.
+     */
+    dataProtectionOwner: optionalText(120).optional().default(null),
+    dataProtectionEmail: email.optional().default(null),
   })
   .strict();
 export type Contacts = z.infer<typeof contactsSchema>;
@@ -115,6 +138,8 @@ export const emptyContacts: Contacts = {
   website: null,
   officeAddress: { en: null, lo: null },
   complaintsEmail: null,
+  dataProtectionOwner: null,
+  dataProtectionEmail: null,
 };
 
 /**
@@ -181,12 +206,408 @@ export const emptySigninProviders: SigninProviders = {
 };
 
 /**
+ * Insurer partners (ADR-062, migration 051). Replaces the placeholder insurers A-E: each entry
+ * is a brand quotes carry (`id`), the insurer organisation that answers its tasks, claims,
+ * refunds and settlements (`tenantId`), its public contacts and logo, the partner agreement
+ * and refund/claim terms summaries. Only `active` partners can be quoted or paid; a
+ * `suspended` partner still answers its existing policies. Four-eyes like every sensitive
+ * section. Contact person details stay in the console; the public directory omits them.
+ */
+export const insurerStatuses = ['onboarding', 'active', 'suspended'] as const;
+export type InsurerStatus = (typeof insurerStatuses)[number];
+export const agreementStatuses = ['none', 'negotiating', 'signed', 'expired'] as const;
+export type AgreementStatus = (typeof agreementStatuses)[number];
+export const insurerLimit = 12;
+/** sha256 of an uploaded logo (GET /api/v1/settings/assets/<sha>). */
+export const assetShaSchema = z.string().regex(/^[0-9a-f]{64}$/, 'Upload the logo again.');
+export const logoMaxBytes = 150 * 1024;
+export const logoMimes = ['image/png', 'image/jpeg', 'image/webp'] as const;
+const isoDate = z
+  .string()
+  .trim()
+  .transform((v) => (v === '' ? null : v))
+  .nullable()
+  .refine(
+    (v) => v === null || (/^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v))),
+    'Use a date like 2026-12-31.',
+  );
+export const insurerPartnerSchema = z
+  .object({
+    /** Brand id stored on quotes: lowercase letters, digits and dashes. Never reused. */
+    id: z
+      .string()
+      .trim()
+      .regex(/^[a-z][a-z0-9-]{1,39}$/, 'Use 2 to 40 lowercase letters, digits or dashes.'),
+    name: z
+      .object({
+        en: z.string().trim().min(2, 'Enter the insurer name.').max(120),
+        lo: optionalText(120),
+      })
+      .strict(),
+    /** One to three letters shown where there is no logo. */
+    mark: z
+      .string()
+      .trim()
+      .regex(/^[A-Za-z0-9]{1,3}$/, 'Use one to three letters or digits.'),
+    status: z.enum(insurerStatuses),
+    /** The insurer organisation (portal) that answers this brand; required to be active. */
+    tenantId: z.string().uuid().nullable(),
+    logo: assetShaSchema.nullable(),
+    hotline: phone,
+    claimsEmail: email,
+    website,
+    address: bilingual(300),
+    /** Partner account contact: console only, never in the public directory. */
+    contactPerson: z.object({ name: optionalText(120), email, phone }).strict(),
+    /** Data protection contact at the insurer (public: a role mailbox, not a person). */
+    dataProtectionEmail: email,
+    agreement: z
+      .object({
+        status: z.enum(agreementStatuses),
+        reference: optionalText(80),
+        signedOn: isoDate,
+      })
+      .strict(),
+    /** Short summaries; the full wording lives at termsUrl. */
+    refundTerms: bilingual(500),
+    claimTerms: bilingual(500),
+    termsUrl: website,
+    /** True for the placeholder defaults: never real cover. */
+    synthetic: z.boolean(),
+  })
+  .strict()
+  .superRefine((p, ctx) => {
+    if (p.status === 'active' && !p.tenantId)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['tenantId'],
+        message: 'An active insurer needs a portal. Create or choose one first.',
+      });
+  });
+export type InsurerPartner = z.infer<typeof insurerPartnerSchema>;
+export const insurerPartnersSchema = z
+  .object({ insurers: z.array(insurerPartnerSchema).max(insurerLimit) })
+  .strict()
+  .superRefine((b, ctx) => {
+    const seen = new Set<string>();
+    b.insurers.forEach((p, i) => {
+      if (seen.has(p.id))
+        ctx.addIssue({
+          code: 'custom',
+          path: ['insurers', i, 'id'],
+          message: 'Each insurer needs its own id.',
+        });
+      seen.add(p.id);
+    });
+    // One portal answers one brand: the insurer workspace finds its brand by its tenant.
+    const portals = new Set<string>();
+    b.insurers.forEach((p, i) => {
+      if (!p.tenantId) return;
+      if (portals.has(p.tenantId))
+        ctx.addIssue({
+          code: 'custom',
+          path: ['insurers', i, 'tenantId'],
+          message: 'Another insurer already uses this portal.',
+        });
+      portals.add(p.tenantId);
+    });
+    // The database keeps a version body under 60,000 bytes (migration 049).
+    if (new TextEncoder().encode(JSON.stringify(b)).length > 58000)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['insurers'],
+        message: 'Too much text. Shorten the terms summaries and link the full wording.',
+      });
+  });
+export type InsurerPartners = z.infer<typeof insurerPartnersSchema>;
+
+/** A new partner as the editor adds it: onboarding, no portal yet. */
+export const newInsurerPartner = (id: string, name: string, mark: string): InsurerPartner => ({
+  id,
+  name: { en: name, lo: null },
+  mark,
+  status: 'onboarding',
+  tenantId: null,
+  logo: null,
+  hotline: null,
+  claimsEmail: null,
+  website: null,
+  address: { en: null, lo: null },
+  contactPerson: { name: null, email: null, phone: null },
+  dataProtectionEmail: null,
+  agreement: { status: 'none', reference: null, signedOn: null },
+  refundTerms: { en: null, lo: null },
+  claimTerms: { en: null, lo: null },
+  termsUrl: null,
+  synthetic: false,
+});
+/** Seeded demonstration insurer tenants (scripts/database.ts): Insurer A is ...0201. */
+export const demoInsurerTenantId = (index: number) =>
+  `00000000-0000-4000-8000-${String(index + 201).padStart(12, '0')}`;
+/**
+ * Served until an insurer partners version is approved: the five placeholder insurers A-E
+ * of ADR-013, routed to the seeded demonstration insurer tenants. Synthetic, not cover.
+ */
+export const defaultInsurerPartners: InsurerPartners = {
+  insurers: ['A', 'B', 'C', 'D', 'E'].map((letter, index) => ({
+    ...newInsurerPartner(`demo-${letter.toLowerCase()}`, `Placeholder insurer ${letter}`, letter),
+    status: 'active' as const,
+    tenantId: demoInsurerTenantId(index),
+    synthetic: true,
+  })),
+};
+
+/**
+ * Public directory entry (GET /api/v1/insurers): what travellers, agencies, hospitals and the
+ * ePolicy show. No contact person, agreement reference or portal id.
+ */
+export type PublicInsurer = Pick<
+  InsurerPartner,
+  | 'id'
+  | 'name'
+  | 'mark'
+  | 'status'
+  | 'logo'
+  | 'hotline'
+  | 'claimsEmail'
+  | 'website'
+  | 'address'
+  | 'dataProtectionEmail'
+  | 'refundTerms'
+  | 'claimTerms'
+  | 'termsUrl'
+  | 'synthetic'
+>;
+export type PublicInsurers = { insurers: PublicInsurer[]; version: number | null };
+export const publicInsurer = (p: InsurerPartner): PublicInsurer => ({
+  id: p.id,
+  name: p.name,
+  mark: p.mark,
+  status: p.status,
+  logo: p.logo,
+  hotline: p.hotline,
+  claimsEmail: p.claimsEmail,
+  website: p.website,
+  address: p.address,
+  dataProtectionEmail: p.dataProtectionEmail,
+  refundTerms: p.refundTerms,
+  claimTerms: p.claimTerms,
+  termsUrl: p.termsUrl,
+  synthetic: p.synthetic,
+});
+/** Insurer organisations (portals) an admin can route a brand to. */
+export type InsurerPortal = { id: string; name: string; members: number };
+export type InsurerPortalList = { items: InsurerPortal[] };
+export type SettingAsset = { sha256: string; mime: string; bytes: number };
+
+/**
+ * Products, rates and commission (ADR-063, migration 052). Replaces the proposed workbook
+ * packages and rate bands in shared/products.ts and the demonstration agency commission rate.
+ * The server prices every quote from the approved version; a quote keeps the price, name and
+ * terms version it was made with. Only `active` products can be quoted; a product already on
+ * quotes cannot be removed (withdraw it instead). Four-eyes.
+ */
+export const productStatuses = ['active', 'withdrawn'] as const;
+export const productLimit = 8;
+const bandSchema = z
+  .object({
+    minDays: z.number().int().min(1).max(366),
+    maxDays: z.number().int().min(1).max(366),
+    /** Per traveller, in minor units (LAK has none: kip). */
+    amountMinor: z.number().int().min(1).max(100_000_000_000),
+  })
+  .strict()
+  .refine((b) => b.minDays <= b.maxDays, { message: 'The last day comes before the first.' });
+const bilingualRequired = (max: number) =>
+  z
+    .object({
+      en: z.string().trim().min(1, 'Enter the English text.').max(max),
+      lo: optionalText(max),
+    })
+    .strict();
+export const productSettingSchema = z
+  .object({
+    id: z
+      .string()
+      .trim()
+      .regex(/^[a-z][a-z0-9-]{1,39}$/, 'Use 2 to 40 lowercase letters, digits or dashes.'),
+    name: bilingualRequired(60),
+    description: bilingualRequired(300),
+    currency: z.literal('LAK'),
+    bands: z.array(bandSchema).min(1, 'Add at least one price band.').max(12),
+    features: z.array(bilingualRequired(300)).max(15),
+    exclusions: bilingualRequired(1000),
+    /** Names the approved wording; printed on quotes and the ePolicy. */
+    termsVersion: z
+      .string()
+      .trim()
+      .regex(/^[A-Za-z0-9._-]{3,60}$/, 'Use 3 to 60 letters, digits, dots, dashes or underscores.'),
+    status: z.enum(productStatuses),
+    synthetic: z.boolean(),
+  })
+  .strict()
+  .superRefine((p, ctx) => {
+    const sorted = [...p.bands].sort((a, b) => a.minDays - b.minDays);
+    for (let i = 1; i < sorted.length; i++)
+      if (sorted[i].minDays <= sorted[i - 1].maxDays)
+        ctx.addIssue({
+          code: 'custom',
+          path: ['bands'],
+          message: 'Price bands overlap. Each trip length needs exactly one price.',
+        });
+  });
+export type ProductSetting = z.infer<typeof productSettingSchema>;
+export const productsSettingSchema = z
+  .object({
+    products: z.array(productSettingSchema).min(1).max(productLimit),
+    /** Agency commission on paid premiums, in basis points (1000 = 10%). */
+    commissionRateBps: z.number().int().min(0).max(3000),
+  })
+  .strict()
+  .superRefine((b, ctx) => {
+    const seen = new Set<string>();
+    b.products.forEach((p, i) => {
+      if (seen.has(p.id))
+        ctx.addIssue({
+          code: 'custom',
+          path: ['products', i, 'id'],
+          message: 'Each product needs its own id.',
+        });
+      seen.add(p.id);
+    });
+    if (!b.products.some((p) => p.status === 'active'))
+      ctx.addIssue({
+        code: 'custom',
+        path: ['products'],
+        message: 'Keep at least one active product.',
+      });
+    if (new TextEncoder().encode(JSON.stringify(b)).length > 58000)
+      ctx.addIssue({ code: 'custom', path: ['products'], message: 'Too much text.' });
+  });
+export type ProductsSetting = z.infer<typeof productsSettingSchema>;
+/** Demonstration agency commission (ADR-044) until a products version is approved. */
+export const defaultCommissionRateBps = 1000;
+export const defaultProductsSetting: ProductsSetting = {
+  products: defaultProducts.map((p) => ({
+    id: p.id,
+    name: { en: p.name, lo: null },
+    description: { en: p.description, lo: null },
+    currency: 'LAK' as const,
+    bands: p.bands.map((b) => ({ ...b })),
+    features: p.features.map((f) => ({ en: f, lo: null })),
+    exclusions: { en: p.exclusions, lo: null },
+    termsVersion: p.termsVersion,
+    status: 'active' as const,
+    synthetic: p.synthetic,
+  })),
+  commissionRateBps: defaultCommissionRateBps,
+};
+/** A settings product in the shape pricing and screens use (shared/products.ts). */
+export const productFromSetting = (p: ProductSetting): Product => ({
+  id: p.id,
+  name: p.name.en,
+  description: p.description.en,
+  currency: p.currency,
+  bands: [...p.bands].sort((a, b) => a.minDays - b.minDays),
+  features: p.features.map((f) => f.en),
+  exclusions: p.exclusions.en,
+  termsVersion: p.termsVersion,
+  synthetic: p.synthetic,
+  lo: {
+    name: p.name.lo,
+    description: p.description.lo,
+    features: p.features.map((f) => f.lo),
+    exclusions: p.exclusions.lo,
+  },
+});
+/** Signed-out catalogue (GET /api/v1/products): active products only, and the commission. */
+export type PublicCatalog = {
+  version: number | null;
+  products: Product[];
+  commissionRateBps: number;
+};
+
+/**
+ * Lao emergency numbers (ADR-063): the traveller app's offline wallet and SOS list. Four fixed
+ * services; each number stays `unconfirmed` until the Ministry of Public Security confirms it,
+ * and a `confirmed` number must name the confirming letter or notice. Four-eyes.
+ */
+export const emergencyIds = ['police', 'fire', 'ambulance', 'tourist_police'] as const;
+const emergencyEntrySchema = z
+  .object({
+    id: z.enum(emergencyIds),
+    number: z
+      .string()
+      .trim()
+      .regex(/^[0-9]{3,6}$/, 'Use 3 to 6 digits, as dialled.'),
+    /** Both languages: the SOS list is shown offline in either. */
+    label: z
+      .object({
+        en: z.string().trim().min(1, 'Enter the English text.').max(60),
+        lo: z.string().trim().min(1, 'Enter the Lao text.').max(60),
+      })
+      .strict(),
+    status: z.enum(['unconfirmed', 'confirmed']),
+    source: z.string().trim().min(3, 'Name the source.').max(200),
+  })
+  .strict()
+  .superRefine((n, ctx) => {
+    if (n.status === 'confirmed' && /pending/i.test(n.source))
+      ctx.addIssue({
+        code: 'custom',
+        path: ['source'],
+        message: 'A confirmed number names the Ministry letter or notice that confirms it.',
+      });
+  });
+export const emergencyNumbersSchema = z
+  .object({ numbers: z.array(emergencyEntrySchema).min(3).max(emergencyIds.length) })
+  .strict()
+  .superRefine((b, ctx) => {
+    // Police, fire and ambulance are always listed; tourist police is optional.
+    for (const id of ['police', 'fire', 'ambulance'] as const)
+      if (!b.numbers.some((n) => n.id === id))
+        ctx.addIssue({ code: 'custom', path: ['numbers'], message: `Add the ${id} number.` });
+    if (new Set(b.numbers.map((n) => n.id)).size !== b.numbers.length)
+      ctx.addIssue({ code: 'custom', path: ['numbers'], message: 'List each service once.' });
+  });
+export type EmergencyNumbersSetting = z.infer<typeof emergencyNumbersSchema>;
+export const defaultEmergencyNumbersSetting: EmergencyNumbersSetting = {
+  numbers: defaultEmergencyNumbers.map((n) => ({
+    id: n.id,
+    number: n.number,
+    label: { en: n.label.en, lo: n.label.lo },
+    status: n.status,
+    source: n.source,
+  })),
+};
+export type PublicEmergencyNumbers = { version: number | null; numbers: EmergencyNumber[] };
+
+/**
+ * Government dashboard disclosure policy (ADR-058, migration 053 table gov_dashboard_policy).
+ * A count from 1 to minCell-1 is shown as "fewer than minCell"; the trend shows the latest
+ * monthsShown months. Four-eyes; approving a version writes the one-row table (migration 057).
+ * Bounds mirror the table CHECKs.
+ */
+export const govDashboardPolicySchema = z
+  .object({
+    minCell: z.number().int().min(3, 'Hide counts under 3 at least.').max(50),
+    monthsShown: z.number().int().min(3).max(24),
+  })
+  .strict();
+export type GovDashboardPolicySetting = z.infer<typeof govDashboardPolicySchema>;
+export const defaultGovDashboardPolicy: GovDashboardPolicySetting = { minCell: 5, monthsShown: 6 };
+
+/**
  * Write-only secrets per section, by name `<provider>.<field>`. The API stores them encrypted
  * and only ever answers whether each is set (migration 050).
  */
 export const settingSecretNames: Record<LiveSettingSection, readonly string[]> = {
   contacts: [],
   signin_providers: signinProviderIds.map((p) => `${p}.client_secret`),
+  insurer_partners: [],
+  products: [],
+  emergency_numbers: [],
+  gov_dashboard_policy: [],
 };
 /** A secret as typed: no whitespace, 8 to 512 characters. */
 export const secretValueSchema = z
@@ -197,15 +618,30 @@ export const secretChangesSchema = z.record(z.string(), secretValueSchema.nullab
 /** Whether a secret is set, never its value. */
 export type SecretStatus = { name: string; setAt: string; setByName: string };
 
-export type SettingBodies = { contacts: Contacts; signin_providers: SigninProviders };
+export type SettingBodies = {
+  contacts: Contacts;
+  signin_providers: SigninProviders;
+  insurer_partners: InsurerPartners;
+  products: ProductsSetting;
+  emergency_numbers: EmergencyNumbersSetting;
+  gov_dashboard_policy: GovDashboardPolicySetting;
+};
 export type SettingBody = SettingBodies[LiveSettingSection];
 export const settingBodySchemas = {
   contacts: contactsSchema,
   signin_providers: signinProvidersSchema,
+  insurer_partners: insurerPartnersSchema,
+  products: productsSettingSchema,
+  emergency_numbers: emergencyNumbersSchema,
+  gov_dashboard_policy: govDashboardPolicySchema,
 } as const;
 export const settingDefaults: SettingBodies = {
   contacts: emptyContacts,
   signin_providers: emptySigninProviders,
+  insurer_partners: defaultInsurerPartners,
+  products: defaultProductsSetting,
+  emergency_numbers: defaultEmergencyNumbersSetting,
+  gov_dashboard_policy: defaultGovDashboardPolicy,
 };
 
 /** Validates a body for its section; throws a ZodError (400 VALIDATION_ERROR at the API). */

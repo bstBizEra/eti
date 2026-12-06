@@ -375,7 +375,7 @@ export async function decideAdmin(db: PoolClient, ctx: Context, id: string, inpu
  * The configured sign-in broker (ADR-050/051). Read from server configuration on each call,
  * never from a client; null while OIDC is not configured, so nobody is pending.
  */
-const brokerIssuer = () => process.env.OIDC_ISSUER || null;
+export const brokerIssuer = () => process.env.OIDC_ISSUER || null;
 const iso = (value: Date | null) => (value ? new Date(value).toISOString() : null);
 
 /**

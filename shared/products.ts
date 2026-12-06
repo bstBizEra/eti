@@ -1,5 +1,30 @@
 // Proposed 11 June 2026 workbook rates. Demonstration only; insurer terms and eligibility are unverified.
-export const products = [
+// Since ADR-063 these are the DEFAULTS: the approved `products` Admin Settings version replaces
+// them (server/catalog.ts on the server, src/catalog.ts on screens). Functions below take the
+// catalogue to price from and fall back to these defaults.
+
+export type PriceBand = { minDays: number; maxDays: number; amountMinor: number };
+export type Product = {
+  id: string;
+  name: string;
+  description: string;
+  currency: string;
+  bands: PriceBand[];
+  features: string[];
+  exclusions: string;
+  termsVersion: string;
+  synthetic: boolean;
+  /** Lao wording from Admin Settings; absent for the defaults, which screens translate. */
+  lo?: {
+    name: string | null;
+    description: string | null;
+    features: (string | null)[];
+    exclusions: string | null;
+  };
+};
+export type Catalog = readonly Product[];
+
+export const products: Product[] = [
   {
     id: 'gold-demo',
     name: 'Gold',
@@ -79,17 +104,22 @@ export function travelDays(startDate: string, endDate: string): number | null {
   return Math.round((end - start) / 86400000) + 1;
 }
 
-export function bandFor(productId: string, startDate: string, endDate: string) {
+export function bandFor(
+  productId: string,
+  startDate: string,
+  endDate: string,
+  catalog: Catalog = products,
+) {
   const days = travelDays(startDate, endDate);
   return days === null
     ? undefined
-    : products
+    : catalog
         .find((p) => p.id === productId)
         ?.bands.find((b) => b.minDays <= days && days <= b.maxDays);
 }
 
-export function eligibleProducts(startDate: string, endDate: string) {
-  return products.filter((p) => bandFor(p.id, startDate, endDate));
+export function eligibleProducts(startDate: string, endDate: string, catalog: Catalog = products) {
+  return catalog.filter((p) => bandFor(p.id, startDate, endDate, catalog));
 }
 
 export function priceFor(
@@ -97,8 +127,9 @@ export function priceFor(
   startDate: string,
   endDate: string,
   travellers: number,
+  catalog: Catalog = products,
 ) {
-  const band = bandFor(productId, startDate, endDate);
+  const band = bandFor(productId, startDate, endDate, catalog);
   return band && Number.isInteger(travellers) && travellers > 0
     ? band.amountMinor * travellers
     : null;
@@ -110,16 +141,16 @@ export function priceFor(
  * reason names the trip-length band and what Platinum would change. Not advice and not an
  * eligibility decision: insurer terms remain unverified.
  */
-export function suggestedProduct(startDate: string, endDate: string) {
+export function suggestedProduct(startDate: string, endDate: string, catalog: Catalog = products) {
   const days = travelDays(startDate, endDate);
-  const band = bandFor('gold-demo', startDate, endDate);
-  if (days === null || !band) return null;
-  const platinum = products.find((p) => p.id === 'platinum-demo')!;
+  const band = bandFor('gold-demo', startDate, endDate, catalog);
+  const platinum = catalog.find((p) => p.id === 'platinum-demo');
+  if (days === null || !band || !platinum) return null;
   return {
     productId: 'gold-demo',
     days,
     band,
-    platinumAvailable: !!bandFor(platinum.id, startDate, endDate),
+    platinumAvailable: !!bandFor(platinum.id, startDate, endDate, catalog),
     platinumMinDays: Math.min(...platinum.bands.map((b) => b.minDays)),
   };
 }

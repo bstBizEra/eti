@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { ListChecks, ChevronRight, Check, ArrowLeft, FileCheck2 } from 'lucide-react';
 import { api, date, type ReviewPage, type ActionProps } from './lib';
 import { Field, Badge, PageHeading } from './components';
@@ -146,8 +146,7 @@ export function ReviewWorkspace({
                   {review.payload.destinationPlace.district.en}
                   {review.payload.destinationPlace.village
                     ? ` / ${review.payload.destinationPlace.village.en}`
-                    : ''}{' '}
-                  {t('· reference')} {review.payload.destinationPlace.catalogVersion}
+                    : ''}
                 </p>
               )}
               <p>
@@ -157,14 +156,14 @@ export function ReviewWorkspace({
                 <p>
                   {t('Planned entry Border of Access:')} {review.payload.entryPoint}
                   {review.payload.entryBorder &&
-                    ` · ${review.payload.entryBorder.crossingType}, ${review.payload.entryBorder.province} · reference ${review.payload.entryBorder.catalogVersion}`}
+                    ` · ${review.payload.entryBorder.crossingType}, ${review.payload.entryBorder.province}`}
                 </p>
               )}
               {review.payload.exitPoint && (
                 <p>
                   {t('Planned exit Border of Access:')} {review.payload.exitPoint}
                   {review.payload.exitBorder &&
-                    ` · ${review.payload.exitBorder.crossingType}, ${review.payload.exitBorder.province} · reference ${review.payload.exitBorder.catalogVersion}`}
+                    ` · ${review.payload.exitBorder.crossingType}, ${review.payload.exitBorder.province}`}
                 </p>
               )}
               <p className="licence-status">
@@ -190,8 +189,14 @@ export function ReviewWorkspace({
               {(['companyLicence', 'guideLicence'] as const).map((k) => (
                 <p key={k} className="licence-status">
                   <span>
-                    {t(k === 'companyLicence' ? 'Company' : 'Guide')} {t('· valid until')}{' '}
-                    {review.payload[k]?.expiresOn ?? t('Missing')}
+                    {t(k === 'companyLicence' ? 'Company' : 'Guide')}
+                    {review.payload[k]?.number && (
+                      <>
+                        {' '}
+                        <code translate="no">{review.payload[k]?.number}</code>
+                      </>
+                    )}{' '}
+                    {t('· valid until')} {review.payload[k]?.expiresOn ?? t('Missing')}
                   </span>
                   <Badge value="UNVERIFIED" />
                 </p>
@@ -199,7 +204,14 @@ export function ReviewWorkspace({
               {review.payload.vehicleLicence && (
                 <p className="licence-status">
                   <span>
-                    {t('Vehicle · valid until')} {review.payload.vehicleLicence.expiresOn} ·{' '}
+                    {t('Vehicle')}
+                    {review.payload.vehicleLicence.number && (
+                      <>
+                        {' '}
+                        <code translate="no">{review.payload.vehicleLicence.number}</code>
+                      </>
+                    )}{' '}
+                    {t('· valid until')} {review.payload.vehicleLicence.expiresOn} ·{' '}
                     {review.payload.vehicleLicence.capacity} {t('seats')}
                   </span>
                   <Badge value="UNVERIFIED" />
@@ -208,8 +220,15 @@ export function ReviewWorkspace({
               {review.payload.vehicles?.map((vehicle, index) => (
                 <p className="licence-status" key={index}>
                   <span>
-                    {t('Vehicle')} {index + 1} {t('· valid until')} {vehicle.expiresOn} ·{' '}
-                    {vehicle.capacity} {t('seats · travellers')}{' '}
+                    {t('Vehicle')} {index + 1}
+                    {vehicle.number && (
+                      <>
+                        {' '}
+                        <code translate="no">{vehicle.number}</code>
+                      </>
+                    )}{' '}
+                    {t('· valid until')} {vehicle.expiresOn} · {vehicle.capacity}{' '}
+                    {t('seats · travellers')}{' '}
                     {vehicle.travellerIndexes.map((i) => i + 1).join(', ')}
                   </span>
                   <Badge value="UNVERIFIED" />
@@ -227,15 +246,51 @@ export function ReviewWorkspace({
                     <small>
                       {' '}
                       {t('· Location:')} {d.stayPlace.province.en} / {d.stayPlace.district.en} /{' '}
-                      {d.stayPlace.village.en} {t('· village')} {d.stayPlace.village.id}{' '}
-                      {t('· reference')} {d.stayPlace.catalogVersion}
+                      {d.stayPlace.village.en}
                     </small>
                   )}
                 </div>
               ))}
-              <p className="fineprint">
-                {t('Snapshot:')} <code>{review.snapshotHash}</code>
-              </p>
+              {/* Finding 11: catalogue IDs and the snapshot hash are for audit, not the review. */}
+              <details className="review-ids">
+                <summary>{t('Reference IDs')}</summary>
+                <dl>
+                  {review.payload.destinationPlace && (
+                    <>
+                      <dt>{t('Destination')}</dt>
+                      <dd>{review.payload.destinationPlace.catalogVersion}</dd>
+                    </>
+                  )}
+                  {review.payload.entryBorder && (
+                    <>
+                      <dt>{t('Planned entry Border of Access:')}</dt>
+                      <dd>{review.payload.entryBorder.catalogVersion}</dd>
+                    </>
+                  )}
+                  {review.payload.exitBorder && (
+                    <>
+                      <dt>{t('Planned exit Border of Access:')}</dt>
+                      <dd>{review.payload.exitBorder.catalogVersion}</dd>
+                    </>
+                  )}
+                  {review.payload.itinerary
+                    .filter((d) => d.stayPlace)
+                    .map((d) => (
+                      <Fragment key={d.date}>
+                        <dt>
+                          {date(d.date)} {t('· village')}
+                        </dt>
+                        <dd>
+                          {d.stayPlace!.village.id} · {d.stayPlace!.catalogVersion}
+                        </dd>
+                      </Fragment>
+                    ))}
+                  <dt>{t('Snapshot:')}</dt>
+                  <dd>
+                    <code>{review.snapshotHash}</code>
+                  </dd>
+                </dl>
+              </details>
               {v2 && <CommentList comments={v2.comments} title={t('Field comments')} />}
             </div>
             <aside className="panel decision-panel">
