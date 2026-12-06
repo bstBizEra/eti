@@ -182,6 +182,8 @@ export class Auth {
         nonce,
         code_challenge: await oidc.calculatePKCECodeChallenge(verifier),
         code_challenge_method: 'S256',
+        // The broker opens in the app's language; authentik has no Lao yet, so it falls back to English.
+        ui_locales: req.query.lang === 'lo' ? 'lo en' : 'en',
       }).href,
     );
   }

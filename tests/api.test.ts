@@ -1829,6 +1829,7 @@ test('QA-02 OIDC code and PKCE exchange creates a session without self-provision
     assert.equal(authorization.origin, issuer);
     assert.equal(authorization.searchParams.get('redirect_uri'), redirectUri);
     assert.equal(authorization.searchParams.get('code_challenge_method'), 'S256');
+    assert.equal(authorization.searchParams.get('ui_locales'), 'en');
     nonce = authorization.searchParams.get('nonce') ?? '';
     challenge = authorization.searchParams.get('code_challenge') ?? '';
     assert.ok(nonce && challenge);
@@ -1882,8 +1883,10 @@ test('QA-02 OIDC code and PKCE exchange creates a session without self-provision
     assert.equal(tokenCalls, 2);
     await rejected.get('/api/v1/auth/session').expect(401);
     const forged = request.agent(oidcApp.getHttpServer());
-    const forgedLogin = await forged.get('/api/v1/auth/login').expect(302);
+    const forgedLogin = await forged.get('/api/v1/auth/login?lang=lo').expect(302);
     const forgedAuthorization = new URL(forgedLogin.headers.location);
+    // The app's language reaches the broker; anything but Lao asks for English.
+    assert.equal(forgedAuthorization.searchParams.get('ui_locales'), 'lo en');
     challenge = forgedAuthorization.searchParams.get('code_challenge') ?? '';
     nonce = forgedAuthorization.searchParams.get('nonce') ?? '';
     invalidSignature = true;
@@ -1896,7 +1899,8 @@ test('QA-02 OIDC code and PKCE exchange creates a session without self-provision
     assert.equal(tokenCalls, 3);
     await forged.get('/api/v1/auth/session').expect(401);
     const wrongIssuer = request.agent(oidcApp.getHttpServer());
-    const wrongIssuerLogin = await wrongIssuer.get('/api/v1/auth/login').expect(302);
+    const wrongIssuerLogin = await wrongIssuer.get('/api/v1/auth/login?lang=fr').expect(302);
+    assert.equal(new URL(wrongIssuerLogin.headers.location).searchParams.get('ui_locales'), 'en');
     const wrongIssuerAuthorization = new URL(wrongIssuerLogin.headers.location);
     challenge = wrongIssuerAuthorization.searchParams.get('code_challenge') ?? '';
     nonce = wrongIssuerAuthorization.searchParams.get('nonce') ?? '';

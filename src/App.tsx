@@ -787,7 +787,10 @@ export function App() {
                     </label>
                   </>
                 ) : otpOffered || socialProviders.length > 0 ? null : (
-                  <a className="button primary full" href="/api/v1/auth/login">
+                  <a
+                    className="button primary full"
+                    href={`/api/v1/auth/login?lang=${lao ? 'lo' : 'en'}`}
+                  >
                     {t('Continue with secure sign-in')} <ArrowUpRight size={18} />
                   </a>
                 )}

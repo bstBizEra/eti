@@ -88,6 +88,10 @@ entries:
           --pf-global--BorderRadius--lg: 12px;
           font-family: var(--eti-font);
         }
+        /* Lao marks sit above and below the line (branding/i18n/lo.js sets lang). */
+        [lang='lo'] {
+          line-height: 1.6;
+        }
         html[data-theme='dark']:root {
           --eti-brand: #5cc8a8;
           --eti-brand-hover: #7ad5ba;
