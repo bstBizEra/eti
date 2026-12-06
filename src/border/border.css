@@ -211,6 +211,18 @@
 .border-match.revoked h3 {
   color: var(--status-danger-fg);
 }
+/* Known code, another day (finding 8): amber, distinct from the red unknown answer. */
+.border-result.elsewhere {
+  border-top-color: var(--status-pending-fg);
+}
+.border-result.elsewhere h3 {
+  color: var(--status-pending-fg);
+}
+.border-other-days {
+  margin: var(--space-sm) 0;
+  padding-left: var(--space-lg);
+  font-weight: 650;
+}
 .border-match + .border-match {
   margin-top: var(--space-lg);
   padding-top: var(--space-lg);
