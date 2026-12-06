@@ -2754,6 +2754,14 @@ export const LO: Record<string, string> = {
   'Developed by': 'ພັດທະນາໂດຍ',
   'No signature or stamp: demonstration': 'ບໍ່ມີລາຍເຊັນ ຫຼື ກາປະທັບ: ສາທິດ',
   'Group policy schedule (PDF)': 'ເງື່ອນໄຂສັນຍາຂອງກຸ່ມ (PDF)',
+  // Hospital network and package benefits (ADR-042 amendment). DRAFT Lao, review PENDING.
+  'Package benefits': 'ຜົນປະໂຫຍດຂອງແພັກເກດ',
+  'In the insurer’s network (demo)': 'ຢູ່ໃນເຄືອຂ່າຍຂອງບໍລິສັດປະກັນໄພ (ສາທິດ)',
+  'Not in the insurer’s network': 'ບໍ່ຢູ່ໃນເຄືອຂ່າຍຂອງບໍລິສັດປະກັນໄພ',
+  'A guarantee of payment can be requested for an admission.':
+    'ສາມາດຂໍການຄ້ຳປະກັນການຊຳລະສຳລັບການນອນໂຮງໝໍໄດ້.',
+  'No guarantee of payment here: the traveller pays the hospital and claims the cost from the insurer later.':
+    'ບໍ່ມີການຄ້ຳປະກັນການຊຳລະຢູ່ບ່ອນນີ້: ຜູ້ເດີນທາງຈ່າຍໃຫ້ໂຮງໝໍກ່ອນ ແລະ ເບີກຄືນຈາກບໍລິສັດປະກັນໄພພາຍຫຼັງ.',
   // Government oversight dashboard (ADR-058)
   'Traveller nights': 'ຄືນພັກຂອງນັກທ່ອງທ່ຽວ',
   'Group tours approved': 'ທົວກຸ່ມທີ່ໄດ້ຮັບອະນຸມັດ',

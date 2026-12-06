@@ -244,7 +244,12 @@ test('cover check: facility-scoped, audited with purpose, minimal masked card, n
       assert.equal(check.outcome, 'FOUND');
       assert.equal(check.noCoverage, true);
       assert.equal(check.demonstration, true);
-      assert.deepEqual(check.card, {
+      // Package benefits and network (migration 058): the proposed product terms and a yes/no,
+      // no traveller data. The seed marks the sample Capital Hospital in every demo network.
+      const { package: pkg, ...card } = check.card;
+      assert.equal(pkg.inNetwork, true);
+      assert.ok(pkg.name && pkg.insurerName && pkg.benefits.length > 0);
+      assert.deepEqual(card, {
         validity: 'VALID',
         maskedName: 'S*** T***',
         trip: { startDate: '2026-12-01', endDate: '2026-12-03' },
