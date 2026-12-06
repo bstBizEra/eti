@@ -25,11 +25,12 @@ import { bandFor } from '../../shared/products';
 import { productText, useCatalog } from '../catalog';
 import { insurerNames, useInsurers } from '../insurers';
 import { api, date, emptyTraveller, money, type ActionProps } from '../lib';
-import { CountrySelect, Field, PageHeading } from '../components';
+import { CountrySelect, Field, PageHeading, QrReference } from '../components';
 import { PlacePicker, useLaoReferences } from '../references';
 import { CoverChoice } from '../applications/CoverChoice';
 import { destinationText } from '../applications/shared';
 import { t } from '../i18n';
+import { Stepper, showToast, stepAnnouncement, useAnnounce } from '../ui/a11y';
 import './group-checkout.css';
 
 /**
@@ -65,6 +66,8 @@ export function GroupCheckout({ me, busy, act, caseId }: ActionProps & { caseId?
   const [attested, setAttested] = useState(false);
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [step, setStep] = useState<Step>(0);
+  const stepNames = STEPS.map((name) => t(name));
+  useAnnounce(stepAnnouncement(stepNames, step), step);
   const [payKey] = useState(() => crypto.randomUUID());
 
   // Resume a saved group: its trip and roster come from the draft; a paid one opens its certificates.
@@ -137,6 +140,7 @@ export function GroupCheckout({ me, busy, act, caseId }: ActionProps & { caseId?
       setDetail(saved);
       setRoster(saved.payload.travellers);
       setStep(2);
+      showToast(t('Travellers saved.'));
       if (!detail) history.replaceState(null, '', '#group-insurance/' + saved.id);
     }, false);
 
@@ -169,20 +173,13 @@ export function GroupCheckout({ me, busy, act, caseId }: ActionProps & { caseId?
           'One page for the whole group: trip, travellers, cover and payment. The payment is a mock that always succeeds; no money moves and no real cover is created.',
         )}
       />
-      <ol className="gc-steps" aria-label={t('Checkout steps')}>
-        {STEPS.map((name, i) => (
-          <li
-            key={name}
-            data-state={i < step ? 'done' : i === step ? 'active' : 'next'}
-            aria-current={i === step ? 'step' : undefined}
-          >
-            <span className="gc-step-num" aria-hidden="true">
-              {i < step ? <Check size={14} /> : i + 1}
-            </span>
-            <span>{t(name)}</span>
-          </li>
-        ))}
-      </ol>
+      <Stepper
+        className="gc-steps"
+        numClassName="gc-step-num"
+        label={t('Checkout steps')}
+        steps={stepNames}
+        current={step}
+      />
 
       {step === 0 && (
         <TripStep trip={trip} editable={editable} onChange={setTrip} onNext={() => setStep(1)} />
@@ -830,12 +827,17 @@ function Certificate({
           <Row term={t('Cover')} value={cover} />
         </dl>
         {image && (
-          <img
-            src={image}
-            width={132}
-            height={132}
-            alt={`${t('Verification QR for')} ${cert.name}`}
-          />
+          <figure className="gc-cert-qr">
+            <img
+              src={image}
+              width={132}
+              height={132}
+              alt={`${t('Verification QR for')} ${cert.name}`}
+            />
+            <figcaption>
+              <QrReference token={cert.token} />
+            </figcaption>
+          </figure>
         )}
       </div>
       <footer>

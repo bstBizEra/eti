@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { formatShortRef, shortRefFromToken } from '../../shared/qrRef.js';
 import AxeBuilder from '@axe-core/playwright';
 import { withTenantFlag } from './flags.fixture.js';
 
@@ -84,6 +85,17 @@ test('a tour operator insures a group: roster, price, mock payment and certifica
 
     // Price: per person x travellers = total; no insurer is pre-selected.
     await expect(page.getByRole('heading', { name: 'Choose cover for the group' })).toBeVisible();
+    // ADR-066: the step change is announced, past steps say so in words, and the save shows
+    // a dismissible toast with a 44px close button.
+    await expect(page.locator('[data-announcer]')).toHaveText('Step 3 of 5: Cover & price');
+    await expect(page.locator('.gc-steps li').first()).toContainText('Completed');
+    const toast = page.locator('.toast-region .toast');
+    await expect(toast).toContainText('Travellers saved.');
+    expect(
+      (await toast.getByRole('button', { name: 'Dismiss' }).boundingBox())!.height,
+    ).toBeGreaterThanOrEqual(44);
+    await toast.getByRole('button', { name: 'Dismiss' }).click();
+    await expect(toast).toHaveCount(0);
     await expect(
       page.getByRole('button', { name: 'Choose an insurer to continue' }),
     ).toBeDisabled();
@@ -113,6 +125,15 @@ test('a tour operator insures a group: roster, price, mock payment and certifica
     await expect(certificates.first()).toContainText('Specimen Group Browser One');
     await expect(certificates.first()).toContainText(/ET-\d{4}-[0-9A-F]{8}-T001/);
     await expect(certificates.first().getByRole('img')).toBeVisible();
+    // Finding 7: the 8-character reference printed under the QR derives from its token.
+    const href = await certificates
+      .first()
+      .getByRole('link', { name: 'Open verification' })
+      .getAttribute('href');
+    const expectedRef = formatShortRef(await shortRefFromToken(href!.split('/').pop()!));
+    await expect(certificates.first().locator('.qr-reference')).toHaveText(
+      `Reference ${expectedRef}`,
+    );
     await expect(
       page.getByText('Insurer confirmation waits for the TeleTour approval of this group'),
     ).toBeVisible();

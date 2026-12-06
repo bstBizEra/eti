@@ -83,6 +83,10 @@ export const LO: Record<string, string> = {
     'ບ່ອນດຽວສຳລັບທຸກການເດີນທາງ, ຜູ້ເດີນທາງ ແລະ ຂັ້ນຕອນຕໍ່ໄປ.',
   'New application': 'ໃບສະໝັກໃໝ່',
   Reference: 'ເລກອ້າງອີງ',
+  'This browser cannot read QR codes with the camera. Type the 8 characters printed under the QR.':
+    'ບຣາວເຊີນີ້ອ່ານ QR ດ້ວຍກ້ອງບໍ່ໄດ້. ພິມ 8 ຕົວອັກສອນທີ່ພິມໄວ້ລຸ່ມ QR.',
+  'This browser cannot read QR codes with the camera. Paste the QR link the traveller shares, or open the code on their phone.':
+    'ບຣາວເຊີນີ້ອ່ານ QR ດ້ວຍກ້ອງບໍ່ໄດ້. ວາງລິ້ງ QR ທີ່ນັກເດີນທາງແບ່ງປັນ, ຫຼື ເປີດລະຫັດຢູ່ໂທລະສັບຂອງເຂົາເຈົ້າ.',
   'Search reference': 'ຄົ້ນຫາເລກອ້າງອີງ',
   Type: 'ປະເພດ',
   'All types': 'ທຸກປະເພດ',
@@ -1159,6 +1163,7 @@ export const LO: Record<string, string> = {
   'Demonstration LaoQR code. It cannot be paid.': 'ລະຫັດ LaoQR ສາທິດ. ບໍ່ສາມາດຈ່າຍໄດ້.',
   'Demonstration QR · not payable': 'QR ສາທິດ · ຈ່າຍບໍ່ໄດ້',
   'Expires in': 'ໝົດອາຍຸໃນ',
+  Expired: 'ໝົດອາຍຸແລ້ວ',
   'Checking…': 'ກຳລັງກວດສອບ…',
   Attempt: 'ຄັ້ງທີ',
   'Demonstration simulator': 'ເຄື່ອງຈຳລອງສາທິດ',
@@ -2762,6 +2767,21 @@ export const LO: Record<string, string> = {
   'Developed by': 'ພັດທະນາໂດຍ',
   'No signature or stamp: demonstration': 'ບໍ່ມີລາຍເຊັນ ຫຼື ກາປະທັບ: ສາທິດ',
   'Group policy schedule (PDF)': 'ເງື່ອນໄຂສັນຍາຂອງກຸ່ມ (PDF)',
+  // Hospital network and package benefits (ADR-042 amendment). DRAFT Lao, review PENDING.
+  'Package benefits': 'ຜົນປະໂຫຍດຂອງແພັກເກດ',
+  'In the insurer’s network (demo)': 'ຢູ່ໃນເຄືອຂ່າຍຂອງບໍລິສັດປະກັນໄພ (ສາທິດ)',
+  'Not in the insurer’s network': 'ບໍ່ຢູ່ໃນເຄືອຂ່າຍຂອງບໍລິສັດປະກັນໄພ',
+  'A guarantee of payment can be requested for an admission.':
+    'ສາມາດຂໍການຄ້ຳປະກັນການຊຳລະສຳລັບການນອນໂຮງໝໍໄດ້.',
+  'No guarantee of payment here: the traveller pays the hospital and claims the cost from the insurer later.':
+    'ບໍ່ມີການຄ້ຳປະກັນການຊຳລະຢູ່ບ່ອນນີ້: ຜູ້ເດີນທາງຈ່າຍໃຫ້ໂຮງໝໍກ່ອນ ແລະ ເບີກຄືນຈາກບໍລິສັດປະກັນໄພພາຍຫຼັງ.',
+  // Issue after payment (ADR-034 amendment). DRAFT Lao, native review PENDING.
+  'ePolicy issued after payment (demo)': 'ອອກ ePolicy ຫຼັງການຊຳລະແລ້ວ (ສາທິດ)',
+  'Issued right after the successful payment under delegated insurer authority. The insurer reviews it afterwards. Demonstration only: no insurance coverage until a signed delegation agreement exists.':
+    'ອອກທັນທີຫຼັງການຊຳລະສຳເລັດ ພາຍໃຕ້ອຳນາດທີ່ບໍລິສັດປະກັນໄພມອບໝາຍ. ບໍລິສັດປະກັນໄພກວດສອບພາຍຫຼັງ. ສາທິດເທົ່ານັ້ນ: ບໍ່ມີຄວາມຄຸ້ມຄອງຈົນກວ່າຈະມີສັນຍາມອບອຳນາດທີ່ລົງນາມແລ້ວ.',
+  'The insurer declined after issue': 'ບໍລິສັດປະກັນໄພປະຕິເສດຫຼັງຈາກອອກແລ້ວ',
+  'This is an exception: cancel the trip insurance and assess a refund. The ePolicy stays on record until then.':
+    'ນີ້ແມ່ນກໍລະນີພິເສດ: ຍົກເລີກປະກັນໄພການເດີນທາງ ແລະ ປະເມີນການຄືນເງິນ. ePolicy ຍັງຢູ່ໃນບັນທຶກຈົນກວ່າຈະດຳເນີນການ.',
   // Government oversight dashboard (ADR-058)
   'Traveller nights': 'ຄືນພັກຂອງນັກທ່ອງທ່ຽວ',
   'Group tours approved': 'ທົວກຸ່ມທີ່ໄດ້ຮັບອະນຸມັດ',
@@ -2928,7 +2948,6 @@ export const LO: Record<string, string> = {
   'No agreement': 'ບໍ່ມີສັນຍາ',
   Negotiating: 'ກຳລັງເຈລະຈາ',
   Signed: 'ເຊັນແລ້ວ',
-  Expired: 'ໝົດອາຍຸ',
   'Insurer partners': 'ບໍລິສັດປະກັນໄພຄູ່ຮ່ວມ',
   Contacts: 'ຂໍ້ມູນຕິດຕໍ່',
   Agreement: 'ສັນຍາ',
@@ -3056,4 +3075,10 @@ export const LO: Record<string, string> = {
   'Months in the trend': 'ຈຳນວນເດືອນໃນແນວໂນ້ມ',
   'From {min} to {max}': 'ຈາກ {min} ຫາ {max}',
   'Hide counts under 3 at least.': 'ຕ້ອງເຊື່ອງຈຳນວນທີ່ຕ່ຳກວ່າ 3 ຢ່າງໜ້ອຍ.',
+  // Accessibility building blocks (ADR-066), draft pending Lao review.
+  Completed: 'ສຳເລັດແລ້ວ',
+  'Current step': 'ຂັ້ນຕອນປັດຈຸບັນ',
+  'Step {n} of {total}: {name}': 'ຂັ້ນຕອນ {n} ຈາກ {total}: {name}',
+  Dismiss: 'ປິດ',
+  'Travellers saved.': 'ບັນທຶກລາຍຊື່ຜູ້ເດີນທາງແລ້ວ.',
 };

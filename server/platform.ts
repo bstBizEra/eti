@@ -165,6 +165,7 @@ const insurerTaskView = (row: Record<string, unknown>): InsurerTask => ({
 
 /** `insurer.workspace` (ADR-034); the key is repeated here to keep insurer.ts out of this module's imports. */
 const insurerWorkspaceFlagKey = 'insurer.workspace';
+const delegatedBindFlagKey = 'bind.delegated';
 /** The insurer workspace answer that each demonstration bind outcome records. */
 const bindFromInsurer: Record<'confirm' | 'decline' | 'unknown', InsurerDecisionOutcome | null> = {
   confirm: 'ACCEPTED_DEMO',
@@ -343,6 +344,67 @@ export class Platform {
       (await read(ctx, ctx.role)) &&
       (await read({ userId: ctx.userId, tenantId: insurerTenantId }, 'insurer'))
     );
+  }
+  /** True while `bind.delegated` is on for the actor (ADR-034 amendment, migration 059). */
+  private async delegated(db: PoolClient, ctx: Pick<Context, 'tenantId' | 'role'>) {
+    const flags = await loadFlags(db, { tenantId: ctx.tenantId, role: ctx.role });
+    return flags[delegatedBindFlagKey] === true;
+  }
+  /** A group's current TeleTour version is approved for the case's current insured set. */
+  private async tourReady(db: PoolClient, row: CaseRow, snapshot: Record<string, any>) {
+    if (row.kind !== 'group' || snapshot.legacy_review_required) return true;
+    const tour = await this.latestTour(db, row.id);
+    return Boolean(
+      tour &&
+      this.tourStatus(await this.decisions(db, tour.id)) === 'DEMO_APPROVED' &&
+      Number(tour.roster_version ?? 1) === Number(row.roster_version) &&
+      tour.insured_hash === snapshot.insured_hash,
+    );
+  }
+  /**
+   * Issues the demo ePolicy for a paid, unbound current version under delegated insurer
+   * authority (migration 059): a SIMULATED_CONFIRMED bind marked `delegated_demo`, the
+   * traveller QR handles, and audit. A group waits for its TeleTour approval. Returns true
+   * when it bound. Synthetic: no real cover; live use needs a signed delegation agreement.
+   */
+  private async issueDelegated(db: PoolClient, ctx: Context, row: CaseRow) {
+    if (!row.current_snapshot || !(await this.delegated(db, ctx))) return false;
+    const snapshot = (await db.query('SELECT * FROM snapshots WHERE id=$1', [row.current_snapshot]))
+      .rows[0];
+    const p = this.payload(row);
+    if (!snapshot || snapshot.insured_hash !== insuredHash(p.travellers)) return false;
+    const quote = (
+      await db.query(
+        `SELECT q.id FROM quotes q JOIN payments p ON p.quote_id=q.id AND p.status='SIMULATED_SUCCEEDED'
+          WHERE q.snapshot_id=$1 AND NOT EXISTS(SELECT 1 FROM bind_attempts b WHERE b.quote_id=q.id)
+          ORDER BY q.expires_at DESC LIMIT 1`,
+        [snapshot.id],
+      )
+    ).rows[0];
+    if (!quote || !(await this.tourReady(db, row, snapshot))) return false;
+    if (
+      (
+        await db.query(
+          'SELECT 1 FROM bind_attempts b JOIN quotes q ON q.id=b.quote_id WHERE q.snapshot_id=$1',
+          [snapshot.id],
+        )
+      ).rowCount
+    )
+      return false;
+    await db.query(
+      "INSERT INTO bind_attempts(id,case_id,tenant_id,quote_id,status,authority) VALUES($1,$2,$3,$4,'SIMULATED_CONFIRMED','delegated_demo')",
+      [randomUUID(), row.id, row.tenant_id, quote.id],
+    );
+    await this.ensureVerificationHandles(
+      db,
+      ctx,
+      row.id,
+      p.travellers,
+      snapshot.insured_hash,
+      snapshot.id,
+    );
+    await this.audit(db, ctx, row, 'bind.delegated_demo.simulated_confirmed', snapshot.id);
+    return true;
   }
   private async outbox(db: PoolClient, row: CaseRow, event: string, resourceId: string) {
     await db.query(
@@ -812,7 +874,7 @@ export class Platform {
       const bind =
         (
           await db.query(
-            'SELECT b.status FROM bind_attempts b JOIN quotes q ON q.id=b.quote_id WHERE q.snapshot_id=$1 ORDER BY q.expires_at DESC LIMIT 1',
+            'SELECT b.status,b.authority FROM bind_attempts b JOIN quotes q ON q.id=b.quote_id WHERE q.snapshot_id=$1 ORDER BY q.expires_at DESC LIMIT 1',
             [row.current_snapshot],
           )
         ).rows[0] ?? null;
@@ -934,8 +996,11 @@ export class Platform {
         importsNextCursor: importPage.nextCursor,
       };
     });
+    // Under delegated authority the insurer reviews after issue, so the agency never waits.
     if (detail.insurerTask && insurerTenantId)
-      detail.insurerTask.insurerDecides = await this.insurerDecides(ctx, insurerTenantId);
+      detail.insurerTask.insurerDecides =
+        !(await this.db.tx(ctx, (db) => this.delegated(db, ctx))) &&
+        (await this.insurerDecides(ctx, insurerTenantId));
     return detail;
   }
   async create(ctx: Context, input: unknown) {
@@ -1536,6 +1601,7 @@ export class Platform {
       .strict()
       .parse(input);
     let contract: { contractNumber: string; notified: Record<string, number> } | null = null;
+    let scope: { case_id: string; tenant_id: string; actor_id: string } | null = null;
     await this.db.tx(ctx, async (db) => {
       await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [id]);
       const row = (
@@ -1600,6 +1666,14 @@ export class Platform {
           payload.application,
           (await insurerDirectory(db)).tenants,
         );
+      // The last approval of a TeleTour version may complete a paid group (issue after
+      // payment, migration 059): find the case to issue for, outside this transaction.
+      if (
+        body.outcome === 'DEMO_APPROVED' &&
+        row.purpose === 'teletour' &&
+        this.tourStatus([...decisions, { stage, outcome: 'DEMO_APPROVED' }]) === 'DEMO_APPROVED'
+      )
+        scope = (await db.query('SELECT * FROM delegated_bind_scope($1)', [id])).rows[0] ?? null;
       if (!submission) return;
       if (body.outcome !== 'DEMO_APPROVED') {
         await recordComments(db, ctx, {
@@ -1627,6 +1701,22 @@ export class Platform {
       };
       await this.audit(db, ctx, caseRef, 'teletour.contract.demo_recorded', id);
     });
+    // The approval completes a paid group: issue its demo ePolicy for the agency, as the
+    // submitter who sent this TeleTour version (the reviewer cannot read the case).
+    // Assigned inside the transaction callback, which TypeScript does not follow.
+    const found = scope as { case_id: string; tenant_id: string; actor_id: string } | null;
+    if (found) {
+      const agency: Context = {
+        userId: found.actor_id,
+        tenantId: found.tenant_id,
+        role: 'submitter',
+        name: 'Delegated issue (demo)',
+      };
+      await this.db.tx(agency, async (db) => {
+        await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [found.case_id]);
+        await this.issueDelegated(db, agency, await this.row(db, found.case_id, true));
+      });
+    }
     return { status: 'RECORDED', synthetic: true, ...(contract ? { contract } : {}) };
   }
   private async ready(db: PoolClient, ctx: Context, id: string) {
@@ -1895,6 +1985,9 @@ export class Platform {
         });
       }
     }
+    // Issue after payment (ADR-034 amendment): with `bind.delegated` on, a successful
+    // payment issues the demo ePolicy at once; a group waits for its TeleTour approval.
+    if (status === 'SIMULATED_SUCCEEDED') await this.issueDelegated(db, ctx, current);
   }
   async simulatePayment(ctx: Context, id: string, input: unknown) {
     roles(ctx, ['customer', 'submitter']);
@@ -2210,7 +2303,11 @@ export class Platform {
                 'INSURER_DECIDED',
                 'The insurer already answered in its workspace. Record that answer instead.',
               );
-          } else if (task && (await this.insurerDecides(ctx, task.insurerTenantId)))
+          } else if (
+            task &&
+            !(await this.delegated(db, ctx)) &&
+            (await this.insurerDecides(ctx, task.insurerTenantId))
+          )
             fail(
               409,
               'INSURER_DECISION_PENDING',
@@ -2601,6 +2698,39 @@ export class Platform {
     return this.db.tx({ userId: scope.ownerId, tenantId: scope.tenantId }, async (db) => {
       await db.query('SET LOCAL transaction_read_only = on');
       return this.verificationFor(db, scope.tenantId, tokenHash);
+    });
+  }
+  /**
+   * For a hospital cover check (ADR-042 amendment, migration 058): the package and placeholder
+   * insurer of the paid quote on the trip's current version, and whether `facilityId` is in
+   * that insurer's demonstration network. Read under the case owner's RLS context, like
+   * `readVerificationAs`; returns null when the QR is unknown or nothing is paid.
+   */
+  async coverFactsAs(
+    scope: { tenantId: string; ownerId: string },
+    tokenHash: string,
+    facilityId: string,
+  ): Promise<{ productId: string; insurerId: string; inNetwork: boolean } | null> {
+    return this.db.tx({ userId: scope.ownerId, tenantId: scope.tenantId }, async (db) => {
+      await db.query('SET LOCAL transaction_read_only = on');
+      const row = (
+        await db.query(
+          `SELECT q.product_id,q.insurer_id,EXISTS(SELECT 1 FROM insurer_network_facilities n
+              WHERE n.insurer_id=q.insurer_id AND n.facility_id=$2) AS in_network
+             FROM verification_handles h JOIN cases c ON c.id=h.case_id
+             JOIN quotes q ON q.snapshot_id=c.current_snapshot
+             JOIN payments p ON p.quote_id=q.id AND p.status='SIMULATED_SUCCEEDED'
+            WHERE h.token_hash=$1 ORDER BY q.expires_at DESC LIMIT 1`,
+          [tokenHash, facilityId],
+        )
+      ).rows[0];
+      return row
+        ? {
+            productId: String(row.product_id),
+            insurerId: String(row.insurer_id),
+            inNetwork: row.in_network === true,
+          }
+        : null;
     });
   }
   async preview(ctx: Context, input: unknown) {
