@@ -1,0 +1,101 @@
+/* Accessibility building blocks (ADR-066): default stepper look and the toast region. */
+.stepper {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm) var(--space-lg);
+  margin: 0 0 var(--space-lg);
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+  color: var(--muted);
+}
+.stepper li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+.stepper li[data-state='active'] {
+  color: var(--ink);
+  font-weight: 650;
+}
+.stepper-num {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.stepper li[data-state='active'] .stepper-num {
+  border-color: var(--brand);
+  color: var(--brand);
+}
+.stepper li[data-state='done'] .stepper-num {
+  border-color: transparent;
+  background: var(--status-success-bg);
+  color: var(--status-success-fg);
+}
+
+/* Toasts float above content and the phone tab bar, centred, newest last. */
+.toast-region {
+  position: fixed;
+  z-index: 40;
+  inset: auto var(--space-lg)
+    calc(var(--tab-bar-height) + var(--space-lg) + env(safe-area-inset-bottom));
+  display: grid;
+  justify-items: center;
+  gap: var(--space-sm);
+  pointer-events: none;
+}
+@media (min-width: 720px) {
+  .toast-region {
+    inset-block-end: var(--space-xl);
+  }
+}
+.toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  max-width: min(480px, 100%);
+  padding: var(--space-xs) var(--space-xs) var(--space-xs) var(--space-lg);
+  border-radius: var(--radius-md);
+  background: var(--dark);
+  color: #fff;
+  box-shadow: var(--shadow-sheet);
+  font-size: 14px;
+  font-weight: 600;
+}
+.toast-close {
+  flex: none;
+  min-width: var(--control-min);
+  min-height: var(--control-min);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+.toast-close:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: -4px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .toast {
+    animation: toast-in var(--motion-base) var(--ease-out) both;
+  }
+  @keyframes toast-in {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
