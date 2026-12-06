@@ -150,7 +150,8 @@ entries:
       name: eTI sign-in
       title: Sign in to eTI
       designation: authentication
-      authentication: require_unauthenticated
+      # eTI sends prompt=login; a signed-in browser must still reach this flow so the next person can sign in.
+      authentication: none
   - model: authentik_stages_identification.identificationstage
     id: authentication-identification
     identifiers:
