@@ -3,7 +3,10 @@ import QRCode from 'qrcode';
 import { ArrowLeft, FileDown } from 'lucide-react';
 import type { CaseDetail, Traveller } from '../../shared/contracts';
 import { groupReceipt, type GroupCertificate } from '../../shared/groupCheckout';
-import { products, travelDays } from '../../shared/products';
+import { travelDays } from '../../shared/products';
+import { useCatalog } from '../catalog';
+import type { PublicContacts } from '../../shared/settings';
+import { insurerNames, useInsurers } from '../insurers';
 import { api, date, money, type Me } from '../lib';
 import { laoText, loadLao, t } from '../i18n';
 import './epolicy.css';
@@ -20,6 +23,18 @@ export function EPolicy({ me, caseId, index }: { me: Me; caseId: string; index: 
   const [detail, setDetail] = useState<CaseDetail | null>(null);
   const [error, setError] = useState('');
   const [qr, setQr] = useState('');
+  // Hotline and support contacts from Admin Settings (ADR-060); nothing is printed until an
+  // operations admin publishes them.
+  const [contacts, setContacts] = useState<PublicContacts | null>(null);
+  useEffect(() => {
+    let active = true;
+    api<PublicContacts>('/settings/contacts', me)
+      .then((c) => active && setContacts(c))
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [me]);
   // The schedule is bilingual whatever the page language, so the Lao text is always loaded.
   const [, setLaoLoaded] = useState(false);
   useEffect(() => {
@@ -35,7 +50,9 @@ export function EPolicy({ me, caseId, index }: { me: Me; caseId: string; index: 
       active = false;
     };
   }, [caseId, me]);
-  const receipt = detail ? groupReceipt(detail) : null;
+  const insurers = useInsurers();
+  const products = useCatalog();
+  const receipt = detail ? groupReceipt(detail, insurerNames(insurers)) : null;
   const certs: GroupCertificate[] =
     receipt?.certificates.filter((c) => index === null || c.index === index) ?? [];
   const cert = index === null ? null : (certs[0] ?? null);
@@ -309,6 +326,12 @@ export function EPolicy({ me, caseId, index }: { me: Me; caseId: string; index: 
             <span lang="lo">{lo('Developed by')}</span> / Developed by
             <strong>eTravel Insurance</strong>
             <span>{receipt.insurerName}</span>
+            {contacts?.supportHotline && (
+              <span className="ep-hotline">
+                <span lang="lo">{lo('Hotline')}</span> / Hotline: {contacts.supportHotline}
+              </span>
+            )}
+            {contacts?.supportEmail && <span className="ep-hotline">{contacts.supportEmail}</span>}
           </div>
           <div className="ep-sig">
             <span className="ep-sig-line">

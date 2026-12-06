@@ -225,3 +225,179 @@
   white-space: nowrap;
   overflow-wrap: normal;
 }
+/* Admin Settings (ADR-060). Section list beside the body on desktop, stacked on phones. */
+.settings-layout {
+  display: grid;
+  grid-template-columns: minmax(200px, 240px) minmax(0, 1fr);
+  gap: var(--space-lg);
+  align-items: start;
+}
+.settings-nav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding: var(--space-md);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.settings-nav button,
+.settings-nav a {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-height: 44px;
+  padding: var(--space-xs) var(--space-sm);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.settings-nav button:hover,
+.settings-nav a:hover {
+  background: var(--canvas);
+}
+.settings-nav button[aria-current='page'] {
+  background: var(--mint);
+  color: var(--dark);
+  font-weight: 600;
+}
+.settings-nav-label {
+  margin: var(--space-md) 0 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.settings-upcoming {
+  margin: 0;
+  padding-left: var(--space-lg);
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.settings-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-lg);
+  min-width: 0;
+}
+.settings-body .panel > .button {
+  margin-top: var(--space-md);
+}
+.settings-editor {
+  display: grid;
+  gap: var(--space-md);
+  max-width: 640px;
+}
+.settings-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: var(--space-sm) var(--space-md) var(--space-md);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+.settings-pair legend {
+  padding: 0 var(--space-xs);
+  font-weight: 600;
+}
+.settings-facts dd {
+  overflow-wrap: anywhere;
+}
+.settings-screen .field-error {
+  color: var(--danger);
+}
+@media (max-width: 760px) {
+  .settings-layout,
+  .settings-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.settings-provider {
+  display: grid;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: var(--space-sm) var(--space-md) var(--space-md);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+.settings-provider legend {
+  padding: 0 var(--space-xs);
+  font-weight: 600;
+}
+.settings-provider .fineprint {
+  margin: 0;
+}
+.settings-provider > .button {
+  justify-self: start;
+}
+.settings-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  overflow-wrap: anywhere;
+}
+.settings-diff {
+  margin: 0 0 var(--space-md);
+  padding-left: var(--space-lg);
+  overflow-wrap: anywhere;
+}
+/* Insurer partners (ADR-062) */
+.settings-insurer {
+  display: flex;
+  gap: var(--space-sm);
+  align-items: center;
+}
+.settings-insurer img,
+.settings-logo img {
+  object-fit: contain;
+  border-radius: var(--radius-sm);
+}
+.settings-mark {
+  display: inline-grid;
+  place-items: center;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 var(--space-xs);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  font-weight: 700;
+}
+.settings-portal,
+.settings-logo,
+.settings-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  align-items: end;
+}
+.settings-portal .field,
+.settings-logo .field,
+.settings-add .field {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.settings-portal .fineprint {
+  flex-basis: 100%;
+  margin: 0;
+}
+.settings-add {
+  margin-top: var(--space-md);
+}
+.settings-band {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  align-items: end;
+}
+.settings-band .field {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+.settings-pair > .button {
+  justify-self: start;
+}

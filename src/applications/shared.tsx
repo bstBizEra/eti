@@ -1,5 +1,6 @@
-import { type ReactNode } from 'react';
-import { bandFor, travelDays, products } from '../../shared/products';
+import { useState, type ReactNode } from 'react';
+import { bandFor, travelDays } from '../../shared/products';
+import { productText, useCatalog } from '../catalog';
 import { ShieldCheck, Check } from 'lucide-react';
 import type { Application, CaseDetail } from '../../shared/contracts';
 import { money, shownStatus } from '../lib';
@@ -44,14 +45,15 @@ const when = (value: string) =>
 /** Full proposed rate card for Gold and Platinum, with the trip's cover-days band highlighted. */
 export function RateCard({ startDate, endDate }: { startDate: string; endDate: string }) {
   const days = travelDays(startDate, endDate);
+  const products = useCatalog();
   const bands = [
     ...new Map(products.flatMap((p) => p.bands).map((b) => [b.minDays, b] as const)).values(),
   ].sort((a, b) => a.minDays - b.minDays);
   const prices = days
     ? products
         .map((p) => {
-          const band = bandFor(p.id, startDate, endDate);
-          return band ? `${p.name} ${money(band.amountMinor, p.currency)}` : null;
+          const band = bandFor(p.id, startDate, endDate, products);
+          return band ? `${productText(p, 'name')} ${money(band.amountMinor, p.currency)}` : null;
         })
         .filter(Boolean)
         .join(' · ')
@@ -77,7 +79,7 @@ export function RateCard({ startDate, endDate }: { startDate: string; endDate: s
             <th scope="col">{t('Cover days')}</th>
             {products.map((p) => (
               <th scope="col" className="num" key={p.id}>
-                {p.name}
+                {productText(p, 'name')}
               </th>
             ))}
           </tr>
@@ -272,5 +274,50 @@ export function sharedDraftPayload(detail: CaseDetail): Application {
     ...detail.payload,
     entryPoint: entry.entryPoint,
     entryBorder: entry.entryBorder,
+  };
+}
+
+/**
+ * The insurer and package the user picked for one case, kept for this browser tab so the
+ * choice made while editing the draft is still selected when the cover step opens, even if
+ * the page re-renders or the user moves between the TeleTour and insurance pages of the same
+ * case (UX test finding 5). Only ids are stored; nothing is pre-selected for a new case, so
+ * the platform still does not steer business to one insurer.
+ */
+export function useCoverChoice(caseId: string) {
+  const key = 'eti.cover.' + caseId;
+  const read = (): { insurerId: string; productId: string } => {
+    try {
+      const raw = JSON.parse(sessionStorage.getItem(key) ?? 'null');
+      return {
+        insurerId: typeof raw?.insurerId === 'string' ? raw.insurerId : '',
+        productId: typeof raw?.productId === 'string' ? raw.productId : 'gold-demo',
+      };
+    } catch {
+      return { insurerId: '', productId: 'gold-demo' };
+    }
+  };
+  const [choice, setChoice] = useState(read);
+  const [shownFor, setShownFor] = useState(caseId);
+  // Another case: load its own choice (state is kept between cases by the same component).
+  if (shownFor !== caseId) {
+    setShownFor(caseId);
+    setChoice(read());
+  }
+  const update = (next: Partial<{ insurerId: string; productId: string }>) =>
+    setChoice((current) => {
+      const merged = { ...current, ...next };
+      try {
+        sessionStorage.setItem(key, JSON.stringify(merged));
+      } catch {
+        // Storage may be unavailable (private mode): the choice then lasts for this view only.
+      }
+      return merged;
+    });
+  return {
+    insurerId: choice.insurerId,
+    productId: choice.productId,
+    setInsurerId: (insurerId: string) => update({ insurerId }),
+    setProductId: (productId: string) => update({ productId }),
   };
 }

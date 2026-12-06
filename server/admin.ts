@@ -238,7 +238,7 @@ export async function consoleAudit(db: PoolClient, input: unknown): Promise<Audi
   values.push(limit + 1);
   const rows = (
     await db.query(
-      `SELECT a.id,a.action,a.created_at AS "createdAt",u.name AS actor,coalesce(t.name,a.case_reference,replace(r.kind,'_',' ')||' v'||r.version) AS subject,to_char(a.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_at FROM admin_audit_events a JOIN users u ON u.id=a.actor_id LEFT JOIN users t ON t.id=a.target_user_id LEFT JOIN rule_set_versions r ON r.id=a.rule_version_id WHERE ${where} ORDER BY a.created_at DESC,a.id DESC LIMIT $${values.length}`,
+      `SELECT a.id,a.action,a.created_at AS "createdAt",u.name AS actor,coalesce(t.name,a.case_reference,replace(r.kind,'_',' ')||' v'||r.version,'settings: '||replace(sv.section,'_',' ')||' v'||sv.version) AS subject,to_char(a.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_at FROM admin_audit_events a JOIN users u ON u.id=a.actor_id LEFT JOIN users t ON t.id=a.target_user_id LEFT JOIN rule_set_versions r ON r.id=a.rule_version_id LEFT JOIN setting_versions sv ON sv.id=a.setting_version_id WHERE ${where} ORDER BY a.created_at DESC,a.id DESC LIMIT $${values.length}`,
       values,
     )
   ).rows;
@@ -375,7 +375,7 @@ export async function decideAdmin(db: PoolClient, ctx: Context, id: string, inpu
  * The configured sign-in broker (ADR-050/051). Read from server configuration on each call,
  * never from a client; null while OIDC is not configured, so nobody is pending.
  */
-const brokerIssuer = () => process.env.OIDC_ISSUER || null;
+export const brokerIssuer = () => process.env.OIDC_ISSUER || null;
 const iso = (value: Date | null) => (value ? new Date(value).toISOString() : null);
 
 /**

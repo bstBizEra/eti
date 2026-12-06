@@ -33,6 +33,7 @@
     "identity:init": "tsx scripts/identity-broker.ts init",
     "identity:proof": "tsx scripts/check.ts identity",
     "identity:proof:traveller": "tsx scripts/identity-traveller-proof.ts",
+    "identity:sync-social": "tsx scripts/settings-sync-social.ts",
     "staging:seed": "tsx scripts/staging-seed.ts"
   },
   "dependencies": {
