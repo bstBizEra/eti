@@ -6,6 +6,17 @@
 #   npm run identity:proof                             # end-to-end check through server/auth.ts
 #   docker compose -f infra/identity/compose.yaml down # add -v to delete the broker database
 #
+# Traveller social sign-in broker (ADR-053), a SEPARATE authentik with its own database, secret
+# key and bootstrap secrets, plus mock Google/Microsoft/Facebook/LINE/WeChat providers:
+#
+#   docker compose -f infra/identity/compose.yaml --profile traveller up -d
+#   npm run identity:proof:traveller
+#   docker compose -f infra/identity/compose.yaml --profile traveller down
+#
+# Traveller issuer: https://127.0.0.1:9444/application/o/eti-traveller/ (same Caddy CA). It uses
+# 127.0.0.1, not localhost, so browser cookies of the two brokers never mix.
+# Mock providers (browser side): http://127.0.0.1:9480.
+#
 # Issuer: https://localhost:9443/application/o/eti/ (Caddy local CA, see Caddyfile).
 # Mail catcher UI: http://127.0.0.1:8025. Every published port binds to loopback only.
 # authentik 2025.10 and later need no Redis; PostgreSQL holds sessions, cache and tasks.
@@ -53,6 +64,56 @@ x-authentik: &authentik
     - data:/data
     - ./blueprints:/blueprints/eti:ro
 
+# Traveller broker (ADR-053): the SAME authentik image and digest as the staff broker above.
+x-authentik-traveller: &authentik-traveller
+  image: docker.io/authentik/server:2026.11.0@sha256:2621c13c611ef730d1c8bbc807bd4d7e2e786738347352f1c9cc05dcbd005398
+  restart: unless-stopped
+  profiles: [traveller]
+  depends_on:
+    traveller-postgresql:
+      condition: service_healthy
+  environment:
+    AUTHENTIK_SECRET_KEY: ${TRAVELLER_AUTHENTIK_SECRET_KEY:?run npm run identity:init}
+    AUTHENTIK_WEB__BASE_URL: https://127.0.0.1:9444
+    AUTHENTIK_LISTEN__HTTP: 0.0.0.0:9000
+    AUTHENTIK_LISTEN__HTTPS: 0.0.0.0:9443
+    AUTHENTIK_LISTEN__METRICS: 0.0.0.0:9300
+    AUTHENTIK_LISTEN__LDAP: 0.0.0.0:3389
+    AUTHENTIK_LISTEN__LDAPS: 0.0.0.0:6636
+    AUTHENTIK_LISTEN__RADIUS: 0.0.0.0:1812
+    AUTHENTIK_POSTGRESQL__HOST: traveller-postgresql
+    AUTHENTIK_POSTGRESQL__NAME: authentik
+    AUTHENTIK_POSTGRESQL__USER: authentik
+    AUTHENTIK_POSTGRESQL__PASSWORD: ${TRAVELLER_PG_PASS:?run npm run identity:init}
+    AUTHENTIK_BOOTSTRAP_PASSWORD: ${TRAVELLER_AUTHENTIK_BOOTSTRAP_PASSWORD:?run npm run identity:init}
+    AUTHENTIK_BOOTSTRAP_TOKEN: ${TRAVELLER_AUTHENTIK_BOOTSTRAP_TOKEN:?run npm run identity:init}
+    AUTHENTIK_BOOTSTRAP_EMAIL: ${TRAVELLER_AUTHENTIK_BOOTSTRAP_EMAIL:-akadmin@eti-traveller.invalid}
+    AUTHENTIK_DISABLE_UPDATE_CHECK: 'true'
+    AUTHENTIK_DISABLE_STARTUP_ANALYTICS: 'true'
+    AUTHENTIK_ERROR_REPORTING__ENABLED: 'false'
+    # No cached flow plans or policy results: the S256 check and the provider hint (idp_hint)
+    # are decided per authorization request, never from an earlier request in the session.
+    AUTHENTIK_CACHE__TIMEOUT_FLOWS: '0'
+    AUTHENTIK_CACHE__TIMEOUT_POLICIES: '0'
+    # Read by traveller-blueprints/eti-traveller.yaml (!Env) when the worker applies it.
+    ETI_TRAVELLER_OIDC_CLIENT_ID: ${TRAVELLER_OIDC_CLIENT_ID:-eti-traveller}
+    ETI_TRAVELLER_OIDC_CLIENT_SECRET: ${TRAVELLER_OIDC_CLIENT_SECRET:?run npm run identity:init}
+    # Social source credentials. Locally they match the mock provider; for a real provider they
+    # come from the host secret store (never this repository), see docs/ENGINEERING.md (ADR-053).
+    TRAVELLER_GOOGLE_CLIENT_ID: ${TRAVELLER_GOOGLE_CLIENT_ID:-mock-google}
+    TRAVELLER_GOOGLE_CLIENT_SECRET: ${TRAVELLER_GOOGLE_CLIENT_SECRET:?run npm run identity:init}
+    TRAVELLER_MICROSOFT_CLIENT_ID: ${TRAVELLER_MICROSOFT_CLIENT_ID:-mock-microsoft}
+    TRAVELLER_MICROSOFT_CLIENT_SECRET: ${TRAVELLER_MICROSOFT_CLIENT_SECRET:?run npm run identity:init}
+    TRAVELLER_FACEBOOK_CLIENT_ID: ${TRAVELLER_FACEBOOK_CLIENT_ID:-mock-facebook}
+    TRAVELLER_FACEBOOK_CLIENT_SECRET: ${TRAVELLER_FACEBOOK_CLIENT_SECRET:?run npm run identity:init}
+    TRAVELLER_LINE_CLIENT_ID: ${TRAVELLER_LINE_CLIENT_ID:-mock-line}
+    TRAVELLER_LINE_CLIENT_SECRET: ${TRAVELLER_LINE_CLIENT_SECRET:?run npm run identity:init}
+    TRAVELLER_WECHAT_CLIENT_ID: ${TRAVELLER_WECHAT_CLIENT_ID:-mock-wechat}
+    TRAVELLER_WECHAT_CLIENT_SECRET: ${TRAVELLER_WECHAT_CLIENT_SECRET:?run npm run identity:init}
+  volumes:
+    - traveller-data:/data
+    - ./traveller-blueprints:/blueprints/eti-traveller:ro
+
 services:
   postgresql:
     image: docker.io/library/postgres:17.12-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
@@ -85,8 +146,10 @@ services:
       - server
     ports:
       - 127.0.0.1:9443:9443
+      - 127.0.0.1:9444:9444
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./branding:/srv/eti-brand:ro
       - ./.local/caddy:/data/caddy
 
   mailpit:
@@ -98,6 +161,67 @@ services:
     ports:
       - 127.0.0.1:8025:8025
 
+  # ------------------------------------------------ traveller broker (ADR-053)
+  traveller-postgresql:
+    image: docker.io/library/postgres:17.12-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+    restart: unless-stopped
+    profiles: [traveller]
+    environment:
+      POSTGRES_DB: authentik
+      POSTGRES_USER: authentik
+      POSTGRES_PASSWORD: ${TRAVELLER_PG_PASS:?run npm run identity:init}
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -d authentik -U authentik']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    volumes:
+      - traveller-database:/var/lib/postgresql/data
+
+  traveller-server:
+    <<: *authentik-traveller
+    command: server
+
+  traveller-worker:
+    <<: *authentik-traveller
+    command: worker
+    # Start after the server so the two do not race to initialise the shared data volume.
+    depends_on:
+      traveller-postgresql:
+        condition: service_healthy
+      traveller-server:
+        condition: service_started
+
+  # Mock Google/Microsoft/Facebook/LINE/WeChat (scripts/mock-social-provider.ts, synthetic only).
+  # The browser reaches it on 127.0.0.1:9480; the broker calls it as http://mock-social:9480.
+  mock-social:
+    image: docker.io/library/node:24.23.0-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54
+    restart: unless-stopped
+    profiles: [traveller]
+    command: ['node', '/mock/mock-social-provider.ts']
+    environment:
+      MOCK_SOCIAL_HOST: 0.0.0.0
+      MOCK_SOCIAL_PORT: '9480'
+      MOCK_SOCIAL_BROKER_ORIGIN: https://127.0.0.1:9444
+      MOCK_SOCIAL_PUBLIC_ORIGIN: http://127.0.0.1:9480
+      TRAVELLER_GOOGLE_CLIENT_ID: ${TRAVELLER_GOOGLE_CLIENT_ID:-mock-google}
+      TRAVELLER_GOOGLE_CLIENT_SECRET: ${TRAVELLER_GOOGLE_CLIENT_SECRET:?run npm run identity:init}
+      TRAVELLER_MICROSOFT_CLIENT_ID: ${TRAVELLER_MICROSOFT_CLIENT_ID:-mock-microsoft}
+      TRAVELLER_MICROSOFT_CLIENT_SECRET: ${TRAVELLER_MICROSOFT_CLIENT_SECRET:?run npm run identity:init}
+      TRAVELLER_FACEBOOK_CLIENT_ID: ${TRAVELLER_FACEBOOK_CLIENT_ID:-mock-facebook}
+      TRAVELLER_FACEBOOK_CLIENT_SECRET: ${TRAVELLER_FACEBOOK_CLIENT_SECRET:?run npm run identity:init}
+      TRAVELLER_LINE_CLIENT_ID: ${TRAVELLER_LINE_CLIENT_ID:-mock-line}
+      TRAVELLER_LINE_CLIENT_SECRET: ${TRAVELLER_LINE_CLIENT_SECRET:?run npm run identity:init}
+      TRAVELLER_WECHAT_CLIENT_ID: ${TRAVELLER_WECHAT_CLIENT_ID:-mock-wechat}
+      TRAVELLER_WECHAT_CLIENT_SECRET: ${TRAVELLER_WECHAT_CLIENT_SECRET:?run npm run identity:init}
+    ports:
+      - 127.0.0.1:9480:9480
+    volumes:
+      - ../../scripts/mock-social-provider.ts:/mock/mock-social-provider.ts:ro
+
 volumes:
   database:
   data:
+  traveller-database:
+  traveller-data:

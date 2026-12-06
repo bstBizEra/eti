@@ -5,9 +5,23 @@
 {
 	admin off
 	skip_install_trust
+	# Clients send no SNI for an IP address: serve the traveller broker's 127.0.0.1 certificate.
+	default_sni 127.0.0.1
 }
 
 https://localhost:9443 {
 	tls internal
+	# eTravel Insurance Platform logo, favicon and fonts for the broker pages (blueprints/eti-brand.yaml).
+	handle_path /eti-brand/* {
+		root * /srv/eti-brand
+		file_server
+	}
 	reverse_proxy server:9000
+}
+
+# Traveller social sign-in broker (ADR-053, compose profile "traveller"). A separate host
+# (127.0.0.1) keeps its browser cookies apart from the staff broker on localhost.
+https://127.0.0.1:9444 {
+	tls internal
+	reverse_proxy traveller-server:9000
 }

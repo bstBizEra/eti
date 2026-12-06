@@ -98,7 +98,14 @@ export class Auth {
         db.query('DELETE FROM sessions WHERE token_hash=$1', [hash(token)]),
       );
     res.clearCookie('etravel_session', { path: '/' });
-    return { status: 'SIGNED_OUT' };
+    // The browser also ends the broker session, or the next sign-in would skip the password.
+    const brokerLogout = process.env.OIDC_ISSUER
+      ? await this.oidc().then(
+          (config) => config.serverMetadata().end_session_endpoint ?? null,
+          () => null,
+        )
+      : null;
+    return { status: 'SIGNED_OUT', ...(brokerLogout ? { brokerLogout } : {}) };
   }
   async context(req: Request, write = false): Promise<Context & { csrf: string }> {
     const session = (await this.identity(req, write))!;
@@ -175,8 +182,6 @@ export class Auth {
         nonce,
         code_challenge: await oidc.calculatePKCECodeChallenge(verifier),
         code_challenge_method: 'S256',
-        // Ask the broker for credentials every time, so signing out of eTI lets another person sign in.
-        prompt: 'login',
       }).href,
     );
   }
