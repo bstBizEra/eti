@@ -328,6 +328,10 @@ Kit (`src/ui/kit.tsx`, styles in `src/ui/kit.css`), for the Phase 1 traveller PW
 
 **Traveller app shell (ADR-024, behind `traveller.app`, off by default).** Phone-first: a slim sticky header (brand, short language toggle `ລາວ`/`EN`, sign-out), a one-line demonstration strip, one centred column at most 560px wide, and the BottomTabBar Home · Trips · SOS · Claims · Me, which the traveller app keeps visible from 720px because it is its only navigation. Home follows the trip in focus: before (days to go), during (travel safely) or after (welcome back), each with the trip's dates, reference, status badge and one primary action; with no trips it offers **Insure a trip**. Quick actions sit in a two-column grid of 88px tiles. Home always says the app is not a monitored emergency service. Styles live in `src/traveller/traveller.css`, loaded with the traveller chunk only.
 
+## Pull-to-refresh
+
+ADR-069. `src/traveller/PullToRefresh.tsx`, styles in `traveller.css`. It follows bencho's "Pull to refresh" block (MIT), rebuilt here. On the traveller **Trips** and **My policies** screens (online only), dragging down from the top of the page fills a ring of six dots. Releasing past 64px of weighted pull reloads the list through the app's revision. A visible line under the heading always shows **Updated HH:MM** (a status line) and a **Refresh** button, so the gesture is never the only way. While mounted, the page sets `overscroll-behavior-y: contain` so the browser's own pull-to-reload does not fire. The snap-back and spinner move only when motion is allowed. Offline, the wallet shows its saved copy with no refresh control.
+
 ## Do's and Don'ts
 
 ### Do:

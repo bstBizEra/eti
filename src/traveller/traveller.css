@@ -1418,3 +1418,68 @@
   font-size: 15px;
   line-height: 1.6;
 }
+
+/* Pull-to-refresh (ADR-069, after bencho's "Pull to refresh" block). */
+.ptr-page {
+  overscroll-behavior-y: contain;
+}
+.ptr-indicator {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 13px;
+}
+.ptr-dots {
+  position: relative;
+  width: 20px;
+  height: 20px;
+}
+.ptr-dots > span {
+  position: absolute;
+  inset: 0;
+}
+.ptr-dots > span::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: 50%;
+  background: var(--line);
+}
+.ptr-dots > span.on::before {
+  background: var(--brand);
+}
+.ptr-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs) var(--space-sm);
+  margin: calc(-1 * var(--space-xs)) 0 var(--space-md);
+  color: var(--muted);
+  font-size: 13px;
+}
+.ptr-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ptr-indicator:not(.dragging) {
+    transition: height var(--motion-base) var(--ease-out);
+  }
+  .ptr-indicator.refreshing .ptr-dots {
+    animation: ptr-spin 900ms linear infinite;
+  }
+  @keyframes ptr-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+}

@@ -3040,4 +3040,10 @@ export const LO: Record<string, string> = {
   'Months in the trend': 'ຈຳນວນເດືອນໃນແນວໂນ້ມ',
   'From {min} to {max}': 'ຈາກ {min} ຫາ {max}',
   'Hide counts under 3 at least.': 'ຕ້ອງເຊື່ອງຈຳນວນທີ່ຕ່ຳກວ່າ 3 ຢ່າງໜ້ອຍ.',
+  // Pull-to-refresh (ADR-069), draft pending Lao review.
+  Refresh: 'ໂຫຼດຄືນ',
+  'Refreshing…': 'ກຳລັງໂຫຼດຄືນ…',
+  'Pull to refresh': 'ດຶງລົງເພື່ອໂຫຼດຄືນ',
+  'Release to refresh': 'ປ່ອຍເພື່ອໂຫຼດຄືນ',
+  'Updated {time}': 'ອັບເດດ {time}',
 };

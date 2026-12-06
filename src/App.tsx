@@ -956,7 +956,7 @@ export function App() {
     let screen;
     if (route.startsWith('verify/')) screen = <Verification token={route.slice(7)} me={me} />;
     else if (tabRoute === 'trips' || tabRoute === 'applications')
-      screen = <TravellerTrips cases={cases} />;
+      screen = <TravellerTrips cases={cases} onRefresh={() => setRevision((n) => n + 1)} />;
     else if (tabRoute === 'new')
       screen = <NewApplication me={me} busy={busy} act={act} next="insurance" />;
     else if (tabRoute === 'wallet' || tabRoute.startsWith('wallet/'))
@@ -965,6 +965,7 @@ export function App() {
           snapshot={wallet}
           offline={walletOffline}
           focusCaseId={tabRoute.slice(7) || undefined}
+          onRefresh={() => setRevision((n) => n + 1)}
         />
       );
     else if (route.startsWith('case/'))
