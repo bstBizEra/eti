@@ -708,7 +708,7 @@ test('the insurer’s workspace answer drives the agency case; the agency cannot
 });
 
 test('issue after payment: delegated demo bind at payment, groups at TeleTour approval', async () => {
-  // `bind.delegated` (migration 057) for the other agency and the traveller tenant only; the
+  // `bind.delegated` (migration 059) for the other agency and the traveller tenant only; the
   // insurer workspace is on for the other agency too, so the old gate would otherwise wait.
   const own: string[] = [];
   for (const [key, tenant] of [

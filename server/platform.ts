@@ -345,7 +345,7 @@ export class Platform {
       (await read({ userId: ctx.userId, tenantId: insurerTenantId }, 'insurer'))
     );
   }
-  /** True while `bind.delegated` is on for the actor (ADR-034 amendment, migration 057). */
+  /** True while `bind.delegated` is on for the actor (ADR-034 amendment, migration 059). */
   private async delegated(db: PoolClient, ctx: Pick<Context, 'tenantId' | 'role'>) {
     const flags = await loadFlags(db, { tenantId: ctx.tenantId, role: ctx.role });
     return flags[delegatedBindFlagKey] === true;
@@ -363,7 +363,7 @@ export class Platform {
   }
   /**
    * Issues the demo ePolicy for a paid, unbound current version under delegated insurer
-   * authority (migration 057): a SIMULATED_CONFIRMED bind marked `delegated_demo`, the
+   * authority (migration 059): a SIMULATED_CONFIRMED bind marked `delegated_demo`, the
    * traveller QR handles, and audit. A group waits for its TeleTour approval. Returns true
    * when it bound. Synthetic: no real cover; live use needs a signed delegation agreement.
    */
@@ -1667,7 +1667,7 @@ export class Platform {
           (await insurerDirectory(db)).tenants,
         );
       // The last approval of a TeleTour version may complete a paid group (issue after
-      // payment, migration 057): find the case to issue for, outside this transaction.
+      // payment, migration 059): find the case to issue for, outside this transaction.
       if (
         body.outcome === 'DEMO_APPROVED' &&
         row.purpose === 'teletour' &&

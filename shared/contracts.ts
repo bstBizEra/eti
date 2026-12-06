@@ -190,7 +190,7 @@ export type CaseDetail = CaseSummary & {
   payments: Payment[];
   /**
    * `authority` is `delegated_demo` when the demo ePolicy was issued right after payment under
-   * delegated insurer authority (`bind.delegated`, migration 057), else `simulated`.
+   * delegated insurer authority (`bind.delegated`, migration 059), else `simulated`.
    */
   bind: { status: string; authority: 'simulated' | 'delegated_demo' } | null;
   provisional: { status: string; createdAt: string } | null;
