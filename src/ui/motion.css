@@ -1,0 +1,94 @@
+/* Feedback motion (ADR-067). Small, one-shot transitions that confirm what just happened.
+   The ideas follow common patterns catalogued by transitions.dev; the code here is our own
+   and uses only the motion tokens. Everything sits behind prefers-reduced-motion:
+   no-preference, so people who ask for less motion see the same state, words and colour
+   with no movement. Nothing loops, and nothing delays reading or input. */
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Success state: the icon settles in and its tick draws once. */
+  .state-message.tone-success .state-icon {
+    animation: motion-pop var(--motion-settle) var(--ease-out) both;
+  }
+  .state-message.tone-success .state-icon svg :is(path, circle, polyline) {
+    stroke-dasharray: 100;
+    stroke-dashoffset: 0;
+    animation: motion-draw 520ms var(--ease-out) 120ms both;
+  }
+
+  /* Error state and field errors: one short shake when they appear, never repeated. */
+  .state-message.tone-error .state-icon,
+  .field-error,
+  .error-copy[role='alert'] {
+    animation: motion-shake 280ms var(--ease-out) both;
+  }
+
+  /* Phone tab bar: a short bar grows under the current destination. */
+  .bottom-tab-bar a.active::before {
+    animation: motion-grow var(--motion-base) var(--ease-out) both;
+  }
+
+  /* Opt-in pop for a value that just changed (for example a count or a badge). */
+  .motion-pop {
+    animation: motion-pop var(--motion-settle) var(--ease-out) both;
+  }
+
+  @keyframes motion-pop {
+    from {
+      opacity: 0;
+      transform: scale(0.9);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes motion-draw {
+    from {
+      stroke-dashoffset: 100;
+    }
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+  @keyframes motion-shake {
+    0%,
+    100% {
+      transform: none;
+    }
+    25% {
+      transform: translateX(-4px);
+    }
+    50% {
+      transform: translateX(4px);
+    }
+    75% {
+      transform: translateX(-2px);
+    }
+  }
+  @keyframes motion-grow {
+    from {
+      transform: scaleX(0);
+    }
+    to {
+      transform: scaleX(1);
+    }
+  }
+}
+
+/* The tab indicator itself is drawn for everyone, so the current tab is marked by more than
+   colour; only its growth is motion. */
+.bottom-tab-bar a {
+  position: relative;
+}
+.bottom-tab-bar a.active::before {
+  content: '';
+  position: absolute;
+  inset: 0 25% auto;
+  height: 3px;
+  border-radius: 0 0 3px 3px;
+  background: var(--brand);
+}
+/* transform needs a box: inline field errors become inline-block, same line flow. */
+small.field-error {
+  display: inline-block;
+}
