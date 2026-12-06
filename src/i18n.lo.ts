@@ -2666,8 +2666,6 @@ export const LO: Record<string, string> = {
   'Group roster': 'ລາຍຊື່ກຸ່ມ',
   'Paste from a spreadsheet': 'ວາງຈາກຕາຕະລາງ',
   'Rows to add': 'ແຖວທີ່ຈະເພີ່ມ',
-  'One traveller per line: full name, nationality (LA), date of birth (YYYY-MM-DD), document number. Tabs or commas.':
-    'ຜູ້ເດີນທາງໜຶ່ງຄົນຕໍ່ແຖວ: ຊື່ ແລະ ນາມສະກຸນ, ສັນຊາດ (LA), ວັນເດືອນປີເກີດ (ປປປປ-ດດ-ວວ), ເລກທີເອກະສານ. ຂັ້ນດ້ວຍແທັບ ຫຼື ຈຸດ.',
   'Add pasted rows': 'ເພີ່ມແຖວທີ່ວາງ',
   'Use synthetic test data only. Real passport numbers must not be entered in this demonstration.':
     'ໃຊ້ຂໍ້ມູນທົດສອບຈຳລອງເທົ່ານັ້ນ. ຫ້າມປ້ອນເລກໜັງສືຜ່ານແດນແທ້ໃນການສາທິດນີ້.',
@@ -2756,6 +2754,18 @@ export const LO: Record<string, string> = {
   'Developed by': 'ພັດທະນາໂດຍ',
   'No signature or stamp: demonstration': 'ບໍ່ມີລາຍເຊັນ ຫຼື ກາປະທັບ: ສາທິດ',
   'Group policy schedule (PDF)': 'ເງື່ອນໄຂສັນຍາຂອງກຸ່ມ (PDF)',
+  // Traveller gender and ePolicy hotline (ADR-056 follow-up). DRAFT wording.
+  Gender: 'ເພດ',
+  Choose: 'ເລືອກ',
+  'Male (M)': 'ຊາຍ (M)',
+  'Female (F)': 'ຍິງ (F)',
+  'Unspecified (X)': 'ບໍ່ລະບຸ (X)',
+  Male: 'ຊາຍ',
+  Female: 'ຍິງ',
+  Unspecified: 'ບໍ່ລະບຸ',
+  'Add the gender of every traveller before payment.': 'ເພີ່ມເພດຂອງຜູ້ເດີນທາງທຸກຄົນກ່ອນຊຳລະ.',
+  'One traveller per line: full name, nationality (LA), date of birth (YYYY-MM-DD), document number, gender (M, F or X). Tabs or commas.':
+    'ຜູ້ເດີນທາງໜຶ່ງຄົນຕໍ່ແຖວ: ຊື່ ແລະ ນາມສະກຸນ, ສັນຊາດ (LA), ວັນເດືອນປີເກີດ (ປປປປ-ດດ-ວວ), ເລກທີເອກະສານ, ເພດ (M, F ຫຼື X). ຂັ້ນດ້ວຍແທັບ ຫຼື ຈຸດ.',
   // Admin Settings (ADR-060). DRAFT Lao, pending native review.
   'Business values that change without a new release. Every change is versioned and recorded in the console audit.':
     'ຂໍ້ມູນທຸລະກິດທີ່ປ່ຽນໄດ້ໂດຍບໍ່ຕ້ອງອອກລຸ້ນໃໝ່. ທຸກການປ່ຽນແປງມີສະບັບ ແລະ ຖືກບັນທຶກໃນການກວດສອບຂອງລະບົບ.',
