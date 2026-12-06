@@ -26,6 +26,9 @@ const nextFor: Record<string, string> = {
   SIMULATED_FAILED: 'Try the payment again.',
   SIMULATED_SUCCEEDED: 'Nothing needed.',
   PRE_REVIEW_DEMO: 'Wait for insurer pre-review.',
+  ACCEPTED_DEMO: 'The insurer accepted (demo). Record its answer on the case.',
+  DECLINED_DEMO: 'The insurer declined (demo). Record its answer on the case.',
+  REFERRED_DEMO: 'The insurer needs more information before it decides.',
   SIMULATED_CONFIRMED: 'Nothing needed. Demonstration only: no coverage.',
   SIMULATED_DECLINED: 'No cover in this demonstration.',
   SIMULATED_UNKNOWN: 'Wait for the insurer outcome.',
@@ -203,8 +206,14 @@ export function StatusBoard({ detail: d }: { detail: CaseDetail }) {
       {
         name: 'Insurer',
         status: d.bind?.status ?? d.insurerTask?.status ?? 'NOT_STARTED',
-        source: 'Insurer simulator (demonstration)',
+        source: d.insurerTask?.insurerDecides
+          ? 'Insurer workspace (demonstration)'
+          : 'Insurer simulator (demonstration)',
+        at: d.bind ? undefined : d.insurerTask?.decidedAt,
         next:
+          (!d.bind && d.insurerTask?.status === 'PRE_REVIEW_DEMO' && d.insurerTask.insurerDecides
+            ? 'Wait for the insurer to decide in its workspace.'
+            : undefined) ??
           nextFor[d.bind?.status ?? d.insurerTask?.status ?? ''] ??
           (payment?.status === 'SIMULATED_SUCCEEDED'
             ? 'Waiting for the insurer step.'

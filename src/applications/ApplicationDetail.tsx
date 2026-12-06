@@ -107,6 +107,14 @@ export function ApplicationDetail({
   }, [d.id, q?.id]);
   // One folding form: a finished step collapses to its summary and the next step opens.
   const paid = payment?.status === 'SIMULATED_SUCCEEDED';
+  // The insurer's own answer from its workspace (ADR-034 amendment): once it decided, the
+  // agency only records that answer; while it decides there, the agency waits.
+  const insurerTask = d.insurerTask;
+  const insurerFinal =
+    insurerTask?.status === 'ACCEPTED_DEMO' || insurerTask?.status === 'DECLINED_DEMO'
+      ? insurerTask.status
+      : null;
+  const insurerWaits = !insurerFinal && Boolean(insurerTask?.insurerDecides);
   const complete = d.status === 'DEMO_COMPLETE';
   const active = d.status === 'DRAFT' ? 1 : paid || d.bind ? 3 : 2;
   const stateOf = (i: number): StepState =>
@@ -670,7 +678,57 @@ export function ApplicationDetail({
           </JourneyStep>
           <JourneyStep {...stepProps(3)} summary={summaries[3]}>
             {traveller && <ResultStatus detail={d} />}
-            {q && paid && !d.bind && d.demoBindReady && (
+            {q && paid && !d.bind && d.demoBindReady && insurerFinal && (
+              <div className="journey-block simulation-controls">
+                <p>
+                  <strong>{label(insurerFinal)}</strong>
+                  {insurerTask?.decidedAt
+                    ? ` · ${new Date(insurerTask.decidedAt).toLocaleString()}`
+                    : ''}
+                </p>
+                {insurerTask?.reason && (
+                  <p>
+                    {t('Insurer note:')} {insurerTask.reason}
+                  </p>
+                )}
+                <p>
+                  {t(
+                    'The insurer answered in its workspace. Record its answer on this case. This is a demonstration: no cover is bound.',
+                  )}
+                </p>
+                <button
+                  className="button primary"
+                  disabled={busy}
+                  onClick={() =>
+                    void act(() =>
+                      api(`/cases/${d.id}/simulate-bind`, me, 'POST', {
+                        quoteId: q.id,
+                        idempotencyKey: crypto.randomUUID(),
+                        outcome: insurerFinal === 'ACCEPTED_DEMO' ? 'confirm' : 'decline',
+                      }),
+                    )
+                  }
+                >
+                  {t('Record the insurer’s answer')}
+                </button>
+              </div>
+            )}
+            {q && paid && !d.bind && d.demoBindReady && !insurerFinal && insurerWaits && (
+              <div className="notice" role="status">
+                <strong>
+                  {insurerTask?.status === 'REFERRED_DEMO'
+                    ? t('The insurer needs more information')
+                    : t('Waiting for the insurer')}
+                </strong>
+                <span>
+                  {insurerTask?.reason ? `${t('Insurer note:')} ${insurerTask.reason} ` : ''}
+                  {t(
+                    'The insurer decides this case in its own workspace. Its answer appears here when it is recorded.',
+                  )}
+                </span>
+              </div>
+            )}
+            {q && paid && !d.bind && d.demoBindReady && !insurerFinal && !insurerWaits && (
               <div className="journey-block simulation-controls">
                 <p>
                   {t(
