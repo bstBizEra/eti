@@ -2,6 +2,7 @@ import type {
   BorderAction,
   BorderArrival,
   BorderArrivals,
+  BorderOtherDay,
   BorderSyncResult,
 } from '../../shared/border';
 
@@ -88,6 +89,14 @@ export function sanitizeList(list: BorderArrivals): BorderArrivals {
     window: { from: text(list.window?.from), to: text(list.window?.to) },
     generatedAt: text(list.generatedAt),
     items: (list.items ?? []).map(sanitizeArrival),
+    // Only the five fields of an other-day code are kept on the device.
+    otherDays: (Array.isArray(list.otherDays) ? list.otherDays : []).map((o) => ({
+      checkpointCode: text(o?.checkpointCode),
+      direction: o?.direction === 'exit' ? 'exit' : 'entry',
+      expectedDate: text(o?.expectedDate),
+      qrRef: text(o?.qrRef).toUpperCase(),
+      qrHash: text(o?.qrHash).toLowerCase(),
+    })),
     synthetic: true,
     noCoverage: true,
     noPermit: true,
@@ -185,11 +194,16 @@ export async function sha256Hex(value: string) {
  */
 export async function matchScan(list: BorderArrivals | null, input: string) {
   const scan = parseScan(input);
-  if (!scan || !list) return { readable: !!scan, matches: [] as BorderArrival[] };
+  const none: BorderOtherDay[] = [];
+  if (!scan || !list) return { readable: !!scan, matches: [] as BorderArrival[], otherDays: none };
   const hash = 'token' in scan ? await sha256Hex(scan.token) : null;
   const ref = 'ref' in scan ? scan.ref : null;
-  const matches = list.items.filter((a) => (hash ? a.qrHash === hash : a.qrRef === ref));
-  return { readable: true, matches };
+  const same = (a: { qrHash: string; qrRef: string }) =>
+    hash ? a.qrHash === hash : a.qrRef === ref;
+  const matches = list.items.filter(same);
+  // Not expected today or tomorrow: is it a known code for another day here?
+  const otherDays = matches.length ? none : (list.otherDays ?? []).filter(same);
+  return { readable: true, matches, otherDays };
 }
 
 /** Apply a server answer to the cached list: the server's row replaces the device copy. */

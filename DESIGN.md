@@ -332,6 +332,15 @@ Kit (`src/ui/kit.tsx`, styles in `src/ui/kit.css`), for the Phase 1 traveller PW
 
 ADR-069. `src/traveller/PullToRefresh.tsx`, styles in `traveller.css`. It follows bencho's "Pull to refresh" block (MIT), rebuilt here. On the traveller **Trips** and **My policies** screens (online only), dragging down from the top of the page fills a ring of six dots. Releasing past 64px of weighted pull reloads the list through the app's revision. A visible line under the heading always shows **Updated HH:MM** (a status line) and a **Refresh** button, so the gesture is never the only way. While mounted, the page sets `overscroll-behavior-y: contain` so the browser's own pull-to-reload does not fire. The snap-back and spinner move only when motion is allowed. Offline, the wallet shows its saved copy with no refresh control.
 
+## Feedback motion
+
+ADR-067. `src/ui/motion.css`, loaded with the base stylesheet. These are short, one-shot movements that confirm what just happened. The ideas come from patterns catalogued on transitions.dev, but the code is our own, so none of its licensed code is copied. Every animation sits inside `@media (prefers-reduced-motion: no-preference)`. With reduced motion, the same state, words and colour appear without movement. Nothing loops, nothing runs longer than 600ms, and nothing blocks reading or input. `tests/motion.test.ts` holds these rules.
+
+- **Success state** (`StateMessage` with `tone="success"`): the icon settles in and its tick draws once.
+- **Error state, field errors** (`.field-error`) and **form alerts** (`.error-copy[role=alert]`): one 280ms shake when they appear.
+- **Phone tab bar**: a 3px brand bar marks the current destination for everyone, so the mark is not colour alone. It grows in when motion is allowed.
+- **`.motion-pop`**: opt-in pop for a value that just changed.
+
 ## Do's and Don'ts
 
 ### Do:
