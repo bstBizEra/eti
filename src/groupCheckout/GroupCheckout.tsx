@@ -24,7 +24,7 @@ import {
 import { bandFor } from '../../shared/products';
 import { productText, useCatalog } from '../catalog';
 import { insurerNames, useInsurers } from '../insurers';
-import { api, date, emptyTraveller, money, type ActionProps } from '../lib';
+import { api, date, emptyTraveller, money, type ActionProps, dateTime } from '../lib';
 import { CountrySelect, Field, PageHeading, QrReference } from '../components';
 import { PlacePicker, useLaoReferences } from '../references';
 import { CoverChoice } from '../applications/CoverChoice';
@@ -720,10 +720,7 @@ function Certificates({ detail: d, receipt: r }: { detail: CaseDetail; receipt: 
           <h2 id="gc-receipt-title">{t('Receipt')}</h2>
           <dl className="gc-summary">
             <Row term={t('Payment reference')} value={r.paymentReference ?? '—'} />
-            <Row
-              term={t('Paid at')}
-              value={r.paidAt ? new Date(r.paidAt).toLocaleString('en-GB') : '—'}
-            />
+            <Row term={t('Paid at')} value={r.paidAt ? dateTime(r.paidAt) : '—'} />
             <Row term={t('Method')} value={r.method === 'card' ? t('Card') : t('Lao QR')} />
             <Row term={t('Package')} value={`${r.productName} · ${t(r.insurerName)}`} />
             <Row
@@ -754,7 +751,7 @@ function Certificates({ detail: d, receipt: r }: { detail: CaseDetail; receipt: 
               {t('Group policy schedule (PDF)')}
             </a>
             <a className="button secondary" href={`#case/${d.id}`}>
-              {t('Open in Insure Application')}
+              {t('Open in Insurance application')}
             </a>
           </div>
           <p className="fineprint">

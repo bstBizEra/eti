@@ -45,8 +45,7 @@ export const LO: Record<string, string> = {
   'Secure workspace · Status you can follow': 'ພື້ນທີ່ປອດໄພ · ສະຖານະທີ່ທ່ານຕິດຕາມໄດ້',
   Overview: 'ພາບລວມ',
   'Review queue': 'ລາຍການລໍຖ້າກວດກາ',
-  'Insure Application': 'ໃບສະໝັກປະກັນໄພ',
-  'Tele Tour Contract': 'ສັນຍາ TeleTour',
+  'TeleTour contract': 'ສັນຍາ TeleTour',
   Refund: 'ການຄືນເງິນ',
   Claim: 'ການຮຽກຮ້ອງຄ່າສິນໄໝ',
   SOS: 'SOS',
@@ -2670,6 +2669,9 @@ export const LO: Record<string, string> = {
   'Mock payment: it always succeeds. No money moves and no bank is contacted.':
     'ການຊຳລະແບບຈຳລອງ: ສຳເລັດສະເໝີ. ບໍ່ມີເງິນເຄື່ອນຍ້າຍ ແລະ ບໍ່ມີການຕິດຕໍ່ທະນາຄານ.',
   'Where is the group going?': 'ກຸ່ມຈະໄປໃສ?',
+  // UX test finding 12: the group trip subtitle. DRAFT Lao, native review PENDING.
+  'Enter the trip once: group insurance and TeleTour both use it. Insure the group first. No document is issued at this step.':
+    'ປ້ອນຂໍ້ມູນການເດີນທາງຄັ້ງດຽວ: ປະກັນໄພກຸ່ມ ແລະ TeleTour ໃຊ້ຂໍ້ມູນດຽວກັນ. ເຮັດປະກັນໄພໃຫ້ກຸ່ມກ່ອນ. ຂັ້ນຕອນນີ້ຍັງບໍ່ອອກເອກະສານໃດໆ.',
   'Enter the trip once. Every traveller in the group shares these dates.':
     'ປ້ອນການເດີນທາງຄັ້ງດຽວ. ຜູ້ເດີນທາງທຸກຄົນໃນກຸ່ມໃຊ້ວັນທີດຽວກັນ.',
   'No package is offered for these dates. Trips of 1 to 60 days can be insured.':
@@ -2699,7 +2701,7 @@ export const LO: Record<string, string> = {
   'traveller certificates ready': 'ໃບຢັ້ງຢືນຜູ້ເດີນທາງພ້ອມແລ້ວ',
   'Insurer confirmation waits for the TeleTour approval of this group':
     'ການຢືນຢັນຂອງບໍລິສັດປະກັນໄພລໍຖ້າການອະນຸມັດ TeleTour ຂອງກຸ່ມນີ້',
-  'Open in Insure Application': 'ເປີດໃນໃບສະໝັກປະກັນໄພ',
+  'Open in Insurance application': 'ເປີດໃນໃບສະໝັກປະກັນໄພ',
   'Demonstration certificates are not insurance policies. An insurer policy number appears only after authoritative issuance.':
     'ໃບຢັ້ງຢືນສາທິດບໍ່ແມ່ນກົມມະທຳປະກັນໄພ. ເລກກົມມະທຳຂອງບໍລິສັດປະກັນໄພຈະປາກົດຫຼັງການອອກຢ່າງເປັນທາງການເທົ່ານັ້ນ.',
   'Traveller certificates': 'ໃບຢັ້ງຢືນຜູ້ເດີນທາງ',
@@ -3081,4 +3083,10 @@ export const LO: Record<string, string> = {
   'Step {n} of {total}: {name}': 'ຂັ້ນຕອນ {n} ຈາກ {total}: {name}',
   Dismiss: 'ປິດ',
   'Travellers saved.': 'ບັນທຶກລາຍຊື່ຜູ້ເດີນທາງແລ້ວ.',
+  // Pull-to-refresh (ADR-069), draft pending Lao review.
+  Refresh: 'ໂຫຼດຄືນ',
+  'Refreshing…': 'ກຳລັງໂຫຼດຄືນ…',
+  'Pull to refresh': 'ດຶງລົງເພື່ອໂຫຼດຄືນ',
+  'Release to refresh': 'ປ່ອຍເພື່ອໂຫຼດຄືນ',
+  'Updated {time}': 'ອັບເດດ {time}',
 };

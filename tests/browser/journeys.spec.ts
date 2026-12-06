@@ -425,7 +425,7 @@ test('TeleTour chooser pages group cases and finds an older reference', async ({
     expect(response.ok(), await response.text()).toBe(true);
     if (index === 0) olderReference = (await response.json()).reference;
   }
-  await page.getByRole('link', { name: 'Tele Tour Contract', exact: true }).click();
+  await page.getByRole('link', { name: 'TeleTour contract', exact: true }).click();
   await expect(page.getByText(/matching group trips · showing 1–20/)).toBeVisible();
   await page.getByRole('button', { name: 'Next' }).click();
   await expect(page.getByText(/matching group trips · showing 21–/)).toBeVisible();
@@ -1049,12 +1049,12 @@ test('switching tenant never renders the previous paged application list', async
   });
   expect(created.ok(), await created.text()).toBe(true);
   const reference = (await created.json()).reference;
-  await page.getByRole('link', { name: 'Insure Application' }).click();
+  await page.getByRole('link', { name: 'Insurance application' }).click();
   await expect(page.locator('#main-content')).toContainText(reference);
   await page
     .getByLabel('Workspace', { exact: true })
     .selectOption('00000000-0000-4000-8000-000000000102');
-  await expect(page.getByRole('link', { name: 'Tele Tour Contract' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'TeleTour contract' })).toBeVisible();
   await page.evaluate((oldReference) => {
     document.body.dataset.tenantFlash = 'false';
     new MutationObserver(() => {
@@ -1066,7 +1066,7 @@ test('switching tenant never renders the previous paged application list', async
       characterData: true,
     });
   }, reference);
-  await page.getByRole('link', { name: 'Insure Application' }).click();
+  await page.getByRole('link', { name: 'Insurance application' }).click();
   await expect(page.getByText(/matching applications · showing/)).toBeVisible();
   await expect(page.locator('body')).toHaveAttribute('data-tenant-flash', 'false');
   await expect(page.locator('#main-content')).not.toContainText(reference);
@@ -1082,8 +1082,8 @@ test('group navigation remains keyboard reachable at a 320px reflow width', asyn
   expect(navBounds).not.toBeNull();
   for (const [index, name] of [
     /Overview/,
-    /Insure Application/,
-    /Tele Tour Contract/,
+    /Insurance application/,
+    /TeleTour contract/,
     /Refund/,
     /Claim/,
     /SOS/,
@@ -1102,10 +1102,10 @@ test('group navigation remains keyboard reachable at a 320px reflow width', asyn
     expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(navBounds!.y + navBounds!.height - 6);
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await nav.getByRole('link', { name: /Insure Application/ }).click();
-  await expect(page.getByRole('heading', { name: 'Insure Application' })).toBeVisible();
-  await nav.getByRole('link', { name: /Tele Tour Contract/ }).click();
-  await expect(page.getByRole('heading', { name: 'Tele Tour Contract' })).toBeVisible();
+  await nav.getByRole('link', { name: /Insurance application/ }).click();
+  await expect(page.getByRole('heading', { name: 'Insurance application' })).toBeVisible();
+  await nav.getByRole('link', { name: /TeleTour contract/ }).click();
+  await expect(page.getByRole('heading', { name: 'TeleTour contract' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 

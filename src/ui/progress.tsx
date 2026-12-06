@@ -5,13 +5,14 @@
 // Each piece shows its final state in text, so meaning never depends on motion or colour.
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { t } from '../i18n';
+import { dateTime } from '../lib';
 
 /* ------------------------------------------------------------------ Timeline */
 
 export type TimelineEntry = {
   key: string;
   title: ReactNode;
-  /** ISO time of the event; shown as written by `formatTime`. */
+  /** ISO time of the event; shown by `formatTime` (the app's one date-time format by default). */
   time?: string;
   /** Marker colour. The title always carries the meaning in words. */
   tone?: 'neutral' | 'info' | 'success' | 'danger';
@@ -23,7 +24,7 @@ export type TimelineEntry = {
  */
 export function Timeline({
   entries,
-  formatTime = (iso) => new Date(iso).toLocaleString(),
+  formatTime = dateTime,
   empty,
 }: {
   entries: TimelineEntry[];

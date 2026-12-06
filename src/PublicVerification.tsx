@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Globe2, ShieldAlert, ShieldQuestion, CircleCheck, CalendarX2, Clock } from 'lucide-react';
-import { api, ApiError, date } from './lib';
+import { api, ApiError, date, dateTime } from './lib';
 import { Badge, Brand } from './components';
 import { t } from './i18n';
 import type { PublicVerification as View } from '../shared/support';
@@ -151,7 +151,7 @@ export function PublicVerification({
               </section>
             </div>
             <p className="traveller-note">
-              {t('Checked')} {new Date(view.checkedAt).toLocaleString()} ·{' '}
+              {t('Checked')} {dateTime(view.checkedAt)} ·{' '}
               {t('Names are partly hidden. Document numbers and birth dates are never shown here.')}
             </p>
           </>
