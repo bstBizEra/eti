@@ -18,6 +18,7 @@ import {
   type Profile,
   type Traveller,
   type InsurerTask,
+  type InsurerDecisionOutcome,
   type WalletCard,
   type WalletPayload,
 } from '../shared/contracts.js';
@@ -165,6 +166,15 @@ const insurerTaskView = (row: Record<string, unknown>): InsurerTask => ({
   createdAt: new Date(row.created_at as string).toISOString(),
 });
 
+/** `insurer.workspace` (ADR-034); the key is repeated here to keep insurer.ts out of this module's imports. */
+const insurerWorkspaceFlagKey = 'insurer.workspace';
+/** The insurer workspace answer that each demonstration bind outcome records. */
+const bindFromInsurer: Record<'confirm' | 'decline' | 'unknown', InsurerDecisionOutcome | null> = {
+  confirm: 'ACCEPTED_DEMO',
+  decline: 'DECLINED_DEMO',
+  unknown: null,
+};
+
 export class Platform {
   /**
    * The only payment provider is the demonstration simulator (ADR-027). In production the
@@ -293,6 +303,43 @@ export class Platform {
       'INSERT INTO audit_events(id,tenant_id,case_id,snapshot_id,actor_id,action) VALUES($1,$2,$3,$4,$5,$6)',
       [randomUUID(), row.tenant_id, row.id, snapshot, ctx.userId, action],
     );
+  }
+  /**
+   * The bind task of one insurance snapshot and the insurer's own answer on its first
+   * insured-set version (ADR-034): the final accept/decline when there is one, else the
+   * latest referral. RLS lets the agency read decisions on its own cases only.
+   */
+  private async insurerTaskState(db: PoolClient, snapshotId: string | null) {
+    if (!snapshotId) return null;
+    const task = (
+      await db.query('SELECT id,insurer_tenant_id FROM insurer_tasks WHERE snapshot_id=$1', [
+        snapshotId,
+      ])
+    ).rows[0];
+    if (!task) return null;
+    const decisions = (
+      await db.query(
+        'SELECT outcome,reason,created_at FROM insurer_decisions WHERE task_id=$1 AND set_version=1 ORDER BY created_at,id',
+        [task.id],
+      )
+    ).rows as { outcome: InsurerDecisionOutcome; reason: string; created_at: Date }[];
+    return {
+      id: String(task.id),
+      insurerTenantId: String(task.insurer_tenant_id),
+      decision: decisions.find((d) => d.outcome !== 'REFERRED_DEMO') ?? decisions.at(-1) ?? null,
+    };
+  }
+  /**
+   * Whether `insurer.workspace` is on for the case's insurer, resolved in that insurer
+   * tenant's flag scope (flag rules hold no case or personal data). While it is on, the
+   * insurer answers in its own workspace and the agency cannot pick the outcome itself.
+   */
+  private async insurerDecides(ctx: Context, insurerTenantId: string) {
+    return this.db.tx({ userId: ctx.userId, tenantId: insurerTenantId }, async (db) => {
+      await db.query('SET LOCAL transaction_read_only = on');
+      const flags = await loadFlags(db, { tenantId: insurerTenantId, role: 'insurer' });
+      return flags[insurerWorkspaceFlagKey] === true;
+    });
   }
   private async outbox(db: PoolClient, row: CaseRow, event: string, resourceId: string) {
     await db.query(
@@ -736,7 +783,8 @@ export class Platform {
   }
   async detail(ctx: Context, id: string): Promise<CaseDetail> {
     roles(ctx, ['customer', 'preparer', 'submitter']);
-    return this.db.tx(ctx, async (db) => {
+    let insurerTenantId: string | null = null;
+    const detail = await this.db.tx(ctx, async (db): Promise<CaseDetail> => {
       const row = await this.row(db, id),
         p = this.payload(row),
         decisions = await this.decisions(db, row.current_snapshot);
@@ -770,12 +818,23 @@ export class Platform {
             [row.current_snapshot],
           )
         ).rows[0] ?? null;
-      const insurerTask =
-        (
-          await db.query('SELECT status FROM insurer_tasks WHERE snapshot_id=$1', [
-            row.current_snapshot,
-          ])
-        ).rows[0] ?? null;
+      const taskState = await this.insurerTaskState(db, row.current_snapshot);
+      insurerTenantId = taskState?.insurerTenantId ?? null;
+      const insurerTask = taskState
+        ? {
+            status: taskState.decision?.outcome ?? ('PRE_REVIEW_DEMO' as const),
+            insurerDecides: false,
+            decidedAt: taskState.decision
+              ? new Date(taskState.decision.created_at).toISOString()
+              : null,
+            // An accept carries no reason; a decline or referral reason is the insurer's
+            // message to the agency (synthetic, free of traveller data by policy).
+            reason:
+              taskState.decision && taskState.decision.outcome !== 'ACCEPTED_DEMO'
+                ? taskState.decision.reason
+                : null,
+          }
+        : null;
       const snapshot = (
         await db.query(
           'SELECT payload,snapshot_hash,insured_hash,legacy_review_required FROM snapshots WHERE id=$1',
@@ -870,6 +929,9 @@ export class Platform {
         importsNextCursor: importPage.nextCursor,
       };
     });
+    if (detail.insurerTask && insurerTenantId)
+      detail.insurerTask.insurerDecides = await this.insurerDecides(ctx, insurerTenantId);
+    return detail;
   }
   async create(ctx: Context, input: unknown) {
     roles(ctx, ['customer', 'preparer', 'submitter']);
@@ -2093,6 +2155,27 @@ export class Platform {
             await db.query('SELECT id,status FROM bind_attempts WHERE quote_id=$1', [q.id])
           ).rows[0];
           if (prior) return prior.id;
+          // The insurer's own answer drives the outcome (ADR-034 amendment): once it decided
+          // in its workspace, only that answer can be recorded; while the workspace is on and
+          // it has not decided, the agency waits instead of choosing a result itself.
+          const task = await this.insurerTaskState(db, q.snapshot_id);
+          const final =
+            task?.decision && task.decision.outcome !== 'REFERRED_DEMO'
+              ? task.decision.outcome
+              : null;
+          if (final) {
+            if (final !== bindFromInsurer[body.outcome])
+              fail(
+                409,
+                'INSURER_DECIDED',
+                'The insurer already answered in its workspace. Record that answer instead.',
+              );
+          } else if (task && (await this.insurerDecides(ctx, task.insurerTenantId)))
+            fail(
+              409,
+              'INSURER_DECISION_PENDING',
+              'The insurer answers this case in its own workspace. Wait for its decision.',
+            );
           const bid = randomUUID(),
             status = {
               confirm: 'SIMULATED_CONFIRMED',
@@ -2113,6 +2196,14 @@ export class Platform {
               p.travellers,
               snapshot.insured_hash,
               snapshot.id,
+            );
+          if (final)
+            await this.audit(
+              db,
+              ctx,
+              { id, tenant_id: ctx.tenantId },
+              'insurer.' + final.toLowerCase(),
+              q.snapshot_id,
             );
           await this.audit(
             db,

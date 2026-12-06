@@ -573,6 +573,8 @@ test('an applied change to a TeleTour group needs a new TeleTour review before a
   await call(security, 'post', `/reviews/${toured.tour!.snapshotId}/decisions`, decision).expect(
     201,
   );
+  // Insurer A answers in its workspace first; the agency then records that answer.
+  await insurerDecides(insurance.reference, 'accept');
   await call(agency, 'post', `/cases/${insurance.id}/simulate-bind`, {
     quoteId: quote.id,
     idempotencyKey: randomUUID(),
@@ -589,7 +591,6 @@ test('an applied change to a TeleTour group needs a new TeleTour review before a
     payload: tourPayload(bound),
   }).expect(409);
 
-  await insurerDecides(bound.reference, 'accept');
   const kept = bound.payload.travellers.map(({ membershipId: _m, ...row }) => row);
   await propose(agency, insurance.id, [...kept, traveller(8)]).expect(201);
   await insurerDecides(bound.reference, 'accept');
@@ -624,4 +625,73 @@ test('an applied change to a TeleTour group needs a new TeleTour review before a
   }).expect(409);
   assert.equal(refused.body.error.code, 'PERMIT_REVIEW_REQUIRED');
   assert.equal(resubmitted.tourNeedsResubmission, false);
+});
+
+test('the insurer’s workspace answer drives the agency case; the agency cannot pick another', async () => {
+  // A TeleTour-approved, paid group case whose insurer (A) has `insurer.workspace` on.
+  const created = (await call(agency, 'post', '/cases', groupDraft()).expect(201)).body;
+  const toured = (
+    await call(agency, 'post', `/cases/${created.id}/teletour`, {
+      expectedVersion: 0,
+      idempotencyKey: randomUUID(),
+      attested: true,
+      payload: tourPayload(created),
+    }).expect(201)
+  ).body as CaseDetail;
+  const insurance = await submitInsurance(agency, toured);
+  const quote = await pay(agency, insurance.id);
+  for (const officer of [tourism, security])
+    await call(officer, 'post', `/reviews/${toured.tour!.snapshotId}/decisions`, {
+      snapshotHash: toured.tour!.snapshotHash,
+      outcome: 'DEMO_APPROVED',
+      reason: 'Synthetic reviewed permit',
+    }).expect(201);
+  const bind = (outcome: string) =>
+    call(agency, 'post', `/cases/${insurance.id}/simulate-bind`, {
+      quoteId: quote.id,
+      idempotencyKey: randomUUID(),
+      outcome,
+    });
+
+  // Before the insurer answers, the case says the insurer decides and the agency cannot.
+  const waiting = await detail(agency, insurance.id);
+  assert.equal(waiting.demoBindReady, true);
+  assert.deepEqual(waiting.insurerTask, {
+    status: 'PRE_REVIEW_DEMO',
+    insurerDecides: true,
+    decidedAt: null,
+    reason: null,
+  });
+  for (const outcome of ['confirm', 'decline', 'unknown']) {
+    const refused = await bind(outcome).expect(409);
+    assert.equal(refused.body.error.code, 'INSURER_DECISION_PENDING');
+  }
+
+  // A referral reaches the case with the insurer's note; the agency still waits.
+  await insurerDecides(insurance.reference, 'refer', 'Synthetic: confirm the guide licence');
+  const referred = await detail(agency, insurance.id);
+  assert.equal(referred.insurerTask?.status, 'REFERRED_DEMO');
+  assert.equal(referred.insurerTask?.reason, 'Synthetic: confirm the guide licence');
+  assert.equal((await bind('confirm').expect(409)).body.error.code, 'INSURER_DECISION_PENDING');
+
+  // The insurer accepts: the case shows it at once, and only that answer can be recorded.
+  await insurerDecides(insurance.reference, 'accept');
+  const accepted = await detail(agency, insurance.id);
+  assert.equal(accepted.insurerTask?.status, 'ACCEPTED_DEMO');
+  assert.ok(accepted.insurerTask?.decidedAt);
+  assert.equal(accepted.insurerTask?.reason, null);
+  assert.equal(accepted.bind, null, 'nothing is bound until the agency records the answer');
+  for (const outcome of ['decline', 'unknown']) {
+    const refused = await bind(outcome).expect(409);
+    assert.equal(refused.body.error.code, 'INSURER_DECIDED');
+  }
+  await bind('confirm').expect(201);
+  const recorded = await detail(agency, insurance.id);
+  assert.equal(recorded.bind?.status, 'SIMULATED_CONFIRMED');
+  assert.equal(recorded.status, 'DEMO_COMPLETE');
+  const actions = recorded.audit.map((event) => event.action);
+  assert.ok(actions.includes('insurer.accepted_demo'), actions.join());
+  assert.ok(actions.includes('bind.simulated_confirmed'), actions.join());
+  // Still a demonstration: no other agency reads the insurer's answer.
+  await call(otherAgency, 'get', `/cases/${insurance.id}`).expect(404);
 });

@@ -699,6 +699,25 @@ export const LO: Record<string, string> = {
   'Complete the payment.': 'ສຳເລັດການຊຳລະເງິນ.',
   'Try the payment again.': 'ລອງຊຳລະເງິນອີກຄັ້ງ.',
   'Wait for insurer pre-review.': 'ລໍຖ້າການກວດກາເບື້ອງຕົ້ນຂອງບໍລິສັດປະກັນໄພ.',
+  // Insurer answer reaching the agency case (ADR-034 amendment). DRAFT pending Lao review.
+  'The insurer accepted (demo). Record its answer on the case.':
+    'ບໍລິສັດປະກັນໄພຮັບເອົາແລ້ວ (ສາທິດ). ບັນທຶກຄຳຕອບຂອງບໍລິສັດໃສ່ກໍລະນີນີ້.',
+  'The insurer declined (demo). Record its answer on the case.':
+    'ບໍລິສັດປະກັນໄພປະຕິເສດ (ສາທິດ). ບັນທຶກຄຳຕອບຂອງບໍລິສັດໃສ່ກໍລະນີນີ້.',
+  'The insurer needs more information before it decides.':
+    'ບໍລິສັດປະກັນໄພຕ້ອງການຂໍ້ມູນເພີ່ມເຕີມກ່ອນຕັດສິນ.',
+  'Wait for the insurer to decide in its workspace.': 'ລໍຖ້າບໍລິສັດປະກັນໄພຕັດສິນໃນລະບົບຂອງຕົນ.',
+  'Insurer workspace (demonstration)': 'ລະບົບວຽກຂອງບໍລິສັດປະກັນໄພ (ສາທິດ)',
+  'Insurer accepted (demo)': 'ບໍລິສັດປະກັນໄພຮັບເອົາ (ສາທິດ)',
+  'Insurer needs information (demo)': 'ບໍລິສັດປະກັນໄພຕ້ອງການຂໍ້ມູນ (ສາທິດ)',
+  'Insurer note:': 'ໝາຍເຫດຈາກບໍລິສັດປະກັນໄພ:',
+  'The insurer answered in its workspace. Record its answer on this case. This is a demonstration: no cover is bound.':
+    'ບໍລິສັດປະກັນໄພໄດ້ຕອບໃນລະບົບຂອງຕົນແລ້ວ. ບັນທຶກຄຳຕອບໃສ່ກໍລະນີນີ້. ນີ້ແມ່ນການສາທິດ: ບໍ່ມີຄວາມຄຸ້ມຄອງ.',
+  'Record the insurer’s answer': 'ບັນທຶກຄຳຕອບຂອງບໍລິສັດປະກັນໄພ',
+  'The insurer needs more information': 'ບໍລິສັດປະກັນໄພຕ້ອງການຂໍ້ມູນເພີ່ມເຕີມ',
+  'Waiting for the insurer': 'ກຳລັງລໍຖ້າບໍລິສັດປະກັນໄພ',
+  'The insurer decides this case in its own workspace. Its answer appears here when it is recorded.':
+    'ບໍລິສັດປະກັນໄພຕັດສິນກໍລະນີນີ້ໃນລະບົບຂອງຕົນ. ຄຳຕອບຈະສະແດງຢູ່ນີ້ເມື່ອບັນທຶກແລ້ວ.',
   'Open TeleTour for details.': 'ເປີດ TeleTour ເພື່ອເບິ່ງລາຍລະອຽດ.',
   'Nothing needed now.': 'ຕອນນີ້ບໍ່ຕ້ອງເຮັດຫຍັງ.',
   'Opens when the application is ready for a quote.': 'ເປີດເມື່ອໃບສະໝັກພ້ອມຮັບໃບສະເໜີລາຄາ.',
