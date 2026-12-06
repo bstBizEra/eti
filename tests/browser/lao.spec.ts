@@ -28,6 +28,7 @@ const ALLOWED: RegExp[] = [
   /\bTEST-\d+\b/g, // example synthetic document number in a hint
   /^@placeholder: name,nationality,birthDate,documentNumber$/g, // literal CSV header format
   /^LA$/g, // ISO country code of the synthetic traveller's nationality
+  / \([A-Z]{2}\)$/g, // ISO code after a country name, e.g. ລາວ (LA) (finding 12)
 ];
 
 // Records and labels the API returns (case destinations, names, references, tenants) are
@@ -96,7 +97,6 @@ const KNOWN_GAPS: RegExp[] = [
   /^· Estimated total\b/g, // Applications.tsx builds it without t(); i18n.ts has a key
   /^Application · created$/g, // audit label fallback for application.created
   /^No insurer is pre-selected\. A–E are placeholders .*approved\.$/g, // no i18n.ts entry
-  /^Laos \(LA\)$/g, // country names are English only (countries.ts)
   /^(?:Approve demonstration|Request correction|Reject submission)$/g, // Reviews.tsx, no t()
   /^(?:Moves|Completes|Returns|Ends) this version\b.*\.$/g, // Reviews.tsx consequences, no t()
   /^(?:Government|Phase \d)$/g, // planned portal name and phase (PlannedPortal.tsx)

@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import type { ClaimDetail, ClaimOptions, ClaimSummary, ClaimTypeOption } from '../../shared/claims';
 import { missingDocuments } from '../../shared/claims';
-import { api, ApiError, date, money, type Me } from '../lib';
+import { api, ApiError, date, money, type Me, dateTime } from '../lib';
 import { ErrorBox, Field } from '../components';
 import { t } from '../i18n';
 import {
@@ -163,7 +163,7 @@ function ClaimList({ me }: { me: Me }) {
                   <span>
                     <strong>{d.claimType ? t('Claim draft') : t('Untitled draft')}</strong>
                     <span className="claim-meta">
-                      {t('Saved')} {new Date(d.savedAt).toLocaleString()}
+                      {t('Saved')} {dateTime(d.savedAt)}
                     </span>
                   </span>
                   <ChevronRight size={18} aria-hidden="true" />
@@ -777,7 +777,7 @@ function ClaimView({ me, id }: { me: Me; id: string }) {
           {claim.events.map((e, i) => (
             <li key={i} className={`track-${e.track}`}>
               <span>{eventLabel(e.track, e.status)}</span>
-              <time dateTime={e.createdAt}>{new Date(e.createdAt).toLocaleString()}</time>
+              <time dateTime={e.createdAt}>{dateTime(e.createdAt)}</time>
             </li>
           ))}
         </ol>
