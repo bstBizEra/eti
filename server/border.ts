@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import type { Context } from '../shared/contracts.js';
 import {
+  borderOtherDays,
   borderSync,
   noteLooksLikeIdentity,
   type BorderAction,
@@ -131,11 +132,36 @@ export async function expectedArrivals(
     [...new Set(rows.map((r) => r.traveller_key))],
     codes,
   );
+  // Codes expected on another day at the same checkpoints (RLS keeps the officer's own
+  // authority and checkpoints): only the date and direction, so a scan can say "arrives
+  // 9 Dec" rather than "unknown". Revoked rows are left out: they read as unknown.
+  const otherDays = (
+    await db.query<{
+      checkpoint_code: string;
+      direction: 'entry' | 'exit';
+      expected_date: string;
+      qr_ref: string;
+      qr_hash: string;
+    }>(
+      `SELECT a.checkpoint_code,a.direction,to_char(a.expected_date,'YYYY-MM-DD') AS expected_date,a.qr_ref,a.qr_hash
+       FROM border_arrivals a WHERE NOT a.revoked AND a.expected_date BETWEEN $1::date AND $2::date
+       AND a.expected_date NOT BETWEEN $3::date AND $4::date
+       ORDER BY a.expected_date,a.qr_ref,a.id LIMIT 5000`,
+      [addDays(from, -borderOtherDays.back), addDays(from, borderOtherDays.ahead), from, to],
+    )
+  ).rows.map((r) => ({
+    checkpointCode: r.checkpoint_code,
+    direction: r.direction,
+    expectedDate: r.expected_date,
+    qrRef: r.qr_ref,
+    qrHash: r.qr_hash,
+  }));
   return {
     checkpoints,
     window: { from, to },
     generatedAt: now.toISOString(),
     items: rows.map((r) => view(r, confirmations.get(r.traveller_key) ?? [])),
+    otherDays,
     synthetic: true,
     noCoverage: true,
     noPermit: true,
