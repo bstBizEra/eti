@@ -80,7 +80,8 @@ export type CoverStatus =
 
 /** The only traveller data a hospital sees: a masked name and trip dates. */
 export type CoverCard = {
-  validity: 'VALID' | 'EXPIRED' | 'CANNOT_CONFIRM';
+  /** NOT_STARTED: the trip's first day (Vientiane calendar) is still ahead, so no cover yet. */
+  validity: 'VALID' | 'NOT_STARTED' | 'EXPIRED' | 'CANNOT_CONFIRM';
   maskedName: string | null;
   trip: { startDate: string; endDate: string } | null;
   insurer: { status: CoverStatus };

@@ -59,8 +59,8 @@ const measure = (page: Page) =>
     { lao: LAO.source, body: BODY, chrome: CHROME },
   );
 
-/** A paid synthetic group trip starting today, with a prepared QR, created as the operator. */
-async function groupToken() {
+/** A paid synthetic group trip starting today (or `daysAhead` later), with a prepared QR. */
+async function groupToken(daysAhead = 0) {
   const api = await request.newContext({ baseURL: base });
   try {
     await api.post('/api/v1/auth/dev', {
@@ -75,7 +75,7 @@ async function groupToken() {
       return res.json();
     };
     const start = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Vientiane' }).format(
-      new Date(),
+      new Date(Date.now() + daysAhead * 86_400_000),
     );
     const created = await call('/cases', {
       kind: 'group',
@@ -131,6 +131,31 @@ async function signInAsHospital(page: Page) {
   await page.goto('/');
   await page.getByRole('combobox').selectOption({ label: 'Keo · hospital desk (sample)' });
 }
+
+test('a trip that has not started says when cover starts and offers no guarantee form', async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { token } = await groupToken(3);
+  await withTenantFlag('portal.hospital', hospitalTenant, () =>
+    withTenantFlag('gop', hospitalTenant, async () => {
+      await signInAsHospital(page);
+      await page.getByLabel('Traveller QR reference').fill(token);
+      await page.getByLabel('Purpose of this check').selectOption('admission');
+      await page.getByRole('button', { name: 'Check status' }).click();
+      await expect(
+        page.getByRole('heading', { name: /^Cover has not started · starts / }),
+      ).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Traveller found' })).toHaveCount(0);
+      await expect(
+        page.getByRole('heading', { name: 'Request a guarantee of payment' }),
+      ).toHaveCount(0);
+      expect(await axe(page)).toEqual([]);
+      expect(await fitsWidth(page)).toBe(true);
+      await page.screenshot({ path: info.outputPath('hospital-not-started.png'), fullPage: true });
+    }),
+  );
+});
 
 test('flag off: hospital staff keep the planned placeholder and make no hospital requests', async ({
   page,

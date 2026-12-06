@@ -131,7 +131,9 @@ export function coverCard(v: Verification | null, today: string): CoverCard {
   // A traveller matched only on a TeleTour version has no insurance version to report on.
   const insured = v.matching;
   return {
-    validity: v.trip.endDate < today ? 'EXPIRED' : 'VALID',
+    // A trip that has not started is not "found" for care: the desk says when cover starts.
+    validity:
+      v.trip.endDate < today ? 'EXPIRED' : v.trip.startDate > today ? 'NOT_STARTED' : 'VALID',
     maskedName: maskName(v.traveller.name),
     trip: { startDate: v.trip.startDate, endDate: v.trip.endDate },
     insurer: { status: insured ? insurerStatus(v.bindStatus) : 'NOT_STARTED' },
