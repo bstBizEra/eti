@@ -23,6 +23,8 @@ export type Me = {
   flags: FeatureFlags;
   /** Unread in-app notifications in the selected tenant (ADR-022). */
   unreadNotifications: number;
+  /** An insurer member who decides medical claims: opens on claims and guarantees (UI only). */
+  medicalReviewer?: boolean;
 };
 export type Review = {
   id: string;
