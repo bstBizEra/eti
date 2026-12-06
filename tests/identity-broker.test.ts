@@ -28,6 +28,7 @@ import {
   signJwt,
   verifyLineIdToken,
 } from '../scripts/mock-social-provider.js';
+import { LO } from '../src/i18n.lo.js';
 
 const infra = (file: string) => readFileSync(path.join('infra', 'identity', file), 'utf8');
 
@@ -156,6 +157,18 @@ test('broker pages carry the eTravel Insurance Platform brand and change no sign
   );
   assert.ok(assets.length >= 5);
   for (const file of [...assets, 'logo-dark.svg']) infra(path.join('branding', file));
+  // Lao titles reuse the app's own Lao strings, so the two cannot drift apart.
+  const local = infra('blueprints/eti-local.yaml');
+  assert.match(
+    local,
+    new RegExp(`title: ${LO['Sign in']} / Sign in to eTravel Insurance
+`),
+  );
+  assert.match(
+    local,
+    new RegExp(`title: ${LO['Sign out']} / Signing out of eTravel Insurance
+`),
+  );
   // The logo is the eTI mark only: no ministry seal or insurer logo.
   for (const theme of ['light', 'dark'])
     assert.doesNotMatch(infra(`branding/logo-${theme}.svg`), /<image|href=/);
