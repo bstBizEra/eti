@@ -19,6 +19,7 @@ import { t } from '../i18n';
 import { StateMessage } from '../traveller/StateMessage';
 import {
   gopCategories,
+  admissionWindow,
   gopDocumentKinds,
   gopLimits,
   gopUrgencies,
@@ -166,13 +167,22 @@ async function documentPayload(me: Me, doc: DocDraft) {
 export function GopRequestForm({
   me,
   checkId,
+  trip,
   onCreated,
 }: {
   me: Me;
   checkId: string;
+  /** The checked trip's dates: an admission must fall inside them (UX test finding 3). */
+  trip: { startDate: string; endDate: string } | null;
   onCreated: (gop: GopRequest) => void;
 }) {
-  const [admissionDate, setAdmissionDate] = useState(laoToday);
+  const { minAdmission, maxAdmission } = admissionWindow(
+    trip,
+    laoToday(),
+    laoDaysAgo(gopLimits.admissionPastDays),
+  );
+  const [admissionDate, setAdmissionDate] = useState(maxAdmission);
+  const outsideTrip = admissionDate < minAdmission || admissionDate > maxAdmission;
   const [urgency, setUrgency] = useState<GopUrgency>('emergency');
   const [category, setCategory] = useState<GopCategory>('acute_illness');
   const [amount, setAmount] = useState('');
@@ -182,7 +192,7 @@ export function GopRequestForm({
   const [done, setDone] = useState<GopRequest | null>(null);
   const key = useRef(crypto.randomUUID());
   const minor = toMinor(amount);
-  const blocked = !minor || !!docProblem(doc);
+  const blocked = !minor || !!docProblem(doc) || outsideTrip;
   const send = async (submit: boolean) => {
     if (blocked) return;
     setBusy(true);
@@ -241,11 +251,17 @@ export function GopRequestForm({
           type="date"
           required
           value={admissionDate}
-          min={laoDaysAgo(gopLimits.admissionPastDays)}
-          max={laoToday()}
+          min={minAdmission}
+          max={maxAdmission}
+          aria-invalid={outsideTrip || undefined}
           onChange={(e) => setAdmissionDate(e.target.value)}
         />
       </Field>
+      {outsideTrip && (
+        <p className="gop-field-error" role="alert">
+          {t('Choose an admission date inside the trip dates and the last 30 days.')}
+        </p>
+      )}
       <Field label={t('Admission type')}>
         <select value={urgency} onChange={(e) => setUrgency(e.target.value as GopUrgency)}>
           {gopUrgencies.map((u) => (

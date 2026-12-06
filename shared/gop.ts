@@ -177,3 +177,18 @@ export function gopSlaState(
   if (r.requestStatus === 'info_requested') return 'waiting_hospital';
   return r.dueAt && Date.parse(r.dueAt) < now ? 'overdue' : 'running';
 }
+
+/**
+ * Admission dates a guarantee request may use: within the API's past-days limit and inside
+ * the checked trip, never before its first day or after its last (UX test 2026-12-06,
+ * finding 3). Dates are Vientiane calendar days as YYYY-MM-DD, which compare as text.
+ */
+export function admissionWindow(
+  trip: { startDate: string; endDate: string } | null,
+  today: string,
+  earliest: string,
+) {
+  const minAdmission = trip && trip.startDate > earliest ? trip.startDate : earliest;
+  const maxAdmission = trip && trip.endDate < today ? trip.endDate : today;
+  return { minAdmission, maxAdmission };
+}

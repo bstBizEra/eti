@@ -5,6 +5,7 @@
 import { lazy, Suspense, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import {
   Building2,
+  CalendarClock,
   CalendarX2,
   CircleCheck,
   Globe2,
@@ -68,6 +69,11 @@ const validityCopy = {
     icon: <CircleCheck size={28} />,
     title: 'Traveller found',
     body: 'This QR matches the current version of a trip that has not ended.',
+  },
+  NOT_STARTED: {
+    icon: <CalendarClock size={28} />,
+    title: 'Cover has not started',
+    body: 'This QR belongs to a trip that has not started yet. Do not request a guarantee of payment for care before the first trip day.',
   },
   EXPIRED: {
     icon: <CalendarX2 size={28} />,
@@ -509,7 +515,11 @@ export function HospitalPortal({
                     <StateMessage
                       tone={result.card.validity === 'VALID' ? 'success' : 'neutral'}
                       icon={copy.icon}
-                      title={t(copy.title)}
+                      title={
+                        result.card.validity === 'NOT_STARTED' && result.card.trip
+                          ? `${t(copy.title)} · ${t('starts')} ${date(result.card.trip.startDate)}`
+                          : t(copy.title)
+                      }
                       body={<p>{t(copy.body)}</p>}
                     />
                     <dl className="public-facts">
@@ -550,6 +560,7 @@ export function HospitalPortal({
                           key={'gop-' + result.checkId}
                           me={me}
                           checkId={result.checkId}
+                          trip={result.card.trip}
                           onCreated={setGopAdded}
                         />
                       </Suspense>

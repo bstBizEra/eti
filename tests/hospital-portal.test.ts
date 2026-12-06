@@ -12,6 +12,8 @@ import { Database } from '../server/database.js';
 import { Platform } from '../server/platform.js';
 import { hash } from '../server/domain.js';
 import { vientianeDate } from '../server/support.js';
+import { coverCard } from '../server/hospital.js';
+import { admissionWindow } from '../shared/gop.js';
 import type { Application } from '../shared/contracts.js';
 import { noteProblem, tokenFromReference } from '../shared/hospital.js';
 
@@ -147,6 +149,42 @@ test('note filter refuses identity-like and medical detail; references accept to
   assert.equal(tokenFromReference(` http://127.0.0.1:5180/#verify/${token} `), token);
   for (const bad of ['', 'A'.repeat(42), 'A'.repeat(44), `https://x/#claim/${token}`])
     assert.equal(tokenFromReference(bad), null, bad);
+});
+
+test('cover card: not started before the first trip day, valid through the last, then expired', () => {
+  const v = {
+    traveller: { name: 'Specimen Traveller' },
+    trip: { startDate: '2026-12-09', endDate: '2026-12-12' },
+    matching: true,
+    statuses: { insurance: { status: 'READY' } },
+    paymentStatus: 'SIMULATED_SUCCEEDED',
+    bindStatus: null,
+  };
+  assert.equal(coverCard(v, '2026-12-06').validity, 'NOT_STARTED');
+  assert.equal(coverCard(v, '2026-12-08').validity, 'NOT_STARTED');
+  assert.equal(coverCard(v, '2026-12-09').validity, 'VALID');
+  assert.equal(coverCard(v, '2026-12-12').validity, 'VALID');
+  assert.equal(coverCard(v, '2026-12-13').validity, 'EXPIRED');
+});
+
+test('guarantee admission dates stay inside the checked trip and the last 30 days', () => {
+  const today = '2026-12-10',
+    earliest = '2026-11-10';
+  // Trip started 9 Dec: no admission before it, none after today.
+  assert.deepEqual(
+    admissionWindow({ startDate: '2026-12-09', endDate: '2026-12-20' }, today, earliest),
+    { minAdmission: '2026-12-09', maxAdmission: '2026-12-10' },
+  );
+  // Trip ended 5 Dec: admissions up to its last day only.
+  assert.deepEqual(
+    admissionWindow({ startDate: '2026-11-01', endDate: '2026-12-05' }, today, earliest),
+    { minAdmission: '2026-11-10', maxAdmission: '2026-12-05' },
+  );
+  // No trip dates: the API's 30-day rule alone.
+  assert.deepEqual(admissionWindow(null, today, earliest), {
+    minAdmission: '2026-11-10',
+    maxAdmission: '2026-12-10',
+  });
 });
 
 test('hospital portal is dark by default: placeholder flag off and every route 404', async () => {
@@ -390,6 +428,19 @@ test('cover check: facility-scoped, audited with purpose, minimal masked card, n
         ]),
         /Deactivate facility assignments/,
       );
+      // UX test finding 3: before the first trip day the desk does not report "found".
+      platform.now = () => new Date('2026-11-29T05:00:00Z');
+      const early = (
+        await send(keo, '/hospital/cover-checks', {
+          facilityId: capitalHospital,
+          reference: token,
+          purpose: 'admission',
+        }).expect(201)
+      ).body;
+      assert.equal(early.outcome, 'FOUND');
+      assert.equal(early.card.validity, 'NOT_STARTED');
+      assert.deepEqual(early.card.trip, { startDate: '2026-12-01', endDate: '2026-12-03' });
+      platform.now = () => new Date('2026-12-02T05:00:00Z');
     });
   } finally {
     platform.now = realNow;

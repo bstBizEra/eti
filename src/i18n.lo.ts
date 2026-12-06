@@ -1310,6 +1310,13 @@ export const LO: Record<string, string> = {
   'This code belongs to the current version of this trip and the trip has not ended.':
     'ລະຫັດນີ້ເປັນຂອງສະບັບປັດຈຸບັນຂອງການເດີນທາງນີ້ ແລະ ການເດີນທາງຍັງບໍ່ສິ້ນສຸດ.',
   'Trip has ended': 'ການເດີນທາງສິ້ນສຸດແລ້ວ',
+  // Hospital desk: trip not started yet (UX test finding 3). DRAFT pending Lao review.
+  'Cover has not started': 'ການຄຸ້ມຄອງຍັງບໍ່ທັນເລີ່ມ',
+  starts: 'ເລີ່ມ',
+  'This QR belongs to a trip that has not started yet. Do not request a guarantee of payment for care before the first trip day.':
+    'QR ນີ້ເປັນຂອງການເດີນທາງທີ່ຍັງບໍ່ທັນເລີ່ມ. ຢ່າຂໍການຄ້ຳປະກັນການຊຳລະເງິນສຳລັບການປິ່ນປົວກ່ອນມື້ທຳອິດຂອງການເດີນທາງ.',
+  'Choose an admission date inside the trip dates and the last 30 days.':
+    'ເລືອກວັນທີເຂົ້າໂຮງໝໍພາຍໃນວັນທີການເດີນທາງ ແລະ ພາຍໃນ 30 ວັນຜ່ານມາ.',
   'This code belongs to a trip whose last day has passed.':
     'ລະຫັດນີ້ເປັນຂອງການເດີນທາງທີ່ມື້ສຸດທ້າຍຜ່ານໄປແລ້ວ.',
   'Cannot confirm this QR': 'ບໍ່ສາມາດຢືນຢັນ QR ນີ້',
