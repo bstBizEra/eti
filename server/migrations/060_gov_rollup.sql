@@ -115,7 +115,8 @@ BEGIN
  ) ON COMMIT DROP;
  TRUNCATE gov_rollup_tmp;
 
- -- Insured travellers and their nights: groups whose bind the insurer accepted, by the month
+ -- Insured travellers and their nights: groups whose bind the insurer accepted, or that were
+ -- bound under delegated authority and not declined since, by the month
  -- the trip starts, at the catalog destination. Counts come from the age-band counts.
  INSERT INTO gov_rollup_tmp
  SELECT m.metric, t.province_id, t.district_id, NULL,
@@ -128,8 +129,14 @@ BEGIN
   FROM public.insurer_task_trips tt
   WHERE tt.district_id IS NOT NULL
    AND tt.start_date >= p_period AND tt.start_date < next_month
-   AND EXISTS(SELECT 1 FROM public.insurer_decisions d WHERE d.task_id=tt.task_id
-    AND d.kind='bind' AND d.outcome='ACCEPTED_DEMO')
+   AND (EXISTS(SELECT 1 FROM public.insurer_decisions d WHERE d.task_id=tt.task_id
+     AND d.kind='bind' AND d.outcome='ACCEPTED_DEMO')
+    -- Or bound under delegated authority (migration 059) and not declined by the insurer.
+    OR (EXISTS(SELECT 1 FROM public.insurer_tasks t JOIN public.bind_attempts b
+          ON b.quote_id=t.quote_id AND b.tenant_id=t.tenant_id
+         WHERE t.id=tt.task_id AND b.status='SIMULATED_CONFIRMED' AND b.authority='delegated_demo')
+     AND NOT EXISTS(SELECT 1 FROM public.insurer_decisions d WHERE d.task_id=tt.task_id
+      AND d.kind='bind' AND d.outcome='DECLINED_DEMO')))
  ) t CROSS JOIN (VALUES ('insured_travellers'),('traveller_nights')) m(metric)
  GROUP BY m.metric, t.province_id, t.district_id;
 

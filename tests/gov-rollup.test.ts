@@ -133,6 +133,7 @@ async function fixtures(c: PoolClient) {
     end: string,
     bands: Record<string, number>,
     outcome: string | null,
+    delegated = false,
   ) => {
     const k = await kase();
     const quote = uid(),
@@ -154,6 +155,11 @@ async function fixtures(c: PoolClient) {
       "INSERT INTO insurer_task_trips(task_id,start_date,end_date,destination,age_bands,province_id,district_id) VALUES($1,$2,$3,'typed',$4,$5,$6)",
       [id, start, end, JSON.stringify(bands), place?.[0] ?? null, place?.[1] ?? null],
     );
+    if (delegated)
+      await q(
+        "INSERT INTO bind_attempts(id,case_id,tenant_id,quote_id,status,authority) VALUES($1,$2,$3,$4,'SIMULATED_CONFIRMED','delegated_demo')",
+        [uid(), k.id, agency, quote],
+      );
     if (outcome)
       await q(
         "INSERT INTO insurer_decisions(id,task_id,insurer_tenant_id,set_version,kind,outcome,reason,insured_hash,idempotency_key,request_hash,decided_by) VALUES($1,$2,$3,1,'bind',$4,$5,'i',$6,'r',$7)",
@@ -188,6 +194,23 @@ async function fixtures(c: PoolClient) {
     '2098-03-12',
     { adult: 40, under18: 0, over64: 0, unknown: 0 },
     'DECLINED_DEMO',
+  );
+  // Delegated demo bind (migration 059): counted until the insurer declines it.
+  await task(
+    [6, 601],
+    '2098-03-25',
+    '2098-03-27',
+    { adult: 3, under18: 0, over64: 0, unknown: 0 },
+    null,
+    true,
+  );
+  await task(
+    [6, 601],
+    '2098-03-25',
+    '2098-03-27',
+    { adult: 50, under18: 0, over64: 0, unknown: 0 },
+    'DECLINED_DEMO',
+    true,
   );
   await task(
     null,
@@ -318,9 +341,10 @@ test('rollup turns March activity into count cells, nothing else', async () => {
         (r) =>
           r.metric === metric && r.district_id === district && r.checkpoint_code === checkpoint,
       )?.value;
-    // 12 + 6 travellers; 12x4 + 6x1 nights; declined, free-text and April trips left out.
-    assert.equal(value('insured_travellers', 601), 18);
-    assert.equal(value('traveller_nights', 601), 54);
+    // 12 + 6 accepted + 3 delegated travellers; 12x4 + 6x1 + 3x2 nights; declined (also after
+    // a delegated bind), free-text and April trips left out.
+    assert.equal(value('insured_travellers', 601), 21);
+    assert.equal(value('traveller_nights', 601), 60);
     assert.equal(value('group_tours_approved', 1005), 1);
     assert.equal(value('hospital_visits', 1601), 3);
     assert.equal(value('sos_cases', 101), 2);
@@ -444,8 +468,8 @@ test('the dashboard shows the source the approved policy names', async () => {
     const live = await read();
     assert.equal(live.source, 'activity_rollup');
     assert.equal(live.period, '2098-03');
-    assert.equal(live.totals.insured_travellers.value, 18);
-    assert.equal(live.totals.traveller_nights.value, 54);
+    assert.equal(live.totals.insured_travellers.value, 21);
+    assert.equal(live.totals.traveller_nights.value, 60);
     // One SOS drill in Luangprabang is under the small-cell threshold: withheld.
     assert.deepEqual(live.totals.sos_cases, { value: null, withheld: 'small' });
     assert.ok(live.refreshedAt && !Number.isNaN(Date.parse(live.refreshedAt)));
