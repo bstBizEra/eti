@@ -334,7 +334,7 @@ function Section({ en, lo: loTitle, children }: { en: string; lo?: string; child
   return (
     <section className="ep-section" aria-labelledby={id}>
       <h2 id={id} className="ep-section-title">
-        {loText && <span lang="lo">{loText}</span>}
+        {loText && <span lang="lo">{loText} / </span>}
         <span>{en}</span>
       </h2>
       {children}

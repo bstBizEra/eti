@@ -38,7 +38,7 @@
   color: var(--ep-ink);
   border: 1px solid var(--line);
   box-shadow: 0 8px 28px rgb(7 62 59 / 10%);
-  font-family: 'Noto Sans Lao', 'Noto Sans', 'Lao UI', Arial, sans-serif;
+  font-family: 'Inter Variable', 'Noto Sans Lao', system-ui, sans-serif;
   font-size: 9pt;
   line-height: 1.35;
   page: epolicy;
@@ -130,9 +130,7 @@
   font-weight: 700;
   line-height: 1.3;
 }
-.ep-section-title span {
-  display: block;
-}
+/* One line, "Lao / English", so a traveller's schedule keeps to one A4 page. */
 .ep-section-title span + span {
   font-size: 8.5pt;
 }
