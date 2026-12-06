@@ -1,5 +1,5 @@
 {
-  "version": 5,
+  "version": 6,
   "description": "eTravel ringed rollout (ADR-046). A flag may be switched on only when every gate of its ring and of all lower rings is met with evidence. Mark a gate met only in a reviewed pull request that sets status to met and links the evidence. Disabling is never gated.",
   "rings": [
     {
@@ -65,7 +65,7 @@
       "name": "Staff dogfood",
       "scope": "role",
       "roles": ["staff", "admin", "finance"],
-      "flags": ["admin.console", "rules.config", "ui.notifications"],
+      "flags": ["admin.console", "rules.config", "ui.notifications", "admin.settings"],
       "gates": [
         {
           "id": "dogfood-plan",
