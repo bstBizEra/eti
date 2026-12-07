@@ -11,10 +11,12 @@ locals {
   db_name     = digitalocean_database_db.etravel.name
   db_tls      = "sslmode=verify-full&sslrootcert=${local.ca_path}"
   runtime_url = "postgresql://eti_runtime:${urlencode(var.runtime_db_password)}@${local.db_host}:${local.db_port}/${local.db_name}?${local.db_tls}"
+  gov_job_url = "postgresql://eti_gov_job:${urlencode(var.gov_job_db_password)}@${local.db_host}:${local.db_port}/${local.db_name}?${local.db_tls}"
   migrate_url = "postgresql://eti_migrator:${urlencode(var.migrator_db_password)}@${local.db_host}:${local.db_port}/${local.db_name}?${local.db_tls}"
   # The image has no cluster CA; write it from the environment, then exec the process so it
   # receives signals. Single quotes keep the PEM out of App Platform's own command parsing.
   start   = "sh -c 'printf \"%s\\n\" \"$DATABASE_CA_CERT\" > ${local.ca_path} && exec node dist/server/main.js'"
+  gov_job = "sh -c 'printf \"%s\\n\" \"$DATABASE_CA_CERT\" > ${local.ca_path} && exec node dist/server/govNightly.js'"
   migrate = "sh -c 'printf \"%s\\n\" \"$DATABASE_CA_CERT\" > ${local.ca_path} && exec node dist/server/migrate.js'"
   db_firewall_rules = concat(
     [for cidr in var.operator_cidrs : { type = "ip_addr", value = cidr }],
@@ -159,6 +161,35 @@ resource "digitalocean_app" "staging" {
         key   = "DATABASE_URL"
         value = local.migrate_url
         type  = "SECRET"
+        scope = "RUN_TIME"
+      }
+    }
+
+    # Nightly government count job (ADR-070; owner decision 7 December 2026). App Platform
+    # scheduled jobs are not in the Terraform provider (~> 2.55: PRE/POST/FAILED_DEPLOY only),
+    # so a small worker sleeps until GOV_ROLLUP_HOUR in Vientiane and rebuilds the last three
+    # months. Its login holds only etravel_gov_job (bootstrap-gov-job.sql).
+    worker {
+      name               = "gov-rollup"
+      instance_count     = 1
+      instance_size_slug = var.app_instance_size
+      run_command        = local.gov_job
+
+      image {
+        registry_type = "DOCR"
+        repository    = var.image_repository
+        tag           = var.image_tag
+      }
+
+      env {
+        key   = "DATABASE_URL"
+        value = local.gov_job_url
+        type  = "SECRET"
+        scope = "RUN_TIME"
+      }
+      env {
+        key   = "GOV_ROLLUP_HOUR"
+        value = tostring(var.gov_rollup_hour)
         scope = "RUN_TIME"
       }
     }
