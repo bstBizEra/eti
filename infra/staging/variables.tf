@@ -64,6 +64,22 @@ variable "runtime_db_password" {
   sensitive   = true
 }
 
+variable "gov_job_db_password" {
+  description = "Password of eti_gov_job (nightly government count job), chosen in bootstrap-gov-job.sql (openssl rand -hex 32)."
+  type        = string
+  sensitive   = true
+}
+
+variable "gov_rollup_hour" {
+  description = "Hour of the day in Vientiane (UTC+7) the government count job runs; owner decision 7 December 2026: nightly."
+  type        = number
+  default     = 2
+  validation {
+    condition     = var.gov_rollup_hour >= 0 && var.gov_rollup_hour <= 23 && floor(var.gov_rollup_hour) == var.gov_rollup_hour
+    error_message = "Use a whole hour from 0 to 23."
+  }
+}
+
 variable "data_encryption_key" {
   description = "32-byte base64 DATA_ENCRYPTION_KEY for staging only (openssl rand -base64 32). Losing it makes staging payloads unrecoverable."
   type        = string
