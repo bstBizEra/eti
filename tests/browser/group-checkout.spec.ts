@@ -91,8 +91,11 @@ test('a tour operator insures a group: roster, price, mock payment and certifica
     await expect(page.locator('.gc-steps li').first()).toContainText('Completed');
     const toast = page.locator('.toast-region .toast');
     await expect(toast).toContainText('Travellers saved.');
+    // Measure after the entry animation: a box read mid-translate can come back a few
+    // millionths of a pixel short (43.99994), so compare whole CSS pixels.
+    await toast.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
     expect(
-      (await toast.getByRole('button', { name: 'Dismiss' }).boundingBox())!.height,
+      Math.round((await toast.getByRole('button', { name: 'Dismiss' }).boundingBox())!.height),
     ).toBeGreaterThanOrEqual(44);
     await toast.getByRole('button', { name: 'Dismiss' }).click();
     await expect(toast).toHaveCount(0);
