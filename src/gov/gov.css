@@ -246,6 +246,9 @@
   color: var(--muted);
 }
 .gov-table-box {
+  /* Positioned, so absolutely placed descendants (screen-reader text in a cell) scroll and clip
+     with the table instead of widening the page on a phone. */
+  position: relative;
   overflow-x: auto;
   border-radius: var(--radius-sm);
 }

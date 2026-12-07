@@ -120,8 +120,11 @@ export async function seedGovernment(
       const tours = Math.round(travellers / (18 + 10 * noise(period, did, 't')));
       const visits = Math.round(travellers * 0.012 * (0.5 + noise(period, did, 'h')));
       const sos = Math.round(travellers * 0.0025 * (0.5 + noise(period, did, 's')));
+      // About a quarter to a half bought their own policy (ADR-073); the rest came in groups.
+      const individual = Math.round(travellers * (0.25 + 0.25 * noise(period, did, 'i')));
       for (const [metric, value] of [
         ['insured_travellers', travellers],
+        ['individual_travellers', individual],
         ['traveller_nights', nights],
         ['group_tours_approved', tours],
         ['hospital_visits', visits],

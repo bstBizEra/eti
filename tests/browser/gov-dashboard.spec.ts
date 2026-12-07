@@ -20,7 +20,9 @@ async function signIn(page: Page, account: string) {
   await page.getByLabel('Demonstration account').selectOption({ label: account });
 }
 const noScroll = (page: Page) =>
-  page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+  // clientWidth, not innerWidth: a phone browser zooms out to fit an overflow, which widens
+  // innerWidth along with it and would hide the overflow from this check.
+  page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 /** Requests that could carry case or traveller data. The dashboard must make none. */
 function watchCaseRequests(page: Page) {
   const seen: string[] = [];
@@ -45,6 +47,12 @@ test('a ministry officer reads national counts and drills down to a district', a
     await expect(page.getByText('Counts only · no traveller records')).toBeVisible();
     const totals = page.getByRole('region', { name: 'Totals' });
     await expect(totals.getByText('Insured travellers')).toBeVisible();
+    // Individual and group travellers beside the total (ADR-073).
+    await expect(totals.getByText('Individual travellers')).toBeVisible();
+    await expect(totals.getByText('Travellers in group tours')).toBeVisible();
+    await expect(
+      page.getByRole('columnheader', { name: 'Individual travellers', exact: true }),
+    ).toBeVisible();
     await expect(totals.getByText('All drills until the SOS desk is staffed')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'By province' })).toBeVisible();
     await expect(

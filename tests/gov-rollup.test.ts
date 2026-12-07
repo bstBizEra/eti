@@ -228,6 +228,37 @@ async function fixtures(c: PoolClient) {
     'ACCEPTED_DEMO',
   );
 
+  // Individual travellers (migration 063): a confirmed bind of 2 people to Luangprabang (601)
+  // for 3 nights is counted; a declined bind is not.
+  const individual = async (people: number, status: string) => {
+    const id = uid(),
+      snap = uid(),
+      quote = uid(),
+      bind = uid();
+    await q(
+      "INSERT INTO cases(id,tenant_id,owner_id,reference,kind,status,payload) VALUES($1,$2,$3,$4,'individual','SUBMITTED','sealed')",
+      [id, agency, owner, 'RLP-' + id.slice(0, 8).toUpperCase()],
+    );
+    await q(
+      "INSERT INTO snapshots(id,case_id,tenant_id,version,payload,snapshot_hash,insured_hash,purpose) VALUES($1,$2,$3,1,'sealed','h','i','insurance')",
+      [snap, id, agency],
+    );
+    await q(
+      "INSERT INTO quotes(id,case_id,tenant_id,snapshot_id,insured_hash,product_id,product_name,terms_version,amount_minor,currency,expires_at) VALUES($1,$2,$3,$4,'i','p','P','t',100,'USD',now())",
+      [quote, id, agency, snap],
+    );
+    await q(
+      'INSERT INTO bind_attempts(id,case_id,tenant_id,quote_id,status) VALUES($1,$2,$3,$4,$5)',
+      [bind, id, agency, quote, status],
+    );
+    await q(
+      "INSERT INTO individual_policy_trips(bind_id,case_id,tenant_id,start_date,end_date,people,province_id,district_id) VALUES($1,$2,$3,'2098-03-05','2098-03-08',$4,6,601)",
+      [bind, id, agency, people],
+    );
+  };
+  await individual(2, 'SIMULATED_CONFIRMED');
+  await individual(4, 'SIMULATED_DECLINED');
+
   // Group tours: one approved by both stages in March at Vangvieng (1005); one with only the
   // tourism stage (not counted).
   const tour = async (stages: string[], day: number) => {
@@ -343,16 +374,17 @@ test('rollup turns March activity into count cells, nothing else', async () => {
         (r) =>
           r.metric === metric && r.district_id === district && r.checkpoint_code === checkpoint,
       )?.value;
-    // 12 + 6 accepted + 3 delegated travellers; 12x4 + 6x1 + 3x2 nights; declined (also after
-    // a delegated bind), free-text and April trips left out.
-    assert.equal(value('insured_travellers', 601), 21);
-    assert.equal(value('traveller_nights', 601), 60);
+    // 12 + 6 accepted + 3 delegated group travellers and 2 individual ones; 12x4 + 6x1 + 3x2
+    // + 2x3 nights; declined (also after a delegated bind), free-text and April trips left out.
+    assert.equal(value('insured_travellers', 601), 23);
+    assert.equal(value('traveller_nights', 601), 66);
+    assert.equal(value('individual_travellers', 601), 2);
     assert.equal(value('group_tours_approved', 1005), 1);
     assert.equal(value('hospital_visits', 1601), 3);
     assert.ok(!rows.some((r) => r.metric === 'sos_cases'), 'SOS drills are not counted');
     assert.equal(value('border_crossings', null, '4'), 2);
     assert.equal(rows.find((r) => r.checkpoint_code === '4')?.province_id, 1);
-    assert.equal(rows.length, 5);
+    assert.equal(rows.length, 6);
     assert.ok(rows.every((r) => r.synthetic && r.value > 0));
     const run = (
       await c.query(
@@ -361,14 +393,14 @@ test('rollup turns March activity into count cells, nothing else', async () => {
       )
     ).rows[0];
     assert.deepEqual(run, {
-      cells: 5,
+      cells: 6,
       skipped_crossings: 1,
       places_version: places.version,
       borders_version: borders.version,
     });
 
     // Re-running gives the same cells (idempotent); the late April drill is not counted either.
-    assert.equal(await rollup(c), 5);
+    assert.equal(await rollup(c), 6);
     assert.deepEqual(await cells(c), rows);
     await rollup(c, '2098-04-01');
     const april = await cells(c, '2098-04-01');
@@ -408,6 +440,7 @@ test('only the job role may run the rollup, and it can do nothing else', async (
       'SELECT count(*) FROM border_events',
       'SELECT count(*) FROM hospital_notices',
       'SELECT count(*) FROM insurer_task_trips',
+      'SELECT count(*) FROM individual_policy_trips',
       "DELETE FROM gov_stat_cells WHERE period='2098-03-01'",
       "INSERT INTO gov_rollup_runs(period,places_version,borders_version,cells,skipped_crossings,run_by) VALUES('2098-03-01','v','v',0,0,'x')",
     ]) {
@@ -472,8 +505,11 @@ test('the dashboard shows the source the approved policy names', async () => {
     const live = await read();
     assert.equal(live.source, 'activity_rollup');
     assert.equal(live.period, '2098-03');
-    assert.equal(live.totals.insured_travellers.value, 21);
-    assert.equal(live.totals.traveller_nights.value, 60);
+    assert.equal(live.totals.insured_travellers.value, 23);
+    assert.equal(live.totals.traveller_nights.value, 66);
+    // 2 individual travellers are under the minimum, so the group part (21) is withheld too.
+    assert.deepEqual(live.totals.individual_travellers, { value: null, withheld: 'small' });
+    assert.deepEqual(live.totals.group_travellers, { value: null, withheld: 'secondary' });
     // SOS drills are not counted, so the live month shows zero SOS cases.
     assert.deepEqual(live.totals.sos_cases, { value: 0, withheld: null });
     assert.ok(live.refreshedAt && !Number.isNaN(Date.parse(live.refreshedAt)));
