@@ -64,7 +64,7 @@ const SYNTHETIC_DATA = [
   'Individual workspace', // tenant names from the seed
   'Mekong Journeys',
   'Tourism review workspace',
-  'Louang Phabang',
+  'Louangphabang (Luang Prabang)',
   'Mali',
   'Sone',
   'Noy',

@@ -205,7 +205,7 @@ test('a national officer sees every province, with small counts withheld', async
   assert.deepEqual(d.totals.border_crossings, { value: 214, withheld: null });
   const byProvince = Object.fromEntries(d.breakdown.map((r) => [r.code, r]));
   assert.deepEqual(Object.keys(byProvince).sort(), ['15', '17']);
-  assert.equal(byProvince['17'].name.en, 'Attapu');
+  assert.equal(byProvince['17'].name.en, 'Attapu (Attapeu)');
   assert.equal(byProvince['17'].counts.insured_travellers.value, 218);
   assert.equal(byProvince['17'].canOpen, true);
   // Hospital visits: 15 has 2 (small), so 17's 12 is withheld too (secondary).

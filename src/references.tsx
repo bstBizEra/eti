@@ -3,6 +3,7 @@ import type { BorderReference, DestinationPlace, PlaceReference } from '../share
 import { Field, useLanguage } from './components';
 
 import { t } from './i18n';
+import { placeEn } from '../shared/placeNames';
 type PlaceRow = { pid: number; name_lo: string; name_en: string; iso: string };
 type DistrictRow = { did: number; pid: number; name_lo: string; name_en: string };
 type VillageRow = { vid: number; did: number; name_lo: string; name_en: string };
@@ -92,6 +93,11 @@ export function PlacePicker({
   const lang = useLanguage();
   const lo = lang === 'lo';
   const label = (row: { name_lo: string; name_en: string }) => nameIn(lang, row);
+  // Official romanisation with the common English name beside it (ADR-074); Lao unchanged.
+  const provinceName = (row: PlaceRow) =>
+    lo ? row.name_lo : placeEn('province', row.pid, row.name_en);
+  const districtName = (row: DistrictRow) =>
+    lo ? row.name_lo : placeEn('district', row.did, row.name_en);
   const districtLevel = level === 'district';
   const [provinceId, setProvinceId] = useState(value?.province.id ?? '');
   const [districtId, setDistrictId] = useState(value?.district.id ?? '');
@@ -125,7 +131,7 @@ export function PlacePicker({
             </option>
             {provinces.map((row) => (
               <option key={row.pid} value={row.pid}>
-                {label(row)}
+                {provinceName(row)}
               </option>
             ))}
           </select>
@@ -154,7 +160,7 @@ export function PlacePicker({
             <option value="">{lo ? 'ເລືອກເມືອງ' : 'Select district'}</option>
             {districts.map((row) => (
               <option key={row.did} value={row.did}>
-                {label(row)}
+                {districtName(row)}
               </option>
             ))}
           </select>

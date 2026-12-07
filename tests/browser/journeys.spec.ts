@@ -1540,7 +1540,7 @@ test('a planned-portal officer sees their area and no case data, then signs out'
     .selectOption({ label: 'Bounmy · province officer' });
   await expect(page.getByRole('heading', { name: 'This workspace is not open yet' })).toBeVisible();
   await expect(page).toHaveURL(/\/gov#overview$/);
-  await expect(page.getByText('Province: Louang Phabang')).toBeVisible();
+  await expect(page.getByText('Province: Louangphabang (Luang Prabang)')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect(
     (

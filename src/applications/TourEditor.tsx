@@ -9,6 +9,7 @@ import { t } from '../i18n';
 import { caseInsuranceStage, sharedDraftPayload } from './shared';
 import type { TeletourCase, TeletourReadiness } from '../../shared/teletour';
 import { FieldNote, PolicyNote, ReadinessChecklist, openComments } from './TeleTour';
+import { placeRefEn } from '../../shared/placeNames';
 export function TourEditor({
   detail,
   me,
@@ -653,7 +654,8 @@ export function TourEditor({
                 {p.destinationPlace && (
                   <small>
                     {' '}
-                    · {p.destinationPlace.province.en} / {p.destinationPlace.district.en}
+                    · {placeRefEn('province', p.destinationPlace.province)} /{' '}
+                    {placeRefEn('district', p.destinationPlace.district)}
                     {p.destinationPlace.village ? ` / ${p.destinationPlace.village.en}` : ''}
                   </small>
                 )}
@@ -753,8 +755,9 @@ export function TourEditor({
                 </p>
                 {day.stayPlace && (
                   <p>
-                    {t('Location:')} {day.stayPlace.province.en} / {day.stayPlace.district.en} /{' '}
-                    {day.stayPlace.village.en} {t('· reference')} {day.stayPlace.village.id}
+                    {t('Location:')} {placeRefEn('province', day.stayPlace.province)} /{' '}
+                    {placeRefEn('district', day.stayPlace.district)} / {day.stayPlace.village.en}{' '}
+                    {t('· reference')} {day.stayPlace.village.id}
                   </p>
                 )}
                 <p>

@@ -68,18 +68,29 @@ test('a ministry officer reads national counts and drills down to a district', a
     ]);
     expect(download.suggestedFilename()).toMatch(/^etravel-gov-national-la-\d{4}-\d{2}\.csv$/);
 
-    await page.getByRole('button', { name: 'Louang Phabang', exact: true }).click();
+    // Official romanisation with the common English name beside it (ADR-074). The province
+    // and its capital district share the name, so rows are found inside the table.
+    await page
+      .getByRole('table')
+      .getByRole('button', { name: 'Louangphabang (Luang Prabang)', exact: true })
+      .click();
     await expect(
-      page.getByRole('heading', { name: 'Insured travel in Louang Phabang' }),
+      page.getByRole('heading', { name: 'Insured travel in Louangphabang (Luang Prabang)' }),
     ).toBeVisible();
     await expect(page.getByRole('heading', { name: 'By district' })).toBeVisible();
-    await page.getByRole('button', { name: 'Luangprabang', exact: true }).click();
+    await page
+      .getByRole('table')
+      .getByRole('button', { name: 'Louangphabang (Luang Prabang)', exact: true })
+      .click();
     await expect(
-      page.getByRole('heading', { name: 'Insured travel in Luangprabang' }),
+      page.getByRole('heading', { name: 'Insured travel in Louangphabang (Luang Prabang)' }),
     ).toBeVisible();
     await expect(page.getByRole('heading', { name: 'By district' })).toHaveCount(0);
     const trail = page.getByRole('navigation', { name: 'Area' });
-    await expect(trail.getByText('Luangprabang')).toHaveAttribute('aria-current', 'page');
+    await expect(trail.getByText('Louangphabang (Luang Prabang)').last()).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
     expect(await axe(page)).toEqual([]);
     await trail.getByRole('button', { name: 'Lao PDR' }).click();
     await expect(page.getByRole('heading', { name: 'Insured travel in Lao PDR' })).toBeVisible();
@@ -108,7 +119,7 @@ test('a province officer stays inside their province', async ({ page }) => {
   await withTenantFlag(flag, provinceTenant, async () => {
     await signIn(page, 'Bounmy · province officer');
     await expect(
-      page.getByRole('heading', { name: 'Insured travel in Louang Phabang' }),
+      page.getByRole('heading', { name: 'Insured travel in Louangphabang (Luang Prabang)' }),
     ).toBeVisible();
     const trail = page.getByRole('navigation', { name: 'Area' });
     await expect(trail.getByText('Lao PDR')).toHaveCount(0);
@@ -128,7 +139,7 @@ test('a district officer sees one district and withheld small counts', async ({ 
   await withTenantFlag(flag, districtTenant, async () => {
     await signIn(page, 'Phonsavanh · district officer');
     await expect(
-      page.getByRole('heading', { name: 'Insured travel in Luangprabang' }),
+      page.getByRole('heading', { name: 'Insured travel in Louangphabang (Luang Prabang)' }),
     ).toBeVisible();
     await expect(page.getByRole('heading', { name: 'By district' })).toHaveCount(0);
     await expect(page.getByText('No checkpoint in this area.')).toBeVisible();
