@@ -1,5 +1,5 @@
 {
-  "version": 8,
+  "version": 9,
   "description": "eTravel ringed rollout (ADR-046). A flag may be switched on only when every gate of its ring and of all lower rings is met with evidence. Mark a gate met only in a reviewed pull request that sets status to met and links the evidence. Disabling is never gated.",
   "rings": [
     {
@@ -99,6 +99,49 @@
     },
     {
       "ring": 2,
+      "name": "Partner portals",
+      "scope": "tenant",
+      "flags": [
+        "agency.workspace",
+        "insurer.workspace",
+        "teletour.v2",
+        "portal.border",
+        "portal.hospital",
+        "gov.dashboard"
+      ],
+      "gates": [
+        {
+          "id": "partner-agreements",
+          "description": "Written participation and data-sharing agreements with each partner tenant in the cohort.",
+          "owner": "Product owner",
+          "status": "open",
+          "evidence": null
+        },
+        {
+          "id": "ministry-review-order",
+          "description": "Ministry review order and SLAs for TeleTour decided (ADR-004).",
+          "owner": "Product owner",
+          "status": "open",
+          "evidence": null
+        },
+        {
+          "id": "partner-uat",
+          "description": "Partner user acceptance on staging signed off per portal.",
+          "owner": "Product owner",
+          "status": "open",
+          "evidence": null
+        },
+        {
+          "id": "partner-access-review",
+          "description": "Partner memberships and roles in the cohort reviewed for least privilege.",
+          "owner": "Engineering lead",
+          "status": "open",
+          "evidence": null
+        }
+      ]
+    },
+    {
+      "ring": 3,
       "name": "Traveller pilot",
       "scope": "tenant",
       "flags": [
@@ -275,49 +318,6 @@
           "status": "open",
           "evidence": null,
           "flags": ["traveller.signin.wechat"]
-        }
-      ]
-    },
-    {
-      "ring": 3,
-      "name": "Partner portals",
-      "scope": "tenant",
-      "flags": [
-        "agency.workspace",
-        "insurer.workspace",
-        "teletour.v2",
-        "portal.border",
-        "portal.hospital",
-        "gov.dashboard"
-      ],
-      "gates": [
-        {
-          "id": "partner-agreements",
-          "description": "Written participation and data-sharing agreements with each partner tenant in the cohort.",
-          "owner": "Product owner",
-          "status": "open",
-          "evidence": null
-        },
-        {
-          "id": "ministry-review-order",
-          "description": "Ministry review order and SLAs for TeleTour decided (ADR-004).",
-          "owner": "Product owner",
-          "status": "open",
-          "evidence": null
-        },
-        {
-          "id": "partner-uat",
-          "description": "Partner user acceptance on staging signed off per portal.",
-          "owner": "Product owner",
-          "status": "open",
-          "evidence": null
-        },
-        {
-          "id": "partner-access-review",
-          "description": "Partner memberships and roles in the cohort reviewed for least privilege.",
-          "owner": "Engineering lead",
-          "status": "open",
-          "evidence": null
         }
       ]
     },
