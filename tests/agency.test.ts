@@ -756,6 +756,10 @@ test('issue after payment: delegated demo bind at payment, groups at TeleTour ap
     const quote = await pay(otherAgency, insurance.id);
     const waiting = await detail(otherAgency, insurance.id);
     assert.equal(waiting.bind, null);
+    const queued = (await insurerQueue()).items.find(
+      (i) => i.caseReference === insurance.reference,
+    );
+    assert.equal(queued?.delegatedIssue, false, 'not issued before the TeleTour approval');
     assert.equal(
       waiting.insurerTask?.insurerDecides,
       false,
@@ -775,6 +779,20 @@ test('issue after payment: delegated demo bind at payment, groups at TeleTour ap
     );
     const issued = await detail(otherAgency, insurance.id);
     assert.deepEqual(issued.bind, { status: 'SIMULATED_CONFIRMED', authority: 'delegated_demo' });
+    // The insurer sees the delegated issue (migration 064) and reviews after it.
+    const review = (await insurerQueue()).items.find(
+      (i) => i.caseReference === insurance.reference,
+    );
+    assert.equal(review?.delegatedIssue, true);
+    assert.equal(review?.decision, null);
+    // Only a member of the task's insurer tenant gets an answer; the agency gets none.
+    await db.tx({ userId: ids.otherSubmitter, tenantId: ids.otherAgency }, async (c) =>
+      assert.equal(
+        (await c.query('SELECT * FROM insurer_task_delegated($1::uuid[])', [[review!.taskId]]))
+          .rowCount,
+        0,
+      ),
+    );
     assert.ok(issued.verification.length >= 2);
     // A repeated bind request returns the issued one; nothing is recorded twice.
     await call(otherAgency, 'post', `/cases/${insurance.id}/simulate-bind`, {

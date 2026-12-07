@@ -347,6 +347,12 @@ export type InsurerWorkItem = {
   trip: InsurerTripFacts | null;
   /** TeleTour review state of the case's latest TeleTour version (counts and words only). */
   teletour: { state: InsurerTeletourState; version: number | null; approvedAt: string | null };
+  /**
+   * True for a bind whose demo ePolicy was already issued under delegated insurer authority
+   * (`bind.delegated`, migration 059): the insurer reviews after issue, and a decline is an
+   * exception (cancel and refund), not a gate. Always false for an endorsement.
+   */
+  delegatedIssue: boolean;
   /** False once a newer version of the same task exists: it can no longer be decided. */
   current: boolean;
   /** Final decision, else the latest referral, else null. */
