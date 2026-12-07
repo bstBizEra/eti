@@ -4,6 +4,8 @@ import {
   areaMetrics,
   discloseList,
   discloseOne,
+  discloseSplit,
+  discloseSplitTable,
   govDashboardQuery,
   isGovRole,
   type AreaMetric,
@@ -161,6 +163,8 @@ export async function govDashboard(
     query.period && periods.includes(query.period) ? query.period : (periods[0] ?? null);
   const empty = (): Record<GovMetric, GovCount> => ({
     insured_travellers: discloseOne(0, min),
+    individual_travellers: discloseOne(0, min),
+    group_travellers: discloseOne(0, min),
     traveller_nights: discloseOne(0, min),
     group_tours_approved: discloseOne(0, min),
     hospital_visits: discloseOne(0, min),
@@ -194,11 +198,22 @@ export async function govDashboard(
   ).rows;
   const now = cells.filter((c) => c.period === period);
 
-  const sum = (rows: Cell[], metric: GovMetric) =>
+  const stored = (rows: Cell[], metric: GovMetric) =>
     rows.filter((c) => c.metric === metric).reduce((n, c) => n + c.value, 0);
+  // Travellers in group tours are not stored: they are insured travellers less individual
+  // ones (ADR-073). Sample months without individual cells show every traveller as group.
+  const sum = (rows: Cell[], metric: GovMetric) =>
+    metric === 'group_travellers'
+      ? Math.max(0, stored(rows, 'insured_travellers') - stored(rows, 'individual_travellers'))
+      : stored(rows, metric);
   const totals = empty();
   for (const metric of [...areaMetrics, 'border_crossings'] as GovMetric[])
     totals[metric] = discloseOne(sum(now, metric), min);
+  [totals.individual_travellers, totals.group_travellers] = discloseSplit(
+    totals.insured_travellers,
+    totals.individual_travellers,
+    totals.group_travellers,
+  );
 
   // Breakdown one level down, with the small-cell rule applied per metric column.
   const childKey = (c: Cell) =>
@@ -224,6 +239,15 @@ export async function govDashboard(
         ),
       ]),
     ) as Record<AreaMetric, GovCount[]>;
+    [columns.insured_travellers, columns.individual_travellers, columns.group_travellers] =
+      discloseSplitTable(
+        [
+          raw.map((r) => r.insured_travellers),
+          raw.map((r) => r.individual_travellers),
+          raw.map((r) => r.group_travellers),
+        ],
+        [columns.insured_travellers, columns.individual_travellers, columns.group_travellers],
+      );
     breakdown = codes.map((code, i) => ({
       code,
       name:

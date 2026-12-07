@@ -392,10 +392,12 @@ export class Platform {
       ).rowCount
     )
       return false;
+    const bindId = randomUUID();
     await db.query(
       "INSERT INTO bind_attempts(id,case_id,tenant_id,quote_id,status,authority) VALUES($1,$2,$3,$4,'SIMULATED_CONFIRMED','delegated_demo')",
-      [randomUUID(), row.id, row.tenant_id, quote.id],
+      [bindId, row.id, row.tenant_id, quote.id],
     );
+    await this.recordIndividualTrip(db, row, bindId, p);
     await this.ensureVerificationHandles(
       db,
       ctx,
@@ -406,6 +408,34 @@ export class Platform {
     );
     await this.audit(db, ctx, row, 'bind.delegated_demo.simulated_confirmed', snapshot.id);
     return true;
+  }
+  /**
+   * Government dashboard count (ADR-073, migration 063): for a confirmed individual bind,
+   * copies the trip dates, the number of people and the catalog destination ids beside the
+   * bind. No name, birth date, document or amount. A typed destination is not recorded.
+   */
+  private async recordIndividualTrip(
+    db: PoolClient,
+    row: Pick<CaseRow, 'id' | 'tenant_id' | 'kind'>,
+    bindId: string,
+    p: Application,
+  ) {
+    if (row.kind !== 'individual') return;
+    const place = destinationIds(p.destinationPlace);
+    if (!place || !p.travellers.length) return;
+    await db.query(
+      'INSERT INTO individual_policy_trips(bind_id,case_id,tenant_id,start_date,end_date,people,province_id,district_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',
+      [
+        bindId,
+        row.id,
+        row.tenant_id,
+        p.startDate,
+        p.endDate,
+        p.travellers.length,
+        place.provinceId,
+        place.districtId,
+      ],
+    );
   }
   private async outbox(db: PoolClient, row: CaseRow, event: string, resourceId: string) {
     await db.query(
@@ -2327,6 +2357,7 @@ export class Platform {
             'INSERT INTO bind_attempts(id,case_id,tenant_id,quote_id,status) VALUES($1,$2,$3,$4,$5)',
             [bid, id, ctx.tenantId, q.id, status],
           );
+          if (status === 'SIMULATED_CONFIRMED') await this.recordIndividualTrip(db, row, bid, p);
           // Individual trips get their traveller QR (wallet, ADR-028) with any demonstration
           // insurer outcome, since payment already succeeded; groups keep their own rule.
           if (row.kind === 'individual' || status === 'SIMULATED_CONFIRMED')

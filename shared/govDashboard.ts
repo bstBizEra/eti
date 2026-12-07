@@ -14,6 +14,11 @@ export const isGovRole = (role: string): role is GovRole =>
 /** Metrics counted per district (border crossings are counted per checkpoint). */
 export const areaMetrics = [
   'insured_travellers',
+  // The two parts of insured_travellers (ADR-073): travellers who bought a policy alone, and
+  // travellers insured with a group tour. Cells store individual_travellers; the API derives
+  // group_travellers as the difference and discloses all three together (discloseSplit).
+  'individual_travellers',
+  'group_travellers',
   'traveller_nights',
   'group_tours_approved',
   'hospital_visits',
@@ -117,3 +122,56 @@ export function discloseList(values: number[], min: number): GovCount[] {
 
 export const discloseOne = (value: number, min: number): GovCount =>
   value > 0 && value < min ? { value: null, withheld: 'small' } : { value, withheld: null };
+
+/**
+ * Small-cell rule across a total and its two parts (ADR-073): insured travellers =
+ * individual + group, so any one of the three can be worked out from the other two.
+ *  - a withheld total withholds both parts;
+ *  - a part withheld while the total is shown withholds the other part too.
+ * Applied to the area totals and to every breakdown row; on a breakdown, each column's
+ * own rule (discloseList) is re-applied until nothing changes (see discloseSplitTable).
+ */
+export function discloseSplit(total: GovCount, a: GovCount, b: GovCount): [GovCount, GovCount] {
+  const hide = (c: GovCount): GovCount =>
+    c.withheld ? c : c.value === 0 ? c : { value: null, withheld: 'secondary' };
+  if (total.withheld) return [hide(a), hide(b)];
+  if (a.withheld && !b.withheld) return [a, hide(b)];
+  if (b.withheld && !a.withheld) return [hide(a), b];
+  return [a, b];
+}
+
+/**
+ * Breakdown version of discloseSplit. `columns` are the disclosed columns of the total and
+ * its two parts (already through discloseList), `raw` the true values. Hides more cells until
+ * no row and no column leaves a single withheld cell that its total would give away.
+ */
+export function discloseSplitTable(
+  raw: [number[], number[], number[]],
+  columns: [GovCount[], GovCount[], GovCount[]],
+): [GovCount[], GovCount[], GovCount[]] {
+  const cols = columns.map((c) => [...c]) as [GovCount[], GovCount[], GovCount[]];
+  for (let changed = true; changed;) {
+    changed = false;
+    for (let i = 0; i < cols[0].length; i++) {
+      const [a, b] = discloseSplit(cols[0][i], cols[1][i], cols[2][i]);
+      if (a !== cols[1][i] || b !== cols[2][i]) {
+        cols[1][i] = a;
+        cols[2][i] = b;
+        changed = true;
+      }
+    }
+    for (let k = 0; k < 3; k++) {
+      const col = cols[k];
+      if (col.filter((c) => c.withheld).length !== 1) continue;
+      let pick = -1;
+      col.forEach((c, i) => {
+        if (!c.withheld && raw[k][i] > 0 && (pick < 0 || raw[k][i] < raw[k][pick])) pick = i;
+      });
+      if (pick >= 0) {
+        col[pick] = { value: null, withheld: 'secondary' };
+        changed = true;
+      }
+    }
+  }
+  return cols;
+}
