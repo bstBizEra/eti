@@ -29,6 +29,7 @@ const metricLabels: Record<GovMetric, string> = {
   border_crossings: 'Border crossings',
 };
 const metricHints: Partial<Record<GovMetric, string>> = {
+  insured_travellers: 'Cancelled policies are not counted',
   individual_travellers: 'Bought their own policy',
   group_travellers: 'Insured through a tour agency',
   sos_cases: 'All drills until the SOS desk is staffed',
