@@ -106,7 +106,10 @@ import {
   hospitalPortalFlag,
   recordCheckTrip,
   recordLookup,
+  shortRefCandidates,
 } from './hospital.js';
+import { tokenFromReference } from '../shared/hospital.js';
+import { hashPrefixFromShortRef, parseShortRef } from '../shared/qrRef.js';
 import { previewReadiness, teletourCase } from './teletour.js';
 import { teletourFlag } from '../shared/teletour.js';
 import {
@@ -1693,13 +1696,40 @@ class Api {
     const input = coverCheckInput.parse(body);
     if (!this.hospitalLookups.take(ctx.userId))
       fail(429, 'RATE_LIMIT', 'Too many checks. Try again shortly.');
+    const facilityDenied = (error: { message?: string }) => {
+      if (error?.message === 'FACILITY_DENIED')
+        fail(403, 'FACILITY_DENIED', 'Your account does not act for this facility.');
+      throw error;
+    };
+    // The short reference under the QR (ADR-077): only with a matching date of birth. A wrong
+    // date answers exactly like an unknown reference, and both are recorded as NOT_FOUND.
+    const shortRef = tokenFromReference(input.reference) ? null : parseShortRef(input.reference);
+    let resolved: string | null | undefined;
+    if (shortRef) {
+      if (!input.birthDate)
+        fail(
+          400,
+          'BIRTH_DATE_REQUIRED',
+          'Enter the traveller’s date of birth to check a short reference.',
+        );
+      resolved = null;
+      const candidates = await this.db
+        .tx(ctx, (db) => shortRefCandidates(db, input.facilityId, hashPrefixFromShortRef(shortRef)))
+        .catch(facilityDenied);
+      for (const c of candidates) {
+        const v = await this.platform.readVerificationAs(
+          { tenantId: c.case_tenant_id, ownerId: c.owner_id },
+          c.token_hash,
+        );
+        if (v?.traveller && v.traveller.birthDate === input.birthDate) {
+          resolved = c.token_hash;
+          break;
+        }
+      }
+    }
     const lookup = await this.db
-      .tx(ctx, (db) => recordLookup(db, input))
-      .catch((error: { message?: string }) => {
-        if (error?.message === 'FACILITY_DENIED')
-          fail(403, 'FACILITY_DENIED', 'Your account does not act for this facility.');
-        throw error;
-      });
+      .tx(ctx, (db) => recordLookup(db, input, resolved))
+      .catch(facilityDenied);
     const verification =
       lookup.outcome === 'FOUND' && lookup.tokenHash
         ? await this.platform.readVerificationAs(
