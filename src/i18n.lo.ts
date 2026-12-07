@@ -1736,8 +1736,6 @@ export const LO: Record<string, string> = {
     'ຂໍໃຫ້ eTravel ເຊື່ອມບັນຊີຂອງທ່ານກັບໂຮງໝໍ ຫຼື ຄລີນິກຂອງທ່ານ.',
   Facility: 'ສະຖານພະຍາບານ',
   'Traveller QR reference': 'ເລກອ້າງອີງ QR ຂອງນັກທ່ອງທ່ຽວ',
-  'Scan the QR on the traveller’s phone, or type or paste its link or code.':
-    'ສະແກນ QR ຢູ່ໂທລະສັບຂອງນັກທ່ອງທ່ຽວ, ຫຼື ພິມ ຫຼື ວາງລິ້ງ ຫຼື ລະຫັດຂອງມັນ.',
   'Scan QR with camera': 'ສະແກນ QR ດ້ວຍກ້ອງ',
   'Purpose of this check': 'ຈຸດປະສົງຂອງການກວດນີ້',
   'Every check is recorded with its purpose.': 'ທຸກການກວດຖືກບັນທຶກພ້ອມຈຸດປະສົງ.',
@@ -3155,6 +3153,13 @@ export const LO: Record<string, string> = {
   'Enter kip for one unit, for example 21500.': 'ປ້ອນຈຳນວນກີບຕໍ່ໜຶ່ງໜ່ວຍ, ຕົວຢ່າງ 21500.',
   'Use at most 4 decimals.': 'ໃຊ້ທົດສະນິຍົມບໍ່ເກີນ 4 ຕຳແໜ່ງ.',
   'Guarantee of payment thresholds are in kip (LAK).': 'ເກນການຄ້ຳປະກັນການຈ່າຍເງິນເປັນກີບ (LAK).',
+  'Scan the QR on the traveller’s phone, paste its link, or type the 8-character reference printed under it.':
+    'ສະແກນ QR ໃນໂທລະສັບຂອງນັກທ່ອງທ່ຽວ, ວາງລິ້ງຂອງມັນ, ຫຼື ພິມລະຫັດອ້າງອີງ 8 ຕົວອັກສອນທີ່ພິມຢູ່ລຸ່ມ QR.',
+  'Traveller’s date of birth': 'ວັນເດືອນປີເກີດຂອງນັກທ່ອງທ່ຽວ',
+  'Ask the traveller. A short reference is checked only together with the date of birth, which is not stored.':
+    'ຖາມນັກທ່ອງທ່ຽວ. ລະຫັດອ້າງອີງສັ້ນຈະກວດສອບພ້ອມກັບວັນເດືອນປີເກີດເທົ່ານັ້ນ, ເຊິ່ງບໍ່ໄດ້ຖືກບັນທຶກໄວ້.',
+  'Enter the traveller’s date of birth to check a short reference.':
+    'ປ້ອນວັນເດືອນປີເກີດຂອງນັກທ່ອງທ່ຽວເພື່ອກວດສອບລະຫັດອ້າງອີງສັ້ນ.',
   'Issued (demo)': 'ອອກແລ້ວ (ສາທິດ)',
   'Valid, issued by {by} on behalf of {insurer} (demo)':
     'ໃຊ້ໄດ້, ອອກໂດຍ {by} ໃນນາມຂອງ {insurer} (ສາທິດ)',
