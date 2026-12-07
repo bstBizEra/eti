@@ -69,7 +69,9 @@ test('hospital finder: list, province filter, cover note and no map provider', a
     await expect(cards(page).nth(1).getByText('No phone number listed.')).toBeVisible();
 
     await page.getByLabel('Province').selectOption({ label: 'Xaisomboun (Xaysomboun)' });
-    await expect(page.getByText('No facilities are listed in Xaisomboun (Xaysomboun) yet.')).toBeVisible();
+    await expect(
+      page.getByText('No facilities are listed in Xaisomboun (Xaysomboun) yet.'),
+    ).toBeVisible();
 
     // Lao names, still readable at 320px with no sideways scroll.
     await page.getByLabel('Province').selectOption('');
