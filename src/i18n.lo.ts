@@ -2796,6 +2796,7 @@ export const LO: Record<string, string> = {
   'Group tours approved': 'ທົວກຸ່ມທີ່ໄດ້ຮັບອະນຸມັດ',
   'Individual travellers': 'ຜູ້ເດີນທາງສ່ວນບຸກຄົນ',
   'Travellers in group tours': 'ຜູ້ເດີນທາງໃນທົວກຸ່ມ',
+  'Cancelled policies are not counted': 'ບໍ່ນັບກົມມະທຳປະກັນໄພທີ່ຖືກຍົກເລີກ',
   'Bought their own policy': 'ຊື້ກົມມະທຳປະກັນໄພເອງ',
   'Insured through a tour agency': 'ປະກັນໄພຜ່ານບໍລິສັດນຳທ່ຽວ',
   'Hospital visits by travellers': 'ການເຂົ້າໂຮງໝໍຂອງນັກທ່ອງທ່ຽວ',
