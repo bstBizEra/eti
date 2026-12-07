@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { foldDiacritics, romanizeLao } from '../scripts/lao-romanize.js';
-import { placeNames } from '../scripts/place-names.js';
+import { readFileSync } from 'node:fs';
+import { placeNames, villageNames, villageNamesFile } from '../scripts/place-names.js';
 import { laoPlaceNames } from '../shared/laoPlaceNames.js';
-import { placeEn, placeLabel, placeRefEn } from '../shared/placeNames.js';
+import { placeEn, placeLabel, placeRefEn, villageEn } from '../shared/placeNames.js';
 import { places } from '../server/references.js';
 
 // Lao place names in English (ADR-074): official romanisation with the common name beside it.
@@ -80,4 +81,32 @@ test('labels put the official name first and the common English name beside it',
     placeRefEn('province', { id: '6', en: 'Louang Phabang' }),
     'Louangphabang (Luang Prabang)',
   );
+});
+
+test('villages follow the same rule, pending the Ministry of Home Affairs check (ADR-076)', () => {
+  const file = JSON.parse(readFileSync(villageNamesFile, 'utf8'));
+  assert.deepEqual(file, villageNames(), 'run npm run places:names');
+  assert.equal(file.catalogVersion, places.version);
+  assert.equal(file.status, 'pending_moha_review');
+  for (const v of places.villages) assert.ok(file.villages[v.vid], `village ${v.vid}`);
+  for (const name of Object.values(file.villages) as { official: string }[])
+    assert.match(name.official, /^[A-Za-z0-9][A-Za-z0-9 (),./+-]*$/, name.official);
+  // Numbers, letters and brackets survive; ບ. is Ban; doubled vowel signs are typing slips.
+  for (const [lao, roman] of [
+    ['ຫຼັກ 40', 'Lak 40'],
+    ['ໂພນງາມ1', 'Phonngam 1'],
+    ['ຫຼັກ໔໐', 'Lak 40'],
+    ['ພຽງໂຮມ A', 'Phianghom A'],
+    ['ນ້ຳປຸ້ງ(ບ. ຫລັກ 13)', 'Nampoung (Ban Lak 13)'],
+    ['ປ່ອງສີໃໝ່( ກໍ່)', 'Pongsimai (Ko)'],
+    ['ສົົມປານໃໝ່', 'Sompanmai'],
+  ])
+    assert.equal(foldDiacritics(romanizeLao(lao)), roman, lao);
+  // The catalog's English spelling, where there is one, goes beside the official name; most
+  // villages have none and show the official name alone.
+  assert.equal(villageEn(file, 10101, 'x'), 'Nongping');
+  assert.equal(villageEn(file, 10102, 'x'), 'Bonangoua (Bornangoua)');
+  assert.equal(villageEn(file, 1604017, ''), 'Lak 40');
+  assert.equal(villageEn(null, 10102, 'Bornangoua'), 'Bornangoua');
+  assert.equal(villageEn(file, 'nope', 'Typed'), 'Typed');
 });

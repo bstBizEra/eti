@@ -29,3 +29,25 @@ export function placeEn(level: 'province' | 'district', id: string | number, fal
 /** Same, for a stored { id, en } reference such as a destination's province or district. */
 export const placeRefEn = (level: 'province' | 'district', ref: { id: string; en: string }) =>
   placeEn(level, ref.id, ref.en);
+
+/**
+ * Official romanised village names (ADR-076), loaded with the place catalog from
+ * public/reference/lao-village-names.json (too many for the app bundle). PENDING: Ministry of
+ * Home Affairs check.
+ */
+export type LaoVillageNames = {
+  catalogVersion: string;
+  standard: string;
+  status: string;
+  villages: Record<string, LaoPlaceName>;
+};
+
+/** The English label of a catalog village; `fallback` until the names load or for an unknown id. */
+export function villageEn(
+  names: LaoVillageNames | null | undefined,
+  id: string | number,
+  fallback: string,
+) {
+  const name = names?.villages[String(id)];
+  return name ? placeLabel(name) : fallback;
+}

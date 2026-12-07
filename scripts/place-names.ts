@@ -8,7 +8,10 @@
 // ISO 3166-2:LA names (the romanised names Lao PDR registered); districts are romanised from
 // their Lao-script catalog names with the same BGN/PCGN 1966 system (scripts/lao-romanize.ts).
 // Diacritics are folded (Xékong → Xekong), as Lao government documents write them. Lao
-// script is never changed. Villages keep their catalog spelling (PENDING: Lao review).
+// script is never changed. Villages follow the same rule (ADR-076, owner decision 7 December
+// 2026), pending the Ministry of Home Affairs check; their names go to a separate file the
+// app loads with the catalog (public/reference/lao-village-names.json), since 8,916 names
+// would weigh down the app bundle.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { foldDiacritics, romanizeLao } from './lao-romanize.js';
 
@@ -17,6 +20,7 @@ const catalog = JSON.parse(readFileSync('public/reference/lao-places.json', 'utf
   version: string;
   provinces: (Row & { pid: number })[];
   districts: (Row & { did: number; pid: number })[];
+  villages: (Row & { vid: number; did: number })[];
 };
 
 /** ISO 3166-2:LA subdivision names, diacritics folded; the capital by its Lao name. */
@@ -80,7 +84,7 @@ const key = (s: string) =>
     .toLowerCase()
     .replace(/[^a-z0-9]/g, '');
 const entry = (official: string, common: string) =>
-  key(official) === key(common) ? { official } : { official, common };
+  !common.trim() || key(official) === key(common) ? { official } : { official, common };
 
 export function placeNames() {
   return {
@@ -114,7 +118,29 @@ export const laoPlaceNames: LaoPlaceNames = ${JSON.stringify(placeNames(), null,
 `;
 }
 
+/**
+ * Official romanised village names (ADR-076), with the catalog's English spelling beside them
+ * where the catalog has one (most villages have none). PENDING: Ministry of Home Affairs check.
+ */
+export function villageNames() {
+  return {
+    catalogVersion: catalog.version,
+    standard: 'BGN/PCGN 1966 romanisation of the Lao-script village names',
+    status: 'pending_moha_review',
+    villages: Object.fromEntries(
+      catalog.villages.flatMap((v) => {
+        const official = foldDiacritics(romanizeLao(v.name_lo)) || v.name_en.trim();
+        return official ? [[v.vid, entry(official, v.name_en)]] : [];
+      }),
+    ),
+  };
+}
+
+export const villageNamesFile = 'public/reference/lao-village-names.json';
+export const villageNamesSource = () => JSON.stringify(villageNames()) + '\n';
+
 if (process.argv[1]?.endsWith('place-names.ts')) {
   writeFileSync('shared/laoPlaceNames.ts', placeNamesSource());
-  console.log('Wrote shared/laoPlaceNames.ts. Run npm run format next.');
+  writeFileSync(villageNamesFile, villageNamesSource());
+  console.log(`Wrote shared/laoPlaceNames.ts and ${villageNamesFile}. Run npm run format next.`);
 }

@@ -3,7 +3,7 @@ import type { BorderReference, DestinationPlace, PlaceReference } from '../share
 import { Field, useLanguage } from './components';
 
 import { t } from './i18n';
-import { placeEn } from '../shared/placeNames';
+import { placeEn, villageEn, type LaoVillageNames } from '../shared/placeNames';
 type PlaceRow = { pid: number; name_lo: string; name_en: string; iso: string };
 type DistrictRow = { did: number; pid: number; name_lo: string; name_en: string };
 type VillageRow = { vid: number; did: number; name_lo: string; name_en: string };
@@ -44,9 +44,28 @@ export function useLaoReferences() {
   return { catalog, error };
 }
 
+let villageRequest: Promise<LaoVillageNames> | undefined;
+/**
+ * Official romanised village names (ADR-076), fetched once beside the catalog. Null while
+ * loading or if the file is unavailable: callers then show the catalog spelling.
+ */
+export function useVillageNames() {
+  const [names, setNames] = useState<LaoVillageNames | null>(null);
+  useEffect(() => {
+    villageRequest ??= fetch(`${import.meta.env.BASE_URL}reference/lao-village-names.json`).then(
+      (response) => {
+        if (!response.ok) throw new Error('Village names unavailable');
+        return response.json() as Promise<LaoVillageNames>;
+      },
+    );
+    villageRequest.then(setNames).catch(() => {
+      villageRequest = undefined;
+    });
+  }, []);
+  return names;
+}
+
 // One language at a time: the toggle picks Lao or English names, never both together.
-const nameIn = (lang: 'en' | 'lo', row: { name_lo: string; name_en: string }) =>
-  lang === 'lo' ? row.name_lo : row.name_en;
 const selected = (row: { name_lo: string; name_en: string }, id: number) => ({
   id: String(id),
   lo: row.name_lo,
@@ -92,7 +111,9 @@ export function PlacePicker({
   const onChange = emit as (place: DestinationPlace | undefined) => void;
   const lang = useLanguage();
   const lo = lang === 'lo';
-  const label = (row: { name_lo: string; name_en: string }) => nameIn(lang, row);
+  const villageNames = useVillageNames();
+  const villageName = (row: VillageRow) =>
+    lo ? row.name_lo : villageEn(villageNames, row.vid, row.name_en);
   // Official romanisation with the common English name beside it (ADR-074); Lao unchanged.
   const provinceName = (row: PlaceRow) =>
     lo ? row.name_lo : placeEn('province', row.pid, row.name_en);
@@ -191,7 +212,7 @@ export function PlacePicker({
               <option value="">{lo ? 'ເລືອກບ້ານ' : 'Select village'}</option>
               {villages.map((row) => (
                 <option key={row.vid} value={row.vid}>
-                  {label(row)}
+                  {villageName(row)}
                 </option>
               ))}
             </select>

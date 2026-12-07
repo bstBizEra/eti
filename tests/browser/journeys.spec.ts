@@ -713,6 +713,11 @@ test('group operator can submit and amend TeleTour on desktop and phone', async 
   await stayLocation.getByLabel('Province').selectOption(String(province.pid));
   await stayLocation.getByLabel('District').selectOption(String(district.did));
   await stayLocation.getByLabel('Village').selectOption(String(village.vid));
+  // Villages show their official romanised name (ADR-076); most have no catalog English name.
+  const villageNames = await (await page.request.get('/reference/lao-village-names.json')).json();
+  await expect(stayLocation.getByLabel('Village').locator('option:checked')).toHaveText(
+    villageNames.villages[village.vid].official,
+  );
   await tour.getByRole('button', { name: 'Review TeleTour version' }).click();
   await expect(
     tour.getByText('TEST-CAR-B · valid until 2027-01-01 · 1 seats · 1 assigned'),

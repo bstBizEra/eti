@@ -53,10 +53,15 @@ const signs = new Set(['ະ', 'ັ', 'າ', 'ຳ', 'ິ', 'ີ', 'ຶ', 'ື', '
 const tones = new Set(['່', '້', '໊', '໋', '໌']);
 const isConsonant = (c: string | undefined) => !!c && c in initials;
 
+const laoDigits = '໐໑໒໓໔໕໖໗໘໙';
+
 export function romanizeLao(text: string): string {
   const s = [
     ...text
       .normalize('NFC')
+      // ບ. abbreviates ບ້ານ (village) in village names; a doubled vowel sign is a typing slip.
+      .replace(/(^|[\s(])ບ\.\s*/g, '$1ບ້ານ ')
+      .replace(/([\u0eb1\u0eb4-\u0ebc])\1+/g, '$1')
       .replace(/[່້໊໋໌]/g, '')
       .replace(/ໆ/g, ''),
   ];
@@ -71,7 +76,21 @@ export function romanizeLao(text: string): string {
       continue;
     }
     if (!isConsonant(c) && !preVowels.has(c)) {
-      i++; // stray mark or non-Lao character
+      // Village names (ADR-076) carry numbers, letters and brackets: ຫຼັກ 40 → Lak 40,
+      // ໂພນງາມ1 → Phonngam 1, ພຽງໂຮມ A. Lao digits become Arabic digits. Anything else is a
+      // stray mark or an invisible character and is dropped.
+      const kept = laoDigits.indexOf(c) >= 0 ? String(laoDigits.indexOf(c)) : c;
+      if (/^[0-9A-Za-z(),./+]$/.test(kept)) {
+        const last = out.slice(-1);
+        const word = /[0-9A-Za-z]/.test(kept);
+        if (
+          (word && /\p{L}/u.test(last) && /[0-9]/.test(kept) !== /[0-9]/.test(last)) ||
+          (kept === '(' && last && last !== ' ')
+        )
+          out += ' ';
+        out += kept;
+      }
+      i++;
       continue;
     }
     // 1. Leading vowel.
@@ -209,9 +228,9 @@ export function romanizeLao(text: string): string {
     if (vowel === 'ô' && !final && !pre) vowel = 'o';
     out += initial + vowel + final;
   }
-  const words = out.trim().replace(/\s+/g, ' ');
+  const words = out.trim().replace(/\s+/g, ' ').replace(/\(\s+/g, '(').replace(/\s+\)/g, ')');
   return words.replace(
-    /(^|\s)(\p{L})/gu,
+    /(^|[\s(])(\p{L})/gu,
     (_, space: string, ch: string) => space + ch.toUpperCase(),
   );
 }

@@ -5,7 +5,8 @@ import { Field, Badge, PageHeading } from './components';
 import { t } from './i18n';
 import { commentFields, commentFieldLabels, stageOpen } from '../shared/teletour';
 import { CommentList, StageClock, StageSlaRow } from './applications/TeleTour';
-import { placeRefEn } from '../shared/placeNames';
+import { placeRefEn, villageEn } from '../shared/placeNames';
+import { useVillageNames } from './references';
 type FieldComment = { field: string; comment: string };
 type Outcome = 'DEMO_APPROVED' | 'RETURNED' | 'REJECTED';
 const outcomeOptions = (role: string): { value: Outcome; title: string; consequence: string }[] => [
@@ -45,6 +46,7 @@ export function ReviewWorkspace({
   onReference: (reference: string) => void;
   onPage: (cursor: string | null) => void;
 }) {
+  const villageNames = useVillageNames();
   const reviews = page.items;
   const [selected, setSelected] = useState<string | null>(null),
     [draftReference, setDraftReference] = useState(page.reference),
@@ -147,7 +149,7 @@ export function ReviewWorkspace({
                   {placeRefEn('province', review.payload.destinationPlace.province)} /{' '}
                   {placeRefEn('district', review.payload.destinationPlace.district)}
                   {review.payload.destinationPlace.village
-                    ? ` / ${review.payload.destinationPlace.village.en}`
+                    ? ` / ${villageEn(villageNames, review.payload.destinationPlace.village.id, review.payload.destinationPlace.village.en)}`
                     : ''}
                 </p>
               )}
@@ -248,7 +250,8 @@ export function ReviewWorkspace({
                     <small>
                       {' '}
                       {t('· Location:')} {placeRefEn('province', d.stayPlace.province)} /{' '}
-                      {placeRefEn('district', d.stayPlace.district)} / {d.stayPlace.village.en}
+                      {placeRefEn('district', d.stayPlace.district)} /{' '}
+                      {villageEn(villageNames, d.stayPlace.village.id, d.stayPlace.village.en)}
                     </small>
                   )}
                 </div>
