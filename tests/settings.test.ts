@@ -136,6 +136,7 @@ test('contracts: contacts validate public data only; sections and four-eyes matc
     'products',
     'emergency_numbers',
     'gov_dashboard_policy',
+    'exchange_rates',
   ]);
   assert.equal(needsSecondApprover('contacts'), false);
   for (const s of ['signin_providers', 'insurer_partners', 'products'] as const)

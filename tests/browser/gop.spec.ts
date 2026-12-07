@@ -140,7 +140,7 @@ test('hospital requests, insurer decides with a timer, traveller sees status onl
     await expect(form.getByText('Synthetic: not a real guarantee or payment')).toBeVisible();
     await form.getByLabel('Admission type').selectOption('emergency');
     await form.getByLabel('Category').selectOption('accident_injury');
-    await form.getByLabel('Estimated cost (USD)').fill('1200');
+    await form.getByLabel('Estimated cost (LAK)').fill('25,000,000');
     await form.getByLabel('Hospital document reference').fill('ADM-0042');
     expect(await axe(hospital)).toEqual([]);
     expect(await fitsWidth(hospital)).toBe(true);
@@ -174,7 +174,7 @@ test('hospital requests, insurer decides with a timer, traveller sees status onl
     });
     // Partial approval needs a limit below the estimate and a reason.
     await insurer.getByLabel('Partly approved (demo)').check();
-    await insurer.getByLabel('Approved limit (USD)').fill('1000');
+    await insurer.getByLabel('Approved limit (LAK)').fill('20000000');
     const record = insurer.getByRole('button', { name: 'Record decision' });
     await expect(record).toBeDisabled();
     await insurer.getByLabel('Reason', { exact: true }).fill('Room upgrade is outside the package');
@@ -182,7 +182,7 @@ test('hospital requests, insurer decides with a timer, traveller sees status onl
     await expect(
       insurer.locator('.gop-card .gop-tracks').getByText('Partly approved (demo)'),
     ).toBeVisible();
-    await expect(insurer.getByText('$1,000.00')).toBeVisible();
+    await expect(insurer.getByText('LAK 20,000,000')).toBeVisible();
 
     // Traveller: the trip timeline shows the hospital, dates and outcome, never amounts.
     const traveller = await signIn(browser, 'Dao · unrelated traveller', {
@@ -200,7 +200,7 @@ test('hospital requests, insurer decides with a timer, traveller sees status onl
     await expect(section.getByText('Approved (demo)')).toBeVisible();
     await expect(section.getByText('Synthetic: not a real guarantee or payment')).toBeVisible();
     const text = await section.innerText();
-    for (const hidden of ['$', '1,200', 'Accident', 'Room upgrade', 'ADM-0042'])
+    for (const hidden of ['LAK', '25,000,000', 'Accident', 'Room upgrade', 'ADM-0042'])
       expect(text, `traveller sees ${hidden}`).not.toContain(hidden);
     expect(await axe(traveller)).toEqual([]);
     expect(await fitsWidth(traveller)).toBe(true);
@@ -210,7 +210,7 @@ test('hospital requests, insurer decides with a timer, traveller sees status onl
     const decided = hospital.locator('.gop-card').first();
     await expect(decided.locator('.gop-tracks').getByText('Partly approved (demo)')).toBeVisible();
     await decided.getByRole('button', { name: 'Upload invoice after discharge' }).click();
-    await decided.getByLabel('Invoice total (USD)').fill('1100');
+    await decided.getByLabel('Invoice total (LAK)').fill('22000000');
     await decided.getByLabel('Hospital document reference').fill('INV-0042');
     await decided.getByRole('button', { name: 'Send invoice' }).click();
     await expect(decided.locator('.gop-tracks').getByText('Invoice sent')).toBeVisible();
@@ -225,9 +225,9 @@ test('hospital requests, insurer decides with a timer, traveller sees status onl
           const panel = card.locator('section', {
             has: hospital.getByRole('heading', { name: 'Claim billed on this guarantee' }),
           });
-          await expect(panel.getByLabel('Amount to bill (USD)')).toHaveValue('1000.00');
+          await expect(panel.getByLabel('Amount to bill (LAK)')).toHaveValue('20000000');
           await panel.getByRole('button', { name: 'Bill this guarantee as a claim' }).click();
-          await expect(panel.getByText(/^CLM-[0-9A-F]{8} · \$1,000\.00$/)).toBeVisible();
+          await expect(panel.getByText(/^CLM-[0-9A-F]{8} · LAK 20,000,000$/)).toBeVisible();
           const reference = (await panel.getByText(/^CLM-/).innerText()).slice(0, 12);
           await expect(panel.getByText('Awaiting decision')).toBeVisible();
           expect(await axe(hospital)).toEqual([]);

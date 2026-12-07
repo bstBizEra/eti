@@ -27,6 +27,7 @@ import {
   signinProviderNames,
   type Contacts,
   type EmergencyNumbersSetting,
+  type ExchangeRatesSetting,
   type GovDashboardPolicySetting,
   type ProductSetting,
   type ProductsSetting,
@@ -45,6 +46,14 @@ import {
   type SigninProviderId,
   type SigninProviders,
 } from '../../shared/settings';
+import {
+  displayCurrencies,
+  displayCurrencyNames,
+  formatForeign,
+  formatLak,
+  fromLak,
+  type DisplayCurrency,
+} from '../../shared/money';
 
 const when = (iso: string | null) =>
   iso
@@ -93,6 +102,7 @@ const sectionNames: Record<LiveSettingSection, string> = {
   products: 'Products, rates and commission',
   emergency_numbers: 'Emergency numbers',
   gov_dashboard_policy: 'Government dashboard privacy',
+  exchange_rates: 'Currency and exchange rates',
 };
 
 export function SettingsScreen({ me, rulesOn }: { me: Me; rulesOn: boolean }) {
@@ -119,6 +129,7 @@ export function SettingsScreen({ me, rulesOn }: { me: Me; rulesOn: boolean }) {
           {tabButton('products', sectionNames.products)}
           {tabButton('emergency_numbers', sectionNames.emergency_numbers)}
           {tabButton('gov_dashboard_policy', sectionNames.gov_dashboard_policy)}
+          {tabButton('exchange_rates', sectionNames.exchange_rates)}
           {rulesOn && (
             <a href="#rules">
               {t('Refund, claim and GOP rules')} <ExternalLink size={14} aria-hidden="true" />
@@ -212,6 +223,18 @@ export function SettingsScreen({ me, rulesOn }: { me: Me; rulesOn: boolean }) {
                 <GovPolicyView value={version.body as GovDashboardPolicySetting} />
               )}
               Fields={GovPolicyFields}
+            />
+          )}
+          {tab === 'exchange_rates' && (
+            <VersionedSection
+              key="exchange_rates"
+              me={me}
+              section="exchange_rates"
+              intro="LAK is the base currency: every price, premium, hospital amount, claim, refund, commission and statement is stored and decided in kip. These rates only add indicative US dollar, Thai baht and Chinese yuan (RMB) figures beside kip amounts. A second admin or finance member approves every change."
+              empty="No exchange rates are approved yet. Screens show kip only."
+              editLabel="Edit exchange rates"
+              View={({ version }) => <RatesView value={version.body as ExchangeRatesSetting} />}
+              Fields={RatesFields}
             />
           )}
           {tab === 'system' && <SystemSection me={me} />}
@@ -1699,6 +1722,118 @@ const govSourceLabels: Record<GovDashboardPolicySetting['dataSource'], string> =
   synthetic_seed: 'Synthetic sample data',
   activity_rollup: 'From eTravel records (rollup job)',
 };
+
+/** One sample kip amount to show what a rate means: LAK 1,000,000. */
+const rateSample = 100_000_000;
+
+function RatesView({ value }: { value: ExchangeRatesSetting }) {
+  return (
+    <dl className="admin-facts settings-facts">
+      <div>
+        <dt>{t('Base currency')}</dt>
+        <dd>{t('Lao kip (LAK), stored for every amount')}</dd>
+      </div>
+      {displayCurrencies.map((c) => {
+        const rate = value.rates[c];
+        const sample = fromLak(rateSample, c, value.rates);
+        return (
+          <div key={c}>
+            <dt>{t(displayCurrencyNames[c])}</dt>
+            <dd>
+              {rate === null
+                ? t('Not shown')
+                : `1 ${c} = ${formatLak(Math.round(rate * 100))}${
+                    sample === null
+                      ? ''
+                      : ` · ${formatLak(rateSample)} ≈ ${formatForeign(sample, c)}`
+                  }`}
+            </dd>
+          </div>
+        );
+      })}
+      <div>
+        <dt>{t('Source')}</dt>
+        <dd>{value.source ?? '—'}</dd>
+      </div>
+      <div>
+        <dt>{t('Applies from')}</dt>
+        <dd>{value.effectiveOn ?? '—'}</dd>
+      </div>
+    </dl>
+  );
+}
+
+function RatesFields({ body: raw, setBody, issues }: FieldsProps) {
+  const body = raw as ExchangeRatesSetting;
+  const id = useId();
+  const [text, setText] = useState<Record<DisplayCurrency, string>>(() => ({
+    USD: body.rates.USD === null ? '' : String(body.rates.USD),
+    THB: body.rates.THB === null ? '' : String(body.rates.THB),
+    CNY: body.rates.CNY === null ? '' : String(body.rates.CNY),
+  }));
+  const setRate = (c: DisplayCurrency, v: string) => {
+    setText({ ...text, [c]: v });
+    const clean = v.trim().replace(/,/g, '');
+    const n = clean === '' ? null : Number(clean);
+    setBody({ ...body, rates: { ...body.rates, [c]: n === null || Number.isNaN(n) ? -1 : n } });
+  };
+  const error = (key: string) =>
+    issues.get(key) && (
+      <small id={`${id}-${key}`} className="field-error">
+        {t(issues.get(key)!)}
+      </small>
+    );
+  return (
+    <>
+      <p className="muted">
+        {t('Kip for one unit of each currency. Leave a rate empty to hide that currency.')}
+      </p>
+      {displayCurrencies.map((c) => {
+        const key = `rates.${c}`;
+        return (
+          <label className="field" key={c}>
+            <span>
+              {t(displayCurrencyNames[c])} · {t('kip for 1')} {c}
+            </span>
+            <input
+              inputMode="decimal"
+              autoComplete="off"
+              value={text[c]}
+              placeholder={c === 'USD' ? '21500' : c === 'THB' ? '640' : '3000'}
+              aria-invalid={issues.has(key) || undefined}
+              aria-describedby={issues.has(key) ? `${id}-${key}` : undefined}
+              onChange={(e) => setRate(c, e.target.value)}
+            />
+            {error(key)}
+          </label>
+        );
+      })}
+      <label className="field">
+        <span>{t('Source of the rates')}</span>
+        <input
+          value={body.source ?? ''}
+          maxLength={120}
+          placeholder={t('For example Bank of the Lao PDR reference rate')}
+          aria-invalid={issues.has('source') || undefined}
+          aria-describedby={issues.has('source') ? `${id}-source` : undefined}
+          onChange={(e) => setBody({ ...body, source: e.target.value || null })}
+        />
+        {error('source')}
+      </label>
+      <label className="field">
+        <span>{t('Applies from')}</span>
+        <input
+          type="date"
+          value={body.effectiveOn ?? ''}
+          aria-invalid={issues.has('effectiveOn') || undefined}
+          aria-describedby={issues.has('effectiveOn') ? `${id}-effectiveOn` : undefined}
+          onChange={(e) => setBody({ ...body, effectiveOn: e.target.value || null })}
+        />
+        {error('effectiveOn')}
+      </label>
+    </>
+  );
+}
 
 function GovPolicyView({ value }: { value: GovDashboardPolicySetting }) {
   return (

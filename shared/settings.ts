@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { diffRuleBodies, type RuleChange } from './rules.js';
 import { products as defaultProducts, type Product } from './products.js';
 import { govDataSources } from './govDashboard.js';
+import { displayCurrencies, type DisplayCurrency, type LakRates } from './money.js';
 import {
   emergencyNumbers as defaultEmergencyNumbers,
   type EmergencyNumber,
@@ -23,6 +24,7 @@ export const settingSections = [
   'products',
   'emergency_numbers',
   'gov_dashboard_policy',
+  'exchange_rates',
 ] as const;
 export type SettingSection = (typeof settingSections)[number];
 /** Sections the API serves today; the rest arrive in later steps and answer 404 until then. */
@@ -33,6 +35,7 @@ export const liveSettingSections = [
   'products',
   'emergency_numbers',
   'gov_dashboard_policy',
+  'exchange_rates',
 ] as const satisfies readonly SettingSection[];
 export type LiveSettingSection = (typeof liveSettingSections)[number];
 export const isLiveSection = (s: string): s is LiveSettingSection =>
@@ -53,6 +56,7 @@ export const publicSettingSections = [
   'insurer_partners',
   'products',
   'emergency_numbers',
+  'exchange_rates',
 ] as const satisfies readonly SettingSection[];
 
 export const settingStatuses = ['draft', 'submitted', 'approved', 'rejected', 'retired'] as const;
@@ -606,6 +610,57 @@ export const defaultGovDashboardPolicy: GovDashboardPolicySetting = {
 };
 
 /**
+ * Exchange rates (ADR-071, migration 062). LAK is the base currency of every stored amount;
+ * these rates only show indicative USD, THB and CNY (RMB) figures beside kip, and convert a
+ * legacy USD guarantee-of-payment threshold. Kip per one unit of each currency, as published
+ * by the source named (for example the Bank of the Lao PDR reference rate). A rate left empty
+ * hides that currency. Four-eyes: a second admin or finance member approves every change.
+ */
+const lakPerUnit = z
+  .number()
+  .positive('Enter a rate above 0.')
+  .max(1_000_000, 'Enter kip for one unit, for example 21500.')
+  .refine((v) => Math.abs(v * 10000 - Math.round(v * 10000)) < 1e-6, 'Use at most 4 decimals.')
+  .nullable();
+export const exchangeRatesSchema = z
+  .object({
+    rates: z.object({ USD: lakPerUnit, THB: lakPerUnit, CNY: lakPerUnit }).strict(),
+    /** Who publishes the rates, for example "Bank of the Lao PDR reference rate". */
+    source: optionalText(120),
+    /** The date the rates apply from (shown as "rate of ..."). */
+    effectiveOn: isoDate,
+  })
+  .strict()
+  .superRefine((b, ctx) => {
+    if (!displayCurrencies.some((c) => b.rates[c] !== null)) return;
+    if (!b.source)
+      ctx.addIssue({ code: 'custom', path: ['source'], message: 'Name the source of the rates.' });
+    if (!b.effectiveOn)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['effectiveOn'],
+        message: 'Give the date the rates apply from.',
+      });
+  });
+export type ExchangeRatesSetting = z.infer<typeof exchangeRatesSchema>;
+/** No rates until an admin publishes them: screens show kip only. */
+export const defaultExchangeRates: ExchangeRatesSetting = {
+  rates: { USD: null, THB: null, CNY: null },
+  source: null,
+  effectiveOn: null,
+};
+/** Signed-out view (GET /api/v1/settings/exchange-rates). */
+export type PublicExchangeRates = {
+  base: 'LAK';
+  rates: LakRates;
+  source: string | null;
+  effectiveOn: string | null;
+  version: number | null;
+  approvedAt: string | null;
+};
+export type { DisplayCurrency };
+
+/**
  * Write-only secrets per section, by name `<provider>.<field>`. The API stores them encrypted
  * and only ever answers whether each is set (migration 050).
  */
@@ -616,6 +671,7 @@ export const settingSecretNames: Record<LiveSettingSection, readonly string[]> =
   products: [],
   emergency_numbers: [],
   gov_dashboard_policy: [],
+  exchange_rates: [],
 };
 /** A secret as typed: no whitespace, 8 to 512 characters. */
 export const secretValueSchema = z
@@ -633,6 +689,7 @@ export type SettingBodies = {
   products: ProductsSetting;
   emergency_numbers: EmergencyNumbersSetting;
   gov_dashboard_policy: GovDashboardPolicySetting;
+  exchange_rates: ExchangeRatesSetting;
 };
 export type SettingBody = SettingBodies[LiveSettingSection];
 export const settingBodySchemas = {
@@ -642,6 +699,7 @@ export const settingBodySchemas = {
   products: productsSettingSchema,
   emergency_numbers: emergencyNumbersSchema,
   gov_dashboard_policy: govDashboardPolicySchema,
+  exchange_rates: exchangeRatesSchema,
 } as const;
 export const settingDefaults: SettingBodies = {
   contacts: emptyContacts,
@@ -650,6 +708,7 @@ export const settingDefaults: SettingBodies = {
   products: defaultProductsSetting,
   emergency_numbers: defaultEmergencyNumbersSetting,
   gov_dashboard_policy: defaultGovDashboardPolicy,
+  exchange_rates: defaultExchangeRates,
 };
 
 /** Validates a body for its section; throws a ZodError (400 VALIDATION_ERROR at the API). */

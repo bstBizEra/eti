@@ -82,8 +82,8 @@ function fieldName(path: string) {
     requiredDocuments: 'Document',
     maxDaysToFile: 'Days to file a claim',
     currency: 'Currency',
-    autoReviewBelow: 'Standard queue below (USD)',
-    seniorReviewAbove: 'Senior review from (USD)',
+    autoReviewBelow: 'Standard queue below (LAK)',
+    seniorReviewAbove: 'Senior review from (LAK)',
     decisionSlaHours: 'Decision target (hours)',
     emergencySlaHours: 'Emergency decision target (hours)',
   };
@@ -719,13 +719,13 @@ function GopEditor({
   return (
     <div className="rules-row">
       <NumberField
-        label={t('Standard queue below (USD)')}
+        label={t('Standard queue below (LAK)')}
         value={value.autoReviewBelow}
         min={0}
         onChange={(n) => set({ autoReviewBelow: n })}
       />
       <NumberField
-        label={t('Senior review from (USD)')}
+        label={t('Senior review from (LAK)')}
         value={value.seniorReviewAbove}
         min={1}
         onChange={(n) => set({ seniorReviewAbove: n })}
@@ -772,8 +772,8 @@ function RuleView({ kind, body }: { kind: RuleKind; body: RuleBody }) {
   } else {
     const g = body as GopThresholds;
     rows = [
-      [t('Standard queue below (USD)'), String(g.autoReviewBelow)],
-      [t('Senior review from (USD)'), String(g.seniorReviewAbove)],
+      [`${t('Standard queue below')} (${g.currency})`, g.autoReviewBelow.toLocaleString('en-US')],
+      [`${t('Senior review from')} (${g.currency})`, g.seniorReviewAbove.toLocaleString('en-US')],
       [t('Decision target (hours)'), String(g.decisionSlaHours)],
       [t('Emergency decision target (hours)'), String(g.emergencySlaHours)],
     ];

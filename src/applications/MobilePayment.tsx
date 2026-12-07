@@ -5,6 +5,7 @@ import type { CaseDetail, Payment, PaymentAttempt, Quote } from '../../shared/co
 import { api, money, type ActionProps } from '../lib';
 import { t } from '../i18n';
 import { countdown, isTerminal, pollDelay, secondsLeft, shouldPoll } from './paymentState';
+import { Money } from '../ui/Money';
 
 type Method = 'card' | 'lao_qr';
 const methodName = (method: Payment['method']) =>
@@ -192,7 +193,9 @@ export function MobilePayment({
     <dl className="pay-facts">
       <div>
         <dt>{t('Amount')}</dt>
-        <dd>{money(attempt.amountMinor, attempt.currency)}</dd>
+        <dd>
+          <Money minor={attempt.amountMinor} currency={attempt.currency} />
+        </dd>
       </div>
       <div>
         <dt>{t('Reference')}</dt>

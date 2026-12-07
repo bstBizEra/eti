@@ -32,6 +32,7 @@ import { destinationText } from '../applications/shared';
 import { t } from '../i18n';
 import { Stepper, showToast, stepAnnouncement, useAnnounce } from '../ui/a11y';
 import './group-checkout.css';
+import { FxHint, Money } from '../ui/Money';
 
 /**
  * Group tour insurance checkout (ADR-056), behind `group.checkout`. A tour operator buys
@@ -269,7 +270,9 @@ export function GroupCheckout({ me, busy, act, caseId }: ActionProps & { caseId?
               />
               <div className="gc-total">
                 <dt>{t('Total to pay')}</dt>
-                <dd>{money(price.totalMinor, price.currency)}</dd>
+                <dd>
+                  <Money minor={price.totalMinor} currency={price.currency} />
+                </dd>
               </div>
             </dl>
             <div className="gc-pay-box">
@@ -687,6 +690,7 @@ function PriceCard({ price }: { price: ReturnType<typeof groupPrice> }) {
         <span>{t('Total')}</span>
         <strong>{money(price.totalMinor, price.currency)}</strong>
       </div>
+      <FxHint minor={price.totalMinor} currency={price.currency} />
       <small>
         {price.days} {t(price.days === 1 ? 'inclusive travel day' : 'inclusive travel days')} ·{' '}
         {t('proposed rate, not an insurer offer')}

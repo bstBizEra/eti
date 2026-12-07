@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import type { Application, Context } from '../shared/contracts.js';
+import { gopLimits } from '../shared/gop.js';
 import { noteProblem } from '../shared/hospital.js';
 import { claimTypesSchema, syntheticRuleDefaults, type ClaimTypes } from '../shared/rules.js';
 import {
@@ -745,17 +746,19 @@ export async function moveMoney(
 
 // ---- Hospital: bill an approved guarantee of payment as a claim (migration 040) -----------
 
-const billBody = z.object({ amountMinor: z.number().int().min(1).max(100_000_000) }).strict();
+const billBody = z
+  .object({ amountMinor: z.number().int().min(1).max(gopLimits.maxMinor) })
+  .strict();
 
 /** The GOP's billed claim (status and decision only) and whether it can be billed now. */
 export async function hospitalGopClaim(db: PoolClient, gopId: string): Promise<GopClaimView> {
   uuid.parse(gopId);
   const own = (
-    await db.query(
-      'SELECT 1 FROM gop_requests g WHERE g.id=$1 AND actor_gop_hospital(g.tenant_id,g.facility_id)',
+    await db.query<{ currency: string }>(
+      'SELECT g.currency FROM gop_requests g WHERE g.id=$1 AND actor_gop_hospital(g.tenant_id,g.facility_id)',
       [gopId],
     )
-  ).rowCount;
+  ).rows[0];
   if (!own) fail(404, 'NOT_FOUND', 'Guarantee of payment request was not found.');
   const c = (await db.query('SELECT * FROM gop_claim_for_hospital($1)', [gopId])).rows[0];
   const basis = c
@@ -783,6 +786,7 @@ export async function hospitalGopClaim(db: PoolClient, gopId: string): Promise<G
       : null,
     canBill: !!basis,
     maxAmountMinor: limit,
+    currency: own!.currency,
     suggestedAmountMinor: basis
       ? Math.min(limit!, Number(basis.invoice_amount_minor ?? limit))
       : null,
@@ -805,11 +809,11 @@ export async function billGop(
   const { amountMinor } = billBody.parse(input);
   uuid.parse(gopId);
   const own = (
-    await db.query(
-      'SELECT id FROM gop_requests g WHERE g.id=$1 AND actor_gop_hospital(g.tenant_id,g.facility_id) FOR UPDATE',
+    await db.query<{ currency: string }>(
+      'SELECT g.currency FROM gop_requests g WHERE g.id=$1 AND actor_gop_hospital(g.tenant_id,g.facility_id) FOR UPDATE',
       [gopId],
     )
-  ).rowCount;
+  ).rows[0];
   if (!own) fail(404, 'NOT_FOUND', 'Guarantee of payment request was not found.');
   if ((await db.query('SELECT 1 FROM gop_claim_for_hospital($1)', [gopId])).rowCount)
     fail(409, 'CLAIM_EXISTS', 'This guarantee was already billed as a claim.');
@@ -838,7 +842,7 @@ export async function billGop(
         insurer_tenant_id,insurer_id,case_reference,claim_type,claim_type_label,claim_types_version_id,
         required_documents,medical,incident_date,incident_place,amount_claimed_minor,currency,
         payout_bank,payout_last4,source,gop_id)
-       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'medical',$11,$12,$13,true,$14,$15,$16,'USD',$17,$18,
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'medical',$11,$12,$13,true,$14,$15,$16,$20,$17,$18,
         'hospital_billed',$19)`,
       [
         randomUUID(),
@@ -860,6 +864,7 @@ export async function billGop(
         hospitalPayoutBank,
         hospitalPayoutLast4,
         gopId,
+        own!.currency,
       ],
     );
   } catch (error) {

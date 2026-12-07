@@ -6,6 +6,7 @@ import { Sparkles } from 'lucide-react';
 import { money } from '../lib';
 import { t } from '../i18n';
 import { insurerName } from './shared';
+import { FxHint } from '../ui/Money';
 export function CoverChoice({
   children,
   startDate,
@@ -126,6 +127,12 @@ export function CoverChoice({
           {band && travellerCount > 0
             ? ` · Estimated total ${money(band.amountMinor * travellerCount, selectedProduct!.currency)}`
             : ''}
+          {band && travellerCount > 0 && (
+            <FxHint
+              minor={band.amountMinor * travellerCount}
+              currency={selectedProduct!.currency}
+            />
+          )}
         </p>
       </fieldset>
       <section className="coverage-detail" aria-label={t('Proposed package coverage details')}>

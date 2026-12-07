@@ -273,3 +273,44 @@ test('settings on a phone: stacked sections, readable for finance', async ({ pag
     expect(await axe(page)).toEqual([]);
   });
 });
+
+test('settings: exchange rates for USD, THB and RMB need a source and a second approver', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'Desktop journey.');
+  await both(async () => {
+    await signIn(page, 'Anousone · eTravel admin');
+    await expect(page.getByRole('heading', { name: 'Exception queue', level: 1 })).toBeVisible();
+    await page.getByRole('link', { name: 'Settings' }).click();
+    await page.getByRole('button', { name: 'Currency and exchange rates' }).click();
+    await expect(page.getByText(/LAK is the base currency/)).toBeVisible();
+    await page.getByRole('button', { name: 'Edit exchange rates' }).click();
+    await page.getByLabel(/US dollar \(USD\)/).fill('21500');
+    await page.getByLabel(/Thai baht \(THB\)/).fill('640');
+    await page.getByLabel(/\(RMB, CNY\)/).fill('3000');
+    // A rate without its source and date cannot be saved.
+    await expect(page.getByText('Name the source of the rates.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Save draft' })).toBeDisabled();
+    await page.getByLabel('Source of the rates').fill('Bank of the Lao PDR reference rate');
+    await page.getByLabel('Applies from').fill('2026-12-07');
+    await page.getByRole('button', { name: 'Save draft' }).click();
+    await expect(page.getByText('Draft saved.')).toBeVisible();
+    expect(await axe(page)).toEqual([]);
+    await page.getByRole('button', { name: 'Submit for approval' }).click();
+    await expect(page.getByRole('button', { name: /Approve version/ })).toHaveCount(0);
+
+    await page.getByLabel('Demonstration account').selectOption({
+      label: 'Chanthala · second eTravel admin',
+    });
+    await expect(page.getByRole('heading', { name: 'Exception queue', level: 1 })).toBeVisible();
+    await page.getByRole('link', { name: 'Settings' }).click();
+    await page.getByRole('button', { name: 'Currency and exchange rates' }).click();
+    await page.getByRole('button', { name: /Approve version/ }).click();
+    await expect(page.getByText('Approved. This version is now active.')).toBeVisible();
+    await expect(page.getByText('1 USD = LAK 21,500 · LAK 1,000,000 ≈ USD 46.51')).toBeVisible();
+    expect(await axe(page)).toEqual([]);
+    await page.screenshot({ path: info.outputPath('settings-exchange-rates.png'), fullPage: true });
+    const pub = await (await page.request.get('/api/v1/settings/exchange-rates')).json();
+    expect(pub.rates).toEqual({ USD: 21500, THB: 640, CNY: 3000 });
+  });
+});

@@ -65,9 +65,12 @@ export type GopEventKind =
   | 'message';
 
 export const gopLimits = {
-  /** Estimated cost and invoice, in minor units (US cents): USD 1 to USD 1 000 000. */
-  minMinor: 100,
-  maxMinor: 100_000_000,
+  /**
+   * Estimated cost and invoice, in kip minor units (1/100 kip; ADR-071): LAK 1,000 to
+   * LAK 10,000,000,000. GOPs made before migration 062 stay in US cents with currency USD.
+   */
+  minMinor: 100_000,
+  maxMinor: 1_000_000_000_000,
   admissionPastDays: 30,
   messageMax: 500,
   reasonMax: 300,
@@ -80,15 +83,30 @@ export const gopSlaHours = (rule: GopThresholds, urgency: GopUrgency) =>
   urgency === 'emergency' ? rule.emergencySlaHours : rule.decisionSlaHours;
 
 /**
- * Review tier for an estimate (minor units) under a thresholds rule (whole USD): below
- * `autoReviewBelow` the standard queue, at or above `seniorReviewAbove` senior review, else
- * full review. A tier routes work; it never approves anything by itself.
+ * Review tier for an estimate (minor units of `currency`) under a thresholds rule (whole units
+ * of the rule's currency): below `autoReviewBelow` the standard queue, at or above
+ * `seniorReviewAbove` senior review, else full review. A tier routes work; it never approves
+ * anything by itself. A rule approved in USD before ADR-071 is compared to a kip estimate at
+ * the published USD rate (kip per dollar); without one the request goes to senior review.
  */
-export function gopReviewTier(rule: GopThresholds, estimatedMinor: number): GopReviewTier {
-  if (estimatedMinor >= rule.seniorReviewAbove * 100) return 'senior';
-  if (estimatedMinor < rule.autoReviewBelow * 100) return 'standard';
+export function gopReviewTier(
+  rule: GopThresholds,
+  estimatedMinor: number,
+  currency: GopCurrency = 'LAK',
+  lakPerUsd: number | null = null,
+): GopReviewTier {
+  let factor = 1;
+  if (rule.currency !== currency) {
+    if (!lakPerUsd || lakPerUsd <= 0) return 'senior';
+    factor = rule.currency === 'USD' ? lakPerUsd : 1 / lakPerUsd;
+  }
+  if (estimatedMinor >= rule.seniorReviewAbove * 100 * factor) return 'senior';
+  if (estimatedMinor < rule.autoReviewBelow * 100 * factor) return 'standard';
   return 'review';
 }
+
+/** LAK for every new GOP; USD only on requests made before migration 062. */
+export type GopCurrency = 'LAK' | 'USD';
 
 export type GopSla = {
   /** `waiting_hospital` while information is requested (the insurer clock is paused). */
@@ -128,7 +146,7 @@ export type GopRequest = {
   urgency: GopUrgency;
   category: GopCategory;
   estimatedCostMinor: number;
-  currency: 'USD';
+  currency: GopCurrency;
   requestStatus: GopRequestStatus;
   decisionStatus: GopDecisionStatus;
   invoiceStatus: GopInvoiceStatus;

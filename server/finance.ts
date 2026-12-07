@@ -481,7 +481,8 @@ export const statementInput = z
     party: z.string().min(1).max(60),
     periodStart: dateText,
     periodEnd: dateText,
-    currency: z.enum(['LAK', 'USD']),
+    /** Kip only (ADR-071): every premium, refund and commission is stored in LAK. */
+    currency: z.literal('LAK').default('LAK'),
   })
   .strict()
   .superRefine((v, ctx) => {

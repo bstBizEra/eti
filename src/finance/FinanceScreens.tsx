@@ -538,7 +538,6 @@ function Statements({ me, kind }: { me: Me; kind: StatementKind }) {
   const [party, setParty] = useState(''),
     [from, setFrom] = useState(monthStart()),
     [to, setTo] = useState(vientianeToday()),
-    [currency, setCurrency] = useState('LAK'),
     [busy, setBusy] = useState(false),
     [error, setError] = useState<ApiError | null>(null);
   const options = insurer ? (parties.data?.insurers ?? []) : (parties.data?.agencies ?? []);
@@ -553,7 +552,7 @@ function Statements({ me, kind }: { me: Me; kind: StatementKind }) {
         party: party || options[0]?.id,
         periodStart: from,
         periodEnd: to,
-        currency,
+        currency: 'LAK',
       });
       location.hash = '#finance/statement/' + s.id;
     } catch (e) {
@@ -601,12 +600,9 @@ function Statements({ me, kind }: { me: Me; kind: StatementKind }) {
             <Field label={t('Period end')}>
               <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
             </Field>
-            <Field label={t('Currency')}>
-              <select value={currency} onChange={(e) => setCurrency(e.target.value)}>
-                <option value="LAK">LAK</option>
-                <option value="USD">USD</option>
-              </select>
-            </Field>
+            <p className="finance-currency">
+              {t('Currency')}: <strong>LAK</strong> · {t('Every amount is in kip.')}
+            </p>
             <div className="finance-actions">
               <button className="button primary" disabled={busy || !options.length}>
                 {t('Draft statement')}

@@ -293,3 +293,25 @@
   display: grid;
   gap: var(--space-sm);
 }
+
+/* Money (ADR-071): kip first; indicative foreign figures in a quieter second line. */
+.money {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.fx-hint {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.fx-basis {
+  white-space: normal;
+}
+.finance-currency {
+  margin: 0;
+  align-self: end;
+}

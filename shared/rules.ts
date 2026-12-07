@@ -116,9 +116,10 @@ export type ClaimTypes = z.infer<typeof claimTypesSchema>;
  */
 export const gopThresholdsSchema = z
   .object({
-    currency: z.literal('USD'),
-    autoReviewBelow: z.number().int().min(0).max(1_000_000),
-    seniorReviewAbove: z.number().int().min(1).max(10_000_000),
+    /** LAK (ADR-071). USD only in versions approved before it; read, never written. */
+    currency: z.enum(['LAK', 'USD']),
+    autoReviewBelow: z.number().int().min(0).max(10_000_000_000),
+    seniorReviewAbove: z.number().int().min(1).max(10_000_000_000),
     decisionSlaHours: z.number().int().min(1).max(168),
     emergencySlaHours: z.number().int().min(1).max(48),
   })
@@ -211,9 +212,9 @@ export const syntheticRuleDefaults: RuleBodies = {
     ],
   },
   gop_thresholds: {
-    currency: 'USD',
-    autoReviewBelow: 500,
-    seniorReviewAbove: 5000,
+    currency: 'LAK',
+    autoReviewBelow: 10_000_000,
+    seniorReviewAbove: 100_000_000,
     decisionSlaHours: 24,
     emergencySlaHours: 4,
   },

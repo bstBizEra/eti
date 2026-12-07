@@ -15,6 +15,30 @@ import {
   type RuleVersionList,
 } from '../shared/rules.js';
 import { fail } from './auth.js';
+import { publishedExchangeRates } from './catalog.js';
+
+/**
+ * GOP thresholds are written in kip (ADR-071). A draft copied from a version approved in USD
+ * before that is converted at the published USD rate, or starts from the kip defaults when no
+ * rate is published; editing or submitting a USD body is refused.
+ */
+async function lakThresholds(db: PoolClient, kind: RuleKind, body: unknown) {
+  if (kind !== 'gop_thresholds') return body;
+  const b = body as { currency: string; autoReviewBelow: number; seniorReviewAbove: number };
+  if (b.currency === 'LAK') return body;
+  const usd = (await publishedExchangeRates(db)).rates.USD;
+  if (!usd) return { ...b, ...syntheticRuleDefaults.gop_thresholds, currency: 'LAK' };
+  return {
+    ...b,
+    currency: 'LAK',
+    autoReviewBelow: Math.round(b.autoReviewBelow * usd),
+    seniorReviewAbove: Math.round(b.seniorReviewAbove * usd),
+  };
+}
+function assertLak(kind: RuleKind, body: unknown) {
+  if (kind === 'gop_thresholds' && (body as { currency: string }).currency !== 'LAK')
+    fail(422, 'CURRENCY_LAK', 'Guarantee of payment thresholds are in kip (LAK).');
+}
 
 // Rules as configuration (ADR-039, migration 033). Every function runs in a runtime-role
 // transaction for the actor. RLS and the rule_set_versions trigger repeat the role,
@@ -100,7 +124,7 @@ export async function createDraft(db: PoolClient, ctx: Context, input: unknown) 
       fail(422, 'KIND_MISMATCH', 'Copy a version of the same rule kind.');
     source = base.body;
   }
-  const parsed = parseRuleBody(body.kind, source);
+  const parsed = parseRuleBody(body.kind, await lakThresholds(db, body.kind, source));
   // Serialise version numbers per kind in this tenant; a lost race answers 409 CONFLICT.
   await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
     `rules:${ctx.tenantId}:${body.kind}`,
@@ -134,6 +158,7 @@ export async function editDraft(db: PoolClient, ctx: Context, id: string, input:
   if (current.revision !== expectedRevision)
     fail(409, 'STALE_REVISION', 'This draft changed since you opened it. Reload and try again.');
   const parsed = parseRuleBody(current.kind, body);
+  assertLak(current.kind, parsed);
   await db.query('UPDATE rule_set_versions SET body=$2,note=$3 WHERE id=$1', [
     id,
     JSON.stringify(parsed),
@@ -148,7 +173,7 @@ export async function submitDraft(db: PoolClient, ctx: Context, id: string) {
   if (current.status !== 'draft') fail(409, 'NOT_DRAFT', 'This version was already submitted.');
   assertAuthor(ctx, current);
   // Re-validate in case the contract tightened since the draft was saved.
-  parseRuleBody(current.kind, current.body);
+  assertLak(current.kind, parseRuleBody(current.kind, current.body));
   await db.query("UPDATE rule_set_versions SET status='submitted',submitted_by=$2 WHERE id=$1", [
     id,
     ctx.userId,
