@@ -11,6 +11,7 @@ oidc_client_id       = "REPLACE_WITH_STAGING_OIDC_CLIENT_ID"
 oidc_client_secret   = "REPLACE_WITH_STAGING_OIDC_CLIENT_SECRET"
 migrator_db_password = "REPLACE_WITH_OPENSSL_RAND_HEX_32"
 runtime_db_password  = "REPLACE_WITH_OPENSSL_RAND_HEX_32"
+gov_job_db_password  = "REPLACE_WITH_OPENSSL_RAND_HEX_32"
 data_encryption_key  = "REPLACE_WITH_OPENSSL_RAND_BASE64_32"
 metrics_token        = "REPLACE_WITH_OPENSSL_RAND_HEX_32"
 app_enabled          = false # true for the second apply (runbook step 6)
