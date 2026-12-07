@@ -36,7 +36,7 @@ import {
 import { parseShortRef } from '../../shared/qrRef';
 import '../traveller/traveller.css';
 import './hospital.css';
-import { statusTone, statusWord } from '../status';
+import { issueLine, statusTone, statusWord } from '../status';
 
 // Guarantee of payment (ADR-042): its own lazy chunk, downloaded only while `gop` is on.
 const gopModule = () => import('./GopHospital');
@@ -572,6 +572,11 @@ export function HospitalPortal({
                       <StatusRow title={t('Payment')} status={result.card.payment.status} />
                       <StatusRow title={t('ePolicy')} status={result.card.ePolicy.status} />
                     </dl>
+                    {result.card.issue && (
+                      <p className="issue-line" data-testid="issue-line">
+                        {issueLine(result.card.issue, result.card.validity === 'VALID')}
+                      </p>
+                    )}
                     <p className="traveller-note">
                       {t(
                         'Three separate synthetic records. None of them is insurance coverage. Names are partly hidden; document numbers and medical data are never shown.',

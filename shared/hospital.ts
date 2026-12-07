@@ -76,6 +76,7 @@ export type CoverStatus =
   | 'PENDING'
   | 'NOT_STARTED'
   | 'EPOLICY_NOT_ISSUED'
+  | 'EPOLICY_ISSUED_DEMO'
   | 'CANNOT_CONFIRM';
 
 /** The only traveller data a hospital sees: a masked name and trip dates. */
@@ -86,7 +87,13 @@ export type CoverCard = {
   trip: { startDate: string; endDate: string } | null;
   insurer: { status: CoverStatus };
   payment: { status: CoverStatus };
-  ePolicy: { status: 'EPOLICY_NOT_ISSUED' | 'CANNOT_CONFIRM' };
+  ePolicy: { status: 'EPOLICY_NOT_ISSUED' | 'EPOLICY_ISSUED_DEMO' | 'CANNOT_CONFIRM' };
+  /**
+   * Present only for a demo ePolicy issued under delegated insurer authority: the publisher
+   * (the tour agency, or eTravel for an individual trip) and the risk-bearing insurer, by
+   * display name. The desk reads "Valid, issued by <by> on behalf of <onBehalfOf>".
+   */
+  issue?: { by: string; onBehalfOf: string };
   /**
    * The paid package's proposed benefits and whether this facility is in the trip insurer's
    * demonstration network (ADR-042 amendment). A guarantee of payment is offered only in

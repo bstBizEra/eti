@@ -13,6 +13,7 @@ import { Platform } from '../server/platform.js';
 import { hash } from '../server/domain.js';
 import { vientianeDate } from '../server/support.js';
 import { coverCard } from '../server/hospital.js';
+import { insurerDirectory, insurerName } from '../server/insurerDirectory.js';
 import { admissionWindow } from '../shared/gop.js';
 import type { Application } from '../shared/contracts.js';
 import { noteProblem, tokenFromReference } from '../shared/hospital.js';
@@ -758,4 +759,101 @@ test('short reference lookup: only with the matching date of birth, recorded eit
   } finally {
     platform.now = realNow;
   }
+});
+
+test('delegated demo ePolicy: hospital and public verify say who issued it for which insurer', async () => {
+  const operator = await actor(user(2)),
+    keo = await actor(keoId);
+  const { group, token } = await paidGroup(operator);
+  // The read path only: record the delegated demo bind the issue-after-payment flow writes
+  // (migration 059) on this paid quote, then read it as each viewer.
+  const quoteId = (
+    await db.pool.query(
+      'SELECT q.id FROM quotes q JOIN cases c ON c.current_snapshot=q.snapshot_id WHERE c.id=$1',
+      [group.id],
+    )
+  ).rows[0].id;
+  await db.pool.query(
+    "INSERT INTO bind_attempts(id,case_id,tenant_id,quote_id,status,authority) VALUES($1,$2,$3,$4,'SIMULATED_CONFIRMED','delegated_demo')",
+    [randomUUID(), group.id, operator.tenant, quoteId],
+  );
+  const agency = (
+    await db.pool.query('SELECT name FROM organisations WHERE id=$1', [operator.tenant])
+  ).rows[0].name as string;
+  const insurer = await db.tx({ userId: user(2), tenantId: operator.tenant }, async (c) =>
+    insurerName(await insurerDirectory(c), 'demo-a'),
+  );
+  const expected = { by: agency, onBehalfOf: insurer };
+  const platform = app.get(Platform);
+  const realNow = platform.now;
+  platform.now = () => new Date('2026-12-02T05:00:00Z');
+  const rule = randomUUID();
+  await db.pool.query(
+    "INSERT INTO feature_flag_rules(id,flag_key,tenant_id,enabled) VALUES($1,'traveller.public-verify',$2,true)",
+    [rule, operator.tenant],
+  );
+  try {
+    await withFlag([keoTenant], async () => {
+      const card = (
+        await send(keo, '/hospital/cover-checks', {
+          facilityId: capitalHospital,
+          reference: token,
+          purpose: 'admission',
+        }).expect(201)
+      ).body.card;
+      assert.equal(card.validity, 'VALID');
+      assert.deepEqual(card.insurer, { status: 'SIMULATED_CONFIRMED' });
+      assert.deepEqual(card.ePolicy, { status: 'EPOLICY_ISSUED_DEMO' });
+      assert.deepEqual(card.issue, expected);
+    });
+    const view = (
+      await request(app.getHttpServer())
+        .post('/api/v1/public/verification')
+        .set('Origin', origin)
+        .send({ token })
+        .expect(201)
+    ).body;
+    assert.equal(view.validity, 'VALID');
+    assert.equal(view.insurance.status, 'DEMO_CONFIRMED');
+    assert.deepEqual(view.issue, expected);
+    assert.equal(view.noCoverage, true);
+    // Only names: no case reference, id, document or birth date rides along.
+    const text = JSON.stringify(view.issue);
+    for (const secret of [group.reference, group.id, group.payload.travellers[0].birthDate])
+      assert.ok(!text.includes(secret), `issue line leaks ${secret}`);
+  } finally {
+    platform.now = realNow;
+    await db.pool.query('DELETE FROM feature_flag_rules WHERE id=$1', [rule]);
+  }
+});
+
+test('a simulator bind (not delegated) shows no issuer line', () => {
+  const card = coverCard(
+    {
+      traveller: { name: 'A B' },
+      trip: { startDate: '2026-12-01', endDate: '2026-12-03' },
+      matching: true,
+      statuses: { insurance: { status: 'DEMO_CONFIRMED' } },
+      paymentStatus: 'SIMULATED_SUCCEEDED',
+      bindStatus: 'SIMULATED_CONFIRMED',
+      issue: null,
+    },
+    '2026-12-02',
+  );
+  assert.equal(card.ePolicy.status, 'EPOLICY_NOT_ISSUED');
+  assert.equal('issue' in card, false);
+  // A QR that no longer matches the insured version never shows an issuer.
+  const stale = coverCard(
+    {
+      traveller: { name: 'A B' },
+      trip: { startDate: '2026-12-01', endDate: '2026-12-03' },
+      matching: false,
+      statuses: { insurance: { status: 'CANNOT_CONFIRM' } },
+      paymentStatus: null,
+      bindStatus: null,
+      issue: { by: 'Agency', onBehalfOf: 'Insurer' },
+    },
+    '2026-12-02',
+  );
+  assert.equal('issue' in stale, false);
 });

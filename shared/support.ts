@@ -37,6 +37,8 @@ export type PublicVerification = {
   trip: { startDate: string; endDate: string } | null;
   insurance: { status: string };
   teletour: { status: string };
+  /** Delegated demo issue only: publisher and risk-bearing insurer (see CoverCard.issue). */
+  issue?: { by: string; onBehalfOf: string };
   checkedAt: string;
   demonstration: true;
   noCoverage: true;

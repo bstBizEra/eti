@@ -54,6 +54,7 @@ const STATUS: Record<string, Entry> = {
   DEMO_RECORD_ONLY: ['Demonstration record only', 'demo'],
   NOT_ISSUED: ['Not issued', 'idle'],
   EPOLICY_NOT_ISSUED: ['Not issued', 'idle'],
+  EPOLICY_ISSUED_DEMO: ['Issued (demo)', 'demo'],
   NOT_RECORDED: ['Not recorded (older version)', 'idle'],
   CANNOT_CONFIRM: ['Cannot confirm', 'blocked'],
 };
@@ -79,3 +80,17 @@ export const statusTone = (code: string) => KIND_TONE[statusKind(code)];
 /** The shown word for a status code, in the current language. */
 export const statusWord = (code: string) =>
   t(STATUS[code]?.[0] ?? code.replaceAll('_', ' ').toLowerCase());
+
+/**
+ * The one line hospital and public verify show for a delegated demo ePolicy (ADR-031/038
+ * amendment, 7 Dec): "Valid, issued by <agency> on behalf of <insurer> (demo)". Names are
+ * data, so the caller renders the result as text, never markup.
+ */
+export const issueLine = (issue: { by: string; onBehalfOf: string }, valid: boolean) =>
+  t(
+    valid
+      ? 'Valid, issued by {by} on behalf of {insurer} (demo)'
+      : 'Issued by {by} on behalf of {insurer} (demo)',
+  )
+    .replace('{by}', issue.by)
+    .replace('{insurer}', issue.onBehalfOf);

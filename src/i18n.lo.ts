@@ -3159,4 +3159,8 @@ export const LO: Record<string, string> = {
     'ຖາມນັກທ່ອງທ່ຽວ. ລະຫັດອ້າງອີງສັ້ນຈະກວດສອບພ້ອມກັບວັນເດືອນປີເກີດເທົ່ານັ້ນ, ເຊິ່ງບໍ່ໄດ້ຖືກບັນທຶກໄວ້.',
   'Enter the traveller’s date of birth to check a short reference.':
     'ປ້ອນວັນເດືອນປີເກີດຂອງນັກທ່ອງທ່ຽວເພື່ອກວດສອບລະຫັດອ້າງອີງສັ້ນ.',
+  'Issued (demo)': 'ອອກແລ້ວ (ສາທິດ)',
+  'Valid, issued by {by} on behalf of {insurer} (demo)':
+    'ໃຊ້ໄດ້, ອອກໂດຍ {by} ໃນນາມຂອງ {insurer} (ສາທິດ)',
+  'Issued by {by} on behalf of {insurer} (demo)': 'ອອກໂດຍ {by} ໃນນາມຂອງ {insurer} (ສາທິດ)',
 };
