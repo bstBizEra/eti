@@ -3126,6 +3126,16 @@ export const LO: Record<string, string> = {
   'Source of the rates': 'ແຫຼ່ງທີ່ມາຂອງອັດຕາ',
   'For example Bank of the Lao PDR reference rate': 'ຕົວຢ່າງ ອັດຕາອ້າງອີງຂອງທະນາຄານແຫ່ງ ສປປ ລາວ',
   'Name the source of the rates.': 'ລະບຸແຫຼ່ງທີ່ມາຂອງອັດຕາ.',
+  // ADR-072 BOL daily rates (draft Lao, pending review).
+  'may be out of date': 'ອາດບໍ່ເປັນປັດຈຸບັນ',
+  'Out of date: older than the update schedule allows': 'ບໍ່ເປັນປັດຈຸບັນ: ເກົ່າກວ່າກຳນົດເວລາປັບປຸງ',
+  'Update schedule': 'ກຳນົດເວລາປັບປຸງ',
+  'Daily (each banking day)': 'ທຸກວັນ (ທຸກວັນເຮັດການຂອງທະນາຄານ)',
+  Weekly: 'ທຸກອາທິດ',
+  'Only when changed by hand': 'ສະເພາະເມື່ອປ່ຽນດ້ວຍມື',
+  'Bank of the Lao PDR publishes buy and sell rates each banking day. Enter the mid point of buy and sell.':
+    'ທະນາຄານແຫ່ງ ສປປ ລາວ ປະກາດອັດຕາຊື້ ແລະ ຂາຍ ທຸກວັນເຮັດການ. ໃສ່ຄ່າກາງລະຫວ່າງອັດຕາຊື້ ແລະ ຂາຍ.',
+  'Open the BOL exchange rate page': 'ເປີດໜ້າອັດຕາແລກປ່ຽນຂອງ ທຫລ',
   'Give the date the rates apply from.': 'ລະບຸວັນທີທີ່ອັດຕາເລີ່ມນຳໃຊ້.',
   'Enter a rate above 0.': 'ປ້ອນອັດຕາທີ່ຫຼາຍກວ່າ 0.',
   'Enter kip for one unit, for example 21500.': 'ປ້ອນຈຳນວນກີບຕໍ່ໜຶ່ງໜ່ວຍ, ຕົວຢ່າງ 21500.',

@@ -20,7 +20,11 @@ export function FxHint({
   if (currency !== 'LAK') return null;
   const list = lakEquivalents(minor, fx.rates, only);
   if (!list.length) return null;
-  const basis = [fx.effectiveOn ? `${t('rate of')} ${date(fx.effectiveOn)}` : null, fx.source]
+  const basis = [
+    fx.effectiveOn ? `${t('rate of')} ${date(fx.effectiveOn)}` : null,
+    fx.source,
+    fx.stale ? t('may be out of date') : null,
+  ]
     .filter(Boolean)
     .join(', ');
   return (

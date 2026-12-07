@@ -113,7 +113,7 @@ test('contract: rates are kip per unit, need a source and date, and need a secon
   assert.equal(needsSecondApprover('exchange_rates'), true);
   assert.deepEqual(exchangeRatesSchema.parse(defaultExchangeRates), defaultExchangeRates);
   const ok = { rates, source: 'Bank of the Lao PDR reference rate', effectiveOn: '2026-12-07' };
-  assert.deepEqual(exchangeRatesSchema.parse(ok), ok);
+  assert.deepEqual(exchangeRatesSchema.parse(ok), { ...ok, cadence: 'daily' });
   assert.equal(
     exchangeRatesSchema.parse({ ...ok, rates: { ...rates, THB: null } }).rates.THB,
     null,

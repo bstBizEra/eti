@@ -622,6 +622,48 @@ const lakPerUnit = z
   .max(1_000_000, 'Enter kip for one unit, for example 21500.')
   .refine((v) => Math.abs(v * 10000 - Math.round(v * 10000)) < 1e-6, 'Use at most 4 decimals.')
   .nullable();
+/**
+ * How often the rates are refreshed (ADR-072, owner decision 7 December 2026: Bank of the Lao
+ * PDR rates, updated daily). Drives the "out of date" warning only; nothing changes rates by
+ * itself, and a version saved before ADR-072 reads as daily.
+ */
+export const rateCadences = ['daily', 'weekly', 'manual'] as const;
+export type RateCadence = (typeof rateCadences)[number];
+export const rateCadenceNames: Record<RateCadence, string> = {
+  daily: 'Daily (each banking day)',
+  weekly: 'Weekly',
+  manual: 'Only when changed by hand',
+};
+/**
+ * Default source (ADR-072): the Bank of the Lao PDR daily exchange rate page, taking the mid
+ * point of its buy and sell rates (https://www.bol.gov.la/en/ExchangRate).
+ */
+export const bolRateSource = 'Bank of the Lao PDR (BOL) daily rate, mid of buy and sell';
+export const bolRatePage = 'https://www.bol.gov.la/en/ExchangRate';
+/**
+ * Days a published rate may age before screens call it out of date. BOL publishes on banking
+ * days only, so daily allows a long weekend or a public holiday (4 days); Pi Mai and other
+ * longer closures show the warning, which is the point: an admin confirms the old rate stands.
+ */
+export const rateMaxAgeDays: Record<RateCadence, number | null> = {
+  daily: 4,
+  weekly: 10,
+  manual: null,
+};
+/** Today's date in Vientiane (UTC+7), as YYYY-MM-DD. */
+export const vientianeToday = (now = new Date()) =>
+  new Date(now.getTime() + 7 * 3600_000).toISOString().slice(0, 10);
+/** True when published rates are older than their cadence allows; false with no rates. */
+export function exchangeRatesStale(
+  body: { effectiveOn: string | null; cadence?: RateCadence; rates: LakRates },
+  today = vientianeToday(),
+) {
+  const maxAge = rateMaxAgeDays[body.cadence ?? 'daily'];
+  if (maxAge === null || !body.effectiveOn) return false;
+  if (!displayCurrencies.some((c) => body.rates[c] !== null)) return false;
+  const age = (Date.parse(today) - Date.parse(body.effectiveOn)) / 86_400_000;
+  return age > maxAge;
+}
 export const exchangeRatesSchema = z
   .object({
     rates: z.object({ USD: lakPerUnit, THB: lakPerUnit, CNY: lakPerUnit }).strict(),
@@ -629,6 +671,8 @@ export const exchangeRatesSchema = z
     source: optionalText(120),
     /** The date the rates apply from (shown as "rate of ..."). */
     effectiveOn: isoDate,
+    /** How often an admin refreshes them (ADR-072); older versions read as daily. */
+    cadence: z.enum(rateCadences).optional().default('daily'),
   })
   .strict()
   .superRefine((b, ctx) => {
@@ -643,11 +687,15 @@ export const exchangeRatesSchema = z
       });
   });
 export type ExchangeRatesSetting = z.infer<typeof exchangeRatesSchema>;
-/** No rates until an admin publishes them: screens show kip only. */
+/**
+ * No rates until an admin publishes them: screens show kip only. A new draft starts with the
+ * owner's chosen source and cadence (ADR-072) filled in.
+ */
 export const defaultExchangeRates: ExchangeRatesSetting = {
   rates: { USD: null, THB: null, CNY: null },
-  source: null,
+  source: bolRateSource,
   effectiveOn: null,
+  cadence: 'daily',
 };
 /** Signed-out view (GET /api/v1/settings/exchange-rates). */
 export type PublicExchangeRates = {
@@ -655,6 +703,10 @@ export type PublicExchangeRates = {
   rates: LakRates;
   source: string | null;
   effectiveOn: string | null;
+  /** How often the rates are meant to be refreshed (ADR-072). */
+  cadence: RateCadence;
+  /** True when the rates are older than the cadence allows: screens say so beside them. */
+  stale: boolean;
   version: number | null;
   approvedAt: string | null;
 };
