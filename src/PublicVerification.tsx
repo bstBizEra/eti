@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Globe2, ShieldAlert, ShieldQuestion, CircleCheck, CalendarX2, Clock } from 'lucide-react';
 import { api, ApiError, date, dateTime } from './lib';
 import { Badge, Brand } from './components';
+import { issueLine } from './status';
 import { t } from './i18n';
 import type { PublicVerification as View } from '../shared/support';
 import { OfflineMessage, StateMessage, isNetworkError } from './traveller/StateMessage';
@@ -124,6 +125,11 @@ export function PublicVerification({
               title={t(copy.title)}
               body={<p>{t(copy.body)}</p>}
             />
+            {view.issue && (
+              <p className="issue-line" data-testid="issue-line">
+                {issueLine(view.issue, view.validity === 'VALID')}
+              </p>
+            )}
             <dl className="public-facts">
               {view.traveller && (
                 <div>
