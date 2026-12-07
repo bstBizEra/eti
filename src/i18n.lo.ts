@@ -2781,6 +2781,15 @@ export const LO: Record<string, string> = {
   'ePolicy issued after payment (demo)': 'ອອກ ePolicy ຫຼັງການຊຳລະແລ້ວ (ສາທິດ)',
   'Issued right after the successful payment under delegated insurer authority. The insurer reviews it afterwards. Demonstration only: no insurance coverage until a signed delegation agreement exists.':
     'ອອກທັນທີຫຼັງການຊຳລະສຳເລັດ ພາຍໃຕ້ອຳນາດທີ່ບໍລິສັດປະກັນໄພມອບໝາຍ. ບໍລິສັດປະກັນໄພກວດສອບພາຍຫຼັງ. ສາທິດເທົ່ານັ້ນ: ບໍ່ມີຄວາມຄຸ້ມຄອງຈົນກວ່າຈະມີສັນຍາມອບອຳນາດທີ່ລົງນາມແລ້ວ.',
+  'ePolicy issued after TeleTour approval (demo)': 'ອອກ ePolicy ຫຼັງ TeleTour ອະນຸມັດແລ້ວ (ສາທິດ)',
+  'Issued when the paid group’s TeleTour plan was approved by both ministries, under delegated insurer authority. The insurer reviews it afterwards. Demonstration only: no insurance coverage until a signed delegation agreement exists.':
+    'ອອກເມື່ອແຜນ TeleTour ຂອງກຸ່ມທີ່ຊຳລະແລ້ວໄດ້ຮັບການອະນຸມັດຈາກທັງສອງກະຊວງ ພາຍໃຕ້ອຳນາດທີ່ບໍລິສັດປະກັນໄພມອບໝາຍ. ບໍລິສັດປະກັນໄພກວດສອບພາຍຫຼັງ. ສາທິດເທົ່ານັ້ນ: ບໍ່ມີຄວາມຄຸ້ມຄອງຈົນກວ່າຈະມີສັນຍາມອບອຳນາດທີ່ລົງນາມແລ້ວ.',
+  // Insurer view of a delegated issue (7 Dec retest). DRAFT Lao, native review PENDING.
+  'Issued (demo) · review': 'ອອກແລ້ວ (ສາທິດ) · ກວດສອບ',
+  'Demonstration only. The demo ePolicy was already issued under delegated insurer authority; you review it after issue. Accept confirms it. Decline is recorded as an exception: the agency cancels the trip insurance and a refund is assessed. No insurance cover exists.':
+    'ສາທິດເທົ່ານັ້ນ. ePolicy ສາທິດໄດ້ອອກແລ້ວພາຍໃຕ້ອຳນາດທີ່ບໍລິສັດປະກັນໄພມອບໝາຍ; ທ່ານກວດສອບພາຍຫຼັງການອອກ. ຮັບ ແມ່ນຢືນຢັນ. ປະຕິເສດ ຈະຖືກບັນທຶກເປັນກໍລະນີພິເສດ: ບໍລິສັດທ່ອງທ່ຽວຍົກເລີກປະກັນໄພການເດີນທາງ ແລະ ປະເມີນການຄືນເງິນ. ບໍ່ມີຄວາມຄຸ້ມຄອງປະກັນໄພ.',
+  'Issued under delegated authority (demo)': 'ອອກພາຍໃຕ້ອຳນາດທີ່ມອບໝາຍ (ສາທິດ)',
+  'Not issued yet': 'ຍັງບໍ່ທັນອອກ',
   'The insurer declined after issue': 'ບໍລິສັດປະກັນໄພປະຕິເສດຫຼັງຈາກອອກແລ້ວ',
   'This is an exception: cancel the trip insurance and assess a refund. The ePolicy stays on record until then.':
     'ນີ້ແມ່ນກໍລະນີພິເສດ: ຍົກເລີກປະກັນໄພການເດີນທາງ ແລະ ປະເມີນການຄືນເງິນ. ePolicy ຍັງຢູ່ໃນບັນທຶກຈົນກວ່າຈະດຳເນີນການ.',

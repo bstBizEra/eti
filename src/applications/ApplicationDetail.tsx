@@ -785,11 +785,19 @@ export function ApplicationDetail({
             )}
             {d.bind && !traveller && d.bind.authority === 'delegated_demo' && (
               <div className="notice">
-                <strong>{t('ePolicy issued after payment (demo)')}</strong>
+                <strong>
+                  {d.kind === 'group'
+                    ? t('ePolicy issued after TeleTour approval (demo)')
+                    : t('ePolicy issued after payment (demo)')}
+                </strong>
                 <span>
-                  {t(
-                    'Issued right after the successful payment under delegated insurer authority. The insurer reviews it afterwards. Demonstration only: no insurance coverage until a signed delegation agreement exists.',
-                  )}
+                  {d.kind === 'group'
+                    ? t(
+                        'Issued when the paid group’s TeleTour plan was approved by both ministries, under delegated insurer authority. The insurer reviews it afterwards. Demonstration only: no insurance coverage until a signed delegation agreement exists.',
+                      )
+                    : t(
+                        'Issued right after the successful payment under delegated insurer authority. The insurer reviews it afterwards. Demonstration only: no insurance coverage until a signed delegation agreement exists.',
+                      )}
                 </span>
               </div>
             )}

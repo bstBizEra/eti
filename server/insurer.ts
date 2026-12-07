@@ -125,6 +125,12 @@ export async function workspace(
       ],
     ),
   );
+  // Already issued under delegated authority (migration 064): the insurer reviews after issue.
+  const delegated = new Set(
+    (await db.query('SELECT task_id FROM insurer_task_delegated($1::uuid[])', [taskIds])).rows.map(
+      (row) => String(row.task_id),
+    ),
+  );
   const items: InsurerWorkItem[] = rows.map((row) => {
     const taskId = String(row.task_id),
       setVersion = Number(row.set_version);
@@ -165,6 +171,7 @@ export async function workspace(
       clockStartsAt,
       trip: trips.get(taskId) ?? null,
       teletour,
+      delegatedIssue: setVersion === 1 && delegated.has(taskId),
       current: setVersion === (latest.get(taskId) ?? 1),
       decision: final ?? history.at(-1) ?? null,
       history,

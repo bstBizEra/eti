@@ -219,6 +219,14 @@ function ItemStatus({ item, sla }: { item: InsurerWorkItem; sla: Sla }) {
         {outcomeLabel(decision.outcome)}
       </span>
     );
+  // Delegated issue (migration 059/064): the demo ePolicy exists; the insurer reviews after.
+  if (item.delegatedIssue)
+    return (
+      <span className="badge pending">
+        <span />
+        {t('Issued (demo) · review')}
+      </span>
+    );
   if (sla.state === 'waiting')
     return (
       <span className="badge neutral">
@@ -657,7 +665,13 @@ function CaseDetail({
       <p className="insurer-demo-note">
         <AlertTriangle size={16} aria-hidden="true" />
         <span>
-          {t('Demonstration only. A decision here binds no insurance cover and issues no ePolicy.')}
+          {item.delegatedIssue
+            ? t(
+                'Demonstration only. The demo ePolicy was already issued under delegated insurer authority; you review it after issue. Accept confirms it. Decline is recorded as an exception: the agency cancels the trip insurance and a refund is assessed. No insurance cover exists.',
+              )
+            : t(
+                'Demonstration only. A decision here binds no insurance cover and issues no ePolicy.',
+              )}
         </span>
       </p>
       <dl className="insurer-facts">
@@ -699,6 +713,16 @@ function CaseDetail({
             )}
           </dd>
         </div>
+        {item.kind === 'bind' && (
+          <div>
+            <dt>{t('ePolicy')}</dt>
+            <dd>
+              {item.delegatedIssue
+                ? t('Issued under delegated authority (demo)')
+                : t('Not issued yet')}
+            </dd>
+          </div>
+        )}
         <div>
           <dt>{t('Package')}</dt>
           <dd>{item.productName}</dd>
