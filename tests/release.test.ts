@@ -74,6 +74,18 @@ test('release manifest: rings 0-5 as planned, every gate open, flags exist in th
         2,
         'tenant',
         [
+          'agency.workspace',
+          'insurer.workspace',
+          'teletour.v2',
+          'portal.border',
+          'portal.hospital',
+          'gov.dashboard',
+        ],
+      ],
+      [
+        3,
+        'tenant',
+        [
           'traveller.app',
           'traveller.signin',
           'pilot.analytics',
@@ -84,18 +96,6 @@ test('release manifest: rings 0-5 as planned, every gate open, flags exist in th
           'traveller.signin.facebook',
           'traveller.signin.line',
           'traveller.signin.wechat',
-        ],
-      ],
-      [
-        3,
-        'tenant',
-        [
-          'agency.workspace',
-          'insurer.workspace',
-          'teletour.v2',
-          'portal.border',
-          'portal.hospital',
-          'gov.dashboard',
         ],
       ],
       [
@@ -129,10 +129,12 @@ test('release manifest: rings 0-5 as planned, every gate open, flags exist in th
   // Version 6 (ADR-060): Admin Settings joins ring 1 (staff dogfood).
   // Version 7 (ADR-058): the government oversight dashboard joins ring 3 (partner portals).
   // Version 8 (ADR-034 amendment): issue after payment (bind.delegated) joins ring 4.
-  assert.equal(manifest.version, 8);
+  // Version 9 (ADR-078, owner decision 7 December 2026): partner portals (ring 2) before the
+  // traveller pilot (ring 3), so one agency, insurer and ministry office can start first.
+  assert.equal(manifest.version, 9);
   const gateIds = (ring: number) => manifest.rings[ring].gates.map((g) => g.id);
   for (const id of ['hosting-contract', 'identity-broker']) assert.ok(gateIds(0).includes(id), id);
-  for (const id of ['lao-wording', 'sms-gateway']) assert.ok(gateIds(2).includes(id), id);
+  for (const id of ['lao-wording', 'sms-gateway']) assert.ok(gateIds(3).includes(id), id);
   const outside = manifest.outsideRings.map((o) => o.flag);
   assert.deepEqual(outside, ['ui.portal-accent-band']);
 
@@ -208,7 +210,7 @@ test('release manifest: schema refuses evidence-free met gates, duplicates and r
   );
   assert.equal(
     bad((m) => {
-      m.rings[3].flags.push('traveller.app');
+      m.rings[2].flags.push('traveller.app');
     }),
     false,
   );
@@ -274,6 +276,21 @@ test('release gates: enable refused while a gate of the ring or a lower ring is 
     manifest.rings[4].flags,
   );
   assert.equal(unmetGates(ring5Open, ['claims']).length, 0);
+  // ADR-078: the pilot agency, insurer and ministry office (ring 2) can start while every
+  // traveller pilot gate (ring 3) is still open.
+  const travellerOpen = metManifest(manifest.rings[3].gates.map((g) => g.id));
+  assert.deepEqual(
+    parseArgs(
+      ['enable', '--flags', 'agency.workspace,insurer.workspace,gov.dashboard', '--tenants', t1],
+      {},
+      travellerOpen,
+    ).flags,
+    ['agency.workspace', 'insurer.workspace', 'gov.dashboard'],
+  );
+  refusal(
+    () => parseArgs(['enable', '--flags', 'traveller.app', '--tenants', t1], {}, travellerOpen),
+    /^Release gate\(s\) not met: ring 3 /,
+  );
   // Ring 0 holds gates only.
   refusal(() => parseArgs(['status', '--ring', '0'], {}), /no flags/);
   refusal(() => parseArgs(['enable', '--ring', '6', '--tenants', t1], {}), /--ring must be/);
@@ -286,12 +303,12 @@ test('release gates: enable refused while a gate of the ring or a lower ring is 
 test('release gates: social sign-in gates guard only their provider flags (ADR-054)', () => {
   const providers = ['google', 'microsoft', 'facebook', 'line', 'wechat'];
   const all = providers.map((p) => `traveller.signin.${p}`);
-  const ring2 = manifest.rings[2];
-  const scoped = (id: string) => ring2.gates.find((g) => g.id === id)?.flags;
+  const ring3 = manifest.rings[3];
+  const scoped = (id: string) => ring3.gates.find((g) => g.id === id)?.flags;
   for (const id of ['traveller-broker', 'social-consent-copy', 'privacy-notice-social'])
     assert.deepEqual(scoped(id), all, id);
-  // Every ring-2 gate without a flag list is a pilot gate; every scoped one is a social gate.
-  assert.equal(ring2.gates.filter((g) => g.flags).length, 11);
+  // Every ring-3 gate without a flag list is a pilot gate; every scoped one is a social gate.
+  assert.equal(ring3.gates.filter((g) => g.flags).length, 11);
   const perProvider: Record<string, string[]> = {
     google: ['google-app-verified'],
     microsoft: ['microsoft-app-registered'],
@@ -303,7 +320,7 @@ test('release gates: social sign-in gates guard only their provider flags (ADR-0
     for (const id of ids) assert.deepEqual(scoped(id), [`traveller.signin.${provider}`], id);
   const shared = ['traveller-broker', 'social-consent-copy', 'privacy-notice-social'];
   const social = [...shared, ...Object.values(perProvider).flat()];
-  // Social gates open: the pilot flags of ring 2 can still be switched on...
+  // Social gates open: the pilot flags of ring 3 can still be switched on...
   const socialOpen = metManifest(social);
   for (const flag of ['traveller.app', 'traveller.signin', 'pilot.analytics'])
     assert.equal(
@@ -314,7 +331,7 @@ test('release gates: social sign-in gates guard only their provider flags (ADR-0
   for (const flag of all)
     refusal(
       () => parseArgs(['enable', '--flags', flag, '--tenants', t1], {}, socialOpen),
-      /Release gate\(s\) not met: ring 2 /,
+      /Release gate\(s\) not met: ring 3 /,
     );
   // One provider's open gate blocks only that provider.
   const lineOpen = metManifest(['line-token-proof']);
@@ -328,7 +345,7 @@ test('release gates: social sign-in gates guard only their provider flags (ADR-0
   );
   refusal(
     () => parseArgs(['enable', '--flags', 'traveller.signin.line', '--tenants', t1], {}, lineOpen),
-    /^Release gate\(s\) not met: ring 2 line-token-proof\./,
+    /^Release gate\(s\) not met: ring 3 line-token-proof\./,
   );
   assert.deepEqual(
     unmetGates(metManifest(['facebook-data-deletion']), ['traveller.signin.facebook']).map(
@@ -670,7 +687,7 @@ test('release audit: each written rule leaves one change row in the same transac
     const status = await runPilot(client, statusOptions);
     assert.equal(status.plan.changes?.length, 3);
     const text = summary(statusOptions, status.plan, 0, openRings);
-    assert.match(text, /Ring 2 Traveller pilot/);
+    assert.match(text, /Ring 2 Partner portals/);
     assert.match(text, /Enable blocked by \d+ open gate/);
     assert.match(text, /ops\.test .* true -> false: Release tool test run/);
 

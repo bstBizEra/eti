@@ -3154,4 +3154,8 @@ export const LO: Record<string, string> = {
   'Enter kip for one unit, for example 21500.': 'ປ້ອນຈຳນວນກີບຕໍ່ໜຶ່ງໜ່ວຍ, ຕົວຢ່າງ 21500.',
   'Use at most 4 decimals.': 'ໃຊ້ທົດສະນິຍົມບໍ່ເກີນ 4 ຕຳແໜ່ງ.',
   'Guarantee of payment thresholds are in kip (LAK).': 'ເກນການຄ້ຳປະກັນການຈ່າຍເງິນເປັນກີບ (LAK).',
+  'Issued (demo)': 'ອອກແລ້ວ (ສາທິດ)',
+  'Valid, issued by {by} on behalf of {insurer} (demo)':
+    'ໃຊ້ໄດ້, ອອກໂດຍ {by} ໃນນາມຂອງ {insurer} (ສາທິດ)',
+  'Issued by {by} on behalf of {insurer} (demo)': 'ອອກໂດຍ {by} ໃນນາມຂອງ {insurer} (ສາທິດ)',
 };
