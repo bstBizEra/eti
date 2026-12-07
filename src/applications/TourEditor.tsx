@@ -4,12 +4,12 @@ import { ArrowUpRight, CalendarDays } from 'lucide-react';
 import type { Application, CaseDetail } from '../../shared/contracts';
 import { api, date, destinationLabel, type ActionProps } from '../lib';
 import { Field, Badge } from '../components';
-import { BorderPicker, PlacePicker, useLaoReferences } from '../references';
+import { BorderPicker, PlacePicker, useLaoReferences, useVillageNames } from '../references';
 import { t } from '../i18n';
 import { caseInsuranceStage, sharedDraftPayload } from './shared';
 import type { TeletourCase, TeletourReadiness } from '../../shared/teletour';
 import { FieldNote, PolicyNote, ReadinessChecklist, openComments } from './TeleTour';
-import { placeRefEn } from '../../shared/placeNames';
+import { placeRefEn, villageEn } from '../../shared/placeNames';
 export function TourEditor({
   detail,
   me,
@@ -29,6 +29,7 @@ export function TourEditor({
       ? tour.payload
       : shared);
   const { catalog, error: referenceError } = useLaoReferences();
+  const villageNames = useVillageNames();
   const [reviewing, setReviewing] = useState(false);
   const [assignmentPage, setAssignmentPage] = useState(0);
   const [vehicleResult, setVehicleResult] = useState('');
@@ -656,7 +657,9 @@ export function TourEditor({
                     {' '}
                     · {placeRefEn('province', p.destinationPlace.province)} /{' '}
                     {placeRefEn('district', p.destinationPlace.district)}
-                    {p.destinationPlace.village ? ` / ${p.destinationPlace.village.en}` : ''}
+                    {p.destinationPlace.village
+                      ? ` / ${villageEn(villageNames, p.destinationPlace.village.id, p.destinationPlace.village.en)}`
+                      : ''}
                   </small>
                 )}
               </dd>
@@ -756,7 +759,8 @@ export function TourEditor({
                 {day.stayPlace && (
                   <p>
                     {t('Location:')} {placeRefEn('province', day.stayPlace.province)} /{' '}
-                    {placeRefEn('district', day.stayPlace.district)} / {day.stayPlace.village.en}{' '}
+                    {placeRefEn('district', day.stayPlace.district)} /{' '}
+                    {villageEn(villageNames, day.stayPlace.village.id, day.stayPlace.village.en)}{' '}
                     {t('· reference')} {day.stayPlace.village.id}
                   </p>
                 )}
