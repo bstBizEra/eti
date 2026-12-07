@@ -76,6 +76,7 @@ const when = (iso: string) =>
     year: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
+    timeZone: 'Asia/Vientiane',
   });
 
 const kindLabel = (kind: AdminExceptionKind) =>
@@ -463,6 +464,7 @@ function CaseView({ me, id }: { me: Me; id: string }) {
                   {new Date(data.revealedUntil).toLocaleTimeString('en-GB', {
                     hour: '2-digit',
                     minute: '2-digit',
+                    timeZone: 'Asia/Vientiane',
                   })}
                 </span>
               ) : (

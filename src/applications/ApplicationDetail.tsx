@@ -528,9 +528,10 @@ export function ApplicationDetail({
                 </p>
                 <p className="muted">
                   {t('Expires')}{' '}
-                  {new Date(q.expiresAt).toLocaleTimeString([], {
+                  {new Date(q.expiresAt).toLocaleTimeString('en-GB', {
                     hour: '2-digit',
                     minute: '2-digit',
+                    timeZone: 'Asia/Vientiane',
                   })}{' '}
                   {t('· terms')} {q.termsVersion}
                   {t('. No real cover is offered.')}

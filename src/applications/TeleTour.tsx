@@ -40,6 +40,7 @@ const when = (iso: string) =>
     month: 'short',
     hour: '2-digit',
     minute: '2-digit',
+    timeZone: 'Asia/Vientiane',
   });
 
 /** Loads the agency's TeleTour version history; null while loading or when unavailable. */

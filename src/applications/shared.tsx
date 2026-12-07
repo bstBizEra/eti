@@ -41,6 +41,7 @@ const when = (value: string) =>
     month: 'short',
     hour: '2-digit',
     minute: '2-digit',
+    timeZone: 'Asia/Vientiane',
   });
 /** Full proposed rate card for Gold and Platinum, with the trip's cover-days band highlighted. */
 export function RateCard({ startDate, endDate }: { startDate: string; endDate: string }) {
