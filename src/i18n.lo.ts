@@ -2787,6 +2787,10 @@ export const LO: Record<string, string> = {
   // Government oversight dashboard (ADR-058)
   'Traveller nights': 'ຄືນພັກຂອງນັກທ່ອງທ່ຽວ',
   'Group tours approved': 'ທົວກຸ່ມທີ່ໄດ້ຮັບອະນຸມັດ',
+  'Individual travellers': 'ຜູ້ເດີນທາງສ່ວນບຸກຄົນ',
+  'Travellers in group tours': 'ຜູ້ເດີນທາງໃນທົວກຸ່ມ',
+  'Bought their own policy': 'ຊື້ກົມມະທຳປະກັນໄພເອງ',
+  'Insured through a tour agency': 'ປະກັນໄພຜ່ານບໍລິສັດນຳທ່ຽວ',
   'Hospital visits by travellers': 'ການເຂົ້າໂຮງໝໍຂອງນັກທ່ອງທ່ຽວ',
   'SOS cases': 'ກໍລະນີ SOS',
   'Border crossings': 'ການຂ້າມດ່ານ',

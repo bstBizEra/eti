@@ -6,7 +6,14 @@ import type { INestApplication } from '@nestjs/common';
 import { createApp } from '../server/app.js';
 import { loadConfig } from '../server/config.js';
 import { Database } from '../server/database.js';
-import { discloseList, type GovCount, type GovDashboard } from '../shared/govDashboard.js';
+import {
+  discloseList,
+  discloseOne,
+  discloseSplit,
+  discloseSplitTable,
+  type GovCount,
+  type GovDashboard,
+} from '../shared/govDashboard.js';
 
 // Government oversight dashboard (ADR-058, migration 053). This file writes its own
 // government tenants, officers and aggregate cells in the year 2099, which no seed uses,
@@ -124,6 +131,43 @@ function allCounts(value: unknown, into: GovCount[] = []): GovCount[] {
   }
   return into;
 }
+
+test('individual and group travellers are disclosed together with their total (ADR-072)', () => {
+  const one = (v: number) => discloseOne(v, 5);
+  const shown = (v: number): GovCount => ({ value: v, withheld: null });
+  const secondary: GovCount = { value: null, withheld: 'secondary' };
+  // 23 = 3 individual (small) + 20 group: the group part would give the 3 away.
+  assert.deepEqual(discloseSplit(one(23), one(3), one(20)), [
+    { value: null, withheld: 'small' },
+    secondary,
+  ]);
+  // A withheld total withholds both parts; a zero part stays zero.
+  assert.deepEqual(discloseSplit(secondary, one(30), one(0)), [secondary, shown(0)]);
+  assert.deepEqual(discloseSplit(one(50), one(10), one(40)), [shown(10), shown(40)]);
+
+  // Table: rows A, B, C. B's individual part is small; its group part is hidden in the row,
+  // and then the group column hides one more cell so its total cannot give B away.
+  const raw: [number[], number[], number[]] = [
+    [100, 24, 60],
+    [40, 3, 20],
+    [60, 21, 40],
+  ];
+  const [total, individual, group] = discloseSplitTable(raw, [
+    discloseList(raw[0], 5),
+    discloseList(raw[1], 5),
+    discloseList(raw[2], 5),
+  ]);
+  assert.deepEqual(
+    total.map((c) => c.value),
+    [100, 24, 60],
+  );
+  assert.equal(individual[1].withheld, 'small');
+  assert.equal(group[1].withheld, 'secondary');
+  // Every row and every column now has zero or at least two withheld parts.
+  for (const col of [individual, group]) assert.notEqual(col.filter((c) => c.withheld).length, 1);
+  for (let i = 0; i < 3; i++)
+    assert.notEqual([individual[i], group[i]].filter((c) => c.withheld).length, 1);
+});
 
 test('small-cell rule withholds 1..min-1 and one partner cell when only one is small', () => {
   assert.deepEqual(discloseList([10, 3, 0, 40], 5), [

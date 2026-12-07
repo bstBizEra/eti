@@ -20,6 +20,8 @@ import './gov.css';
 
 const metricLabels: Record<GovMetric, string> = {
   insured_travellers: 'Insured travellers',
+  individual_travellers: 'Individual travellers',
+  group_travellers: 'Travellers in group tours',
   traveller_nights: 'Traveller nights',
   group_tours_approved: 'Group tours approved',
   hospital_visits: 'Hospital visits by travellers',
@@ -27,6 +29,8 @@ const metricLabels: Record<GovMetric, string> = {
   border_crossings: 'Border crossings',
 };
 const metricHints: Partial<Record<GovMetric, string>> = {
+  individual_travellers: 'Bought their own policy',
+  group_travellers: 'Insured through a tour agency',
   sos_cases: 'All drills until the SOS desk is staffed',
   group_tours_approved: 'Demonstration approvals, not permits',
 };

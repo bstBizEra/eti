@@ -590,3 +590,74 @@ test('hospital network marks are the insurer’s own and label only its travelle
   }).expect(200);
   assert.deepEqual((await finder(customer)).demoNetworks, []);
 });
+
+test('a confirmed individual bind records trip counts for the government dashboard (ADR-072)', async () => {
+  const bindCase = async (outcome: 'confirm' | 'decline') => {
+    const c = await paidCase(customer, 'individual', 'demo-a');
+    const quoteId = (
+      await db.pool.query('SELECT id FROM quotes WHERE case_id=$1 ORDER BY expires_at DESC', [c.id])
+    ).rows[0].id;
+    await call(customer, 'post', `/cases/${c.id}/simulate-bind`, {
+      quoteId,
+      idempotencyKey: randomUUID(),
+      outcome,
+    }).expect(201);
+    return c;
+  };
+  const confirmed = await bindCase('confirm');
+  // Dates, head count and catalog ids only: no name, birth date, document or amount.
+  const rows = (
+    await db.pool.query('SELECT * FROM individual_policy_trips WHERE case_id=$1', [confirmed.id])
+  ).rows;
+  assert.equal(rows.length, 1);
+  assert.deepEqual(Object.keys(rows[0]).sort(), [
+    'bind_id',
+    'case_id',
+    'created_at',
+    'district_id',
+    'end_date',
+    'people',
+    'province_id',
+    'start_date',
+    'tenant_id',
+  ]);
+  assert.equal(rows[0].people, 1);
+  assert.equal(rows[0].province_id, 6);
+  assert.equal(rows[0].district_id, 601);
+  // A declined bind is not a policy: no row.
+  const declined = await bindCase('decline');
+  assert.equal(
+    (await db.pool.query('SELECT 1 FROM individual_policy_trips WHERE case_id=$1', [declined.id]))
+      .rowCount,
+    0,
+  );
+  // Write-only for the API, and only for the tenant's own confirmed individual bind.
+  await db.tx({ userId: ids.customer, tenantId: customer.tenant }, async (c) => {
+    await c.query('SAVEPOINT a');
+    await assert.rejects(c.query('SELECT 1 FROM individual_policy_trips'), /permission denied/);
+    await c.query('ROLLBACK TO SAVEPOINT a');
+    const declinedBind = (
+      await c.query('SELECT id FROM bind_attempts WHERE case_id=$1', [declined.id])
+    ).rows[0].id;
+    await assert.rejects(
+      c.query(
+        "INSERT INTO individual_policy_trips(bind_id,case_id,tenant_id,start_date,end_date,people,province_id,district_id) VALUES($1,$2,$3,'2026-12-01','2026-12-02',1,6,601)",
+        [declinedBind, declined.id, customer.tenant],
+      ),
+      /row-level security/,
+    );
+  });
+  await db.tx({ userId: ids.otherSubmitter, tenantId: otherAgency.tenant }, async (c) => {
+    await assert.rejects(
+      c.query(
+        "INSERT INTO individual_policy_trips(bind_id,case_id,tenant_id,start_date,end_date,people,province_id,district_id) VALUES($1,$2,$3,'2026-12-01','2026-12-02',1,6,601)",
+        [rows[0].bind_id, confirmed.id, customer.tenant],
+      ),
+      /row-level security/,
+    );
+  });
+  await assert.rejects(
+    db.pool.query('UPDATE individual_policy_trips SET people=9 WHERE case_id=$1', [confirmed.id]),
+    /Immutable/,
+  );
+});
