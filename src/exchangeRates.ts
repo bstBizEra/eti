@@ -11,6 +11,8 @@ const none: PublicExchangeRates = {
   rates: noRates,
   source: null,
   effectiveOn: null,
+  cadence: 'daily',
+  stale: false,
   version: null,
   approvedAt: null,
 };

@@ -288,7 +288,14 @@ test('settings: exchange rates for USD, THB and RMB need a source and a second a
     await page.getByLabel(/US dollar \(USD\)/).fill('21500');
     await page.getByLabel(/Thai baht \(THB\)/).fill('640');
     await page.getByLabel(/\(RMB, CNY\)/).fill('3000');
+    // A new draft starts with the owner's source (Bank of the Lao PDR) and daily schedule (ADR-072).
+    await expect(page.getByLabel('Source of the rates')).toHaveValue(
+      'Bank of the Lao PDR (BOL) daily rate, mid of buy and sell',
+    );
+    await expect(page.getByLabel('Update schedule')).toHaveValue('daily');
     // A rate without its source and date cannot be saved.
+    await expect(page.getByText('Give the date the rates apply from.')).toBeVisible();
+    await page.getByLabel('Source of the rates').fill('');
     await expect(page.getByText('Name the source of the rates.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Save draft' })).toBeDisabled();
     await page.getByLabel('Source of the rates').fill('Bank of the Lao PDR reference rate');
