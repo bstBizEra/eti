@@ -59,6 +59,7 @@ export const when = (iso: string) =>
     month: 'short',
     hour: '2-digit',
     minute: '2-digit',
+    timeZone: 'Asia/Vientiane',
   });
 
 /** "45 min", "3 h 5 min", "2 d 4 h" for a duration in milliseconds (absolute value). */

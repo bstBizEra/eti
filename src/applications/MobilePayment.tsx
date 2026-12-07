@@ -17,6 +17,7 @@ const stamp = (iso: string) =>
     year: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
+    timeZone: 'Asia/Vientiane',
   });
 
 /**

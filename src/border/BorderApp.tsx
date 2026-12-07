@@ -84,6 +84,7 @@ const time = (iso: string) => {
         month: 'short',
         hour: '2-digit',
         minute: '2-digit',
+        timeZone: 'Asia/Vientiane',
       });
 };
 const directionVerb = (d: BorderArrival['direction']) =>

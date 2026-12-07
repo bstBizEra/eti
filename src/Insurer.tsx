@@ -170,6 +170,7 @@ const stamp = (iso: string) =>
     month: 'short',
     hour: '2-digit',
     minute: '2-digit',
+    timeZone: 'Asia/Vientiane',
   });
 const shortHash = (hash: string) => hash.slice(0, 12);
 const day = (date: string) =>
