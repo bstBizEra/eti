@@ -28,6 +28,7 @@ import {
 import { Database } from './database.js';
 import { fail } from './auth.js';
 import { destinationIds } from './references.js';
+import { individualTripFacts, insertIndividualTrip, tripArgs } from './govBackfill.js';
 import {
   contentHash,
   insuredHash,
@@ -421,21 +422,9 @@ export class Platform {
     p: Application,
   ) {
     if (row.kind !== 'individual') return;
-    const place = destinationIds(p.destinationPlace);
-    if (!place || !p.travellers.length) return;
-    await db.query(
-      'INSERT INTO individual_policy_trips(bind_id,case_id,tenant_id,start_date,end_date,people,province_id,district_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',
-      [
-        bindId,
-        row.id,
-        row.tenant_id,
-        p.startDate,
-        p.endDate,
-        p.travellers.length,
-        place.provinceId,
-        place.districtId,
-      ],
-    );
+    const facts = individualTripFacts(p);
+    if (!facts) return;
+    await db.query(insertIndividualTrip, tripArgs(bindId, row.id, row.tenant_id, facts));
   }
   private async outbox(db: PoolClient, row: CaseRow, event: string, resourceId: string) {
     await db.query(

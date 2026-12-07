@@ -573,3 +573,241 @@ test('nightly schedule: 02:00 Vientiane, three months, runs as the job role', as
   ).rows;
   assert.equal(runs.length, 1);
 });
+
+/**
+ * A refund/cancel request on a bound policy (migration 034): pending stays submitted; a
+ * decided one is closed (declined, or approved and the synthetic refund paid out).
+ */
+async function refund(
+  c: PoolClient,
+  quote: string,
+  decision: 'approved' | 'partially_approved' | 'declined' | 'pending',
+  scope: 'trip' | 'people' = 'trip',
+  selected = 0,
+) {
+  const k = (
+    await c.query(
+      `SELECT q.case_id, q.tenant_id, q.snapshot_id, c.kind, c.owner_id, c.reference
+         FROM quotes q JOIN cases c ON c.id=q.case_id WHERE q.id=$1`,
+      [quote],
+    )
+  ).rows[0];
+  let pay = (await c.query('SELECT id FROM payments WHERE quote_id=$1', [quote])).rows[0]?.id;
+  if (!pay) {
+    pay = uid();
+    await c.query(
+      "INSERT INTO payments(id,quote_id,tenant_id,idempotency_key,status,amount_minor,currency,snapshot_id) VALUES($1,$2,$3,$4,'SIMULATED_SUCCEEDED',100,'USD',$5)",
+      [pay, quote, k.tenant_id, uid(), k.snapshot_id],
+    );
+  }
+  const insurer = uid();
+  await c.query(
+    "INSERT INTO organisations(id,name,kind) VALUES($1,'Synthetic insurer','insurer')",
+    [insurer],
+  );
+  const people = scope === 'people' ? Array.from({ length: selected }, () => uid()) : [];
+  const decided = decision !== 'pending';
+  const approved = decision === 'approved' ? 50 : decision === 'partially_approved' ? 20 : null;
+  await c.query(
+    `INSERT INTO refund_requests(id,reference,case_id,tenant_id,case_reference,case_kind,snapshot_id,
+       quote_id,payment_id,insurer_id,insurer_tenant_id,opened_via,requested_by,scope,selected_people,
+       traveller_count,selected_count,reason,rule_source,estimate,premium_minor,basis_minor,
+       estimate_percent,estimate_minor,currency,idempotency_key,request_status,submitted_at,
+       decision_status,decision_reason,approved_minor,decided_by,decided_at,closed_at,
+       money_status,money_reference,money_by,money_at)
+     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'demo',$10,$11,$12,$13,$14::uuid[],$15,$16,'traveller_cancel',
+       'synthetic_default','{}',100,100,50,50,'USD',$17,$23,now(),$18,$19,$20,$21,$22,$24,
+       $25,$26,$27,$28)`,
+    [
+      uid(),
+      'RFD-' + uid().slice(0, 8).toUpperCase(),
+      k.case_id,
+      k.tenant_id,
+      k.reference,
+      k.kind,
+      k.snapshot_id,
+      quote,
+      pay,
+      insurer,
+      k.kind === 'group' ? 'agency' : 'traveller',
+      k.owner_id,
+      scope,
+      people,
+      100,
+      scope === 'trip' ? 100 : selected,
+      uid(),
+      decision,
+      decision === 'approved' || decision === 'pending' ? null : 'Decided in test',
+      approved,
+      decided ? k.owner_id : null,
+      decided ? new Date() : null,
+      // A decided request is closed: declined, or approved and the synthetic refund paid out.
+      decided ? 'closed' : 'submitted',
+      decided ? new Date() : null,
+      approved ? 'refunded_synthetic' : 'not_started',
+      approved ? 'SIM-RFD-' + uid().slice(0, 8).toUpperCase() : null,
+      approved ? k.owner_id : null,
+      approved ? new Date() : null,
+    ],
+  );
+}
+
+test('approved cancellations leave the counts; pending and declined ones do not (ADR-075)', async () => {
+  await rolledBack(async (c) => {
+    await fixtures(c);
+    const individualQuote = (
+      await c.query(
+        `SELECT b.quote_id FROM individual_policy_trips it JOIN bind_attempts b ON b.id=it.bind_id
+          WHERE it.start_date='2098-03-05' AND b.status='SIMULATED_CONFIRMED'`,
+      )
+    ).rows[0].quote_id;
+    const groupQuote = async (start: string, accepted = true) =>
+      (
+        await c.query(
+          `SELECT t.quote_id FROM insurer_task_trips tt JOIN insurer_tasks t ON t.id=tt.task_id
+            WHERE tt.start_date=$1 AND tt.district_id=601 AND ($2 = EXISTS(SELECT 1 FROM insurer_decisions d
+              WHERE d.task_id=t.id AND d.outcome='ACCEPTED_DEMO'))
+            ORDER BY tt.age_bands->>'adult' LIMIT 1`,
+          [start, accepted],
+        )
+      ).rows[0].quote_id;
+    // Declined and pending requests change nothing.
+    await refund(c, individualQuote, 'declined');
+    await refund(c, await groupQuote('2098-03-20'), 'pending');
+    await rollup(c);
+    const value = async (metric: string) =>
+      (await cells(c)).find((r) => r.metric === metric && r.district_id === 601)?.value;
+    assert.equal(await value('insured_travellers'), 23);
+    assert.equal(await value('traveller_nights'), 66);
+    assert.equal(await value('individual_travellers'), 2);
+
+    // The individual trip (2 people, 3 nights) is cancelled as a whole; 3 of the 12 people on
+    // the first accepted group (4 nights) are taken off with a partial refund; the delegated
+    // group (3 people, 2 nights) is cancelled under delegated authority.
+    await refund(c, individualQuote, 'approved');
+    await refund(c, await groupQuote('2098-03-02'), 'partially_approved', 'people', 3);
+    await refund(c, await groupQuote('2098-03-25', false), 'approved');
+    await rollup(c);
+    assert.equal(await value('insured_travellers'), 23 - 2 - 3 - 3);
+    assert.equal(await value('traveller_nights'), 66 - 6 - 12 - 6);
+    assert.equal(await value('individual_travellers'), undefined);
+
+    // More people taken off than are left never goes below zero.
+    await refund(c, await groupQuote('2098-03-02'), 'approved', 'people', 50);
+    await rollup(c);
+    assert.equal(await value('insured_travellers'), 6);
+    assert.equal(await value('traveller_nights'), 6);
+  });
+});
+
+test('one-time backfill counts individual policies bound before migration 063 (ADR-075)', async () => {
+  const { encrypt } = await import('../server/domain.js');
+  const { backfillIndividualTrips, individualTripFacts } = await import('../server/govBackfill.js');
+  const key = loadConfig().key;
+  const district = places.districts.find((d) => d.did === 601)!;
+  const province = places.provinces.find((p) => p.pid === district.pid)!;
+  const place = {
+    catalogVersion: places.version,
+    province: { id: String(province.pid), en: province.name_en, lo: province.name_lo },
+    district: { id: '601', en: district.name_en, lo: district.name_lo },
+  };
+  const app = (destinationPlace: unknown, people = 3) => ({
+    startDate: '2098-05-10',
+    endDate: '2098-05-14',
+    destination: 'Luang Prabang',
+    destinationPlace,
+    travellers: Array.from({ length: people }, () => ({})),
+  });
+  // Facts: dates, people and catalog ids only; typed places and odd dates are not counted.
+  assert.deepEqual(individualTripFacts(app(place) as never), {
+    startDate: '2098-05-10',
+    endDate: '2098-05-14',
+    people: 3,
+    provinceId: 6,
+    districtId: 601,
+  });
+  assert.equal(individualTripFacts(app(undefined) as never), null);
+  assert.equal(individualTripFacts({ ...app(place), endDate: '2098-05-01' } as never), null);
+  assert.equal(individualTripFacts(app(place, 0) as never), null);
+
+  await rolledBack(async (c) => {
+    const agency = uid(),
+      owner = uid();
+    await c.query(
+      "INSERT INTO organisations(id,name,kind) VALUES($1,'Synthetic agency','agency')",
+      [agency],
+    );
+    await c.query(
+      "INSERT INTO users(id,issuer,subject,name) VALUES($1::text::uuid,'local-development',$1::text,'Synthetic')",
+      [owner],
+    );
+    const bound = async (
+      payload: ((snap: string) => string) | null,
+      status = 'SIMULATED_CONFIRMED',
+      kind = 'individual',
+    ) => {
+      const id = uid(),
+        snap = uid(),
+        quote = uid(),
+        bind = uid();
+      await c.query(
+        "INSERT INTO cases(id,tenant_id,owner_id,reference,kind,status,payload) VALUES($1,$2,$3,$4,$5,'SUBMITTED','sealed')",
+        [id, agency, owner, 'RLP-' + id.slice(0, 8).toUpperCase(), kind],
+      );
+      await c.query(
+        "INSERT INTO snapshots(id,case_id,tenant_id,version,payload,snapshot_hash,insured_hash,purpose) VALUES($1,$2,$3,1,$4,'h','i','insurance')",
+        [snap, id, agency, payload ? payload(snap) : 'not-a-sealed-payload'],
+      );
+      await c.query(
+        "INSERT INTO quotes(id,case_id,tenant_id,snapshot_id,insured_hash,product_id,product_name,terms_version,amount_minor,currency,expires_at) VALUES($1,$2,$3,$4,'i','p','P','t',100,'USD',now())",
+        [quote, id, agency, snap],
+      );
+      await c.query(
+        'INSERT INTO bind_attempts(id,case_id,tenant_id,quote_id,status) VALUES($1,$2,$3,$4,$5)',
+        [bind, id, agency, quote, status],
+      );
+      return bind;
+    };
+    const sealed = (application: unknown) => (snap: string) =>
+      encrypt({ application, reference: 'R', version: 1 }, `${agency}:${snap}`, key);
+    const counted = await bound(sealed(app(place)));
+    const typed = await bound(sealed(app(undefined)));
+    const unreadable = await bound(null);
+    const declined = await bound(sealed(app(place)), 'SIMULATED_DECLINED');
+    const group = await bound(sealed(app(place)), 'SIMULATED_CONFIRMED', 'group');
+
+    const first = await backfillIndividualTrips(c, key);
+    assert.ok(first.added >= 1 && first.notCatalog >= 1 && first.unreadable >= 1);
+    assert.ok(first.months.includes('2098-05-01'));
+    const trips = async (bind: string) =>
+      (
+        await c.query(
+          'SELECT start_date::text,end_date::text,people,province_id,district_id FROM individual_policy_trips WHERE bind_id=$1',
+          [bind],
+        )
+      ).rows;
+    assert.deepEqual(await trips(counted), [
+      {
+        start_date: '2098-05-10',
+        end_date: '2098-05-14',
+        people: 3,
+        province_id: 6,
+        district_id: 601,
+      },
+    ]);
+    for (const none of [typed, unreadable, declined, group])
+      assert.deepEqual(await trips(none), []);
+
+    // Idempotent: a second run adds nothing.
+    assert.equal((await backfillIndividualTrips(c, key)).added, 0);
+
+    // The rollup now counts the backfilled policy.
+    await rollup(c, '2098-05-01');
+    const may = await cells(c, '2098-05-01');
+    const v = (metric: string) =>
+      may.find((r) => r.metric === metric && r.district_id === 601)?.value;
+    assert.equal(v('insured_travellers'), 3);
+    assert.equal(v('individual_travellers'), 3);
+    assert.equal(v('traveller_nights'), 12);
+  });
+});
