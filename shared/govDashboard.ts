@@ -66,6 +66,9 @@ export type GovBreakdownRow = {
   counts: Record<AreaMetric, GovCount>;
 };
 
+export const govDataSources = ['synthetic_seed', 'activity_rollup'] as const;
+export type GovDataSource = (typeof govDataSources)[number];
+
 export type GovDashboard = {
   role: GovRole;
   /** Areas the officer may open: the starting points of their jurisdiction. */
@@ -81,6 +84,13 @@ export type GovDashboard = {
   breakdown: GovBreakdownRow[];
   checkpoints: { code: string; name: GovName; count: GovCount }[];
   trend: { period: string; count: GovCount }[];
+  /**
+   * Which cells are shown (ADR-070): the seeded sample, or counts the rollup job made from
+   * eTravel records. Chosen in the approved disclosure policy (Settings).
+   */
+  source: GovDataSource;
+  /** When the rollup last rebuilt the shown month; null for the sample. */
+  refreshedAt: string | null;
   synthetic: true;
   aggregatesOnly: true;
 };

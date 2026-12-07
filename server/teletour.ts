@@ -17,6 +17,7 @@ import {
   type TeletourReviewInfo,
 } from '../shared/teletour.js';
 import { fail } from './auth.js';
+import { destinationIds } from './references.js';
 import { validateSubmission } from './domain.js';
 import { vientianeDate } from './support.js';
 
@@ -142,7 +143,8 @@ export async function recordSubmission(
   await db.query(
     `INSERT INTO teletour_submissions(snapshot_id,tenant_id,case_id,version,policy_id,stage_order,
      tourism_sla_hours,security_sla_hours,readiness,start_date,end_date,entry_checkpoint,
-     exit_checkpoint,submitted_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+     exit_checkpoint,submitted_by,province_id,district_id)
+     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
     [
       input.snapshotId,
       ctx.tenantId,
@@ -158,6 +160,9 @@ export async function recordSubmission(
       input.payload.entryBorder?.id ?? null,
       input.payload.exitBorder?.id ?? null,
       ctx.userId,
+      // Catalog place ids only, for the government dashboard counts (migration 060).
+      destinationIds(input.payload.destinationPlace)?.provinceId ?? null,
+      destinationIds(input.payload.destinationPlace)?.districtId ?? null,
     ],
   );
 }

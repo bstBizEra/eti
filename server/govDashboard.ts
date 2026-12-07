@@ -11,6 +11,7 @@ import {
   type GovBreakdownRow,
   type GovCount,
   type GovDashboard,
+  type GovDataSource,
   type GovMetric,
   type GovName,
 } from '../shared/govDashboard.js';
@@ -64,6 +65,7 @@ type Cell = {
   district_id: number | null;
   checkpoint_code: string | null;
   value: number;
+  refreshed_at: Date;
 };
 
 export async function govDashboard(
@@ -122,19 +124,21 @@ export async function govDashboard(
   if (!trail.length) trail.push(area);
 
   const policy = (
-    await db.query<{ min_cell: number; months_shown: number }>(
-      'SELECT min_cell,months_shown FROM gov_dashboard_policy',
+    await db.query<{ min_cell: number; months_shown: number; data_source: GovDataSource }>(
+      'SELECT min_cell,months_shown,data_source FROM gov_dashboard_policy',
     )
-  ).rows[0] ?? { min_cell: 5, months_shown: 6 };
+  ).rows[0] ?? { min_cell: 5, months_shown: 6, data_source: 'synthetic_seed' };
   const min = policy.min_cell;
+  const source = policy.data_source;
 
   // Area filter in SQL on top of RLS (RLS already removes everything outside jurisdiction).
+  // Only the cells of the approved source (ADR-070); $1 is always the source.
   const filter =
     area.level === 'district'
-      ? { sql: 'district_id=$1::int', args: [Number(area.districtId)] }
+      ? { sql: 'source=$1 AND district_id=$2::int', args: [source, Number(area.districtId)] }
       : area.level === 'province'
-        ? { sql: 'province_id=$1::int', args: [Number(area.provinceId)] }
-        : { sql: 'true', args: [] as number[] };
+        ? { sql: 'source=$1 AND province_id=$2::int', args: [source, Number(area.provinceId)] }
+        : { sql: 'source=$1', args: [source] as (string | number)[] };
   const periods = (
     await db.query<{ p: string }>(
       `SELECT DISTINCT to_char(period,'YYYY-MM') AS p FROM gov_stat_cells WHERE ${filter.sql}
@@ -160,6 +164,8 @@ export async function govDashboard(
     periods,
     period,
     minCell: min,
+    source,
+    refreshedAt: null as string | null,
     synthetic: true as const,
     aggregatesOnly: true as const,
   };
@@ -168,7 +174,8 @@ export async function govDashboard(
   const trendPeriods = periods.slice(0, policy.months_shown).reverse();
   const cells = (
     await db.query<Cell>(
-      `SELECT to_char(period,'YYYY-MM') AS period,metric,province_id,district_id,checkpoint_code,value
+      `SELECT to_char(period,'YYYY-MM') AS period,metric,province_id,district_id,checkpoint_code,value,
+              refreshed_at
          FROM gov_stat_cells
         WHERE ${filter.sql} AND to_char(period,'YYYY-MM')=ANY($${filter.args.length + 1}::text[])`,
       [...filter.args, trendPeriods.includes(period) ? trendPeriods : [...trendPeriods, period]],
@@ -246,5 +253,9 @@ export async function govDashboard(
     ),
   }));
 
-  return { ...base, totals, breakdown, checkpoints, trend };
+  const refreshedAt =
+    source === 'activity_rollup' && now.length
+      ? new Date(Math.max(...now.map((c) => new Date(c.refreshed_at).getTime()))).toISOString()
+      : null;
+  return { ...base, refreshedAt, totals, breakdown, checkpoints, trend };
 }

@@ -115,3 +115,44 @@ export function provinceDistrict(provinceId: string, districtId: string) {
     district: { id: String(district.did), en: district.name_en, lo: district.name_lo },
   };
 }
+
+/**
+ * Province and district catalog ids of a destination chosen from the current place catalog,
+ * for the government dashboard counts (ADR-070); null for free text or a stale/odd value.
+ */
+export function destinationIds(value: DestinationPlace | undefined) {
+  if (!value || value.catalogVersion !== places.version) return null;
+  const district = places.districts.find((row) => String(row.did) === value.district.id);
+  if (!district || String(district.pid) !== value.province.id) return null;
+  return { provinceId: district.pid, districtId: district.did };
+}
+
+/** lao-places province id for each border-access province name (catalogs spell them apart). */
+const borderProvinceIds: Record<string, number> = {
+  'Vientiane capital': 1,
+  'Phongsaly Province': 2,
+  'Luang Namtha Province': 3,
+  'Bokeo Province': 5,
+  'Luang Prabang Province': 6,
+  'Houaphanh Province': 7,
+  'Xayabuli Province': 8,
+  'Xiangkhouang Province': 9,
+  'Vientiane Province': 10,
+  'Borikhamxay Province': 11,
+  'Khammouane Province': 12,
+  'Savannakhet Province': 13,
+  'Salavan Province': 14,
+  'Sekong Province': 15,
+  'Champasak Province': 16,
+  'Attapeu Province': 17,
+};
+
+/** Border-access checkpoint id → lao-places province id, for every placeable checkpoint. */
+export function checkpointProvinces() {
+  const map: Record<string, number> = {};
+  for (const row of borders.checkpoints) {
+    const pid = borderProvinceIds[row.province_en];
+    if (pid) map[String(row.id)] = pid;
+  }
+  return map;
+}

@@ -27,6 +27,7 @@ import {
 } from '../shared/contracts.js';
 import { Database } from './database.js';
 import { fail } from './auth.js';
+import { destinationIds } from './references.js';
 import {
   contentHash,
   insuredHash,
@@ -1961,13 +1962,16 @@ export class Platform {
         // counts by age band only, never names, birth dates or document numbers.
         const payload = this.payload(current);
         await db.query(
-          'INSERT INTO insurer_task_trips(task_id,start_date,end_date,destination,age_bands) VALUES($1,$2,$3,$4,$5)',
+          // Catalog place ids only, for the government dashboard counts (migration 060).
+          'INSERT INTO insurer_task_trips(task_id,start_date,end_date,destination,age_bands,province_id,district_id) VALUES($1,$2,$3,$4,$5,$6,$7)',
           [
             taskId,
             payload.startDate,
             payload.endDate,
             payload.destination.trim().slice(0, 120),
             JSON.stringify(ageBandsOn(payload.travellers, payload.startDate)),
+            destinationIds(payload.destinationPlace)?.provinceId ?? null,
+            destinationIds(payload.destinationPlace)?.districtId ?? null,
           ],
         );
         await db.query(

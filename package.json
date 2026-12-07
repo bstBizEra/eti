@@ -34,7 +34,8 @@
     "identity:proof": "tsx scripts/check.ts identity",
     "identity:proof:traveller": "tsx scripts/identity-traveller-proof.ts",
     "identity:sync-social": "tsx scripts/settings-sync-social.ts",
-    "staging:seed": "tsx scripts/staging-seed.ts"
+    "staging:seed": "tsx scripts/staging-seed.ts",
+    "gov:rollup": "tsx scripts/gov-rollup.ts"
   },
   "dependencies": {
     "@fontsource-variable/inter": "5.3.0",

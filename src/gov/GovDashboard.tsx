@@ -144,7 +144,10 @@ export function GovDashboard({
       ...data.checkpoints.map((c) => `${quote(name(c.name))},${cell(c.count)}`),
       '',
       quote(
-        'Synthetic sample counts (ADR-058). Not official statistics. Counts under ' +
+        (data.source === 'activity_rollup'
+          ? 'Counts from eTravel demonstration records (ADR-070). '
+          : 'Synthetic sample counts (ADR-058). ') +
+          'Not official statistics. Counts under ' +
           data.minCell +
           ' are withheld.',
       ),
@@ -182,7 +185,11 @@ export function GovDashboard({
           <span className="gov-badge gov-badge-safe">
             <ShieldCheck size={14} aria-hidden="true" /> {t('Counts only · no traveller records')}
           </span>
-          <span className="gov-badge gov-badge-demo">{t('Synthetic sample data')}</span>
+          <span className="gov-badge gov-badge-demo">
+            {data?.source === 'activity_rollup'
+              ? t('From eTravel records · demonstration')
+              : t('Synthetic sample data')}
+          </span>
           <button
             type="button"
             className="language-button"
@@ -212,6 +219,19 @@ export function GovDashboard({
               {data?.period ? month(data.period) : ''}
               {data?.period ? ' · ' : ''}
               {t('Counts under {n} are hidden').replace('{n}', String(data?.minCell ?? 5))}
+              {data?.refreshedAt && (
+                <>
+                  {' · '}
+                  {t('Updated {when}').replace(
+                    '{when}',
+                    new Intl.DateTimeFormat(lao ? 'lo-LA' : 'en-GB', {
+                      dateStyle: 'medium',
+                      timeStyle: 'short',
+                      timeZone: 'Asia/Vientiane',
+                    }).format(new Date(data.refreshedAt)),
+                  )}
+                </>
+              )}
             </p>
           </div>
           {data && (

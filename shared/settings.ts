@@ -6,6 +6,7 @@
 import { z } from 'zod';
 import { diffRuleBodies, type RuleChange } from './rules.js';
 import { products as defaultProducts, type Product } from './products.js';
+import { govDataSources } from './govDashboard.js';
 import {
   emergencyNumbers as defaultEmergencyNumbers,
   type EmergencyNumber,
@@ -585,17 +586,24 @@ export type PublicEmergencyNumbers = { version: number | null; numbers: Emergenc
 /**
  * Government dashboard disclosure policy (ADR-058, migration 053 table gov_dashboard_policy).
  * A count from 1 to minCell-1 is shown as "fewer than minCell"; the trend shows the latest
- * monthsShown months. Four-eyes; approving a version writes the one-row table (migration 057).
+ * monthsShown months. dataSource picks the seeded sample or the counts the rollup job makes
+ * from eTravel records (ADR-070, migration 060); a version saved before it existed means the
+ * sample. Four-eyes; approving a version writes the one-row table (migration 057).
  * Bounds mirror the table CHECKs.
  */
 export const govDashboardPolicySchema = z
   .object({
     minCell: z.number().int().min(3, 'Hide counts under 3 at least.').max(50),
     monthsShown: z.number().int().min(3).max(24),
+    dataSource: z.enum(govDataSources).default('synthetic_seed'),
   })
   .strict();
 export type GovDashboardPolicySetting = z.infer<typeof govDashboardPolicySchema>;
-export const defaultGovDashboardPolicy: GovDashboardPolicySetting = { minCell: 5, monthsShown: 6 };
+export const defaultGovDashboardPolicy: GovDashboardPolicySetting = {
+  minCell: 5,
+  monthsShown: 6,
+  dataSource: 'synthetic_seed',
+};
 
 /**
  * Write-only secrets per section, by name `<provider>.<field>`. The API stores them encrypted
