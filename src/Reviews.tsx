@@ -5,6 +5,7 @@ import { Field, Badge, PageHeading } from './components';
 import { t } from './i18n';
 import { commentFields, commentFieldLabels, stageOpen } from '../shared/teletour';
 import { CommentList, StageClock, StageSlaRow } from './applications/TeleTour';
+import { placeRefEn } from '../shared/placeNames';
 type FieldComment = { field: string; comment: string };
 type Outcome = 'DEMO_APPROVED' | 'RETURNED' | 'REJECTED';
 const outcomeOptions = (role: string): { value: Outcome; title: string; consequence: string }[] => [
@@ -142,8 +143,9 @@ export function ReviewWorkspace({
               </h2>
               {review.payload.destinationPlace && (
                 <p>
-                  {t('Destination:')} {review.payload.destinationPlace.province.en} /{' '}
-                  {review.payload.destinationPlace.district.en}
+                  {t('Destination:')}{' '}
+                  {placeRefEn('province', review.payload.destinationPlace.province)} /{' '}
+                  {placeRefEn('district', review.payload.destinationPlace.district)}
                   {review.payload.destinationPlace.village
                     ? ` / ${review.payload.destinationPlace.village.en}`
                     : ''}
@@ -245,8 +247,8 @@ export function ReviewWorkspace({
                   {d.stayPlace && (
                     <small>
                       {' '}
-                      {t('· Location:')} {d.stayPlace.province.en} / {d.stayPlace.district.en} /{' '}
-                      {d.stayPlace.village.en}
+                      {t('· Location:')} {placeRefEn('province', d.stayPlace.province)} /{' '}
+                      {placeRefEn('district', d.stayPlace.district)} / {d.stayPlace.village.en}
                     </small>
                   )}
                 </div>

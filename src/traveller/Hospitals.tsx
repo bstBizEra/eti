@@ -15,6 +15,7 @@ import {
   type Position,
 } from './hospitals';
 import { mapProvider, type MapProvider } from './map';
+import { placeRefEn } from '../../shared/placeNames';
 
 type Locating = 'idle' | 'asking' | 'located' | 'denied' | 'unavailable';
 type Loaded = { directory: FacilityDirectory; savedAt: string | null } | null;
@@ -261,8 +262,13 @@ export function Hospitals({
                       </h2>
                       <p className="facility-meta">
                         {facility.kind === 'hospital' ? t('Hospital') : t('Clinic')} ·{' '}
-                        {lang === 'lo' ? facility.district.lo : facility.district.en},{' '}
-                        {lang === 'lo' ? facility.province.lo : facility.province.en}
+                        {lang === 'lo'
+                          ? facility.district.lo
+                          : placeRefEn('district', facility.district)}
+                        ,{' '}
+                        {lang === 'lo'
+                          ? facility.province.lo
+                          : placeRefEn('province', facility.province)}
                       </p>
                     </div>
                   </div>

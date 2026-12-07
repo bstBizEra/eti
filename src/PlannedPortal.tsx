@@ -3,6 +3,7 @@ import type { ApiError, Me } from './lib';
 import type { Portal } from './portals';
 import { Brand, ErrorBox } from './components';
 import { t } from './i18n';
+import { placeEn } from '../shared/placeNames';
 
 const scopeLabel: Record<Me['jurisdictions'][number]['scope'], string> = {
   national: 'National',
@@ -53,7 +54,10 @@ export function PlannedPortal({
             <ul className="jurisdiction-list">
               {me.jurisdictions.map((j) => (
                 <li key={`${j.scope}:${j.code}`}>
-                  <MapPinned size={16} aria-hidden="true" /> {t(scopeLabel[j.scope])}: {j.label}
+                  <MapPinned size={16} aria-hidden="true" /> {t(scopeLabel[j.scope])}:{' '}
+                  {j.scope === 'province' || j.scope === 'district'
+                    ? placeEn(j.scope, j.code, j.label)
+                    : j.label}
                 </li>
               ))}
             </ul>

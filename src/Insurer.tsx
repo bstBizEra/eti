@@ -33,6 +33,7 @@ import { api, ApiError, money, type Me, dateTime } from './lib';
 import { t } from './i18n';
 import { isEnabled } from './flags';
 import './insurer.css';
+import { placeRefEn } from '../shared/placeNames';
 
 // Refund and cancel (ADR-040): the refund queue is its own lazy chunk, only while
 // `refund.cancel` is on for the insurer.
@@ -1017,8 +1018,8 @@ function Network({ me }: { me: Me }) {
                       <Stethoscope size={14} aria-hidden="true" />
                     )}{' '}
                     {f.kind === 'hospital' ? t('Hospital') : t('Clinic')} ·{' '}
-                    {lang === 'lo' ? f.district.lo : f.district.en},{' '}
-                    {lang === 'lo' ? f.province.lo : f.province.en}
+                    {lang === 'lo' ? f.district.lo : placeRefEn('district', f.district)},{' '}
+                    {lang === 'lo' ? f.province.lo : placeRefEn('province', f.province)}
                   </span>
                 </span>
               </label>

@@ -6,6 +6,7 @@ import type {
   DestinationPlace,
   FieldError,
 } from '../shared/contracts.js';
+import { placeEn } from '../shared/placeNames.js';
 
 const referenceDir =
   process.env.NODE_ENV === 'production' || !existsSync(resolve('public/reference'))
@@ -103,7 +104,12 @@ export const placeCatalogVersion = places.version;
 
 /** Every province in catalog order, for the hospital finder filter. */
 export const provinceOptions = () =>
-  places.provinces.map((row) => ({ id: String(row.pid), en: row.name_en, lo: row.name_lo }));
+  places.provinces.map((row) => ({
+    id: String(row.pid),
+    // Official romanisation with the common English name beside it (ADR-074).
+    en: placeEn('province', row.pid, row.name_en),
+    lo: row.name_lo,
+  }));
 
 /** The province and district labels when the district belongs to the province, else null. */
 export function provinceDistrict(provinceId: string, districtId: string) {

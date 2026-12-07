@@ -6,8 +6,12 @@ import type { Application, CaseDetail } from '../../shared/contracts';
 import { money, shownStatus } from '../lib';
 import { Badge } from '../components';
 import { t } from '../i18n';
-export const destinationText = (place: { province: { en: string }; district: { en: string } }) =>
-  `${place.district.en}, ${place.province.en}`;
+import { placeRefEn } from '../../shared/placeNames';
+// Official romanisation with the common English name beside it (ADR-074).
+export const destinationText = (place: {
+  province: { id: string; en: string };
+  district: { id: string; en: string };
+}) => `${placeRefEn('district', place.district)}, ${placeRefEn('province', place.province)}`;
 
 const nextFor: Record<string, string> = {
   TOURISM_REVIEW: 'Wait for officer review.',

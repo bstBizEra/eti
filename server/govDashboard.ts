@@ -17,6 +17,7 @@ import {
 } from '../shared/govDashboard.js';
 import { fail } from './auth.js';
 import { borders, places } from './references.js';
+import { placeEn } from '../shared/placeNames.js';
 
 // Government oversight dashboard (ADR-058, migration 053). Every query runs as the runtime
 // role under the officer's RLS context: gov_stat_cells returns only cells inside the
@@ -36,6 +37,16 @@ const checkpointById = new Map(borders.checkpoints.map((c) => [String(c.id), c])
 const nameOf = (row: { name_en: string; name_lo: string } | undefined, code: string): GovName =>
   row ? { en: row.name_en, lo: row.name_lo } : { en: `Area ${code}`, lo: `ເຂດ ${code}` };
 
+/** English: official romanisation with the common name beside it (ADR-074); Lao unchanged. */
+const placeName = (
+  level: 'province' | 'district',
+  row: { name_en: string; name_lo: string } | undefined,
+  code: string,
+): GovName => {
+  const name = nameOf(row, code);
+  return row ? { ...name, en: placeEn(level, code, name.en) } : name;
+};
+
 const national = (): GovArea => ({
   level: 'national',
   provinceId: null,
@@ -46,7 +57,7 @@ const provinceArea = (id: string): GovArea => ({
   level: 'province',
   provinceId: id,
   districtId: null,
-  name: nameOf(provinceById.get(id), id),
+  name: placeName('province', provinceById.get(id), id),
 });
 const districtArea = (id: string): GovArea => {
   const d = districtById.get(id);
@@ -54,7 +65,7 @@ const districtArea = (id: string): GovArea => {
     level: 'district',
     provinceId: d ? String(d.pid) : null,
     districtId: id,
-    name: nameOf(d, id),
+    name: placeName('district', d, id),
   };
 };
 
@@ -217,8 +228,8 @@ export async function govDashboard(
       code,
       name:
         area.level === 'national'
-          ? nameOf(provinceById.get(code), code)
-          : nameOf(districtById.get(code), code),
+          ? placeName('province', provinceById.get(code), code)
+          : placeName('district', districtById.get(code), code),
       canOpen: area.level === 'national' ? canProvince(code) : canDistrict(code),
       counts: Object.fromEntries(areaMetrics.map((m) => [m, columns[m][i]])) as Record<
         AreaMetric,

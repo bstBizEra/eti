@@ -62,14 +62,14 @@ test('hospital finder: list, province filter, cover note and no map provider', a
     expect(await axe(page)).toEqual([]);
     await page.screenshot({ path: info.outputPath('hospitals-list.png'), fullPage: true });
 
-    await page.getByLabel('Province').selectOption({ label: 'Louang Phabang' });
+    await page.getByLabel('Province').selectOption({ label: 'Louangphabang (Luang Prabang)' });
     await expect(cards(page)).toHaveCount(2);
     await expect(cards(page).first()).toContainText('Synthetic Provincial Hospital (sample)');
     await expect(cards(page).nth(1)).toContainText('Synthetic Old Town Clinic (sample)');
     await expect(cards(page).nth(1).getByText('No phone number listed.')).toBeVisible();
 
-    await page.getByLabel('Province').selectOption({ label: 'Sisomboun' });
-    await expect(page.getByText('No facilities are listed in Sisomboun yet.')).toBeVisible();
+    await page.getByLabel('Province').selectOption({ label: 'Xaisomboun (Xaysomboun)' });
+    await expect(page.getByText('No facilities are listed in Xaisomboun (Xaysomboun) yet.')).toBeVisible();
 
     // Lao names, still readable at 320px with no sideways scroll.
     await page.getByLabel('Province').selectOption('');
@@ -130,7 +130,7 @@ test('offline: the last fetched list opens from the phone with its date', async 
     await signIn(page);
     await page.goto('/app#hospitals');
     await expect(cards(page)).toHaveCount(5);
-    await page.getByLabel('Province').selectOption({ label: 'Louang Phabang' });
+    await page.getByLabel('Province').selectOption({ label: 'Louangphabang (Luang Prabang)' });
     await expect(cards(page)).toHaveCount(2);
 
     await context.setOffline(true);
@@ -141,13 +141,13 @@ test('offline: the last fetched list opens from the phone with its date', async 
       await expect(page.getByText(/Saved list from \d+ \w+ \d{4}/)).toBeVisible();
       await expect(page.getByRole('alert')).toHaveCount(0);
       await expect(cards(page)).toHaveCount(5);
-      await page.getByLabel('Province').selectOption({ label: 'Louang Phabang' });
+      await page.getByLabel('Province').selectOption({ label: 'Louangphabang (Luang Prabang)' });
       await expect(cards(page)).toHaveCount(2);
       await expect(page.getByText(/Saved list from/)).toBeVisible();
       // A province never fetched has no saved copy, and says so.
       await page.getByLabel('Province').selectOption({ label: 'Bokeo' });
       await expect(page.getByText('no saved copy exists for this choice')).toBeVisible();
-      await page.getByLabel('Province').selectOption({ label: 'Louang Phabang' });
+      await page.getByLabel('Province').selectOption({ label: 'Louangphabang (Luang Prabang)' });
       await expect(cards(page)).toHaveCount(2);
       expect(await axe(page)).toEqual([]);
       await page.screenshot({ path: info.outputPath('hospitals-offline.png'), fullPage: true });
