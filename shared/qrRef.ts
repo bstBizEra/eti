@@ -25,3 +25,24 @@ export async function shortRefFromToken(token: string): Promise<string> {
 
 /** As printed: two groups of four, e.g. 7K2M-9QXA. */
 export const formatShortRef = (ref: string) => `${ref.slice(0, 4)}-${ref.slice(4)}`;
+
+/**
+ * A typed short reference, forgiving of case, spaces and the hyphen as printed, and of the
+ * look-alike letters Crockford base32 maps (O to 0; I and L to 1). Null when it is not one.
+ */
+export function parseShortRef(input: string): string | null {
+  const text = input
+    .trim()
+    .toUpperCase()
+    .replace(/[\s-]/g, '')
+    .replace(/O/g, '0')
+    .replace(/[IL]/g, '1');
+  return /^[0-9A-HJKMNP-TV-Z]{8}$/.test(text) ? text : null;
+}
+
+/** The token-hash prefix (10 lowercase hex digits, 40 bits) a short reference stands for. */
+export function hashPrefixFromShortRef(ref: string): string {
+  let bits = 0n;
+  for (const ch of ref) bits = (bits << 5n) | BigInt(ALPHABET.indexOf(ch));
+  return bits.toString(16).padStart(10, '0');
+}

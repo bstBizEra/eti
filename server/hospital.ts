@@ -34,10 +34,17 @@ const uuid = z.string().uuid();
 export const coverCheckInput = z
   .object({
     facilityId: uuid,
-    // The QR token or the verify link a camera app reads from the QR. Bounded so a pasted
-    // page of text is refused before any parsing.
+    // The QR token, the verify link a camera app reads from the QR, or the 8-character short
+    // reference printed under it (ADR-077). Bounded so a pasted page of text is refused
+    // before any parsing.
     reference: z.string().trim().min(1).max(300),
     purpose: z.enum(coverCheckPurposes),
+    // Required with a short reference only: compared with the traveller's birth date, never
+    // stored or logged.
+    birthDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a date such as 1990-01-31.')
+      .optional(),
   })
   .strict();
 
@@ -76,11 +83,18 @@ async function assertFacility(db: PoolClient, facilityId: string) {
  * Records the lookup (always, found or not) and returns the holder's scope when found. The
  * definer function repeats the facility check, so a missed check here cannot widen access.
  */
-export async function recordLookup(db: PoolClient, input: z.infer<typeof coverCheckInput>) {
+export async function recordLookup(
+  db: PoolClient,
+  input: z.infer<typeof coverCheckInput>,
+  // A short reference resolved by the birth date check (ADR-077), or null when it matched no
+  // traveller; undefined for a QR token or link.
+  resolvedHash?: string | null,
+) {
   await assertFacility(db, input.facilityId);
-  const token = tokenFromReference(input.reference);
-  // Hash something even for a malformed reference so both paths record one lookup.
-  const tokenHash = token ? hash(token) : hash('malformed-hospital-reference');
+  const token = resolvedHash === undefined ? tokenFromReference(input.reference) : null;
+  const known = resolvedHash ?? (token ? hash(token) : null);
+  // Hash something even for a malformed reference so every path records one lookup.
+  const tokenHash = known ?? hash('malformed-hospital-reference');
   const row = (
     await db.query<{
       check_id: string;
@@ -94,7 +108,21 @@ export async function recordLookup(db: PoolClient, input: z.infer<typeof coverCh
       [input.facilityId, tokenHash, input.purpose],
     )
   ).rows[0];
-  return { ...row, tokenHash: token ? tokenHash : null };
+  return { ...row, tokenHash: known ? tokenHash : null };
+}
+
+/**
+ * The handles a short reference may stand for, for an actor acting for the facility
+ * (migration 066). At most five; the caller keeps only the one whose traveller's birth date
+ * matches, so a typed reference alone never finds anyone.
+ */
+export async function shortRefCandidates(db: PoolClient, facilityId: string, prefix: string) {
+  return (
+    await db.query<{ token_hash: string; case_tenant_id: string; owner_id: string }>(
+      'SELECT token_hash,case_tenant_id,owner_id FROM hospital_short_ref_candidates($1,$2)',
+      [facilityId, prefix],
+    )
+  ).rows;
 }
 
 /**

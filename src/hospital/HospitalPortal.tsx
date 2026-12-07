@@ -25,6 +25,7 @@ import {
   noteProblem,
   noticeLimits,
   noticeReasons,
+  tokenFromReference,
   type CoverCheckPurpose,
   type CoverCheckResult,
   type CoverStatus,
@@ -32,6 +33,7 @@ import {
   type HospitalNotice,
   type NoticeReason,
 } from '../../shared/hospital';
+import { parseShortRef } from '../../shared/qrRef';
 import '../traveller/traveller.css';
 import './hospital.css';
 import { issueLine, statusTone, statusWord } from '../status';
@@ -312,6 +314,9 @@ export function HospitalPortal({
   const [loadError, setLoadError] = useState<ApiError | null>(null);
   const [facilityId, setFacilityId] = useState('');
   const [reference, setReference] = useState('');
+  const [birthDate, setBirthDate] = useState('');
+  // The 8-character reference under the QR needs the traveller's date of birth (ADR-077).
+  const shortRef = !tokenFromReference(reference) && parseShortRef(reference) !== null;
   const [purpose, setPurpose] = useState<CoverCheckPurpose>('admission');
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
@@ -349,8 +354,11 @@ export function HospitalPortal({
           facilityId,
           reference: reference.trim(),
           purpose,
+          ...(shortRef ? { birthDate } : {}),
         }),
       );
+      // The date of birth is used for this one check only.
+      setBirthDate('');
     } catch (cause) {
       setError(cause instanceof ApiError ? cause : new ApiError(0, t('Request failed.')));
     } finally {
@@ -433,7 +441,9 @@ export function HospitalPortal({
               )}
               <Field
                 label={t('Traveller QR reference')}
-                hint={t('Scan the QR on the traveller’s phone, or type or paste its link or code.')}
+                hint={t(
+                  'Scan the QR on the traveller’s phone, paste its link, or type the 8-character reference printed under it.',
+                )}
               >
                 <input
                   required
@@ -444,6 +454,22 @@ export function HospitalPortal({
                   onChange={(e) => setReference(e.target.value)}
                 />
               </Field>
+              {shortRef && (
+                <Field
+                  label={t('Traveller’s date of birth')}
+                  hint={t(
+                    'Ask the traveller. A short reference is checked only together with the date of birth, which is not stored.',
+                  )}
+                >
+                  <input
+                    type="date"
+                    required
+                    autoComplete="off"
+                    value={birthDate}
+                    onChange={(e) => setBirthDate(e.target.value)}
+                  />
+                </Field>
+              )}
               {scanning ? (
                 <QrScanner
                   onRead={(text) => {
@@ -490,7 +516,7 @@ export function HospitalPortal({
               <ErrorBox error={error} clear={() => setError(null)} />
               <button
                 className="button primary full"
-                disabled={checking || !reference.trim() || !facilityId}
+                disabled={checking || !reference.trim() || !facilityId || (shortRef && !birthDate)}
               >
                 {checking ? t('Checking this reference…') : t('Check status')}
               </button>

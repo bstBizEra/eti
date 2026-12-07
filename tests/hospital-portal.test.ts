@@ -17,6 +17,7 @@ import { insurerDirectory, insurerName } from '../server/insurerDirectory.js';
 import { admissionWindow } from '../shared/gop.js';
 import type { Application } from '../shared/contracts.js';
 import { noteProblem, tokenFromReference } from '../shared/hospital.js';
+import { formatShortRef, shortRefFromToken } from '../shared/qrRef.js';
 
 let app: INestApplication, db: Database;
 const origin = 'http://127.0.0.1:5180';
@@ -679,6 +680,84 @@ test('visit notices: append-only, idempotent, filtered, fanned out to traveller 
 
   async function paidGroupId() {
     return (await send(operator, '/cases', groupDraft()).expect(201)).body.id as string;
+  }
+});
+
+test('short reference lookup: only with the matching date of birth, recorded either way', async () => {
+  const operator = await actor(user(2)),
+    keo = await actor(keoId),
+    vanh = await actor(vanhId);
+  const { group, token } = await paidGroup(operator);
+  const birthDate = group.payload.travellers[0].birthDate as string;
+  const ref = formatShortRef(await shortRefFromToken(token));
+  const platform = app.get(Platform);
+  const realNow = platform.now;
+  platform.now = () => new Date('2026-12-02T05:00:00Z');
+  const check = (a: Actor, body: Record<string, unknown>) =>
+    send(a, '/hospital/cover-checks', {
+      facilityId: capitalHospital,
+      purpose: 'outpatient_visit',
+      ...body,
+    });
+  const outcomes = async () =>
+    (
+      await db.pool.query(
+        'SELECT outcome FROM hospital_cover_checks WHERE actor_id=$1 ORDER BY created_at',
+        [keoId],
+      )
+    ).rows.map((r) => r.outcome as string);
+  try {
+    await withFlag([keoTenant, vanhTenant], async () => {
+      const before = (await outcomes()).length;
+      // Typed as printed, in lower case: found with the right date of birth, same card as the QR.
+      const viaRef = (await check(keo, { reference: ref.toLowerCase(), birthDate }).expect(201))
+        .body;
+      const viaQr = (await check(keo, { reference: token }).expect(201)).body;
+      assert.equal(viaRef.outcome, 'FOUND');
+      assert.deepEqual(viaRef.card, viaQr.card);
+      assert.ok(!JSON.stringify(viaRef).includes(birthDate), 'birth date never echoed');
+      // A wrong date of birth answers exactly like an unknown reference.
+      const wrong = (await check(keo, { reference: ref, birthDate: '1991-02-02' }).expect(201))
+        .body;
+      const unknown = (await check(keo, { reference: 'ZZZZ-ZZZZ', birthDate }).expect(201)).body;
+      assert.equal(wrong.outcome, 'NOT_FOUND');
+      assert.equal(wrong.card, null);
+      assert.deepEqual(
+        { ...wrong, checkId: '', checkedAt: '' },
+        { ...unknown, checkId: '', checkedAt: '' },
+      );
+      // Every attempt is recorded; no birth date is kept anywhere in the check rows.
+      assert.deepEqual((await outcomes()).slice(before), [
+        'FOUND',
+        'FOUND',
+        'NOT_FOUND',
+        'NOT_FOUND',
+      ]);
+      const rows = (
+        await db.pool.query('SELECT * FROM hospital_cover_checks WHERE actor_id=$1', [keoId])
+      ).rows;
+      assert.ok(!JSON.stringify(rows).includes(birthDate));
+      // Without a date of birth a short reference is refused before any lookup.
+      const refused = await check(keo, { reference: ref }).expect(400);
+      assert.equal(refused.body.error.code, 'BIRTH_DATE_REQUIRED');
+      assert.equal((await outcomes()).length, before + 4);
+      await check(keo, { reference: ref, birthDate: '02/01/1990' }).expect(400);
+      // Another hospital's staff cannot use this facility, short reference or not.
+      const denied = await check(vanh, { reference: ref, birthDate }).expect(403);
+      assert.equal(denied.body.error.code, 'FACILITY_DENIED');
+    });
+    // The candidate function answers no one but facility staff (runtime role, RLS context).
+    await assert.rejects(
+      db.tx({ userId: user(2), tenantId: operator.tenant }, (c) =>
+        c.query('SELECT * FROM hospital_short_ref_candidates($1,$2)', [
+          capitalHospital,
+          hash(token).slice(0, 10),
+        ]),
+      ),
+      /FACILITY_DENIED/,
+    );
+  } finally {
+    platform.now = realNow;
   }
 });
 
