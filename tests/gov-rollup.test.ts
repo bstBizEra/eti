@@ -8,6 +8,7 @@ import { loadConfig } from '../server/config.js';
 import { Database } from '../server/database.js';
 import { govDashboard } from '../server/govDashboard.js';
 import { runGovRollup, vientianeMonth } from '../server/govRollup.js';
+import { nextNightlyRun, nightlyPeriods, runNightlyOnce } from '../server/govNightly.js';
 import { borders, checkpointProvinces, destinationIds, places } from '../server/references.js';
 
 // Government dashboard rollup job (ADR-070, migration 060). Every fixture is written inside a
@@ -266,8 +267,9 @@ async function fixtures(c: PoolClient) {
   };
   for (const d of ['2098-03-01', '2098-03-15', '2098-03-31', '2098-02-28']) await visit(d);
 
-  // SOS: two drills in Vientiane capital, one in Luang Prabang. 31 March 18:00 UTC is already
-  // 1 April in Vientiane, so the last one belongs to April.
+  // SOS: two drills in Vientiane capital, one in Luang Prabang, and a late one that would fall
+  // in April Vientiane time. Drills are never counted (migration 061, owner decision); every
+  // desk case is a drill today (migration 037 CHECK), so no SOS cell is written.
   for (const [area, when] of [
     ['vientiane', at(3)],
     ['vientiane', at(4)],
@@ -347,11 +349,10 @@ test('rollup turns March activity into count cells, nothing else', async () => {
     assert.equal(value('traveller_nights', 601), 60);
     assert.equal(value('group_tours_approved', 1005), 1);
     assert.equal(value('hospital_visits', 1601), 3);
-    assert.equal(value('sos_cases', 101), 2);
-    assert.equal(value('sos_cases', 601), 1);
+    assert.ok(!rows.some((r) => r.metric === 'sos_cases'), 'SOS drills are not counted');
     assert.equal(value('border_crossings', null, '4'), 2);
     assert.equal(rows.find((r) => r.checkpoint_code === '4')?.province_id, 1);
-    assert.equal(rows.length, 7);
+    assert.equal(rows.length, 5);
     assert.ok(rows.every((r) => r.synthetic && r.value > 0));
     const run = (
       await c.query(
@@ -360,18 +361,21 @@ test('rollup turns March activity into count cells, nothing else', async () => {
       )
     ).rows[0];
     assert.deepEqual(run, {
-      cells: 7,
+      cells: 5,
       skipped_crossings: 1,
       places_version: places.version,
       borders_version: borders.version,
     });
 
-    // Re-running gives the same cells (idempotent), and April holds the late SOS drill.
-    assert.equal(await rollup(c), 7);
+    // Re-running gives the same cells (idempotent); the late April drill is not counted either.
+    assert.equal(await rollup(c), 5);
     assert.deepEqual(await cells(c), rows);
     await rollup(c, '2098-04-01');
     const april = await cells(c, '2098-04-01');
-    assert.equal(april.find((r) => r.metric === 'sos_cases')?.value, 1);
+    assert.equal(
+      april.find((r) => r.metric === 'sos_cases'),
+      undefined,
+    );
     assert.equal(april.find((r) => r.metric === 'insured_travellers')?.value, 30);
     // The sample cells of the same month are left alone.
     await c.query(
@@ -470,8 +474,8 @@ test('the dashboard shows the source the approved policy names', async () => {
     assert.equal(live.period, '2098-03');
     assert.equal(live.totals.insured_travellers.value, 21);
     assert.equal(live.totals.traveller_nights.value, 60);
-    // One SOS drill in Luangprabang is under the small-cell threshold: withheld.
-    assert.deepEqual(live.totals.sos_cases, { value: null, withheld: 'small' });
+    // SOS drills are not counted, so the live month shows zero SOS cases.
+    assert.deepEqual(live.totals.sos_cases, { value: 0, withheld: null });
     assert.ok(live.refreshedAt && !Number.isNaN(Date.parse(live.refreshedAt)));
   });
 });
@@ -492,4 +496,44 @@ test('runGovRollup commits one month at a time as the job role', async () => {
   }
   assert.match(vientianeMonth(0, new Date('2098-03-31T18:00:00Z')), /^2098-04-01$/);
   assert.equal(vientianeMonth(2, new Date('2098-01-10T00:00:00Z')), '2097-11-01');
+});
+
+test('nightly schedule: 02:00 Vientiane, three months, runs as the job role', async () => {
+  // 2026-12-07 08:00 UTC is 15:00 in Vientiane: next run is 8 December 02:00 local (19:00 UTC).
+  assert.equal(
+    nextNightlyRun(new Date('2026-12-07T08:00:00Z')).toISOString(),
+    '2026-12-07T19:00:00.000Z',
+  );
+  // 01:30 local (18:30 UTC the day before) runs the same night, at 02:00 local.
+  assert.equal(
+    nextNightlyRun(new Date('2026-12-06T18:30:00Z')).toISOString(),
+    '2026-12-06T19:00:00.000Z',
+  );
+  // Exactly at run time, the next one is a day later.
+  assert.equal(
+    nextNightlyRun(new Date('2026-12-06T19:00:00Z')).toISOString(),
+    '2026-12-07T19:00:00.000Z',
+  );
+  assert.equal(
+    nextNightlyRun(new Date('2026-12-31T20:00:00Z'), 23).toISOString(),
+    '2027-01-01T16:00:00.000Z',
+  );
+  assert.throws(() => nextNightlyRun(new Date(), 24));
+  // 1 January 01:00 local: the current month and the two before it, across the year.
+  assert.deepEqual(nightlyPeriods(new Date('2026-12-31T18:00:00Z')), [
+    '2027-01-01',
+    '2026-12-01',
+    '2026-11-01',
+  ]);
+  const results = await runNightlyOnce(db.pool, new Date('2096-03-15T00:00:00Z'));
+  assert.deepEqual(
+    results.map((r) => r.period),
+    ['2096-03-01', '2096-02-01', '2096-01-01'],
+  );
+  const runs = (
+    await db.pool.query(
+      "SELECT DISTINCT run_by FROM gov_rollup_runs WHERE period IN ('2096-03-01','2096-02-01')",
+    )
+  ).rows;
+  assert.equal(runs.length, 1);
 });
