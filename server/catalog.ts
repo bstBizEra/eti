@@ -4,6 +4,7 @@ import {
   defaultEmergencyNumbersSetting,
   defaultExchangeRates,
   defaultProductsSetting,
+  exchangeRatesStale,
   parseSettingBody,
   productFromSetting,
   type ProductSetting,
@@ -78,12 +79,17 @@ export async function publicEmergencyNumbers(db: PoolClient): Promise<PublicEmer
  */
 export async function publishedExchangeRates(db: PoolClient): Promise<PublicExchangeRates> {
   const row = await approvedBody(db, 'exchange_rates');
-  const body = parseSettingBody('exchange_rates', row ? row.body : defaultExchangeRates);
+  // Nothing approved: no rates and no source (the default source only seeds a new draft).
+  const body = row
+    ? parseSettingBody('exchange_rates', row.body)
+    : { ...defaultExchangeRates, source: null };
   return {
     base: 'LAK',
     rates: body.rates,
     source: body.source,
     effectiveOn: body.effectiveOn,
+    cadence: body.cadence,
+    stale: exchangeRatesStale(body),
     version: row?.version ?? null,
     approvedAt: row ? new Date(row.approved_at).toISOString() : null,
   };

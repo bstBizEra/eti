@@ -28,6 +28,11 @@ import {
   type Contacts,
   type EmergencyNumbersSetting,
   type ExchangeRatesSetting,
+  type RateCadence,
+  bolRatePage,
+  exchangeRatesStale,
+  rateCadenceNames,
+  rateCadences,
   type GovDashboardPolicySetting,
   type ProductSetting,
   type ProductsSetting,
@@ -1757,7 +1762,19 @@ function RatesView({ value }: { value: ExchangeRatesSetting }) {
       </div>
       <div>
         <dt>{t('Applies from')}</dt>
-        <dd>{value.effectiveOn ?? '—'}</dd>
+        <dd>
+          {value.effectiveOn ?? '—'}
+          {exchangeRatesStale(value) && (
+            <strong className="field-error" data-testid="rates-stale">
+              {' '}
+              · {t('Out of date: older than the update schedule allows')}
+            </strong>
+          )}
+        </dd>
+      </div>
+      <div>
+        <dt>{t('Update schedule')}</dt>
+        <dd>{t(rateCadenceNames[value.cadence ?? 'daily'])}</dd>
       </div>
     </dl>
   );
@@ -1831,6 +1848,27 @@ function RatesFields({ body: raw, setBody, issues }: FieldsProps) {
         />
         {error('effectiveOn')}
       </label>
+      <label className="field">
+        <span>{t('Update schedule')}</span>
+        <select
+          value={body.cadence ?? 'daily'}
+          onChange={(e) => setBody({ ...body, cadence: e.target.value as RateCadence })}
+        >
+          {rateCadences.map((c) => (
+            <option key={c} value={c}>
+              {t(rateCadenceNames[c])}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p className="muted">
+        {t(
+          'Bank of the Lao PDR publishes buy and sell rates each banking day. Enter the mid point of buy and sell.',
+        )}{' '}
+        <a href={bolRatePage} target="_blank" rel="noreferrer">
+          {t('Open the BOL exchange rate page')}
+        </a>
+      </p>
     </>
   );
 }
