@@ -1,6 +1,6 @@
 import { priceFor } from '../shared/products.js';
 import { productCatalog, quotableProduct } from './catalog.js';
-import { assertQuotable, insurerDirectory } from './insurerDirectory.js';
+import { assertQuotable, insurerDirectory, insurerName } from './insurerDirectory.js';
 import { insuranceStage, type InsuranceStage } from '../shared/insuranceStage.js';
 import { randomUUID, randomBytes, createHmac, timingSafeEqual } from 'node:crypto';
 import type { PoolClient } from 'pg';
@@ -654,7 +654,7 @@ export class Platform {
         const decisions = await this.decisions(db, row.current_snapshot);
         const bind = (
           await db.query(
-            'SELECT b.status FROM bind_attempts b JOIN quotes q ON q.id=b.quote_id WHERE q.snapshot_id=$1 ORDER BY q.expires_at DESC LIMIT 1',
+            'SELECT b.status,b.authority,q.insurer_id FROM bind_attempts b JOIN quotes q ON q.id=b.quote_id WHERE q.snapshot_id=$1 ORDER BY q.expires_at DESC LIMIT 1',
             [row.current_snapshot],
           )
         ).rows[0];
@@ -767,7 +767,7 @@ export class Platform {
         const decisions = await this.decisions(db, row.current_snapshot);
         const bind = (
           await db.query(
-            'SELECT b.status FROM bind_attempts b JOIN quotes q ON q.id=b.quote_id WHERE q.snapshot_id=$1 ORDER BY q.expires_at DESC LIMIT 1',
+            'SELECT b.status,b.authority,q.insurer_id FROM bind_attempts b JOIN quotes q ON q.id=b.quote_id WHERE q.snapshot_id=$1 ORDER BY q.expires_at DESC LIMIT 1',
             [row.current_snapshot],
           )
         ).rows[0];
@@ -2566,7 +2566,7 @@ export class Platform {
     const bind = row.current_snapshot
       ? (
           await db.query(
-            'SELECT b.status FROM bind_attempts b JOIN quotes q ON q.id=b.quote_id WHERE q.snapshot_id=$1 ORDER BY q.expires_at DESC LIMIT 1',
+            'SELECT b.status,b.authority,q.insurer_id FROM bind_attempts b JOIN quotes q ON q.id=b.quote_id WHERE q.snapshot_id=$1 ORDER BY q.expires_at DESC LIMIT 1',
             [row.current_snapshot],
           )
         ).rows[0]
@@ -2655,15 +2655,43 @@ export class Platform {
       noCoverage: true,
       noPermit: true,
     };
+    // Issued under delegated insurer authority (ADR-034 amendment, migration 059): who
+    // published the demo ePolicy and for which insurer, so hospital and public verify say the
+    // same thing as the insurer and agency views (ADR-031/038 amendment, 7 Dec).
+    const issue =
+      matching && bind?.status === 'SIMULATED_CONFIRMED' && bind?.authority === 'delegated_demo'
+        ? await this.issueParties(db, row, String(bind.insurer_id))
+        : null;
     return {
       statuses,
       traveller,
       trip,
+      issue,
       kind: row.kind as string,
       // Raw synthetic outcomes, kept apart for views that show them separately (ADR-038).
       matching: Boolean(matching),
       paymentStatus: (payment?.status as string | undefined) ?? null,
       bindStatus: (bind?.status as string | undefined) ?? null,
+    };
+  }
+  /**
+   * The publisher and risk-bearing insurer of a delegated demo ePolicy, by display name only.
+   * A group's publisher is its tour agency (the case organisation); an individual trip is
+   * published by eTravel. The insurer name comes from the approved insurer directory.
+   */
+  private async issueParties(
+    db: PoolClient,
+    row: { tenant_id: string; kind: string },
+    insurerId: string,
+  ): Promise<{ by: string; onBehalfOf: string }> {
+    const agency =
+      row.kind === 'group'
+        ? ((await db.query('SELECT name FROM organisations WHERE id=$1', [row.tenant_id])).rows[0]
+            ?.name as string | undefined)
+        : undefined;
+    return {
+      by: agency ?? 'eTravel',
+      onBehalfOf: insurerName(await insurerDirectory(db), insurerId),
     };
   }
   async verify(ctx: Context, token: unknown) {
