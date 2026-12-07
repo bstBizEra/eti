@@ -2,12 +2,14 @@ import type { PoolClient } from 'pg';
 import type { Product } from '../shared/products.js';
 import {
   defaultEmergencyNumbersSetting,
+  defaultExchangeRates,
   defaultProductsSetting,
   parseSettingBody,
   productFromSetting,
   type ProductSetting,
   type PublicCatalog,
   type PublicEmergencyNumbers,
+  type PublicExchangeRates,
 } from '../shared/settings.js';
 import { fail } from './auth.js';
 
@@ -25,10 +27,13 @@ export type ProductCatalog = {
   commissionRateBps: number;
 };
 
-async function approvedBody(db: PoolClient, section: 'products' | 'emergency_numbers') {
+async function approvedBody(
+  db: PoolClient,
+  section: 'products' | 'emergency_numbers' | 'exchange_rates',
+) {
   return (
-    await db.query<{ version: number; body: unknown }>(
-      'SELECT version,body FROM settings_public($1)',
+    await db.query<{ version: number; body: unknown; approved_at: Date }>(
+      'SELECT version,body,approved_at FROM settings_public($1)',
       [section],
     )
   ).rows[0];
@@ -65,4 +70,21 @@ export async function publicEmergencyNumbers(db: PoolClient): Promise<PublicEmer
     row ? row.body : defaultEmergencyNumbersSetting,
   );
   return { version: row?.version ?? null, numbers: body.numbers };
+}
+
+/**
+ * Published exchange rates (ADR-071): kip per USD, THB and CNY from the approved version, or
+ * no rates until one is approved. Indicative display only; nothing is stored or charged in them.
+ */
+export async function publishedExchangeRates(db: PoolClient): Promise<PublicExchangeRates> {
+  const row = await approvedBody(db, 'exchange_rates');
+  const body = parseSettingBody('exchange_rates', row ? row.body : defaultExchangeRates);
+  return {
+    base: 'LAK',
+    rates: body.rates,
+    source: body.source,
+    effectiveOn: body.effectiveOn,
+    version: row?.version ?? null,
+    approvedAt: row ? new Date(row.approved_at).toISOString() : null,
+  };
 }

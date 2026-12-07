@@ -267,7 +267,7 @@ test('ADR-039: draft, edit, submit and a four-eyes decision, each audited', asyn
   ).body as RuleVersion;
   assert.equal(approved.status, 'approved');
   assert.equal(approved.decidedByName, 'Vanh · eTravel finance');
-  assert.equal(approved.body.currency, 'USD');
+  assert.equal(approved.body.currency, 'LAK');
   await send(await actor(secondAdmin), 'post', `/admin/rules/${draft.id}/decision`, {
     approve: true,
   }).expect(409);

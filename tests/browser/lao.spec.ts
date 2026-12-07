@@ -20,7 +20,7 @@ const ALLOWED: RegExp[] = [
   /\bET-LEGACY-(?:DESKTOP|MOBILE)\b/g, // references seeded by tests/browser/legacy.fixture.ts
   /\b[0-9a-f]{64}\b/g, // SHA-256 snapshot digests shown for verification
   /\bproposed-\d{4}-\d{2}-\d{2}\b/g, // terms/rate version identifier
-  /\bLAK\b/g, // ISO 4217 currency code beside amounts
+  /\b(?:LAK|USD|THB|CNY)\b/g, // ISO 4217 currency codes beside amounts (indicative ones: ADR-071)
   /\bSOS\b/g, // international emergency term used as the menu label
   /\bTeleTour\b/g, // product name of the tour contract service, kept in i18n.ts Lao wording
   /\bQR\b/g, // QR code, written in Latin in Lao usage

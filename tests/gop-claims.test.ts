@@ -279,6 +279,7 @@ test('hospital bills its own approved GOP once; field, role and RLS limits hold'
     claim: null,
     canBill: false,
     maxAmountMinor: null,
+    currency: 'LAK',
     suggestedAmountMinor: null,
     synthetic: true,
   });
@@ -451,14 +452,18 @@ test('hospital bills its own approved GOP once; field, role and RLS limits hold'
     ).rows[0];
   });
   assert.ok(basis);
-  const forged = (c: { query: (s: string, v: unknown[]) => Promise<unknown> }, index: number) =>
+  const forged = (
+    c: { query: (s: string, v: unknown[]) => Promise<unknown> },
+    index: number,
+    currency = 'LAK',
+  ) =>
     c.query(
       `INSERT INTO claims(id,reference,tenant_id,case_id,owner_id,traveller_index,insured_label,
         insurer_tenant_id,insurer_id,case_reference,claim_type,claim_type_label,required_documents,
         medical,incident_date,incident_place,amount_claimed_minor,currency,payout_bank,
         payout_last4,source,gop_id)
        VALUES($1,'CLM-0000EEEE',$2,$3,$4,$5,'S***',$6,$7,$8,'medical','Medical',
-        '["Hospital invoice (guarantee of payment)"]',true,$9,$10,1000,'USD',
+        '["Hospital invoice (guarantee of payment)"]',true,$9,$10,1000,$12,
         'Paid to the hospital (synthetic)','0000','hospital_billed',$11)`,
       [
         randomUUID(),
@@ -472,10 +477,16 @@ test('hospital bills its own approved GOP once; field, role and RLS limits hold'
         basis.admission_day,
         basis.place,
         gop.id,
+        currency,
       ],
     );
   await assert.rejects(
     db.tx({ userId: ids.hospital, tenantId: hospital.tenant }, (c) => forged(c, 1)),
+    /row-level security/,
+  );
+  // The claim carries its GOP's currency (kip since ADR-071), never another one.
+  await assert.rejects(
+    db.tx({ userId: ids.hospital, tenantId: hospital.tenant }, (c) => forged(c, 0, 'USD')),
     /row-level security/,
   );
   await assert.rejects(

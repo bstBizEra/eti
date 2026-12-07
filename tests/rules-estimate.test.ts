@@ -193,7 +193,10 @@ test('ADR-039: GOP thresholds contract', () => {
     ZodError,
   );
   assert.throws(() => parseRuleBody('gop_thresholds', { ...gop, emergencySlaHours: 48 }), ZodError);
-  assert.throws(() => parseRuleBody('gop_thresholds', { ...gop, currency: 'LAK' }), ZodError);
+  // Kip since ADR-071; USD is still read (versions approved before it), nothing else.
+  assert.equal(gop.currency, 'LAK');
+  assert.equal(parseRuleBody('gop_thresholds', { ...gop, currency: 'USD' }).currency, 'USD');
+  assert.throws(() => parseRuleBody('gop_thresholds', { ...gop, currency: 'THB' }), ZodError);
 });
 
 test('ADR-039: diff lists leaf changes with stable paths', () => {

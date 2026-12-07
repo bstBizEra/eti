@@ -175,7 +175,12 @@ import {
   withdrawRefund,
 } from './refunds.js';
 import { insurerDirectory, publicInsurers } from './insurerDirectory.js';
-import { productCatalog, publicCatalog, publicEmergencyNumbers } from './catalog.js';
+import {
+  productCatalog,
+  publicCatalog,
+  publicEmergencyNumbers,
+  publishedExchangeRates,
+} from './catalog.js';
 import { financeFlag } from '../shared/finance.js';
 import {
   assertFinanceReader,
@@ -1174,6 +1179,17 @@ class Api {
     return this.db.tx(undefined, async (db) => {
       await db.query('SET LOCAL transaction_read_only = on');
       return publicCatalog(await productCatalog(db));
+    });
+  }
+  /**
+   * Signed-out exchange rates (ADR-071): kip per USD, THB and CNY (RMB) from the approved
+   * version, null rates until one is approved. Screens show indicative figures beside kip.
+   */
+  @Get('settings/exchange-rates') exchangeRates(@Res({ passthrough: true }) res: Response) {
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    return this.db.tx(undefined, async (db) => {
+      await db.query('SET LOCAL transaction_read_only = on');
+      return publishedExchangeRates(db);
     });
   }
   /** Signed-out emergency numbers for the wallet and SOS list (ADR-063). */

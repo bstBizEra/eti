@@ -195,8 +195,10 @@ export type GopClaimView = {
   claim: GopBilledClaim | null;
   /** The GOP can be billed now: approved or partly approved, invoice uploaded, no claim yet. */
   canBill: boolean;
-  /** The approved limit (USD minor units) when the GOP can be billed. */
+  /** The approved limit (minor units of `currency`) when the GOP can be billed. */
   maxAmountMinor: number | null;
+  /** The GOP's currency: LAK for every GOP since ADR-071, USD on older ones. */
+  currency: string;
   /** Suggested amount: the lower of the invoice and the approved limit. */
   suggestedAmountMinor: number | null;
   synthetic: true;

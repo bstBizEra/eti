@@ -44,9 +44,13 @@ import {
   requestLabels,
   stamp,
   urgencyLabels,
-  usd,
+  amountHint,
+  amountText,
+  gopAmount,
   useServerClock,
 } from '../gop/gopUi';
+import { parseAmount } from '../../shared/money';
+import { FxHint } from '../ui/Money';
 
 const laoToday = () =>
   new Intl.DateTimeFormat('en-CA', {
@@ -60,11 +64,13 @@ const laoDaysAgo = (days: number) => {
   d.setUTCDate(d.getUTCDate() - days);
   return d.toISOString().slice(0, 10);
 };
-/** "1200.50" → 120050 minor units, or null when not a valid amount. */
-const toMinor = (text: string) => {
-  if (!/^\d{1,7}(\.\d{1,2})?$/.test(text.trim())) return null;
-  const value = Math.round(Number(text.trim()) * 100);
-  return value >= gopLimits.minMinor && value <= gopLimits.maxMinor ? value : null;
+/** "15,000,000" kip (or "1200.50" on an older USD guarantee) → minor units, or null. */
+const toMinor = (text: string, currency = 'LAK') => {
+  const value = parseAmount(text, currency);
+  if (value === null) return null;
+  return currency !== 'LAK' || (value >= gopLimits.minMinor && value <= gopLimits.maxMinor)
+    ? value
+    : null;
 };
 const asError = (cause: unknown) =>
   cause instanceof ApiError ? cause : new ApiError(0, t('Request failed.'));
@@ -283,9 +289,9 @@ export function GopRequestForm({
           ))}
         </select>
       </Field>
-      <Field label={t('Estimated cost (USD)')} hint={t('For example 1200 or 1200.50.')}>
+      <Field label={t('Estimated cost (LAK)')} hint={t(amountHint('LAK'))}>
         <input
-          inputMode="decimal"
+          inputMode="numeric"
           required
           autoComplete="off"
           value={amount}
@@ -293,6 +299,7 @@ export function GopRequestForm({
           onChange={(e) => setAmount(e.target.value)}
         />
       </Field>
+      {minor ? <FxHint minor={minor} currency="LAK" /> : null}
       <DocumentFields me={me} value={doc} onChange={setDoc} />
       <div className="gop-actions">
         <button className="button primary" disabled={busy || blocked}>
@@ -386,7 +393,7 @@ function InvoiceForm({
   const [doc, setDoc] = useState<DocDraft>(emptyDoc('invoice'));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
-  const minor = toMinor(amount);
+  const minor = toMinor(amount, gop.currency);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
@@ -420,9 +427,9 @@ function InvoiceForm({
           onChange={(e) => setDischargeDate(e.target.value)}
         />
       </Field>
-      <Field label={t('Invoice total (USD)')}>
+      <Field label={`${t('Invoice total')} (${gop.currency})`} hint={t(amountHint(gop.currency))}>
         <input
-          inputMode="decimal"
+          inputMode={gop.currency === 'LAK' ? 'numeric' : 'decimal'}
           required
           autoComplete="off"
           value={amount}
@@ -469,12 +476,12 @@ function GopClaimPanel({ me, gop }: { me: Me; gop: GopRequest }) {
     api<GopClaimView>(`/hospital/gop/${gop.id}/claim`, me, 'GET', undefined, abort.signal)
       .then((v) => {
         setView(v);
-        if (v.suggestedAmountMinor) setAmount((v.suggestedAmountMinor / 100).toFixed(2));
+        if (v.suggestedAmountMinor) setAmount(amountText(v.suggestedAmountMinor, v.currency));
       })
       .catch((cause) => !abort.signal.aborted && setError(asError(cause)));
     return () => abort.abort();
   }, [gop.id, gop.invoiceStatus, me]);
-  const minor = toMinor(amount);
+  const minor = toMinor(amount, view?.currency ?? 'LAK');
   const over = !!minor && !!view?.maxAmountMinor && minor > view.maxAmountMinor;
   const bill = async (e: FormEvent) => {
     e.preventDefault();
@@ -504,14 +511,15 @@ function GopClaimPanel({ me, gop }: { me: Me; gop: GopRequest }) {
           <div>
             <dt>{t('Claim')}</dt>
             <dd>
-              {claim.reference} · {usd(claim.amountClaimed)}
+              {claim.reference} · {gopAmount(claim.amountClaimed, claim.currency)}
             </dd>
           </div>
           <div>
             <dt>{t('Insurer decision')}</dt>
             <dd>
               {t(claimStatusLabels[claim.decisionStatus])}
-              {claim.approvedAmount !== null && ` · ${usd(claim.approvedAmount)}`}
+              {claim.approvedAmount !== null &&
+                ` · ${gopAmount(claim.approvedAmount, claim.currency)}`}
             </dd>
           </div>
           <div>
@@ -527,11 +535,11 @@ function GopClaimPanel({ me, gop }: { me: Me; gop: GopRequest }) {
             )}
           </p>
           <Field
-            label={t('Amount to bill (USD)')}
-            hint={`${t('At most the approved limit')}: ${usd(view.maxAmountMinor!)}`}
+            label={`${t('Amount to bill')} (${view.currency})`}
+            hint={`${t('At most the approved limit')}: ${gopAmount(view.maxAmountMinor!, view.currency)}`}
           >
             <input
-              inputMode="decimal"
+              inputMode={view.currency === 'LAK' ? 'numeric' : 'decimal'}
               required
               autoComplete="off"
               value={amount}
@@ -595,12 +603,15 @@ export function GopCard({
         </div>
         <div>
           <dt>{t('Estimated cost')}</dt>
-          <dd>{usd(gop.estimatedCostMinor)}</dd>
+          <dd>
+            {gopAmount(gop.estimatedCostMinor, gop.currency)}
+            <FxHint minor={gop.estimatedCostMinor} currency={gop.currency} only={['USD']} />
+          </dd>
         </div>
         {gop.approvedLimitMinor !== null && (
           <div>
             <dt>{t('Approved limit (demo)')}</dt>
-            <dd>{usd(gop.approvedLimitMinor)}</dd>
+            <dd>{gopAmount(gop.approvedLimitMinor, gop.currency)}</dd>
           </div>
         )}
         {gop.decisionReason && (
@@ -613,14 +624,15 @@ export function GopCard({
           <div>
             <dt>{t('Invoice total')}</dt>
             <dd>
-              {usd(gop.invoiceAmountMinor)} · {t('discharged')} {date(gop.dischargeDate!)}
+              {gopAmount(gop.invoiceAmountMinor, gop.currency)} · {t('discharged')}{' '}
+              {date(gop.dischargeDate!)}
             </dd>
           </div>
         )}
         {gop.reconciledAmountMinor !== null && (
           <div>
             <dt>{t('Reconciled amount (synthetic, not paid)')}</dt>
-            <dd>{usd(gop.reconciledAmountMinor)}</dd>
+            <dd>{gopAmount(gop.reconciledAmountMinor, gop.currency)}</dd>
           </div>
         )}
       </dl>

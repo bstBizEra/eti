@@ -23,6 +23,7 @@ import type { GopThresholds } from '../shared/rules.js';
 import { fail } from './auth.js';
 import { contentHash, decrypt, encrypt } from './domain.js';
 import { activeRules } from './rules.js';
+import { publishedExchangeRates } from './catalog.js';
 import { vientianeDate } from './support.js';
 
 export { gopFlag } from '../shared/gop.js';
@@ -145,7 +146,7 @@ async function shape(db: PoolClient, row: Row, key: string, now: Date): Promise<
     urgency: row.urgency,
     category: row.diagnosis_category,
     estimatedCostMinor: Number(row.estimated_cost_minor),
-    currency: 'USD',
+    currency: row.currency,
     requestStatus: row.request_status,
     decisionStatus: row.decision_status,
     invoiceStatus: row.invoice_status,
@@ -243,6 +244,8 @@ async function thresholds(db: PoolClient, ctx: Context) {
 
 async function submitRow(db: PoolClient, ctx: Context, row: Row) {
   const rule = await thresholds(db, ctx);
+  const usd =
+    rule.body.currency === row.currency ? null : (await publishedExchangeRates(db)).rates.USD;
   await guarded(
     db.query(
       `UPDATE gop_requests SET request_status='submitted',rule_source=$2,rule_version_id=$3,
@@ -253,7 +256,7 @@ async function submitRow(db: PoolClient, ctx: Context, row: Row) {
         rule.versionId,
         rule.version,
         gopSlaHours(rule.body, row.urgency),
-        gopReviewTier(rule.body, Number(row.estimated_cost_minor)),
+        gopReviewTier(rule.body, Number(row.estimated_cost_minor), row.currency, usd),
       ],
     ),
   );
@@ -382,8 +385,8 @@ export async function createGop(
   await db.query(
     `INSERT INTO gop_requests(id,reference,tenant_id,facility_id,created_by,check_id,case_id,
       case_tenant_id,membership_id,insurer_tenant_id,admission_date,urgency,diagnosis_category,
-      estimated_cost_minor,idempotency_key,request_hash)
-     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+      estimated_cost_minor,idempotency_key,request_hash,currency)
+     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,'LAK')`,
     [
       id,
       'GOP-' + randomBytes(4).toString('hex').toUpperCase(),

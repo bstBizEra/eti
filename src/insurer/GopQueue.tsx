@@ -21,18 +21,18 @@ import {
   stamp,
   tierLabels,
   urgencyLabels,
-  usd,
+  amountText,
+  gopAmount,
   useServerClock,
 } from '../gop/gopUi';
+import { parseAmount } from '../../shared/money';
+import { FxHint } from '../ui/Money';
 
 type Outcome = Exclude<GopDecisionStatus, 'pending'>;
 const outcomes: Outcome[] = ['approved', 'partially_approved', 'declined'];
 const asError = (cause: unknown) =>
   cause instanceof ApiError ? cause : new ApiError(0, t('Request failed.'));
-const toMinor = (text: string) => {
-  if (!/^\d{1,7}(\.\d{1,2})?$/.test(text.trim())) return null;
-  return Math.round(Number(text.trim()) * 100);
-};
+const toMinor = (text: string, currency: string) => parseAmount(text, currency);
 const awaiting = (g: GopRequest) =>
   g.decisionStatus === 'pending' && ['submitted', 'resubmitted'].includes(g.requestStatus);
 
@@ -46,11 +46,11 @@ function DecisionForm({
   onDone: (g: GopRequest) => void;
 }) {
   const [outcome, setOutcome] = useState<Outcome>('approved');
-  const [limit, setLimit] = useState((gop.estimatedCostMinor / 100).toFixed(2));
+  const [limit, setLimit] = useState(amountText(gop.estimatedCostMinor, gop.currency));
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
-  const minor = toMinor(limit);
+  const minor = toMinor(limit, gop.currency);
   const problem = reason.trim() ? noteProblem(reason.trim()) : null;
   const needsReason = outcome !== 'approved';
   const valid =
@@ -100,21 +100,21 @@ function DecisionForm({
       </fieldset>
       {outcome !== 'declined' && (
         <Field
-          label={t('Approved limit (USD)')}
+          label={`${t('Approved limit')} (${gop.currency})`}
           hint={
             outcome === 'approved'
               ? t('At least the estimate of {amount}.').replace(
                   '{amount}',
-                  usd(gop.estimatedCostMinor),
+                  gopAmount(gop.estimatedCostMinor, gop.currency),
                 )
               : t('Below the estimate of {amount}.').replace(
                   '{amount}',
-                  usd(gop.estimatedCostMinor),
+                  gopAmount(gop.estimatedCostMinor, gop.currency),
                 )
           }
         >
           <input
-            inputMode="decimal"
+            inputMode={gop.currency === 'LAK' ? 'numeric' : 'decimal'}
             autoComplete="off"
             value={limit}
             onChange={(e) => setLimit(e.target.value)}
@@ -260,7 +260,10 @@ function Detail({
         </div>
         <div>
           <dt>{t('Estimated cost')}</dt>
-          <dd>{usd(gop.estimatedCostMinor)}</dd>
+          <dd>
+            {gopAmount(gop.estimatedCostMinor, gop.currency)}
+            <FxHint minor={gop.estimatedCostMinor} currency={gop.currency} only={['USD']} />
+          </dd>
         </div>
         {gop.reviewTier && (
           <div>
@@ -271,7 +274,7 @@ function Detail({
         {gop.approvedLimitMinor !== null && (
           <div>
             <dt>{t('Approved limit (demo)')}</dt>
-            <dd>{usd(gop.approvedLimitMinor)}</dd>
+            <dd>{gopAmount(gop.approvedLimitMinor, gop.currency)}</dd>
           </div>
         )}
         {gop.decisionReason && (
@@ -284,14 +287,15 @@ function Detail({
           <div>
             <dt>{t('Invoice total')}</dt>
             <dd>
-              {usd(gop.invoiceAmountMinor)} · {t('discharged')} {date(gop.dischargeDate!)}
+              {gopAmount(gop.invoiceAmountMinor, gop.currency)} · {t('discharged')}{' '}
+              {date(gop.dischargeDate!)}
             </dd>
           </div>
         )}
         {gop.reconciledAmountMinor !== null && (
           <div>
             <dt>{t('Reconciled amount (synthetic, not paid)')}</dt>
-            <dd>{usd(gop.reconciledAmountMinor)}</dd>
+            <dd>{gopAmount(gop.reconciledAmountMinor, gop.currency)}</dd>
           </div>
         )}
       </dl>
@@ -390,7 +394,7 @@ export function InsurerGopQueue({ me }: { me: Me }) {
                   onClick={() => setSelected(g.id)}
                 >
                   <strong>
-                    {g.reference} · {usd(g.estimatedCostMinor)}
+                    {g.reference} · {gopAmount(g.estimatedCostMinor, g.currency)}
                   </strong>
                   <span>
                     {g.facility.nameEn} · {t(urgencyLabels[g.urgency])}

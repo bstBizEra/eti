@@ -16,6 +16,7 @@ import type {
   GopUrgency,
 } from '../../shared/gop';
 import './gop.css';
+import { formatLak } from '../../shared/money';
 
 export const categoryLabels: Record<GopCategory, string> = {
   accident_injury: 'Accident or injury',
@@ -78,9 +79,20 @@ export const eventLabels: Record<GopEventKind, string> = {
 export const decisionTone = (status: GopDecisionStatus) =>
   status === 'declined' ? 'danger' : status === 'pending' ? 'pending' : 'demo';
 
-/** USD from minor units, two decimals. */
-export const usd = (minor: number) =>
-  new Intl.NumberFormat('en', { style: 'currency', currency: 'USD' }).format(minor / 100);
+/**
+ * A GOP amount from minor units in its own currency: kip for every GOP since ADR-071
+ * ("LAK 15,000,000"), USD with cents on older ones.
+ */
+export const gopAmount = (minor: number, currency: string) =>
+  currency === 'LAK'
+    ? formatLak(minor)
+    : new Intl.NumberFormat('en', { style: 'currency', currency }).format(minor / 100);
+/** An amount as the form field shows it: whole kip, or two decimals for other currencies. */
+export const amountText = (minor: number, currency: string) =>
+  currency === 'LAK' ? String(Math.round(minor / 100)) : (minor / 100).toFixed(2);
+/** The field label suffix and example for a currency. */
+export const amountHint = (currency: string) =>
+  currency === 'LAK' ? 'For example 15000000 or 15,000,000.' : 'For example 1200 or 1200.50.';
 
 export const stamp = (iso: string) =>
   new Date(iso).toLocaleString('en-GB', {

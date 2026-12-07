@@ -170,7 +170,7 @@ const gopBody = (checkId: string, extra: Record<string, unknown> = {}) => ({
   admissionDate: today(),
   urgency: 'planned',
   category: 'acute_illness',
-  estimatedCostMinor: 120_000,
+  estimatedCostMinor: 2_500_000_000,
   documents: [{ kind: 'admission_note', referenceLabel: 'ADM-SAMPLE-7' }],
   submit: true,
   idempotencyKey: randomUUID(),
@@ -360,7 +360,7 @@ test('GOP lifecycle: scoped reads, info request, decision, invoice, synthetic re
     assert.equal(submitted.sla.ruleVersionId, null);
     assert.equal(submitted.sla.hours, 24);
     assert.equal(submitted.sla.state, 'running');
-    assert.equal(submitted.reviewTier, 'review'); // USD 1 200: between 500 and 5 000
+    assert.equal(submitted.reviewTier, 'review'); // LAK 25 000 000: between 10 and 100 million
     assert.equal(Date.parse(submitted.sla.dueAt!) - Date.parse(submitted.submittedAt!), 24 * hour);
     await send(keo, `/hospital/gop/${draft.id}/submit`)
       .expect(409)
@@ -426,7 +426,7 @@ test('GOP lifecycle: scoped reads, info request, decision, invoice, synthetic re
     assert.ok(item);
     assert.equal(item.sla.dueAt, submitted.sla.dueAt);
     assert.equal(item.category, 'acute_illness');
-    assert.equal(item.estimatedCostMinor, 120_000);
+    assert.equal(item.estimatedCostMinor, 2_500_000_000);
     assert.deepEqual(
       item.documents.map((d) => [d.kind, d.referenceLabel]),
       [['admission_note', 'ADM-SAMPLE-7']],
@@ -476,7 +476,7 @@ test('GOP lifecycle: scoped reads, info request, decision, invoice, synthetic re
     // Invoice is refused before an approval.
     const invoice = {
       dischargeDate: today(),
-      invoiceAmountMinor: 150_000,
+      invoiceAmountMinor: 3_000_000_000,
       document: { kind: 'invoice', referenceLabel: 'INV-SAMPLE-1' },
     };
     await send(keo, `/hospital/gop/${draft.id}/invoice`, invoice)
@@ -485,25 +485,25 @@ test('GOP lifecycle: scoped reads, info request, decision, invoice, synthetic re
     // Decision rules: a full approval covers the estimate; partial needs a reason.
     await send(insurerB, `/insurer/gop/${draft.id}/decision`, {
       outcome: 'approved',
-      approvedLimitMinor: 100_000,
+      approvedLimitMinor: 2_000_000_000,
     })
       .expect(422)
       .expect(({ body }) => assert.equal(body.error.code, 'LIMIT_TOO_LOW'));
     await send(insurerB, `/insurer/gop/${draft.id}/decision`, {
       outcome: 'partially_approved',
-      approvedLimitMinor: 100_000,
+      approvedLimitMinor: 2_000_000_000,
     })
       .expect(422)
       .expect(({ body }) => assert.equal(body.error.code, 'REASON_REQUIRED'));
     const decided = (
       await send(insurerB, `/insurer/gop/${draft.id}/decision`, {
         outcome: 'partially_approved',
-        approvedLimitMinor: 100_000,
+        approvedLimitMinor: 2_000_000_000,
         reason: 'Room upgrade is outside the package',
       }).expect(201)
     ).body as GopRequest;
     assert.equal(decided.decisionStatus, 'partially_approved');
-    assert.equal(decided.approvedLimitMinor, 100_000);
+    assert.equal(decided.approvedLimitMinor, 2_000_000_000);
     assert.equal(decided.sla.state, 'decided');
     await send(insurerB, `/insurer/gop/${draft.id}/decision`, {
       outcome: 'declined',
@@ -533,7 +533,7 @@ test('GOP lifecycle: scoped reads, info request, decision, invoice, synthetic re
       .body as GopRequest;
     assert.equal(reconciled.invoiceStatus, 'reconciled_synthetic');
     assert.equal(reconciled.requestStatus, 'closed');
-    assert.equal(reconciled.reconciledAmountMinor, 100_000);
+    assert.equal(reconciled.reconciledAmountMinor, 2_000_000_000);
     assert.deepEqual(
       reconciled.events.filter((e) => e.kind !== 'message').map((e) => e.kind),
       [
@@ -705,7 +705,7 @@ test('GOP SLA deadline comes from the approved gop_thresholds rule version', asy
     ...syntheticRuleDefaults.gop_thresholds,
     decisionSlaHours: 12,
     emergencySlaHours: 2,
-    autoReviewBelow: 2000,
+    autoReviewBelow: 30_000_000,
   };
   const version = await db.tx(staff, async (c) => {
     const d = await createDraft(c, staff, { kind: 'gop_thresholds' });
@@ -726,7 +726,7 @@ test('GOP SLA deadline comes from the approved gop_thresholds rule version', asy
     if (gop.sla.ruleVersionId === version.id) {
       assert.equal(gop.sla.hours, 12);
       assert.equal(gop.sla.ruleVersion, approved.version);
-      assert.equal(gop.reviewTier, gopReviewTier(body, 120_000));
+      assert.equal(gop.reviewTier, gopReviewTier(body, 2_500_000_000));
       assert.equal(gop.reviewTier, 'standard');
     }
     assert.equal(Date.parse(gop.sla.dueAt!) - Date.parse(gop.submittedAt!), gop.sla.hours! * hour);
