@@ -1376,6 +1376,19 @@
   line-height: 1.5;
   color: var(--ink);
 }
+/* Delegated demo ePolicy: who issued it and for which insurer (hospital and public verify). */
+.issue-line {
+  margin: 0 0 var(--space-lg);
+  padding: var(--space-md) var(--space-lg);
+  border-radius: var(--radius-lg);
+  border: 2px solid var(--status-demo-outline);
+  background: var(--status-demo-bg);
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
 .public-facts {
   display: grid;
   gap: var(--space-md);

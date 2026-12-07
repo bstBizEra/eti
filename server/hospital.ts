@@ -144,6 +144,7 @@ type Verification = {
   statuses: { insurance: { status: string } };
   paymentStatus: string | null;
   bindStatus: string | null;
+  issue?: { by: string; onBehalfOf: string } | null;
 };
 
 const insurerStatus = (bind: string | null): CoverStatus =>
@@ -171,6 +172,7 @@ export function coverCard(v: Verification | null, today: string): CoverCard {
     };
   // A traveller matched only on a TeleTour version has no insurance version to report on.
   const insured = v.matching;
+  const issue = insured ? (v.issue ?? null) : null;
   return {
     // A trip that has not started is not "found" for care: the desk says when cover starts.
     validity:
@@ -179,8 +181,10 @@ export function coverCard(v: Verification | null, today: string): CoverCard {
     trip: { startDate: v.trip.startDate, endDate: v.trip.endDate },
     insurer: { status: insured ? insurerStatus(v.bindStatus) : 'NOT_STARTED' },
     payment: { status: insured ? paymentStatus(v.paymentStatus) : 'NOT_STARTED' },
-    // The synthetic runtime never issues an ePolicy (ADR-011).
-    ePolicy: { status: 'EPOLICY_NOT_ISSUED' },
+    // Only the delegated demo issue (ADR-034 amendment) publishes a demo ePolicy; it is
+    // still synthetic and never coverage (ADR-011).
+    ePolicy: { status: issue ? 'EPOLICY_ISSUED_DEMO' : 'EPOLICY_NOT_ISSUED' },
+    ...(issue ? { issue: { by: issue.by, onBehalfOf: issue.onBehalfOf } } : {}),
   };
 }
 

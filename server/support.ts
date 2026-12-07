@@ -67,6 +67,7 @@ export function publicView(
     statuses: { insurance: { status: string }; teletour: { status: string } };
     traveller: Traveller | null;
     trip: { startDate: string; endDate: string } | null;
+    issue?: { by: string; onBehalfOf: string } | null;
   },
   today: string,
 ): PublicVerification {
@@ -83,6 +84,9 @@ export function publicView(
     trip: confirmed ? { startDate: result.trip!.startDate, endDate: result.trip!.endDate } : null,
     insurance: { status: result.statuses.insurance.status },
     teletour: { status: result.statuses.teletour.status },
+    ...(confirmed && result.issue
+      ? { issue: { by: result.issue.by, onBehalfOf: result.issue.onBehalfOf } }
+      : {}),
     checkedAt: new Date().toISOString(),
     demonstration: true,
     noCoverage: true,
