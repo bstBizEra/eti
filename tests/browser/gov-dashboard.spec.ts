@@ -47,7 +47,7 @@ test('a ministry officer reads national counts and drills down to a district', a
     await expect(page.getByText('Counts only · no traveller records')).toBeVisible();
     const totals = page.getByRole('region', { name: 'Totals' });
     await expect(totals.getByText('Insured travellers')).toBeVisible();
-    // Individual and group travellers beside the total (ADR-072).
+    // Individual and group travellers beside the total (ADR-073).
     await expect(totals.getByText('Individual travellers')).toBeVisible();
     await expect(totals.getByText('Travellers in group tours')).toBeVisible();
     await expect(

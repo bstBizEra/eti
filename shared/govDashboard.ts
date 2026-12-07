@@ -14,7 +14,7 @@ export const isGovRole = (role: string): role is GovRole =>
 /** Metrics counted per district (border crossings are counted per checkpoint). */
 export const areaMetrics = [
   'insured_travellers',
-  // The two parts of insured_travellers (ADR-072): travellers who bought a policy alone, and
+  // The two parts of insured_travellers (ADR-073): travellers who bought a policy alone, and
   // travellers insured with a group tour. Cells store individual_travellers; the API derives
   // group_travellers as the difference and discloses all three together (discloseSplit).
   'individual_travellers',
@@ -124,7 +124,7 @@ export const discloseOne = (value: number, min: number): GovCount =>
   value > 0 && value < min ? { value: null, withheld: 'small' } : { value, withheld: null };
 
 /**
- * Small-cell rule across a total and its two parts (ADR-072): insured travellers =
+ * Small-cell rule across a total and its two parts (ADR-073): insured travellers =
  * individual + group, so any one of the three can be worked out from the other two.
  *  - a withheld total withholds both parts;
  *  - a part withheld while the total is shown withholds the other part too.

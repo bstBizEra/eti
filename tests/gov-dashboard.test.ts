@@ -132,7 +132,7 @@ function allCounts(value: unknown, into: GovCount[] = []): GovCount[] {
   return into;
 }
 
-test('individual and group travellers are disclosed together with their total (ADR-072)', () => {
+test('individual and group travellers are disclosed together with their total (ADR-073)', () => {
   const one = (v: number) => discloseOne(v, 5);
   const shown = (v: number): GovCount => ({ value: v, withheld: null });
   const secondary: GovCount = { value: null, withheld: 'secondary' };

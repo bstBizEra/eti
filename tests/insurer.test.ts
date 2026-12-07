@@ -591,7 +591,7 @@ test('hospital network marks are the insurer’s own and label only its travelle
   assert.deepEqual((await finder(customer)).demoNetworks, []);
 });
 
-test('a confirmed individual bind records trip counts for the government dashboard (ADR-072)', async () => {
+test('a confirmed individual bind records trip counts for the government dashboard (ADR-073)', async () => {
   const bindCase = async (outcome: 'confirm' | 'decline') => {
     const c = await paidCase(customer, 'individual', 'demo-a');
     const quoteId = (

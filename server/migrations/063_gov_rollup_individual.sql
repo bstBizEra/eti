@@ -1,4 +1,4 @@
--- 063: the government dashboard also counts individual travellers (ADR-072, owner decision
+-- 063: the government dashboard also counts individual travellers (ADR-073, owner decision
 -- 7 December 2026: "Count individual travellers on the government dashboard, not only group
 -- trips"). Until now the rollup (ADR-070, migrations 060/061) counted insured travellers only
 -- from group insurer tasks; an individual policy queues no insurer task, so its destination

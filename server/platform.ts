@@ -410,7 +410,7 @@ export class Platform {
     return true;
   }
   /**
-   * Government dashboard count (ADR-072, migration 063): for a confirmed individual bind,
+   * Government dashboard count (ADR-073, migration 063): for a confirmed individual bind,
    * copies the trip dates, the number of people and the catalog destination ids beside the
    * bind. No name, birth date, document or amount. A typed destination is not recorded.
    */

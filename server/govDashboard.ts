@@ -190,7 +190,7 @@ export async function govDashboard(
   const stored = (rows: Cell[], metric: GovMetric) =>
     rows.filter((c) => c.metric === metric).reduce((n, c) => n + c.value, 0);
   // Travellers in group tours are not stored: they are insured travellers less individual
-  // ones (ADR-072). Sample months without individual cells show every traveller as group.
+  // ones (ADR-073). Sample months without individual cells show every traveller as group.
   const sum = (rows: Cell[], metric: GovMetric) =>
     metric === 'group_travellers'
       ? Math.max(0, stored(rows, 'insured_travellers') - stored(rows, 'individual_travellers'))
