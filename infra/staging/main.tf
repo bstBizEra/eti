@@ -232,6 +232,13 @@ resource "digitalocean_app" "staging" {
         value = local.origin
         scope = "RUN_TIME"
       }
+      # App Platform's load balancer adds X-Forwarded-For: trust one hop, so rate limits
+      # count visitors rather than the balancer.
+      env {
+        key   = "TRUST_PROXY_HOPS"
+        value = "1"
+        scope = "RUN_TIME"
+      }
       env {
         key   = "OIDC_ISSUER"
         value = var.oidc_issuer

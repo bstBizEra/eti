@@ -4097,3 +4097,26 @@ test('public QR verify: masked, flag-gated per handle tenant, unknown and expire
 
 // TeleTour contract upgrade (ADR-036): sequential with the queue tests above.
 teletourFlows(() => ({ app, db }));
+
+test('audit 2026-12-10: TRUST_PROXY_HOPS sets Express trust proxy; bad values refuse startup', async () => {
+  const { trustProxyHops } = await import('../server/config.js');
+  assert.equal(trustProxyHops(undefined), 0);
+  assert.equal(trustProxyHops(''), 0);
+  assert.equal(trustProxyHops('1'), 1);
+  for (const bad of ['-1', '4', '1.5', 'true', 'loopback'])
+    assert.throws(() => trustProxyHops(bad), /TRUST_PROXY_HOPS/);
+  assert.equal(app.getHttpAdapter().getInstance().get('trust proxy'), 0);
+  const config = loadConfig();
+  const proxied = await createApp({
+    ...config,
+    origin,
+    devLogin: true,
+    uploadDir,
+    trustProxyHops: 1,
+  });
+  try {
+    assert.equal(proxied.getHttpAdapter().getInstance().get('trust proxy'), 1);
+  } finally {
+    await proxied.close();
+  }
+});
