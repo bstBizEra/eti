@@ -1299,6 +1299,18 @@ class Api {
   ) {
     return this.otp.verify(req, res, body);
   }
+  // Native traveller app sign-in (ADR-080): the same one-time code, refused from a browser.
+  // Verify returns a bearer token in the body and sets no cookie; sign out with
+  // DELETE /api/v1/auth/session and the token.
+  @Post('auth/native/otp/start') @HttpCode(202) nativeOtpStart(
+    @Req() req: Request,
+    @Body() body: unknown,
+  ) {
+    return this.otp.start(req, body, true);
+  }
+  @Post('auth/native/otp/verify') nativeOtpVerify(@Req() req: Request, @Body() body: unknown) {
+    return this.otp.verifyNative(req, body);
+  }
   @Get('auth/login') login(@Req() req: Request, @Res() res: Response) {
     return this.auth.login(req, res);
   }

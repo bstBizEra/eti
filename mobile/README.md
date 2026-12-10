@@ -1,7 +1,8 @@
 # eTravel traveller app (Expo / React Native)
 
-Status: milestone M0 skeleton, 10 December 2026 (ADR-079). Synthetic demonstration only: nothing
-this app shows is insurance coverage (ADR-011).
+Status: milestone M0 skeleton (ADR-079) plus M1 sign-in groundwork (bearer API client, ADR-080),
+10 December 2026. Synthetic demonstration only: nothing this app shows is insurance coverage
+(ADR-011).
 
 Native Android/iOS app for **travellers only**: sign-in, my trips, ePolicy wallet with offline QR,
 buy individual cover, claims, hospitals and SOS. Officer, agency, insurer, border, hospital and
@@ -66,8 +67,13 @@ in the `mobile` job of `.github/workflows/ci.yml`.
 - **Bundle id / package name**: `la.etravel.traveller.dev` is a placeholder; the final id depends on
   the publisher and the domain the owner chooses.
 - **EAS project**: none linked; no `eas.json`, no project id, no secrets in the repo.
-- **Native sign-in**: the web uses a session cookie and CSRF token. The app needs token-based auth
-  (OIDC with PKCE through the identity broker, tokens in secure storage); that is a separate ADR.
-  `src/api.ts` sends no credentials until it is accepted.
+- **Native sign-in (ADR-080, proposed; owner acceptance PENDING)**: the API client signs in with
+  the one-time code on `/api/v1/auth/native/otp/start` and `/verify` and sends the returned token
+  as `Authorization: Bearer` (no cookie, no CSRF token). The token is kept only in
+  `expo-secure-store` (`src/session.ts`; iOS Keychain this-device-only, Android excluded from Auto
+  Backup), lasts 30 days from sign-in, is deleted on any 401 and revoked by `signOut()`. No sign-in
+  screen yet. Still PENDING: social sign-in through the traveller broker (PKCE, app redirect URI),
+  refresh/rotation, push tokens, and a real code gateway (ADR-016) outside local development.
+  `expo-secure-store` is part of Expo Go, so Expo Go still works.
 - **Lao wording**: drafts, pending review by a Lao speaker, as on the web.
 - Feature flags and settings will come from the API (release rings, ADR-046), never from the bundle.
