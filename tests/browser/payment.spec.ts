@@ -63,7 +63,7 @@ test('LaoQR purchase on a phone: pending, timeout, new QR, success, receipt and 
     const saveBar = page.locator('.save-bar');
     expect(await saveBar.evaluate((el) => getComputedStyle(el).position)).toBe('sticky');
     await page.getByLabel('I have checked the traveller details').check();
-    const submit = page.getByRole('button', { name: 'Submit frozen version' });
+    const submit = page.getByRole('button', { name: 'Submit application' });
     expect(await submit.evaluate((el) => getComputedStyle(el.parentElement!).position)).toBe(
       'sticky',
     );
@@ -116,6 +116,14 @@ test('LaoQR purchase on a phone: pending, timeout, new QR, success, receipt and 
     await expect(receipt).toContainText('LaoQR');
     await expect(receipt).toContainText('LAK');
     await expect(receipt).toContainText('No money moved');
+    // M5 (7 Dec retest): the case refreshes with the success, so the steps agree with the
+    // receipt before "See policy status" is tapped.
+    const steps = page.locator('.journey-step');
+    await expect(steps.nth(2)).toHaveAttribute('data-state', 'done');
+    await expect(steps.nth(2).locator('.journey-head')).toContainText('Payment simulated');
+    await expect(steps.nth(2).locator('.journey-head')).not.toContainText('Payment pending');
+    await expect(steps.nth(3)).toHaveAttribute('data-state', 'active');
+    await expect(receipt).toBeVisible();
     expect(await axe(page)).toEqual([]);
     await page.screenshot({ path: info.outputPath('laoqr-receipt.png'), fullPage: true });
     await page.getByRole('button', { name: 'See policy status' }).click();
@@ -206,6 +214,9 @@ test('a failed LaoQR payment offers a retry; the bank result arrives by polling'
     const receipt = page.getByRole('region', { name: 'Demonstration receipt · not a tax receipt' });
     await expect(receipt).toBeVisible({ timeout: 10000 });
     await expect(receipt).toContainText(open.reference);
+    // M5: a success seen by polling refreshes the case, so step 3 reads paid at once.
+    await expect(page.locator('.journey-step').nth(2)).toHaveAttribute('data-state', 'done');
+    await expect(page.locator('.journey-step').nth(3)).toHaveAttribute('data-state', 'active');
     // A retry never charges twice: one success, the failed attempt stays failed.
     const after = await (await page.request.get(`/api/v1/cases/${c.id}`)).json();
     expect(after.payments).toHaveLength(1);

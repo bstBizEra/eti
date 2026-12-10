@@ -89,3 +89,26 @@ jobs:
             test-results/
             lighthouse-report/
           retention-days: 14
+  # Native traveller app (ADR-079): standalone Expo project in mobile/ with its own lockfile.
+  # Installs only mobile/; imports from ../shared must stay pure (no root-only packages).
+  mobile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: mobile
+    env:
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      # Headless JS bundle for Android (Metro + Hermes bytecode); no native build, no EAS.
+      - run: npm run export:android
+      - run: npm audit --omit=dev --audit-level=high

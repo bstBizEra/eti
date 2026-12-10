@@ -985,10 +985,21 @@ export class Platform {
         }));
       const audit = await this.auditPage(db, id);
       const importPage = await this.importHistoryPage(db, id);
+      // The traveller-facing version: the first submission reads 1. `version` counts every
+      // saved draft edit (optimistic locking), so it already reads 2 at the first submit.
+      const submissions = Number(
+        (
+          await db.query(
+            "SELECT count(*)::int AS n FROM snapshots WHERE case_id=$1 AND purpose='insurance' AND ($2::uuid IS NULL OR version <= (SELECT version FROM snapshots WHERE id=$2))",
+            [id, row.current_snapshot],
+          )
+        ).rows[0].n,
+      );
       return {
         ...(await this.summary(db, row, p, await this.status(db, row, decisions, bind?.status))),
         payload: p,
         rosterVersion: Number(row.roster_version),
+        submissionNumber: row.current_snapshot ? submissions : submissions + 1,
         snapshotId: row.current_snapshot,
         snapshotHash: snapshot?.snapshot_hash ?? null,
         demoBindReady: Boolean(

@@ -104,6 +104,9 @@ export function ApplicationDetail({
     q = d.quotes.find((q) => q.id === payment?.quoteId) ?? d.quotes[0],
     quoteExpired = q ? new Date(q.expiresAt).getTime() <= Date.now() : false,
     canSubmit = me.role !== 'preparer';
+  // An individual reads the submission count (first submission = version 1); the group and
+  // operator views keep the case version that reviews, quotes and endorsements cite.
+  const shownVersion = d.kind === 'individual' ? d.submissionNumber : d.version;
   const draftEntry =
     d.tour && !['RETURNED', 'REJECTED'].includes(d.tour.status) ? d.tour.payload : d.payload;
   const shownEntry = d.snapshotId
@@ -134,24 +137,32 @@ export function ApplicationDetail({
   const [openSteps, setOpenSteps] = useState<Record<number, boolean>>({});
   const stepHeads = useRef<(HTMLButtonElement | null)[]>([]);
   const lastActive = useRef(active);
-  useEffect(() => {
-    setOpenSteps({});
-    if (lastActive.current === active) return;
-    lastActive.current = active;
-    const head = stepHeads.current[active];
+  const goToStep = (i: number) => {
+    const head = stepHeads.current[i];
     head?.focus({ preventScroll: true });
     head?.scrollIntoView({
       block: 'start',
       behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
     });
+  };
+  useEffect(() => {
+    const from = lastActive.current;
+    lastActive.current = active;
+    // A phone payment that just succeeded keeps focus on its receipt (see receiptOpen).
+    setOpenSteps({});
+    if (from !== active && !(traveller && from === 2 && active === 3)) goToStep(active);
   }, [d.id, active]);
   // A draft without a destination keeps step 1 open so the trip can be completed first.
   const tripIncomplete =
     d.status === 'DRAFT' &&
     !d.destination?.trim() &&
     !(d.tour && !['RETURNED', 'REJECTED'].includes(d.tour.status));
+  // M5: after a phone payment succeeds, its receipt stays open beside the unlocked insurer
+  // step until the traveller continues or the insurer answers.
+  const receiptOpen = traveller && paid && !d.bind && !complete;
   const isOpen = (i: number) =>
-    openSteps[i] ?? (complete ? i === 3 : i === active || (i === 0 && tripIncomplete));
+    openSteps[i] ??
+    (complete ? i === 3 : i === active || (i === 0 && tripIncomplete) || (i === 2 && receiptOpen));
   const stepProps = (i: number) => ({
     index: i,
     state: stateOf(i),
@@ -183,7 +194,7 @@ export function ApplicationDetail({
     `${destinationLabel(d.destination)} · ${date(d.startDate)} – ${date(d.endDate)}`,
     d.status === 'DRAFT'
       ? `${travellers} · ${t('draft')}`
-      : `${t('Submitted version')} ${d.version} · ${travellers}`,
+      : `${t('Submitted version')} ${shownVersion} · ${travellers}`,
     q
       ? `${q.productName} · ${money(q.amountMinor, q.currency)} · ${
           payment ? label(payment.status) : t(q.acceptedAt ? 'terms accepted' : 'quote ready')
@@ -206,7 +217,7 @@ export function ApplicationDetail({
         {t('All applications')}
       </a>
       <PageHeading
-        eyebrow={`${d.reference} · ${t('VERSION')} ${d.version}`}
+        eyebrow={`${d.reference} · ${t('VERSION')} ${shownVersion}`}
         title={destinationLabel(d.destination)}
         subtitle={`${date(d.startDate)} – ${date(d.endDate)} · ${t(d.kind === 'group' ? 'Group tour' : 'Individual trip')}`}
         action={<Badge value={shownStatus(d)} />}
@@ -341,7 +352,10 @@ export function ApplicationDetail({
                             )
                           }
                         >
-                          {t('Submit frozen version')} <ArrowUpRight size={16} />
+                          {d.kind === 'individual'
+                            ? t('Submit application')
+                            : t('Submit frozen version')}{' '}
+                          <ArrowUpRight size={16} />
                         </button>,
                       )}
                     </>
@@ -355,7 +369,7 @@ export function ApplicationDetail({
                     <LockKeyhole size={19} />
                     {t('Submitted version')}
                   </h3>
-                  <span className="muted">v{d.version}</span>
+                  <span className="muted">v{shownVersion}</span>
                 </div>
                 <p>
                   {t(
@@ -578,6 +592,10 @@ export function ApplicationDetail({
                     me={me}
                     busy={busy}
                     act={act}
+                    onContinue={() => {
+                      setOpenSteps({ 2: false, 3: true });
+                      requestAnimationFrame(() => goToStep(3));
+                    }}
                   />
                 ) : !payment ? (
                   <>
@@ -859,7 +877,7 @@ export function ApplicationDetail({
                 <Badge value={d.status} />
                 <h3>{t('Demonstration ePolicy record')}</h3>
                 <p className="muted">
-                  {t('Case reference')} {d.reference} {t('· version')} {d.version}
+                  {t('Case reference')} {d.reference} {t('· version')} {shownVersion}
                   {/* L2 (7 Dec retest): a delegated issue already reads "ePolicy issued" above,
                       so this line must not contradict it. */}
                   {d.bind?.authority === 'delegated_demo'

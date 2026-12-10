@@ -24,7 +24,7 @@ import {
 import { bandFor } from '../../shared/products';
 import { productText, useCatalog } from '../catalog';
 import { insurerNames, useInsurers } from '../insurers';
-import { api, date, emptyTraveller, money, type ActionProps, dateTime } from '../lib';
+import { api, date, emptyTraveller, genderLabel, money, type ActionProps, dateTime } from '../lib';
 import { CountrySelect, Field, PageHeading, QrReference } from '../components';
 import { PlacePicker, useLaoReferences } from '../references';
 import { CoverChoice } from '../applications/CoverChoice';
@@ -479,12 +479,6 @@ function TripStep({
   );
 }
 
-/** Gender labels, as on a travel document. */
-export const genderLabel: Record<TravellerGender, string> = {
-  M: 'Male (M)',
-  F: 'Female (F)',
-  X: 'Unspecified (X)',
-};
 /** A roster row the checkout can pay for: valid, and with the gender the ePolicy shows. */
 const complete = (r: Traveller) => travellerSchema.safeParse(r).success && !!r.gender;
 
