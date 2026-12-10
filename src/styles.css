@@ -567,6 +567,11 @@ code {
   white-space: nowrap;
   color: var(--muted);
 }
+/* Lao tenant and role labels run longer: wrap instead of cutting them off (L1). */
+:lang(lo) .profile small {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .profile .icon-button {
   min-width: 30px;
 }

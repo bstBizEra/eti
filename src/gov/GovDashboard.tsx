@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 import { Download, Globe2, LogOut, ShieldCheck } from 'lucide-react';
 import { api, ApiError, type Me } from '../lib';
 import { Brand, ErrorBox } from '../components';
-import { t } from '../i18n';
+import { dayMonthTime, monthShort, monthYear, t } from '../i18n';
 import {
   areaMetrics,
   type AreaMetric,
@@ -105,17 +105,9 @@ export function GovDashboard({
     return () => controller.abort();
   }, [me, selection]);
 
-  const month = (p: string) =>
-    new Intl.DateTimeFormat(lao ? 'lo-LA' : 'en-GB', {
-      month: 'long',
-      year: 'numeric',
-      timeZone: 'UTC',
-    }).format(new Date(p + '-01T00:00:00Z'));
-  const shortMonth = (p: string) =>
-    new Intl.DateTimeFormat(lao ? 'lo-LA' : 'en-GB', {
-      month: 'short',
-      timeZone: 'UTC',
-    }).format(new Date(p + '-01T00:00:00Z'));
+  // Lao month names come from i18n (L1): Intl has no Lao locale data in Chromium.
+  const month = (p: string) => monthYear(new Date(p + '-01T00:00:00Z'));
+  const shortMonth = (p: string) => monthShort(new Date(p + '-01T00:00:00Z'));
 
   const withheldText = (c: GovCount) =>
     c.withheld === 'small'
@@ -227,14 +219,7 @@ export function GovDashboard({
               {data?.refreshedAt && (
                 <>
                   {' · '}
-                  {t('Updated {when}').replace(
-                    '{when}',
-                    new Intl.DateTimeFormat(lao ? 'lo-LA' : 'en-GB', {
-                      dateStyle: 'medium',
-                      timeStyle: 'short',
-                      timeZone: 'Asia/Vientiane',
-                    }).format(new Date(data.refreshedAt)),
-                  )}
+                  {t('Updated {when}').replace('{when}', dayMonthTime(new Date(data.refreshedAt)))}
                 </>
               )}
             </p>

@@ -1435,7 +1435,7 @@ export const LO: Record<string, string> = {
   'Demonstration only: no message is sent and the account cannot sign in until an identity is linked.':
     'ສາທິດເທົ່ານັ້ນ: ບໍ່ມີການສົ່ງຂໍ້ຄວາມ ແລະ ບັນຊີບໍ່ສາມາດເຂົ້າສູ່ລະບົບໄດ້ຈົນກວ່າຈະເຊື່ອມຕົວຕົນ.',
   'Document number': 'ເລກເອກະສານ',
-  'ETRAVEL OPERATIONS': 'ການດຳເນີນງານ ETRAVEL',
+  'ETRAVEL OPERATIONS': 'ການດຳເນີນງານ eTravel',
   Exception: 'ຂໍ້ຍົກເວັ້ນ',
   'Exception queue': 'ລາຍການຂໍ້ຍົກເວັ້ນ',
   'Exceptions table': 'ຕາຕະລາງຂໍ້ຍົກເວັ້ນ',

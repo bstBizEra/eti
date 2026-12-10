@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { api, ApiError } from '../src/lib.js';
 import { auditLabel, auditGroupLabel } from '../src/audit.js';
-import { loadLao, setLang } from '../src/i18n.js';
+import { dayMonthTime, loadLao, monthShort, monthYear, setLang } from '../src/i18n.js';
 import { auditGroups, auditGroupIds } from '../shared/audit.js';
 
 test('api() turns a non-JSON error response (dev proxy 502) into an ApiError', async (t) => {
@@ -72,4 +72,17 @@ test('ADR-027 package suggestion names the trip-length band from shared products
   );
   assert.equal(suggestedProduct('2026-12-01', '2027-03-01'), null);
   assert.equal(suggestedProduct('bad', '2026-12-01'), null);
+});
+
+test('L1: Lao month labels do not depend on browser Lao locale data', () => {
+  const dec = new Date('2026-12-01T00:00:00Z');
+  setLang('en');
+  assert.equal(monthYear(dec), 'December 2026');
+  assert.equal(monthShort(dec), 'Dec');
+  assert.equal(dayMonthTime(new Date('2026-12-10T07:05:00Z')), '10 Dec 2026, 14:05');
+  setLang('lo');
+  assert.equal(monthYear(dec), 'ທັນວາ 2026');
+  assert.equal(monthShort(new Date('2026-01-15T00:00:00Z')), 'ມ.ກ.');
+  assert.equal(dayMonthTime(new Date('2026-12-10T07:05:00Z')), '10 ທ.ວ. 2026, 14:05');
+  setLang('en');
 });
