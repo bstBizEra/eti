@@ -10,6 +10,14 @@ import { fonts } from './theme';
 export type Lang = 'en' | 'lo';
 
 const MOBILE_LO: Record<string, string> = {
+  'Saved ePolicies': 'ePolicy ທີ່ບັນທຶກໄວ້',
+  'Saved copy on this phone': 'ສຳເນົາທີ່ບັນທຶກໄວ້ໃນໂທລະສັບນີ້',
+  'You are signed out. Sign in to refresh. Saved cards are removed when each trip ends.':
+    'ທ່ານອອກຈາກລະບົບແລ້ວ. ເຂົ້າສູ່ລະບົບເພື່ອອັບເດດ. ບັດທີ່ບັນທຶກໄວ້ຈະຖືກລຶບເມື່ອແຕ່ລະການເດີນທາງສິ້ນສຸດ.',
+  'Nothing saved on this phone.': 'ບໍ່ມີຫຍັງບັນທຶກໄວ້ໃນໂທລະສັບນີ້.',
+  'Open saved ePolicies (offline)': 'ເປີດ ePolicy ທີ່ບັນທຶກໄວ້ (ອອບໄລນ໌)',
+  'Shows the copy saved on this phone without signing in.':
+    'ສະແດງສຳເນົາທີ່ບັນທຶກໄວ້ໃນໂທລະສັບນີ້ ໂດຍບໍ່ຕ້ອງເຂົ້າສູ່ລະບົບ.',
   Wallet: 'ກະເປົາ',
   Profile: 'ໂປຣໄຟລ໌',
   'Help & SOS': 'ຊ່ວຍເຫຼືອ ແລະ SOS',

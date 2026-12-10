@@ -48,6 +48,12 @@ export function formatDate(value: string, lang: Lang): string {
   return `${Number(match[3])} ${month(m, lang)} ${match[1]}`;
 }
 
+/** Today's calendar date on the Vientiane clock, as "2026-12-10". */
+export function vientianeToday(now = Date.now()): string {
+  const d = new Date(now + VIENTIANE_OFFSET_MS);
+  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+}
+
 /** An instant as "10 Dec 2026, 14:05" on the Vientiane clock, in the current language. */
 export function formatDateTime(iso: string, lang: Lang): string {
   const ms = Date.parse(iso);

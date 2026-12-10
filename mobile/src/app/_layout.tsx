@@ -15,6 +15,7 @@ function Routes() {
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="sign-in" />
+      <Stack.Screen name="saved-wallet" />
       <Stack.Screen
         name="trip/[id]"
         options={{
