@@ -5,7 +5,29 @@ import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { I18nProvider } from '../i18n';
+import { AuthProvider } from '../auth';
+import { I18nProvider, useI18n } from '../i18n';
+import { colors } from '../theme';
+
+function Routes() {
+  const { t, fontBold } = useI18n();
+  return (
+    <Stack screenOptions={{ headerShown: false }}>
+      <Stack.Screen name="(tabs)" />
+      <Stack.Screen name="sign-in" />
+      <Stack.Screen
+        name="trip/[id]"
+        options={{
+          headerShown: true,
+          title: t('Trip'),
+          headerBackTitle: t('Trips'),
+          headerTintColor: colors.primary,
+          headerTitleStyle: fontBold ? { fontFamily: fontBold } : undefined,
+        }}
+      />
+    </Stack>
+  );
+}
 
 export default function RootLayout() {
   // Bundled font files: Lao renders offline, with no network fetch.
@@ -15,8 +37,10 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <I18nProvider>
-        <StatusBar style="dark" />
-        <Stack screenOptions={{ headerShown: false }} />
+        <AuthProvider>
+          <StatusBar style="dark" />
+          <Routes />
+        </AuthProvider>
       </I18nProvider>
     </SafeAreaProvider>
   );

@@ -57,12 +57,41 @@ export const setTokenStore = (next: TokenStore) => {
 };
 export const tokenStore = () => store;
 
+/**
+ * Told when the app signs in or its session ends (sign-out, a 401, expiry). The sign-in gate
+ * and the offline wallet (src/walletCache.ts, cleared on every change) listen; the token
+ * itself is never passed to listeners.
+ */
+export type SessionListener = (signedIn: boolean) => void;
+const listeners = new Set<SessionListener>();
+export function onSessionChange(listener: SessionListener): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+const emit = (signedIn: boolean) => {
+  for (const listener of [...listeners]) listener(signedIn);
+};
+
+/** Stores a new session and tells the listeners. */
+export async function saveSession(session: StoredSession) {
+  await store.set(session);
+  emit(true);
+}
+
+/** Forgets the session and tells the listeners. */
+export async function clearSession() {
+  await store.clear();
+  emit(false);
+}
+
 /** The stored token while it is unexpired; an expired one is deleted. */
 export async function currentToken(now = Date.now()): Promise<string | null> {
   const session = await store.get();
   if (!session) return null;
   if (!(Date.parse(session.expiresAt) > now)) {
-    await store.clear();
+    await clearSession();
     return null;
   }
   return session.token;

@@ -10,21 +10,41 @@
 // Feature flags and settings come from the API (release rings, ADR-046), never from the app
 // bundle, so the app shows only what the server has switched on.
 import Constants from 'expo-constants';
-import { currentToken, tokenStore } from './session';
+import { clearSession, currentToken, saveSession } from './session';
+
+const extra = () => (Constants.expoConfig?.extra ?? {}) as { apiUrl?: unknown; webUrl?: unknown };
 
 export function apiBaseUrl(): string {
-  const url = (Constants.expoConfig?.extra as { apiUrl?: unknown } | undefined)?.apiUrl;
+  const url = extra().apiUrl;
   return typeof url === 'string' && url.length > 0 ? url : 'http://localhost:4180';
 }
+
+/** The web app's origin: traveller QR codes carry its public verify link (`/#verify/<token>`). */
+export function webBaseUrl(): string {
+  const url = extra().webUrl;
+  return typeof url === 'string' && url.length > 0
+    ? url.replace(/\/+$/, '')
+    : 'http://localhost:5180';
+}
+
+export type FieldError = { path: string; message: string };
 
 export class ApiError extends Error {
   constructor(
     readonly status: number,
     readonly code: string | undefined,
+    /** Fields a VALIDATION_ERROR names (paths only are used; messages stay English). */
+    readonly fields: FieldError[] = [],
   ) {
     super(`API ${status}${code ? ` ${code}` : ''}`);
   }
 }
+
+/**
+ * A request that never got an answer from the server (offline, DNS, connection refused):
+ * React Native's fetch rejects with a TypeError ("Network request failed").
+ */
+export const isNetworkFailure = (error: unknown) => error instanceof TypeError;
 
 type RequestOptions = {
   method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
@@ -46,15 +66,23 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   });
   if (!response.ok) {
     let code: string | undefined;
+    let fields: FieldError[] = [];
     try {
-      const body = (await response.json()) as { error?: { code?: string }; code?: string };
+      const body = (await response.json()) as {
+        error?: { code?: string; fields?: unknown };
+        code?: string;
+      };
       code = body.error?.code ?? body.code;
+      if (Array.isArray(body.error?.fields))
+        fields = body.error.fields.filter(
+          (f): f is FieldError => typeof (f as FieldError)?.path === 'string',
+        );
     } catch {
       code = undefined;
     }
     // Expired, revoked or unknown: forget the token so the app asks the traveller to sign in.
-    if (response.status === 401 && token) await tokenStore().clear();
-    throw new ApiError(response.status, code);
+    if (response.status === 401 && token) await clearSession();
+    throw new ApiError(response.status, code, fields);
   }
   return (await response.json()) as T;
 }
@@ -86,7 +114,7 @@ export async function verifySignIn(destination: Destination, code: string) {
     expiresAt: string;
     created: boolean;
   }>('/auth/native/otp/verify', { method: 'POST', body: { ...destination, code } });
-  await tokenStore().set({ token: result.token, expiresAt: result.expiresAt });
+  await saveSession({ token: result.token, expiresAt: result.expiresAt });
   return { created: result.created };
 }
 
@@ -97,6 +125,57 @@ export async function signOut() {
   } catch {
     // Offline or already revoked: the local token is deleted below either way.
   } finally {
-    await tokenStore().clear();
+    await clearSession();
   }
 }
+
+// --- Traveller data (read-only in M1) -------------------------------------------------------
+
+/**
+ * One row of `GET /api/v1/cases` for a traveller, as the web traveller app lists it. A local
+ * copy of `CaseSummary` (shared/contracts.ts imports zod, which this app does not bundle);
+ * only the fields the app shows.
+ */
+export type TripSummary = {
+  id: string;
+  reference: string;
+  kind: 'individual' | 'group';
+  status: string;
+  destination: string;
+  startDate: string;
+  endDate: string;
+  travellerCount: number;
+  updatedAt: string;
+  insuranceStage:
+    'NOT_STARTED' | 'QUOTE_ACCEPTED' | 'PAID_AWAITING_INSURER' | 'INSURER_CONFIRMED_DEMO';
+};
+
+/** The signed-in traveller's trips (the same endpoint the web traveller app uses). */
+export const listTrips = (init?: { signal?: AbortSignal }) => getJson<unknown>('/cases', init);
+
+/**
+ * One card of `GET /api/v1/wallet` (shared/contracts.ts `WalletCard`), the payload the web's
+ * offline wallet (ADR-028) stores. Synthetic: `ePolicyStatus` is always NOT_ISSUED.
+ */
+export type WalletCard = {
+  caseId: string;
+  reference: string;
+  kind?: 'individual' | 'group';
+  destination: string;
+  startDate: string;
+  endDate: string;
+  travellers: { name: string; verificationToken: string | null }[];
+  packageName: string | null;
+  insurerName: string | null;
+  paymentStatus: string | null;
+  insurerStatus: string | null;
+  bindAuthority?: 'simulated' | 'delegated_demo' | null;
+  ePolicyStatus: 'NOT_ISSUED';
+  insurerHotline: string | null;
+  synthetic: true;
+};
+export type WalletPayload = { generatedAt: string; cards: WalletCard[] };
+
+/** Cards for paid or insurer-answered trips, with each traveller's verification QR token. */
+export const getWallet = (init?: { signal?: AbortSignal }) =>
+  getJson<WalletPayload>('/wallet', init);

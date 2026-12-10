@@ -3821,6 +3821,8 @@ test('offline wallet (ADR-028): paid trips only, minimal fields, own tenant only
   let card = (await wallet()).cards.find((x: { caseId: string }) => x.caseId === c.id);
   assert.equal(card.paymentStatus, 'SIMULATED_SUCCEEDED');
   assert.equal(card.insurerStatus, null);
+  assert.equal(card.bindAuthority, null);
+  assert.equal(card.kind, 'individual');
   assert.equal(card.ePolicyStatus, 'NOT_ISSUED');
   assert.equal(card.insurerHotline, null);
   assert.equal(card.synthetic, true);
@@ -3835,6 +3837,7 @@ test('offline wallet (ADR-028): paid trips only, minimal fields, own tenant only
   const body = await wallet();
   card = body.cards.find((x: { caseId: string }) => x.caseId === c.id);
   assert.equal(card.insurerStatus, 'SIMULATED_CONFIRMED');
+  assert.equal(card.bindAuthority, 'simulated');
   const token = card.travellers[0].verificationToken;
   assert.match(token, /^[A-Za-z0-9_-]{43}$/);
   assert.ok(!body.cards.some((x: { caseId: string }) => x.caseId === draftCase.id));

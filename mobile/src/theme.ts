@@ -10,6 +10,7 @@ export const colors = {
   surface: '#ffffff',
   line: '#e1e8e4',
   danger: '#a52b28',
+  dangerBackground: '#fbeeee',
   heroText: '#f5faf1',
   heroMuted: '#b3cfc4',
   badgeDemoColor: '#53635c',

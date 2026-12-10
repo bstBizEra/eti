@@ -740,6 +740,13 @@ test('issue after payment: delegated demo bind at payment, groups at TeleTour ap
     const soloDone = await detail(customer, solo.id);
     assert.deepEqual(soloDone.bind, { status: 'SIMULATED_CONFIRMED', authority: 'delegated_demo' });
     assert.ok(soloDone.verification.length > 0, 'traveller QR issued with the ePolicy');
+    // The wallet card says it was a delegated issue, so the app shows the delegated wording.
+    const soloCard = (await call(customer, 'get', '/wallet').expect(200)).body.cards.find(
+      (card: { caseId: string }) => card.caseId === solo.id,
+    );
+    assert.equal(soloCard.bindAuthority, 'delegated_demo');
+    assert.equal(soloCard.ePolicyStatus, 'NOT_ISSUED');
+    assert.equal(soloCard.synthetic, true);
 
     // A group paid before its TeleTour approval waits; the last approval issues it.
     const created = (await call(otherAgency, 'post', '/cases', groupDraft()).expect(201))
