@@ -34,6 +34,21 @@ export function TourEditor({
   const [assignmentPage, setAssignmentPage] = useState(0);
   const [vehicleResult, setVehicleResult] = useState('');
   const reviewHeading = useRef<HTMLHeadingElement>(null);
+  // L4 (7 Dec retest): on a long plan the browser bubble alone hides what is missing, so a
+  // summary above the review button lists every empty required field with a jump to it.
+  const [missing, setMissing] = useState<{ label: string; el: HTMLElement }[]>([]);
+  const missingCheck = useRef(false);
+  const listMissing = (form: HTMLFormElement) =>
+    setMissing(
+      [...form.querySelectorAll<HTMLInputElement>('input:invalid, select:invalid')].map((el) => {
+        const field = el.id
+          ? form.querySelector(`label[for="${CSS.escape(el.id)}"]`)?.textContent?.trim()
+          : undefined;
+        const day = el.closest('fieldset.itinerary-day')?.querySelector('legend')?.textContent;
+        const label = field || el.getAttribute('aria-label') || t('Required field');
+        return { label: day ? `${day} · ${label}` : label, el };
+      }),
+    );
   const entryInput = useRef<HTMLInputElement>(null);
   const reviewed = useRef(false);
   const [p, setP] = useState<Application>(() => {
@@ -225,7 +240,24 @@ export function TourEditor({
         <form
           onSubmit={(event) => {
             event.preventDefault();
+            setMissing([]);
             setReviewing(true);
+          }}
+          onInvalidCapture={(event) => {
+            // One invalid event per field: collect them all once, after the last one.
+            if (missingCheck.current) return;
+            missingCheck.current = true;
+            const form = event.currentTarget;
+            queueMicrotask(() => {
+              missingCheck.current = false;
+              listMissing(form);
+            });
+          }}
+          onChangeCapture={(event) => {
+            if (missing.length) {
+              const form = event.currentTarget;
+              requestAnimationFrame(() => listMissing(form));
+            }
           }}
         >
           <div className="form-grid">
@@ -629,6 +661,31 @@ export function TourEditor({
             <span>{t('Group insurance')}</span>
             <Badge value={caseInsuranceStage(detail)} />
           </p>
+          {missing.length > 0 && (
+            <div className="notice missing-summary" role="alert" aria-labelledby="tour-missing">
+              <strong id="tour-missing">
+                {missing.length === 1
+                  ? t('1 required field is empty')
+                  : `${missing.length} ${t('required fields are empty')}`}
+              </strong>
+              <ul>
+                {missing.map(({ label, el }, i) => (
+                  <li key={i}>
+                    <button
+                      type="button"
+                      className="link-button"
+                      onClick={() => {
+                        el.focus({ preventScroll: true });
+                        el.scrollIntoView({ block: 'center' });
+                      }}
+                    >
+                      {label}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           <button
             className="button primary"
             disabled={busy || p.itinerary.length !== travelDays(p.startDate, p.endDate)}

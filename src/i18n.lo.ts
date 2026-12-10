@@ -290,7 +290,14 @@ export const LO: Record<string, string> = {
   '· version': '· ສະບັບ',
   '. This record traces the simulated workflow. It is not an ePolicy, a policy number or insurance coverage. Real issuance needs a confirmed bind by the selected insurer and approved eTravel issuance authority.':
     '. ບັນທຶກນີ້ຕິດຕາມຂັ້ນຕອນທີ່ຈຳລອງ. ມັນບໍ່ແມ່ນກົມມະທຳ, ເລກກົມມະທຳ ຫຼື ຄວາມຄຸ້ມຄອງປະກັນໄພ. ການອອກແທ້ຕ້ອງມີການຢືນຢັນຈາກບໍລິສັດປະກັນໄພທີ່ເລືອກ ແລະ ສິດອອກເອກະສານຂອງ eTravel ທີ່ໄດ້ຮັບອະນຸມັດ.',
+  // L2 (7 Dec retest). DRAFT Lao, native review PENDING.
+  '. Demonstration ePolicy issued under delegated insurer authority. It provides no insurance coverage until a signed delegation agreement exists.':
+    '. ePolicy ສາທິດອອກພາຍໃຕ້ອຳນາດທີ່ບໍລິສັດປະກັນໄພມອບໝາຍ. ບໍ່ມີຄວາມຄຸ້ມຄອງປະກັນໄພຈົນກວ່າຈະມີສັນຍາມອບອຳນາດທີ່ລົງນາມແລ້ວ.',
   'Download workflow record': 'ດາວໂຫຼດບັນທຶກຂັ້ນຕອນ',
+  // L4 TeleTour error summary (7 Dec retest). DRAFT Lao, native review PENDING.
+  '1 required field is empty': 'ມີ 1 ຊ່ອງທີ່ຈຳເປັນຍັງຫວ່າງຢູ່',
+  'required fields are empty': 'ຊ່ອງທີ່ຈຳເປັນຍັງຫວ່າງຢູ່',
+  'Required field': 'ຊ່ອງທີ່ຈຳເປັນ',
   'TeleTour Contract': 'ສັນຍາ TeleTour',
   'Separate group document ·': 'ເອກະສານກຸ່ມແຍກຕ່າງຫາກ ·',
   'Use this trip and roster in the parallel TeleTour workflow.':

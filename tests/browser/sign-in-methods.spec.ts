@@ -57,6 +57,11 @@ async function signIn(page: Page) {
   await page.goto('about:blank');
 }
 async function stubList(page: Page, body: () => Body) {
+  // Present the development customer as a traveller account so the section renders (L3).
+  await page.route('**/api/v1/me', async (route) => {
+    const res = await route.fetch();
+    await route.fulfill({ response: res, json: { ...(await res.json()), signInMethods: true } });
+  });
   await page.route('**/api/v1/account/sign-in-methods', (route) =>
     route.request().method() === 'GET' ? route.fulfill({ json: body() }) : route.fallback(),
   );
@@ -67,11 +72,21 @@ test('the real API hides the section for a development customer (not a traveller
   page,
 }) => {
   await signIn(page);
-  const listed = page.waitForResponse('**/api/v1/account/sign-in-methods');
+  // L3 (7 Dec retest): an account that cannot have sign-in methods never asks for them, so no
+  // 403 lands in the console.
+  const calls: string[] = [];
+  page.on('request', (r) => {
+    if (r.url().includes('/api/v1/account/sign-in-methods')) calls.push(r.url());
+  });
+  const errors: string[] = [];
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text());
+  });
   await page.goto('/#settings');
-  expect((await listed).status()).toBe(403);
   await expect(page.getByRole('heading', { name: 'Profile details' })).toBeVisible();
   await expect(section(page)).toHaveCount(0);
+  expect(calls).toEqual([]);
+  expect(errors.filter((e) => e.includes('403'))).toEqual([]);
 });
 
 test('fresh session: list, connect a provider and remove a method', async ({ page }, info) => {

@@ -1138,6 +1138,8 @@ test('ADR-055 stale sign-in, missing CSRF, wrong origin and switched-off provide
   endsBrokerSession(again.callback);
   const csrf = (await again.agent.get('/api/v1/auth/session').expect(200)).body.csrf;
   assert.equal((await methods({ agent: again.agent }).expect(200)).body.fresh, true);
+  // L3: /me tells the screen this account can manage sign-in methods.
+  assert.equal((await again.agent.get('/api/v1/me').expect(200)).body.signInMethods, true);
   await linkStart({ agent: again.agent, csrf }, 'line').expect(200);
 });
 
@@ -1151,6 +1153,8 @@ test('ADR-055 staff, partner and development users cannot manage sign-in methods
     const { csrf } = (
       await agent.post('/api/v1/auth/dev').set('Origin', origin).send({ userId }).expect(201)
     ).body;
+    // L3: /me says no, so the screen never calls the list endpoint for these accounts.
+    assert.equal((await agent.get('/api/v1/me').expect(200)).body.signInMethods, false);
     await agent
       .get('/api/v1/account/sign-in-methods')
       .expect(403)
