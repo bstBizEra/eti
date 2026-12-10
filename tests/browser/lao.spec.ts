@@ -10,11 +10,13 @@
 // Lao wording in src/i18n.ts is a draft pending review by a Lao speaker; this gate checks
 // that Lao is shown and rendered, not that the wording is correct.
 import { test, expect, type Page, type TestInfo } from '@playwright/test';
+import { withTenantFlag } from './flags.fixture.js';
 
 const LAO = /[\u0e80-\u0eff]/; // Lao Unicode block
 
 // Text that may stay in Latin script in Lao mode. Keep this list small and explained.
 const ALLOWED: RegExp[] = [
+  /^(?:Anousone · eTravel admin|eTravel operations)$/g, // seeded admin account and tenant (data)
   /\beTravel(?: Insurance)?\b/g, // product brand
   /\bET-\d{4}-[0-9A-FX]{8}\b/g, // case reference codes (server/platform.ts) and their placeholder
   /\bET-LEGACY-(?:DESKTOP|MOBILE)\b/g, // references seeded by tests/browser/legacy.fixture.ts
@@ -61,6 +63,8 @@ const SYNTHETIC_DATA = [
   'Sone · tour operator',
   'Noy · tourism reviewer',
   'Bounmy · province officer',
+  'Phonsavanh · district officer',
+  'Anousone',
   'Individual workspace', // tenant names from the seed
   'Mekong Journeys',
   'Tourism review workspace',
@@ -91,6 +95,7 @@ const KNOWN_GAPS: RegExp[] = [
   /^@aria-label: Switch language: English$/g, // language toggle accessible name (App.tsx)
   /^@title: Lao wording is a draft pending review by a Lao speaker$/g, // toggle tooltip
   /^English$/g, // toggle label names the other language in that language, by design
+  /^EN$/g, // gov portal toggle: short label for the other language, by design
   /\b\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4}\b/g, // en-GB dates (lib.ts)
   / · (?:customer|preparer|submitter|tourism|security|insurer)$/g, // role code in workspace picker
   /^@aria-label: Remove traveller \d+$/g, // Applications.tsx builds it without t()
@@ -446,6 +451,36 @@ test('Lao rendering: agency overview, application detail and review workspace', 
   await page.getByRole('button').filter({ hasText: c.reference }).click();
   await expect(page.getByText('Lao Gate Synthetic Traveller', { exact: true })).toBeVisible();
   await checkLaoScreen(page, 'review workspace', info, gaps);
+  await report(info, gaps);
+});
+
+// L1 (7 Dec retest): screens the gate did not cover, where Lao coverage was 63 to 74%.
+test('Lao rendering: government dashboard, group trip rate card and admin products', async ({
+  page,
+}, info) => {
+  const gaps: Finding[] = [];
+  await setLao(page);
+  await withTenantFlag('gov.dashboard', '00000000-0000-4000-8000-000000005812', async () => {
+    await page.goto('/');
+    await page
+      .locator('.sign-in-card select')
+      .selectOption({ label: 'Phonsavanh · district officer' });
+    await expect(page.locator('.gov-app')).toBeVisible();
+    await expect(page.getByRole('region', { name: 'ຍອດລວມ' })).toBeVisible();
+    await checkLaoScreen(page, 'district dashboard', info, gaps);
+    await page.getByRole('button', { name: 'ອອກຈາກລະບົບ', exact: true }).first().click();
+  });
+  await signIn(page, 'Sone · tour operator');
+  await page.goto('/agency#new/tour');
+  await expect(page.locator('.new-form .rate-card')).toBeVisible();
+  await checkLaoScreen(page, 'create a group trip', info, gaps);
+  await page.getByRole('button', { name: 'ອອກຈາກລະບົບ', exact: true }).first().click();
+  await withTenantFlag('admin.console', '00000000-0000-4000-8000-000000002900', async () => {
+    await signIn(page, 'Anousone · eTravel admin');
+    await page.goto('/admin#products');
+    await expect(page.locator('#products-heading')).toBeVisible();
+    await checkLaoScreen(page, 'admin products', info, gaps);
+  });
   await report(info, gaps);
 });
 
