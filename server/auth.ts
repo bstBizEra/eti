@@ -18,6 +18,21 @@ export const same = (a: string, b: string) => {
 };
 /** ADR-052/055: a method is linked or removed only within 5 minutes of a real sign-in. */
 export const freshSignInSeconds = 300;
+/** ADR-080: a native app session lasts 30 days from its sign-in, never extended. */
+export const nativeSessionSeconds = 30 * 24 * 3600;
+export type SessionKind = 'web' | 'native';
+/**
+ * Native-only routes and bearer tokens are refused from a browser: an Origin header or Fetch
+ * Metadata means a web page sent the request, and the web must use its cookie (ADR-080).
+ */
+export const refuseBrowser = (req: Request) => {
+  if (
+    req.headers.origin !== undefined ||
+    req.headers['sec-fetch-site'] !== undefined ||
+    req.headers['sec-fetch-mode'] !== undefined
+  )
+    fail(403, 'BROWSER_DENIED', 'Bearer tokens are for the traveller app, not the browser.');
+};
 export class Auth {
   private oidcConfig?: Promise<oidc.Configuration>;
   constructor(readonly db: Database) {}
@@ -45,31 +60,62 @@ export class Auth {
     if (origin !== allowed && (production || loopback(origin) !== loopback(allowed)))
       fail(403, 'ORIGIN_DENIED', 'Request origin is not permitted.');
   }
+  /**
+   * The session credential of a request (ADR-080). Browsers send the HttpOnly cookie; the
+   * native traveller app sends `Authorization: Bearer <token>`. A request with both is refused,
+   * and a bearer token from a browser (an Origin or Fetch Metadata header) is refused, so the
+   * two kinds never mix. Undefined when the request carries neither.
+   */
+  credential(req: Request): { token: string; kind: SessionKind } | undefined {
+    const authorization = req.headers.authorization,
+      cookie = req.cookies?.etravel_session;
+    // Only the Bearer scheme is a session credential; another scheme (for example a gateway's
+    // Basic auth in front of a test environment) is ignored here.
+    const header =
+      typeof authorization === 'string' && /^bearer(\s|$)/i.test(authorization)
+        ? authorization
+        : undefined;
+    if (header !== undefined && cookie !== undefined)
+      fail(400, 'AUTH_AMBIGUOUS', 'Send either the session cookie or a bearer token, not both.');
+    if (header === undefined)
+      return typeof cookie === 'string' && cookie.length <= 150
+        ? { token: cookie, kind: 'web' }
+        : undefined;
+    refuseBrowser(req);
+    const match = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(header);
+    if (!match) fail(401, 'UNAUTHENTICATED', 'Sign in to continue.');
+    return { token: match![1], kind: 'native' };
+  }
   async identity(req: Request, write = false, allowExpired = false) {
-    if (write) this.checkOrigin(req);
-    const token = req.cookies?.etravel_session;
-    if (typeof token !== 'string' || token.length > 150) {
+    const credential = this.credential(req);
+    // Origin and CSRF protect the cookie a browser attaches by itself. A bearer token is never
+    // attached automatically, so it needs neither (and native apps send no Origin).
+    if (write && credential?.kind !== 'native') this.checkOrigin(req);
+    if (!credential) {
       if (allowExpired) return undefined;
       fail(401, 'UNAUTHENTICATED', 'Sign in to continue.');
     }
+    const { token, kind } = credential!;
     const session = await this.db.tx(
       undefined,
       async (db) =>
         (
           await db.query(
-            'SELECT s.user_id,s.csrf,u.name,s.expires_at>now() AS active FROM sessions s JOIN users u ON u.id=s.user_id WHERE token_hash=$1',
-            [hash(token)],
+            'SELECT s.user_id,s.csrf,s.kind,u.name,s.expires_at>now() AS active FROM sessions s JOIN users u ON u.id=s.user_id WHERE token_hash=$1 AND kind=$2',
+            [hash(token), kind],
           )
         ).rows[0],
     );
     if (!session?.active && !allowExpired)
       fail(401, 'SESSION_EXPIRED', 'Your session has expired. Sign in again.');
-    if (write && session?.active) {
+    if (write && session?.active && kind === 'web') {
       const csrf = req.headers['x-csrf-token'];
       if (typeof csrf !== 'string' || !same(csrf, session.csrf))
         fail(403, 'CSRF_DENIED', 'Refresh the page and retry.');
     }
-    return session;
+    return session as
+      | { user_id: string; csrf: string; kind: SessionKind; name: string; active: boolean }
+      | undefined;
   }
   /**
    * True when this browser's session was created by a sign-in under `seconds` ago (ADR-055:
@@ -83,7 +129,7 @@ export class Auth {
       async (db) =>
         (
           await db.query(
-            'SELECT coalesce(authenticated_at>now()-make_interval(secs=>$2),false) AS fresh FROM sessions WHERE token_hash=$1 AND expires_at>now()',
+            "SELECT coalesce(authenticated_at>now()-make_interval(secs=>$2),false) AS fresh FROM sessions WHERE token_hash=$1 AND kind='web' AND expires_at>now()",
             [hash(token), seconds],
           )
         ).rows[0],
@@ -92,11 +138,16 @@ export class Auth {
   }
   async logout(req: Request, res: Response) {
     await this.identity(req, true, true);
-    const token = req.cookies?.etravel_session;
-    if (typeof token === 'string' && token.length <= 150)
+    const credential = this.credential(req);
+    if (credential)
       await this.db.tx(undefined, (db) =>
-        db.query('DELETE FROM sessions WHERE token_hash=$1', [hash(token)]),
+        db.query('DELETE FROM sessions WHERE token_hash=$1 AND kind=$2', [
+          hash(credential.token),
+          credential.kind,
+        ]),
       );
+    // A native session is revoked server-side only; the app deletes its stored token.
+    if (credential?.kind === 'native') return { status: 'SIGNED_OUT' };
     res.clearCookie('etravel_session', { path: '/' });
     // The browser also ends the broker session, or the next sign-in would skip the password.
     const brokerLogout = process.env.OIDC_ISSUER
@@ -119,6 +170,10 @@ export class Auth {
           )
         ).rows,
     );
+    // ADR-080: a native session acts only as a traveller. Migration 067 already refuses to open
+    // one for anyone else; a role granted later is still not usable through the app.
+    if (session.kind === 'native' && memberships.some((m) => m.role !== 'customer'))
+      fail(403, 'NOT_TRAVELLER', 'The traveller app is for traveller accounts only.');
     const selected = req.headers['x-tenant-id'];
     const membership = selected
       ? memberships.find((m) => m.tenant_id === selected)
@@ -153,6 +208,34 @@ export class Auth {
       maxAge: 8 * 3600000,
     });
     return { csrf };
+  }
+  /**
+   * Opens a native app session after a real sign-in (ADR-080): the token goes back in the
+   * response body only, never in a cookie, and is stored as its SHA-256 like a web session.
+   * Travellers only: anyone else answers 403 NOT_TRAVELLER (migration 067 also refuses).
+   */
+  async nativeSession(userId: string) {
+    const token = randomBytes(32).toString('base64url'),
+      // The column is required; CSRF is never checked for a native session.
+      csrf = randomBytes(32).toString('base64url');
+    const expiresAt = await this.db.tx({ userId, tenantId: '' }, async (db) => {
+      const roles = (
+        await db.query<{ role: string }>(
+          'SELECT role FROM memberships WHERE user_id=$1 AND active',
+          [userId],
+        )
+      ).rows.map((r) => r.role);
+      if (!roles.length || roles.some((role) => role !== 'customer')) return null;
+      await db.query('DELETE FROM sessions WHERE expires_at<now()');
+      return (
+        await db.query<{ expires_at: Date }>(
+          "INSERT INTO sessions(token_hash,user_id,csrf,expires_at,authenticated_at,kind) VALUES($1,$2,$3,now()+make_interval(secs=>$4),now(),'native') RETURNING expires_at",
+          [hash(token), userId, csrf, nativeSessionSeconds],
+        )
+      ).rows[0].expires_at;
+    });
+    if (!expiresAt) fail(403, 'NOT_TRAVELLER', 'The traveller app is for traveller accounts only.');
+    return { token, expiresAt: expiresAt!.toISOString() };
   }
   async login(req: Request, res: Response) {
     const config = await this.oidc(),

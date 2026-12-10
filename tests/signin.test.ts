@@ -5,10 +5,11 @@ import request from 'supertest';
 import type { INestApplication } from '@nestjs/common';
 import { HttpException } from '@nestjs/common';
 import { createApp } from '../server/app.js';
-import { Auth } from '../server/auth.js';
+import { Auth, nativeSessionSeconds } from '../server/auth.js';
 import { loadConfig } from '../server/config.js';
 import { Database } from '../server/database.js';
 import { hash } from '../server/domain.js';
+import { configureLogging } from '../server/observability.js';
 import { DevelopmentOtpSender, Otp, otpFlag, otpPolicy } from '../server/otp.js';
 
 // ADR-025: one-time-code sign-in and self-registration. Synthetic destinations only
@@ -530,4 +531,293 @@ test('ADR-055 a destination that signs in another account is refused (collision)
     .set('X-CSRF-Token', owner.csrf)
     .expect(409)
     .expect(({ body }) => assert.equal(body.error.code, 'LAST_METHOD'));
+});
+
+// ADR-080: native traveller app sessions. These live here (not in their own file) because this
+// file switches the `traveller.signin` default off and on, and test files run in parallel.
+// The native app sends no Origin; supertest sends none unless a test sets it.
+const nativeStart = (dest: Dest) => http().post('/api/v1/auth/native/otp/start').send(dest);
+const nativeVerify = (dest: Dest, code: string) =>
+  http()
+    .post('/api/v1/auth/native/otp/verify')
+    .send({ ...dest, code });
+async function nativeSignIn(dest: Dest) {
+  const code = (await nativeStart(dest).expect(202)).body.development.code as string;
+  const res = await nativeVerify(dest, code).expect(201);
+  return res;
+}
+const bearer = (token: string) => ({ Authorization: 'Bearer ' + token });
+const profileBody = {
+  expectedVersion: 0,
+  details: { displayName: 'Bea Specimen', contactEmail: '', contactPhone: '', nationality: '' },
+};
+const nativeEvents = async (userId: string) =>
+  (
+    await db.pool.query<{ action: string }>(
+      'SELECT action FROM native_session_events WHERE user_id=$1 ORDER BY created_at,action',
+      [userId],
+    )
+  ).rows.map((r) => r.action);
+
+test('ADR-080 native sign-in returns a bearer token in the body, sets no cookie and stores only its hash', async () => {
+  const captured: string[] = [];
+  const back = configureLogging({ level: 'debug', write: (l) => captured.push(l) });
+  let res, me;
+  try {
+    res = await nativeSignIn(asEmail());
+    me = (await http().get('/api/v1/me').set(bearer(res.body.token)).expect(200)).body;
+  } finally {
+    back();
+  }
+  assert.equal(res.headers['set-cookie'], undefined);
+  assert.equal(res.headers['cache-control'], 'no-store');
+  assert.deepEqual(Object.keys(res.body).sort(), ['created', 'expiresAt', 'status', 'token']);
+  assert.equal(res.body.status, 'SIGNED_IN');
+  assert.equal(res.body.created, true);
+  assert.match(res.body.token, /^[A-Za-z0-9_-]{43}$/);
+  const lifetime = (Date.parse(res.body.expiresAt) - Date.now()) / 1000;
+  assert.ok(lifetime > nativeSessionSeconds - 120 && lifetime <= nativeSessionSeconds + 5);
+  assert.equal(me.role, 'customer');
+  const rows = (
+    await db.pool.query(
+      'SELECT token_hash,kind,authenticated_at IS NOT NULL AS authenticated FROM sessions WHERE user_id=$1',
+      [me.userId],
+    )
+  ).rows;
+  assert.deepEqual(rows, [
+    { token_hash: hash(res.body.token), kind: 'native', authenticated: true },
+  ]);
+  assert.deepEqual(await nativeEvents(me.userId), ['native.session_opened']);
+  // The token never reaches a log line (headers are never logged; Bearer values are scrubbed).
+  assert.ok(captured.length > 0);
+  assert.ok(!captured.join('\n').includes(res.body.token));
+});
+
+test('ADR-080 a bearer session yields the same context as the cookie session and writes without CSRF', async () => {
+  const dest = asEmail();
+  const web = await signIn(dest);
+  const native = await nativeSignIn(dest);
+  assert.equal(native.body.created, false);
+  const token = native.body.token as string;
+  const me = (await http().get('/api/v1/me').set(bearer(token)).expect(200)).body;
+  for (const key of ['userId', 'tenantId', 'role', 'name', 'memberships', 'flags'] as const)
+    assert.deepEqual(me[key], web.me[key], key);
+  // No Origin, no CSRF token: a bearer write works.
+  await http().put('/api/v1/profile').set(bearer(token)).send(profileBody).expect(200);
+  // The same tenant rules apply: another traveller's tenant cannot be selected.
+  const other = await signIn(asEmail());
+  await http()
+    .get('/api/v1/me')
+    .set(bearer(token))
+    .set('X-Tenant-ID', other.me.tenantId)
+    .expect(403);
+  // A bearer write creates a case in the traveller's own tenant; another traveller cannot see it.
+  const created = await http()
+    .post('/api/v1/cases')
+    .set(bearer(token))
+    .send({
+      kind: 'individual',
+      destination: 'Luang Prabang',
+      startDate: '2026-12-20',
+      endDate: '2026-12-22',
+      travellers: [
+        {
+          name: 'Cai Specimen',
+          nationality: 'LA',
+          birthDate: '1980-01-01',
+          documentNumber: 'TEST-OTP-2',
+        },
+      ],
+      itinerary: [],
+    })
+    .expect(201);
+  await http()
+    .get('/api/v1/cases/' + created.body.id)
+    .set(bearer(token))
+    .expect(200);
+  await web.agent.get('/api/v1/cases/' + created.body.id).expect(200);
+  await other.agent.get('/api/v1/cases/' + created.body.id).expect(404);
+  // Account linking needs a fresh browser sign-in (ADR-055); a bearer session never counts.
+  await http()
+    .post('/api/v1/account/sign-in-methods/otp')
+    .set(bearer(token))
+    .send({ ...asEmail(), code: '123456' })
+    .expect(403);
+});
+
+test('ADR-080 web and native credentials never cross and cannot be combined', async () => {
+  const dest = asEmail();
+  const agent = request.agent(app.getHttpServer());
+  const signedIn = await verify(dest, await codeFor(dest), agent).expect(201);
+  const web = { agent, csrf: signedIn.body.csrf as string };
+  const setCookie = ([] as string[]).concat(signedIn.headers['set-cookie'] ?? []);
+  const cookie = /etravel_session=([^;]+)/.exec(setCookie.join(';'))?.[1] ?? '';
+  assert.match(cookie, /^[A-Za-z0-9_-]{43}$/);
+  assert.equal(
+    (await db.pool.query('SELECT kind FROM sessions WHERE token_hash=$1', [hash(cookie)])).rows[0]
+      .kind,
+    'web',
+  );
+  const native = (await nativeSignIn(dest)).body.token as string;
+  // A web cookie value used as a bearer token: refused.
+  const asBearer = await http().get('/api/v1/me').set(bearer(cookie)).expect(401);
+  assert.equal(asBearer.body.error.code, 'SESSION_EXPIRED');
+  // A native token used as the cookie: refused.
+  await http().get('/api/v1/me').set('Cookie', `etravel_session=${native}`).expect(401);
+  // Both at once: refused before any lookup.
+  const both = await http()
+    .get('/api/v1/me')
+    .set(bearer(native))
+    .set('Cookie', `etravel_session=${cookie}`)
+    .expect(400);
+  assert.equal(both.body.error.code, 'AUTH_AMBIGUOUS');
+  // A browser (Origin or Fetch Metadata) must use its cookie, never a bearer token.
+  const browser = await http().get('/api/v1/me').set(bearer(native)).set('Origin', origin);
+  assert.equal(browser.status, 403);
+  assert.equal(browser.body.error.code, 'BROWSER_DENIED');
+  await http()
+    .get('/api/v1/me')
+    .set(bearer(native))
+    .set('Sec-Fetch-Site', 'same-origin')
+    .expect(403);
+  // Another Authorization scheme is not a session credential: the cookie still works with it.
+  await http()
+    .get('/api/v1/me')
+    .set('Authorization', 'Basic ' + Buffer.from('gate:synthetic').toString('base64'))
+    .set('Cookie', `etravel_session=${cookie}`)
+    .expect(200);
+  // Malformed bearer values.
+  for (const value of ['Bearer', 'Bearer ' + native + 'x', 'Basic ' + native, 'bearer ' + native])
+    await http().get('/api/v1/me').set('Authorization', value).expect(401);
+  // The native sign-in routes refuse a browser too, before anything is sent.
+  const fromBrowser = await http()
+    .post('/api/v1/auth/native/otp/start')
+    .set('Origin', origin)
+    .send(asEmail())
+    .expect(403);
+  assert.equal(fromBrowser.body.error.code, 'BROWSER_DENIED');
+  await http()
+    .post('/api/v1/auth/native/otp/verify')
+    .set('Sec-Fetch-Mode', 'cors')
+    .send({ ...asEmail(), code: '123456' })
+    .expect(403);
+  // The web routes still require the app origin.
+  await http().post('/api/v1/auth/otp/start').send(asEmail()).expect(403);
+  // The cookie session is unaffected and still needs CSRF for writes.
+  await web.agent.put('/api/v1/profile').set('Origin', origin).send(profileBody).expect(403);
+});
+
+test('ADR-080 only travellers get native sessions; staff and development users never do', async () => {
+  const dest = asEmail();
+  const traveller = await nativeSignIn(dest);
+  const token = traveller.body.token as string;
+  const me = (await http().get('/api/v1/me').set(bearer(token)).expect(200)).body;
+  const staff = (
+    await db.pool.query<{ id: string; tenant_id: string }>(
+      "SELECT u.id,m.tenant_id FROM users u JOIN memberships m ON m.user_id=u.id AND m.active WHERE u.issuer='local-development' AND m.role='staff' LIMIT 1",
+    )
+  ).rows[0];
+  const devCustomer = (
+    await db.pool.query<{ id: string }>(
+      "SELECT u.id FROM users u JOIN memberships m ON m.user_id=u.id AND m.active WHERE u.issuer='local-development' AND m.role='customer' LIMIT 1",
+    )
+  ).rows[0];
+  assert.ok(staff && devCustomer);
+  // The database refuses a native session for a staff user or a development customer, even
+  // when the runtime role inserts it directly.
+  for (const userId of [staff.id, devCustomer.id])
+    await assert.rejects(
+      db.tx({ userId, tenantId: '' }, (c) =>
+        c.query(
+          "INSERT INTO sessions(token_hash,user_id,csrf,expires_at,authenticated_at,kind) VALUES($1,$2,'x',now()+interval '1 hour',now(),'native')",
+          [hash(randomBytes(32).toString('base64url')), userId],
+        ),
+      ),
+      /NOT_TRAVELLER/,
+    );
+  // A web session cannot be turned into a native one or moved to another user.
+  const staffToken = hash(randomBytes(32).toString('base64url'));
+  await db.pool.query(
+    "INSERT INTO sessions(token_hash,user_id,csrf,expires_at,authenticated_at) VALUES($1,$2,'x',now()+interval '1 hour',now())",
+    [staffToken, staff.id],
+  );
+  await assert.rejects(
+    db.tx(undefined, (c) =>
+      c.query("UPDATE sessions SET kind='native' WHERE token_hash=$1", [staffToken]),
+    ),
+    /SESSION_IMMUTABLE/,
+  );
+  await assert.rejects(
+    db.tx(undefined, (c) =>
+      c.query('UPDATE sessions SET user_id=$1 WHERE token_hash=$2', [staff.id, hash(token)]),
+    ),
+    /SESSION_IMMUTABLE/,
+  );
+  // A traveller who later also holds a staff role: the open native session stops working and
+  // no new one is issued (403 NOT_TRAVELLER), while the web sign-in is unaffected.
+  await db.pool.query(
+    "INSERT INTO memberships(user_id,tenant_id,role,active) VALUES($1,$2,'staff',true)",
+    [me.userId, staff.tenant_id],
+  );
+  try {
+    const refused = await http().get('/api/v1/me').set(bearer(token)).expect(403);
+    assert.equal(refused.body.error.code, 'NOT_TRAVELLER');
+    const code = (await nativeStart(dest).expect(202)).body.development.code as string;
+    const again = await nativeVerify(dest, code).expect(403);
+    assert.equal(again.body.error.code, 'NOT_TRAVELLER');
+    assert.equal(again.headers['set-cookie'], undefined);
+    assert.equal(
+      (
+        await db.pool.query(
+          "SELECT count(*)::int AS n FROM sessions WHERE user_id=$1 AND kind='native'",
+          [me.userId],
+        )
+      ).rows[0].n,
+      1,
+    );
+  } finally {
+    await db.pool.query('DELETE FROM memberships WHERE user_id=$1 AND tenant_id=$2', [
+      me.userId,
+      staff.tenant_id,
+    ]);
+  }
+  await http().get('/api/v1/me').set(bearer(token)).expect(200);
+});
+
+test('ADR-080 sign-out revokes the native session; expired tokens are refused and cannot be extended', async () => {
+  const res = await nativeSignIn(asEmail());
+  const token = res.body.token as string;
+  const me = (await http().get('/api/v1/me').set(bearer(token)).expect(200)).body;
+  const out = await http().delete('/api/v1/auth/session').set(bearer(token)).expect(200);
+  assert.deepEqual(out.body, { status: 'SIGNED_OUT' });
+  assert.equal(out.headers['set-cookie'], undefined);
+  const after = await http().get('/api/v1/me').set(bearer(token)).expect(401);
+  assert.equal(after.body.error.code, 'SESSION_EXPIRED');
+  assert.equal(
+    (await db.pool.query('SELECT 1 FROM sessions WHERE token_hash=$1', [hash(token)])).rowCount,
+    0,
+  );
+  assert.deepEqual(await nativeEvents(me.userId), [
+    'native.session_opened',
+    'native.session_revoked',
+  ]);
+  // Signing out again is harmless.
+  await http().delete('/api/v1/auth/session').set(bearer(token)).expect(200);
+
+  const second = (await nativeSignIn(asEmail())).body.token as string;
+  // Nothing can push a native session past 30 days from its sign-in.
+  await assert.rejects(
+    db.pool.query(
+      "UPDATE sessions SET expires_at=authenticated_at+interval '31 days' WHERE token_hash=$1",
+      [hash(second)],
+    ),
+    /sessions_native_lifetime/,
+  );
+  await db.pool.query(
+    "UPDATE sessions SET expires_at=now()-interval '1 second' WHERE token_hash=$1",
+    [hash(second)],
+  );
+  const expired = await http().get('/api/v1/me').set(bearer(second)).expect(401);
+  assert.equal(expired.body.error.code, 'SESSION_EXPIRED');
+  await http().put('/api/v1/profile').set(bearer(second)).send(profileBody).expect(401);
 });

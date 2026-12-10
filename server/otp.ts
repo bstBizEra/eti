@@ -3,7 +3,7 @@ import type { Request, Response } from 'express';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import type { Auth } from './auth.js';
-import { fail } from './auth.js';
+import { fail, refuseBrowser } from './auth.js';
 import type { Config } from './config.js';
 import type { Database } from './database.js';
 import { encrypt } from './domain.js';
@@ -130,8 +130,11 @@ export class Otp {
       channels: ['email', 'sms'] as OtpChannel[],
     };
   }
-  /** Production refusal first, then the rollout flag (404 while off, like uploads). */
-  private async guard(req: Request) {
+  /**
+   * Production refusal first, then the rollout flag (404 while off, like uploads). Web calls
+   * must come from the app origin; native app calls (ADR-080) must not come from a browser.
+   */
+  private async guard(req: Request, native = false) {
     if (this.db.config.production || !this.sender)
       fail(
         503,
@@ -139,7 +142,8 @@ export class Otp {
         'One-time-code sign-in is not available in this environment yet.',
       );
     if (!(await this.flagOn())) fail(404, 'NOT_FOUND', 'Not found.');
-    this.auth.checkOrigin(req);
+    if (native) refuseBrowser(req);
+    else this.auth.checkOrigin(req);
     return this.sender!;
   }
   private scoped<T>(destinationHash: string, fn: (db: PoolClient) => Promise<T>) {
@@ -152,8 +156,8 @@ export class Otp {
    * Issues a code. The response is identical whether or not the destination has an account,
    * so it cannot be used to find out who is registered.
    */
-  async start(req: Request, body: unknown) {
-    const sender = await this.guard(req);
+  async start(req: Request, body: unknown, native = false) {
+    const sender = await this.guard(req, native);
     const { channel, destination } = destinationSchema.parse(body);
     const destinationHash = this.destinationHash(channel, destination);
     const id = randomUUID(),
@@ -258,6 +262,21 @@ export class Otp {
    */
   async verify(req: Request, res: Response, body: unknown) {
     await this.guard(req);
+    const outcome = await this.signIn(body);
+    const { csrf } = await this.auth.session(outcome.userId, res);
+    return { status: 'SIGNED_IN', csrf, created: outcome.created };
+  }
+  /**
+   * The same code check for the native traveller app (ADR-080): opens a native session and
+   * returns its bearer token in the body. No cookie, no CSRF token.
+   */
+  async verifyNative(req: Request, body: unknown) {
+    await this.guard(req, true);
+    const outcome = await this.signIn(body);
+    const { token, expiresAt } = await this.auth.nativeSession(outcome.userId);
+    return { status: 'SIGNED_IN', token, expiresAt, created: outcome.created };
+  }
+  private async signIn(body: unknown) {
     const { channel, destination, code } = verifySchema.parse(body);
     const destinationHash = this.destinationHash(channel, destination);
     const outcome = await this.scoped(destinationHash, async (db) => {
@@ -277,8 +296,6 @@ export class Otp {
       ]);
       return { userId, created: true };
     });
-    if (!outcome) invalid();
-    const { csrf } = await this.auth.session(outcome!.userId, res);
-    return { status: 'SIGNED_IN', csrf, created: outcome!.created };
+    return outcome ?? invalid();
   }
 }

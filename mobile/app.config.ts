@@ -29,7 +29,13 @@ const config: ExpoConfig = {
     },
     predictiveBackGestureEnabled: false,
   },
-  plugins: ['expo-router', 'expo-status-bar', 'expo-font'],
+  plugins: [
+    'expo-router',
+    'expo-status-bar',
+    'expo-font',
+    // Session token storage (ADR-080): no Face ID prompt; Android Auto Backup excludes the store.
+    ['expo-secure-store', { faceIDPermission: false, configureAndroidBackup: true }],
+  ],
   experiments: { typedRoutes: true },
   extra: {
     apiUrl,
