@@ -1328,9 +1328,7 @@ class Api {
         ).rows,
     );
     const { jurisdictions, flags, unreadNotifications, medicalReviewer, signInMethods } =
-      await this.db.tx(
-      ctx,
-      async (db) => ({
+      await this.db.tx(ctx, async (db) => ({
         jurisdictions: (
           await db.query(
             'SELECT scope,code,label,catalog_version AS "catalogVersion" FROM jurisdiction_assignments WHERE active ORDER BY scope,label',
@@ -1347,10 +1345,8 @@ class Api {
         // can manage them, so other accounts never call the endpoint and log a 403 (L3).
         signInMethods:
           ctx.role === 'customer' &&
-          (await db.query('SELECT traveller_link_actor() AS actor')).rows[0]?.actor ===
-            ctx.userId,
-      }),
-    );
+          (await db.query('SELECT traveller_link_actor() AS actor')).rows[0]?.actor === ctx.userId,
+      }));
     return {
       ...ctx,
       memberships,
