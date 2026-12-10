@@ -32,7 +32,14 @@ export function MobilePayment({
   me,
   busy,
   act,
-}: ActionProps & { detail: CaseDetail; quote: Quote; payment: Payment | undefined }) {
+  onContinue,
+}: ActionProps & {
+  detail: CaseDetail;
+  quote: Quote;
+  payment: Payment | undefined;
+  /** Opens the insurer step once the traveller has seen the receipt. */
+  onContinue?: () => void;
+}) {
   const [method, setMethod] = useState<Method>('lao_qr');
   const [attempt, setAttempt] = useState<PaymentAttempt | null>(payment?.attempts[0] ?? null);
   const [skew, setSkew] = useState(0);
@@ -91,6 +98,13 @@ export function MobilePayment({
     };
   }, [attempt?.qrPayload, attempt?.status]);
 
+  // M5 (7 Dec retest): a success seen by polling refreshes the case at once, so the case
+  // status, the step states and the receipt agree without tapping "See policy status".
+  const settled = payment?.status === 'SIMULATED_SUCCEEDED';
+  useEffect(() => {
+    if (attempt?.status === 'SUCCEEDED' && !settled) void act(async () => undefined, true);
+  }, [attempt?.status, settled]);
+
   const heading = useRef<HTMLHeadingElement>(null);
   const shownStatus = attempt?.status;
   useEffect(() => {
@@ -118,8 +132,11 @@ export function MobilePayment({
           outcome,
         }),
       );
-    }, false);
-  const continueToResult = () => void act(async () => undefined, true);
+      // A success refreshes the case in the same action (the action lock would skip the
+      // effect above while this action runs).
+    }, outcome === 'success');
+  const continueToResult = () =>
+    settled && onContinue ? onContinue() : void act(async () => undefined, true);
 
   const demoLabel = (
     <p className="demo-pay-label">

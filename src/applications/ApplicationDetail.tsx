@@ -137,24 +137,32 @@ export function ApplicationDetail({
   const [openSteps, setOpenSteps] = useState<Record<number, boolean>>({});
   const stepHeads = useRef<(HTMLButtonElement | null)[]>([]);
   const lastActive = useRef(active);
-  useEffect(() => {
-    setOpenSteps({});
-    if (lastActive.current === active) return;
-    lastActive.current = active;
-    const head = stepHeads.current[active];
+  const goToStep = (i: number) => {
+    const head = stepHeads.current[i];
     head?.focus({ preventScroll: true });
     head?.scrollIntoView({
       block: 'start',
       behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
     });
+  };
+  useEffect(() => {
+    const from = lastActive.current;
+    lastActive.current = active;
+    // A phone payment that just succeeded keeps focus on its receipt (see receiptOpen).
+    setOpenSteps({});
+    if (from !== active && !(traveller && from === 2 && active === 3)) goToStep(active);
   }, [d.id, active]);
   // A draft without a destination keeps step 1 open so the trip can be completed first.
   const tripIncomplete =
     d.status === 'DRAFT' &&
     !d.destination?.trim() &&
     !(d.tour && !['RETURNED', 'REJECTED'].includes(d.tour.status));
+  // M5: after a phone payment succeeds, its receipt stays open beside the unlocked insurer
+  // step until the traveller continues or the insurer answers.
+  const receiptOpen = traveller && paid && !d.bind && !complete;
   const isOpen = (i: number) =>
-    openSteps[i] ?? (complete ? i === 3 : i === active || (i === 0 && tripIncomplete));
+    openSteps[i] ??
+    (complete ? i === 3 : i === active || (i === 0 && tripIncomplete) || (i === 2 && receiptOpen));
   const stepProps = (i: number) => ({
     index: i,
     state: stateOf(i),
@@ -584,6 +592,10 @@ export function ApplicationDetail({
                     me={me}
                     busy={busy}
                     act={act}
+                    onContinue={() => {
+                      setOpenSteps({ 2: false, 3: true });
+                      requestAnimationFrame(() => goToStep(3));
+                    }}
                   />
                 ) : !payment ? (
                   <>
