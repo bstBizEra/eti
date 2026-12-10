@@ -1339,9 +1339,8 @@ class Api {
           )
         ).rows,
     );
-    const { jurisdictions, flags, unreadNotifications, medicalReviewer } = await this.db.tx(
-      ctx,
-      async (db) => ({
+    const { jurisdictions, flags, unreadNotifications, medicalReviewer, signInMethods } =
+      await this.db.tx(ctx, async (db) => ({
         jurisdictions: (
           await db.query(
             'SELECT scope,code,label,catalog_version AS "catalogVersion" FROM jurisdiction_assignments WHERE active ORDER BY scope,label',
@@ -1354,8 +1353,12 @@ class Api {
           ctx.role === 'insurer' &&
           (await db.query('SELECT actor_is_medical_reviewer($1) AS ok', [ctx.tenantId])).rows[0]
             ?.ok === true,
-      }),
-    );
+        // UI hint only (ADR-055): show Account > Sign-in methods to traveller accounts that
+        // can manage them, so other accounts never call the endpoint and log a 403 (L3).
+        signInMethods:
+          ctx.role === 'customer' &&
+          (await db.query('SELECT traveller_link_actor() AS actor')).rows[0]?.actor === ctx.userId,
+      }));
     return {
       ...ctx,
       memberships,
@@ -1363,6 +1366,7 @@ class Api {
       flags,
       unreadNotifications,
       medicalReviewer,
+      signInMethods,
       mode: this.db.config.production ? 'live' : 'demonstration',
     };
   }

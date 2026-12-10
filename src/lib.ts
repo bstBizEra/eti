@@ -27,6 +27,8 @@ export type Me = {
   unreadNotifications: number;
   /** An insurer member who decides medical claims: opens on claims and guarantees (UI only). */
   medicalReviewer?: boolean;
+  /** A traveller account that can link sign-in methods (ADR-055); UI only. */
+  signInMethods?: boolean;
 };
 export type Review = {
   id: string;

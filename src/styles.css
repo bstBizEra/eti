@@ -1122,6 +1122,21 @@ main#main-content {
 .case-aside h2 {
   font-size: 16px;
 }
+.missing-summary ul {
+  margin: 0;
+  padding-left: var(--space-lg);
+}
+.missing-summary .link-button {
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+}
 .validation-list {
   padding: 0;
   margin: var(--space-lg) 0;

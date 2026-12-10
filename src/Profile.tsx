@@ -141,7 +141,7 @@ export function ProfileEditor({ me, busy, act }: ActionProps) {
           </form>
         )}
       </div>
-      {me.role === 'customer' && (
+      {me.role === 'customer' && me.signInMethods && (
         <Suspense fallback={null}>
           <SignInMethods me={me} />
         </Suspense>

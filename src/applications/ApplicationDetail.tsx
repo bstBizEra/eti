@@ -878,9 +878,15 @@ export function ApplicationDetail({
                 <h3>{t('Demonstration ePolicy record')}</h3>
                 <p className="muted">
                   {t('Case reference')} {d.reference} {t('· version')} {shownVersion}
-                  {t(
-                    '. This record traces the simulated workflow. It is not an ePolicy, a policy number or insurance coverage. Real issuance needs a confirmed bind by the selected insurer and approved eTravel issuance authority.',
-                  )}
+                  {/* L2 (7 Dec retest): a delegated issue already reads "ePolicy issued" above,
+                      so this line must not contradict it. */}
+                  {d.bind?.authority === 'delegated_demo'
+                    ? t(
+                        '. Demonstration ePolicy issued under delegated insurer authority. It provides no insurance coverage until a signed delegation agreement exists.',
+                      )
+                    : t(
+                        '. This record traces the simulated workflow. It is not an ePolicy, a policy number or insurance coverage. Real issuance needs a confirmed bind by the selected insurer and approved eTravel issuance authority.',
+                      )}
                 </p>
                 <button
                   className="button secondary"

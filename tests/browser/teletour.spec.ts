@@ -235,6 +235,21 @@ test('agency on a phone: pinned comments, readiness checklist, v2 and demo contr
     expect(await axe(page)).toEqual([]);
     await page.screenshot({ path: info.outputPath('agency-returned.png'), fullPage: true });
 
+    // L4 (7 Dec retest): an empty day field is listed in a summary with a jump to the field.
+    const firstDay = page.locator('fieldset.itinerary-day').first();
+    const route = firstDay.getByLabel('Route');
+    const saved = await route.inputValue();
+    await route.fill('');
+    await page.getByRole('button', { name: 'Review TeleTour version' }).click();
+    const summary = page.getByRole('alert').filter({ hasText: 'required field is empty' });
+    await expect(summary).toBeVisible();
+    await expect(summary.getByRole('button')).toHaveCount(1);
+    await expect(summary.getByRole('button')).toContainText('Route');
+    await summary.getByRole('button').click();
+    await expect(route).toBeFocused();
+    expect(await axe(page)).toEqual([]);
+    await route.fill(saved || 'Vientiane city tour');
+    await expect(summary).toHaveCount(0);
     await page.getByRole('button', { name: 'Review TeleTour version' }).click();
     const checklist = page.getByRole('list', { name: 'Readiness checklist' });
     await expect(
