@@ -25,8 +25,10 @@ ministry portals stay on the web (`src/`). Buying cover, claims and hospitals ar
   offline wallet (ADR-028) shows, saved as one JSON file in the app's document directory
   (`expo-file-system`). Only the fields the card shows are kept (names, trip dates, statuses,
   package and insurer names, the QR token and its printed short reference); never the session
-  token, document numbers or birth dates. The file is deleted on every sign-in, sign-out, 401
-  and session expiry. With no network the tab shows the saved copy with an "Offline" notice and
+  token, document numbers or birth dates. The file is deleted on every sign-in and sign-out. It
+  survives a 401 or the 30-day session expiry (owner decision, 10 Dec 2026): the sign-in screen
+  then offers "Open saved ePolicies (offline)", and each card is dropped once its trip has ended
+  on the Vientiane calendar. With no network the tab shows the saved copy with an "Offline" notice and
   "Last updated <time>". The QR (`react-native-qrcode-svg` + `react-native-svg`) encodes the web
   verify link `<webUrl>/#verify/<token>`, as the web wallet does; the short reference uses
   `shared/qrRef.ts` with SHA-256 from `expo-crypto`. Every card says "Demonstration · no
@@ -108,10 +110,8 @@ in the `mobile` job of `.github/workflows/ci.yml`.
   PENDING: social sign-in through the traveller broker (PKCE, app redirect URI),
   refresh/rotation, push tokens, and a real code gateway (ADR-016) outside local development.
   `expo-secure-store` is part of Expo Go, so Expo Go still works.
-- **Offline wallet after the session ends**: the saved wallet is deleted when the session ends,
-  including the 30-day expiry, so a traveller abroad whose session expires offline loses the
-  offline copy until they sign in again. Whether the wallet may stay readable without a session
-  (as the web's offline wallet does) is an owner decision (PENDING).
+- **Offline wallet after the session ends**: DECIDED by the owner on 10 Dec 2026: the saved
+  wallet stays readable without a session until each trip ends; sign-out deletes it at once.
 - **Wallet file and device backup**: the wallet file sits in the app's document directory, which
   iOS iCloud and Android Auto Backup may include. It holds names and QR verification tokens, the
   same data the web keeps in localStorage. Excluding it from backup is PENDING (needs a backup

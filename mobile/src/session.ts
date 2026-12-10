@@ -59,10 +59,12 @@ export const tokenStore = () => store;
 
 /**
  * Told when the app signs in or its session ends (sign-out, a 401, expiry). The sign-in gate
- * and the offline wallet (src/walletCache.ts, cleared on every change) listen; the token
+ * and the offline wallet (src/walletCache.ts: cleared on sign-in and sign-out, kept on expiry) listen; the token
  * itself is never passed to listeners.
  */
-export type SessionListener = (signedIn: boolean) => void;
+/** Why a session ended: the traveller signed out, or it expired / the server answered 401. */
+export type SessionEnd = 'signOut' | 'expired';
+export type SessionListener = (signedIn: boolean, ended?: SessionEnd) => void;
 const listeners = new Set<SessionListener>();
 export function onSessionChange(listener: SessionListener): () => void {
   listeners.add(listener);
@@ -70,8 +72,8 @@ export function onSessionChange(listener: SessionListener): () => void {
     listeners.delete(listener);
   };
 }
-const emit = (signedIn: boolean) => {
-  for (const listener of [...listeners]) listener(signedIn);
+const emit = (signedIn: boolean, ended?: SessionEnd) => {
+  for (const listener of [...listeners]) listener(signedIn, ended);
 };
 
 /** Stores a new session and tells the listeners. */
@@ -81,9 +83,9 @@ export async function saveSession(session: StoredSession) {
 }
 
 /** Forgets the session and tells the listeners. */
-export async function clearSession() {
+export async function clearSession(ended: SessionEnd = 'expired') {
   await store.clear();
-  emit(false);
+  emit(false, ended);
 }
 
 /** The stored token while it is unexpired; an expired one is deleted. */

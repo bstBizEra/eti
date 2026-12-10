@@ -125,7 +125,7 @@ export async function signOut() {
   } catch {
     // Offline or already revoked: the local token is deleted below either way.
   } finally {
-    await clearSession();
+    await clearSession('signOut');
   }
 }
 

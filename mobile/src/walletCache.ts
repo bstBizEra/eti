@@ -5,13 +5,17 @@
 //   shows (names, trip dates, statuses, the traveller QR token and its printed short
 //   reference). Document numbers, birth dates and anything the server adds later never reach
 //   the file. The session token never goes here: it stays in expo-secure-store (session.ts).
-// - One session's wallet only: the file is deleted on every sign-in and sign-out, on a 401 and
-//   when the session expires (`installWalletCacheGuard`).
+// - Owner decision (10 Dec 2026): the copy outlives the session so a traveller whose 30-day
+//   sign-in expires while offline (at a border, at a hospital) can still show it. It is
+//   deleted on every sign-in (another account may sign in) and on sign-out
+//   (`installWalletCacheGuard`), and each card is dropped once its trip has ended on the
+//   Vientiane calendar (`readWalletCache`). Expiry or a 401 keeps it.
 // - It grants nothing: it only renders this copy. Synthetic: no card is coverage (ADR-011).
 import { CryptoDigestAlgorithm, digestStringAsync } from 'expo-crypto';
 import { File, Paths } from 'expo-file-system';
 import { formatShortRef, shortRefFromHash } from '../../shared/qrRef';
 import { getWallet, isNetworkFailure, type WalletCard, type WalletPayload } from './api';
+import { vientianeToday } from './dates';
 import { onSessionChange } from './session';
 
 export type CachedTraveller = {
@@ -171,15 +175,30 @@ export async function buildWalletCache(
 export const saveWalletCache = (cache: WalletCache) =>
   serial(() => store.write(JSON.stringify(cache)));
 
-/** The saved wallet, or null when absent or unreadable. */
-export const readWalletCache = () =>
+/** A card stays saved until its trip has ended; a card without a readable end date is dropped. */
+export const tripOngoing = (card: CachedCard, today: string) =>
+  /^\d{4}-\d{2}-\d{2}$/.test(card.endDate) && card.endDate >= today;
+
+/**
+ * The saved wallet without trips that have ended (Vientiane calendar), or null when absent or
+ * unreadable. Ended trips are removed from the file too, and the file goes once none is left.
+ */
+export const readWalletCache = (now = Date.now()) =>
   serial(async (): Promise<WalletCache | null> => {
     try {
       const raw = await store.read();
       if (!raw) return null;
       const data = JSON.parse(raw) as Partial<WalletCache>;
       if (data?.v !== 1 || !Array.isArray(data.cards)) return null;
-      return { v: 1, savedAt: text(data.savedAt), cards: data.cards.map(sanitizeCard) };
+      const all = data.cards.map(sanitizeCard);
+      const today = vientianeToday(now);
+      const cards = all.filter((card) => tripOngoing(card, today));
+      const cache: WalletCache = { v: 1, savedAt: text(data.savedAt), cards };
+      if (cards.length !== all.length) {
+        if (cards.length) await store.write(JSON.stringify(cache));
+        else await store.clear();
+      }
+      return cards.length || all.length === 0 ? cache : null;
     } catch {
       return null;
     }
@@ -194,10 +213,13 @@ export const clearWalletCache = () =>
     }
   });
 
-/** Deletes the saved wallet whenever the session starts or ends. Returns the unsubscribe. */
+/**
+ * Deletes the saved wallet on sign-in and sign-out; keeps it when the session expires or the
+ * server answers 401, so it stays readable offline until each trip ends. Returns the unsubscribe.
+ */
 export const installWalletCacheGuard = () =>
-  onSessionChange(() => {
-    void clearWalletCache();
+  onSessionChange((signedIn, ended) => {
+    if (signedIn || ended === 'signOut') void clearWalletCache();
   });
 
 export type WalletLoad = {
@@ -210,7 +232,7 @@ export type WalletLoad = {
 
 /**
  * Loads the wallet online and saves it; with no network, falls back to the saved copy. A 401
- * ends the session (api.ts), which deletes the copy through the guard.
+ * ends the session (api.ts) but keeps the copy for offline use until the trips end.
  */
 export async function loadWallet(
   options: {

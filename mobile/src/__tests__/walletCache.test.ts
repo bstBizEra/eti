@@ -1,5 +1,6 @@
 import { ApiError, signOut, type WalletPayload } from '../api';
-import { memoryTokenStore, saveSession, setTokenStore } from '../session';
+import { vientianeToday } from '../dates';
+import { clearSession, memoryTokenStore, saveSession, setTokenStore } from '../session';
 import {
   buildWalletCache,
   clearWalletCache,
@@ -14,6 +15,7 @@ import {
 // Synthetic values only. The digest stands in for expo-crypto's SHA-256 (hex).
 const token = 'T'.repeat(43);
 const digest = async () => 'ab'.repeat(32);
+const DAY = 86_400_000;
 const later = () => new Date(Date.now() + 3600_000).toISOString();
 
 const payload = (over: Record<string, unknown> = {}): WalletPayload =>
@@ -25,8 +27,9 @@ const payload = (over: Record<string, unknown> = {}): WalletPayload =>
         reference: 'ETI-0001',
         kind: 'individual',
         destination: 'Luang Prabang',
-        startDate: '2027-01-05',
-        endDate: '2027-01-12',
+        // Relative to today so the saved card has not ended when the suite runs.
+        startDate: vientianeToday(Date.now() - 2 * DAY),
+        endDate: vientianeToday(Date.now() + 5 * DAY),
         travellers: [
           {
             name: 'Synthetic Traveller',
@@ -93,7 +96,12 @@ describe('wallet cache', () => {
       JSON.stringify({
         v: 1,
         savedAt: 'x',
-        cards: [{ travellers: [{ name: 'A', token: 'short' }] }],
+        cards: [
+          {
+            endDate: vientianeToday(Date.now() + DAY),
+            travellers: [{ name: 'A', token: 'short' }],
+          },
+        ],
       }),
     );
     expect((await readWalletCache())?.cards[0].travellers[0]).toEqual({
@@ -169,7 +177,7 @@ describe('clear on session change', () => {
     expect(await readWalletCache()).toBeNull();
   });
 
-  it('deletes it when a request answers 401', async () => {
+  it('keeps it when a request answers 401, for offline use until the trip ends', async () => {
     await saveSession({ token: 'A'.repeat(43), expiresAt: later() });
     await saveWalletCache(await buildWalletCache(payload(), undefined, digest));
     (global.fetch as jest.Mock).mockResolvedValueOnce({
@@ -177,14 +185,48 @@ describe('clear on session change', () => {
       status: 401,
       json: async () => ({ error: { code: 'SESSION_EXPIRED' } }),
     } as Response);
-    const result = await loadWallet({ digest });
-    expect(result.cache).toBeNull();
-    expect(cache.peek()).toBeNull();
+    await loadWallet({ digest });
+    expect(cache.peek()).not.toBeNull();
+    expect((await readWalletCache())?.cards).toHaveLength(1);
+  });
+
+  it('keeps it when the session expires', async () => {
+    await saveSession({ token: 'A'.repeat(43), expiresAt: later() });
+    await saveWalletCache(await buildWalletCache(payload(), undefined, digest));
+    await clearSession('expired');
+    expect((await readWalletCache())?.cards).toHaveLength(1);
   });
 
   it('deletes another session’s wallet when someone signs in', async () => {
     await saveWalletCache(await buildWalletCache(payload(), undefined, digest));
     await saveSession({ token: 'B'.repeat(43), expiresAt: later() });
     expect(await readWalletCache()).toBeNull();
+  });
+});
+
+describe('trip end', () => {
+  it('drops a card once its trip has ended (Vientiane calendar) and removes the empty file', async () => {
+    const built = await buildWalletCache(payload(), undefined, digest);
+    await saveWalletCache(built);
+    const end = built.cards[0].endDate;
+    // 23:59 in Vientiane on the last day: still shown.
+    const lastDay = Date.parse(`${end}T16:59:00Z`);
+    expect((await readWalletCache(lastDay))?.cards).toHaveLength(1);
+    // 00:00 the next day in Vientiane: gone, and the file with it.
+    expect(await readWalletCache(lastDay + 60_000)).toBeNull();
+    expect(cache.peek()).toBeNull();
+  });
+
+  it('keeps ongoing trips and rewrites the file without ended ones', async () => {
+    const built = await buildWalletCache(payload(), undefined, digest);
+    const ended = {
+      ...built.cards[0],
+      caseId: 'old',
+      endDate: vientianeToday(Date.now() - 3 * DAY),
+    };
+    await saveWalletCache({ ...built, cards: [built.cards[0], ended] });
+    const read = await readWalletCache();
+    expect(read?.cards.map((c) => c.caseId)).toEqual([built.cards[0].caseId]);
+    expect(JSON.parse(cache.peek() ?? '{}').cards).toHaveLength(1);
   });
 });

@@ -1,5 +1,5 @@
-import { Redirect } from 'expo-router';
-import { useReducer } from 'react';
+import { Redirect, router } from 'expo-router';
+import { useEffect, useReducer, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { startSignIn, verifySignIn } from '../api';
 import { useAuth } from '../auth';
@@ -14,6 +14,7 @@ import {
   signInReducer,
   type Channel,
 } from '../signIn';
+import { readWalletCache } from '../walletCache';
 import { colors, fonts, space } from '../theme';
 
 // One-time-code sign-in (ADR-080): the same two steps sign in, recover an account or create
@@ -23,6 +24,17 @@ export default function SignInScreen() {
   const { t, lang, setLang } = useI18n();
   const { status } = useAuth();
   const [state, dispatch] = useReducer(signInReducer, initialSignIn);
+  // A wallet saved before the session ended stays readable until each trip ends.
+  const [saved, setSaved] = useState(0);
+  useEffect(() => {
+    let active = true;
+    void readWalletCache().then((cache) => {
+      if (active) setSaved(cache?.cards.length ?? 0);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
   if (status === 'signedIn') return <Redirect href="/" />;
 
   const send = async () => {
@@ -168,6 +180,14 @@ export default function SignInScreen() {
           'New here? The same code creates your traveller account. Use it again to recover access.',
         )}
       </T>
+      {saved > 0 ? (
+        <Button
+          label={t('Open saved ePolicies (offline)')}
+          variant="secondary"
+          accessibilityHint={t('Shows the copy saved on this phone without signing in.')}
+          onPress={() => router.push('/saved-wallet')}
+        />
+      ) : null}
     </Screen>
   );
 }
