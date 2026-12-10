@@ -4,6 +4,10 @@ Standalone responsive web is the confirmed first channel. React + TypeScript, Ne
 
 ## Execution
 
+### Native traveller app skeleton, milestone M0 (ADR-079) — 10 December 2026
+
+Owner decision (Vily, 10 December 2026): a native Android/iOS app for travellers only, built with Expo / React Native in `mobile/`; officer and partner portals stay on the web. M0 adds the skeleton: Expo SDK 58 (React Native 0.88, React 19.3), Expo Router tabs (Trips, Wallet, Help & SOS, Profile), a synthetic sample ePolicy card labelled "Demonstration · no coverage" (ADR-011), EN/Lao toggle with bundled Noto Sans Lao, DESIGN.md colours, and an unauthenticated API client stub (`mobile/src/api.ts`, base URL from app config `extra`). `mobile/` is a standalone npm project with its own lockfile; root type check, formatting, build and lockfile are unchanged. It imports pure modules from `shared/` (`money.ts`, `qrRef.ts`, `emergencyNumbers.ts`) and the web's Lao dictionary `src/i18n.lo.ts` through Metro `watchFolders`. CI job `mobile` runs `npm ci`, typecheck, jest-expo tests, a headless Android export and the production dependency audit. Next milestones: token-auth ADR and native sign-in, my trips from the API, offline wallet with QR (ADR-028), buy individual cover, claims, hospitals and SOS. PENDING: store accounts and publisher, final bundle id (`la.etravel.traveller.dev` is a placeholder), EAS project, Lao review of new strings. See `mobile/README.md`.
+
 ### Linked sign-in methods (ADR-055) — 6 December 2026
 
 **Proposed, local implementation (6 December 2026); owner acceptance PENDING.** Migration 044, no new flag. Nothing is switched on: linking a provider needs the traveller broker configured and the provider's `traveller.signin.<provider>` default on (ADR-054); adding the code needs `traveller.signin`. Tested against a mocked OIDC issuer only; the ADR-053 local broker, real providers and staging are **NOT_RUN**.
