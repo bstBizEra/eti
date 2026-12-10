@@ -6,6 +6,9 @@ import type { ExpoConfig } from 'expo/config';
 // API base URL, read at build/start time and exposed to the app as `extra.apiUrl`
 // (see src/api.ts). Default: the local synthetic API from `npm run dev` at the repo root.
 const apiUrl = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:4180';
+// Web app origin for the traveller QR verify link (`<webUrl>/#verify/<token>`), as the web
+// wallet draws it. Default: the local web app from `npm run dev`.
+const webUrl = process.env.EXPO_PUBLIC_WEB_URL ?? 'http://localhost:5180';
 
 const config: ExpoConfig = {
   name: 'eTravel (dev)',
@@ -39,6 +42,7 @@ const config: ExpoConfig = {
   experiments: { typedRoutes: true },
   extra: {
     apiUrl,
+    webUrl,
     // Synthetic runtime only (ADR-011): nothing this build shows is real coverage.
     demonstration: true,
   },

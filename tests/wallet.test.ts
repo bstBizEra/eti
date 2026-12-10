@@ -42,6 +42,7 @@ const userB = { userId: 'user-b', tenantId: 'tenant-b' };
 const card = (reference: string): WalletCard => ({
   caseId: 'case-' + reference,
   reference,
+  kind: 'individual',
   destination: 'Luang Prabang',
   startDate: '2026-12-10',
   endDate: '2026-12-12',
@@ -50,6 +51,7 @@ const card = (reference: string): WalletCard => ({
   insurerName: 'Placeholder insurer B',
   paymentStatus: 'SIMULATED_SUCCEEDED',
   insurerStatus: 'SIMULATED_CONFIRMED',
+  bindAuthority: 'simulated',
   ePolicyStatus: 'NOT_ISSUED',
   insurerHotline: null,
   synthetic: true,

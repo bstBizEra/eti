@@ -16,13 +16,32 @@ const MOBILE_LO: Record<string, string> = {
   'My trips': 'ການເດີນທາງຂອງຂ້ອຍ',
   Language: 'ພາສາ',
   'Short reference': 'ເລກອ້າງອີງສັ້ນ',
-  'Sign-in arrives in a later milestone.': 'ການເຂົ້າສູ່ລະບົບຈະມາໃນໄລຍະຕໍ່ໄປ.',
-  'Your trips will appear here after sign-in.':
-    'ການເດີນທາງຂອງທ່ານຈະສະແດງຢູ່ນີ້ຫຼັງຈາກເຂົ້າສູ່ລະບົບ.',
   'Call directly from your phone. eTravel is not a monitored emergency service.':
     'ໂທໂດຍກົງຈາກໂທລະສັບຂອງທ່ານ. eTravel ບໍ່ແມ່ນບໍລິການສຸກເສີນທີ່ມີຄົນຕິດຕາມ.',
   'API server': 'ເຊີບເວີ API',
-  'Sample card': 'ບັດຕົວຢ່າງ',
+  // M1: sign-in, my trips, offline wallet.
+  'Cannot reach the eTravel server. Check your connection and try again.':
+    'ບໍ່ສາມາດເຊື່ອມຕໍ່ເຊີບເວີ eTravel ໄດ້. ກວດເບິ່ງການເຊື່ອມຕໍ່ຂອງທ່ານ ແລ້ວລອງໃໝ່.',
+  'Enter the 6-digit code.': 'ໃສ່ລະຫັດ 6 ຕົວເລກ.',
+  'One-time-code sign-in is switched off on this server.':
+    'ການເຂົ້າສູ່ລະບົບດ້ວຍລະຫັດຄັ້ງດຽວຖືກປິດຢູ່ເຊີບເວີນີ້.',
+  'This server uses the local development sender: no message was sent. A real code gateway is not chosen yet (ADR-016).':
+    'ເຊີບເວີນີ້ໃຊ້ຕົວສົ່ງສຳລັບການພັດທະນາໃນເຄື່ອງ: ບໍ່ມີຂໍ້ຄວາມຖືກສົ່ງ. ຍັງບໍ່ທັນເລືອກຊ່ອງທາງສົ່ງລະຫັດແທ້ (ADR-016).',
+  'Signing out removes your saved policies from this phone.':
+    'ການອອກຈາກລະບົບຈະລຶບກົມມະທຳທີ່ບັນທຶກໄວ້ອອກຈາກໂທລະສັບນີ້.',
+  'Trips you insure on the eTravel website appear here.':
+    'ການເດີນທາງທີ່ທ່ານຊື້ປະກັນໄພຢູ່ເວັບໄຊ eTravel ຈະສະແດງຢູ່ນີ້.',
+  'Your trips could not be loaded. Try again.': 'ບໍ່ສາມາດໂຫຼດການເດີນທາງຂອງທ່ານໄດ້. ລອງໃໝ່.',
+  'This trip was not found.': 'ບໍ່ພົບການເດີນທາງນີ້.',
+  'Opens the trip': 'ເປີດການເດີນທາງ',
+  'Ministry review': 'ການກວດສອບຂອງກະຊວງ',
+  Progress: 'ຄວາມຄືບໜ້າ',
+  Done: 'ສຳເລັດ',
+  'Demonstration only': 'ສາທິດເທົ່ານັ້ນ',
+  Stopped: 'ຢຸດແລ້ວ',
+  'Last updated {time}': 'ອັບເດດລ່າສຸດ {time}',
+  'Showing the copy saved on this phone.': 'ກຳລັງສະແດງສຳເນົາທີ່ບັນທຶກໄວ້ໃນໂທລະສັບນີ້.',
+  'Your policies could not be refreshed. Try again.': 'ບໍ່ສາມາດໂຫຼດກົມມະທຳຄືນໃໝ່ໄດ້. ລອງໃໝ່.',
 };
 
 /** Lao text for an English key, or the English text when there is no draft yet. */

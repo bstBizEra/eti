@@ -37,6 +37,7 @@ export function sanitizeCard(card: WalletCard): WalletCard {
   return {
     caseId: text(card.caseId),
     reference: text(card.reference),
+    kind: card.kind === 'group' ? 'group' : 'individual',
     destination: text(card.destination),
     startDate: text(card.startDate),
     endDate: text(card.endDate),
@@ -48,6 +49,10 @@ export function sanitizeCard(card: WalletCard): WalletCard {
     insurerName: textOrNull(card.insurerName),
     paymentStatus: textOrNull(card.paymentStatus),
     insurerStatus: textOrNull(card.insurerStatus),
+    bindAuthority:
+      card.bindAuthority === 'simulated' || card.bindAuthority === 'delegated_demo'
+        ? card.bindAuthority
+        : null,
     ePolicyStatus: 'NOT_ISSUED',
     insurerHotline: textOrNull(card.insurerHotline),
     synthetic: true,

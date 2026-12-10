@@ -620,6 +620,8 @@ export type FacilityDirectory = {
 export type WalletCard = {
   caseId: string;
   reference: string;
+  /** Individual trip or group tour: picks the delegated-issue wording (after payment / after TeleTour approval). */
+  kind: 'individual' | 'group';
   destination: string;
   startDate: string;
   endDate: string;
@@ -631,6 +633,12 @@ export type WalletCard = {
   paymentStatus: string | null;
   /** Demonstration insurer outcome (bind status), or null while awaiting it. */
   insurerStatus: string | null;
+  /**
+   * Who recorded the bind: `delegated_demo` when the demo ePolicy was issued under delegated
+   * insurer authority (migration 059), `simulated` for the simulator, null while awaiting it.
+   * Decides which demonstration wording the wallet shows; never coverage.
+   */
+  bindAuthority: 'simulated' | 'delegated_demo' | null;
   /** eTravel ePolicy status. Always NOT_ISSUED in the synthetic runtime (ADR-011). */
   ePolicyStatus: 'NOT_ISSUED';
   /** Insurer emergency hotline; null until an insurer contract provides one. */

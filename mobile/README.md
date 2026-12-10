@@ -1,13 +1,39 @@
 # eTravel traveller app (Expo / React Native)
 
-Status: milestone M0 skeleton (ADR-079) plus M1 sign-in groundwork (bearer API client, ADR-080),
-10 December 2026. Synthetic demonstration only: nothing this app shows is insurance coverage
-(ADR-011).
+Status: milestone M1 (ADR-079, ADR-080), 10 December 2026: one-time-code sign-in, my trips
+(read-only) and the offline ePolicy wallet with QR. Synthetic demonstration only: nothing this
+app shows is insurance coverage (ADR-011).
 
 Native Android/iOS app for **travellers only**: sign-in, my trips, ePolicy wallet with offline QR,
 buy individual cover, claims, hospitals and SOS. Officer, agency, insurer, border, hospital and
-ministry portals stay on the web (`src/`). This milestone has the structure and placeholders, not
-the features.
+ministry portals stay on the web (`src/`). Buying cover, claims and hospitals are later milestones.
+
+## M1 features
+
+- **Sign-in** (`src/app/sign-in.tsx`, `src/signIn.ts`): email or phone one-time code on
+  `POST /api/v1/auth/native/otp/start` and `/verify`. The tabs redirect to sign-in without an
+  unexpired token (`src/auth.tsx`); a 401 or expiry sends the traveller back. Server answers show
+  in plain words (wrong or expired code, rate limit, flag off, unavailable, offline). When the API
+  returns a development code (non-production API with the development sender), the screen shows
+  it labelled "synthetic, not sent" with the ADR-016 note; otherwise nothing is shown.
+- **My trips** (Trips tab, `src/trips.ts`): `GET /api/v1/cases`, the list the web traveller app
+  uses. Pull to refresh, loading, empty and error states. A trip opens a detail (reference,
+  destination, dates, travellers, status and progress steps) from the list already loaded; the
+  detail fetches no extra personal data. Simulated payment and insurer steps are shown as
+  "Demonstration only", never "Done". Read-only: no buying or paying.
+- **Offline wallet** (Wallet tab, `src/walletCache.ts`): `GET /api/v1/wallet`, the cards the web
+  offline wallet (ADR-028) shows, saved as one JSON file in the app's document directory
+  (`expo-file-system`). Only the fields the card shows are kept (names, trip dates, statuses,
+  package and insurer names, the QR token and its printed short reference); never the session
+  token, document numbers or birth dates. The file is deleted on every sign-in, sign-out, 401
+  and session expiry. With no network the tab shows the saved copy with an "Offline" notice and
+  "Last updated <time>". The QR (`react-native-qrcode-svg` + `react-native-svg`) encodes the web
+  verify link `<webUrl>/#verify/<token>`, as the web wallet does; the short reference uses
+  `shared/qrRef.ts` with SHA-256 from `expo-crypto`. Every card says "Demonstration · no
+  coverage"; a delegated demo issue (`bindAuthority: delegated_demo`) shows the web's delegated
+  wording, otherwise the simulator wording.
+- **Dates** (`src/dates.ts`): English or Lao month names written out (Intl has no Lao data) on the
+  Vientiane clock (UTC+7).
 
 ## Stack
 
@@ -22,8 +48,8 @@ the features.
 
 | From                         | Used for                                                             |
 | ---------------------------- | -------------------------------------------------------------------- |
-| `shared/money.ts`            | Kip formatting (`formatLak`) on the sample ePolicy card              |
-| `shared/qrRef.ts`            | Printed short reference (`parseShortRef`, `formatShortRef`)          |
+| `shared/money.ts`            | Kip formatting (`formatLak`), sample card fixture (`demoPolicy.ts`)  |
+| `shared/qrRef.ts`            | Printed short reference under the wallet QR (`shortRefFromHash`)     |
 | `shared/emergencyNumbers.ts` | Help & SOS numbers, `tel:` links and "Pending Ministry confirmation" |
 | `src/i18n.lo.ts`             | Lao drafts, keyed by the English text as on the web                  |
 
@@ -48,6 +74,13 @@ npx expo start            # QR for Expo Go on a phone, or press a / i for an emu
   synthetic API from `npm run dev` at the repo root). On a phone use the computer's LAN address, for
   example `EXPO_PUBLIC_API_URL=http://192.168.1.20:4180 npx expo start`. The value reaches the app
   as `extra.apiUrl` (`app.config.ts`, read in `src/api.ts`).
+- **Web origin for QR links**: `EXPO_PUBLIC_WEB_URL` (default `http://localhost:5180`) becomes
+  `extra.webUrl`; the wallet QR encodes `<webUrl>/#verify/<token>`.
+- **Sign in locally**: the one-time-code flag (`traveller.signin`) must be on in the local API.
+  Codes come only from the development sender: the API returns the code in the start response (never in
+  production) and the sign-in screen shows it. No message is sent (ADR-016 PENDING).
+- **Expo Go**: `expo-file-system`, `expo-crypto`, `expo-secure-store` and `react-native-svg` are
+  part of Expo Go, so Expo Go still works.
 
 ## Checks
 
@@ -71,9 +104,22 @@ in the `mobile` job of `.github/workflows/ci.yml`.
   the one-time code on `/api/v1/auth/native/otp/start` and `/verify` and sends the returned token
   as `Authorization: Bearer` (no cookie, no CSRF token). The token is kept only in
   `expo-secure-store` (`src/session.ts`; iOS Keychain this-device-only, Android excluded from Auto
-  Backup), lasts 30 days from sign-in, is deleted on any 401 and revoked by `signOut()`. No sign-in
-  screen yet. Still PENDING: social sign-in through the traveller broker (PKCE, app redirect URI),
+  Backup), lasts 30 days from sign-in, is deleted on any 401 and revoked by `signOut()`. Still
+  PENDING: social sign-in through the traveller broker (PKCE, app redirect URI),
   refresh/rotation, push tokens, and a real code gateway (ADR-016) outside local development.
   `expo-secure-store` is part of Expo Go, so Expo Go still works.
-- **Lao wording**: drafts, pending review by a Lao speaker, as on the web.
+- **Offline wallet after the session ends**: the saved wallet is deleted when the session ends,
+  including the 30-day expiry, so a traveller abroad whose session expires offline loses the
+  offline copy until they sign in again. Whether the wallet may stay readable without a session
+  (as the web's offline wallet does) is an owner decision (PENDING).
+- **Wallet file and device backup**: the wallet file sits in the app's document directory, which
+  iOS iCloud and Android Auto Backup may include. It holds names and QR verification tokens, the
+  same data the web keeps in localStorage. Excluding it from backup is PENDING (needs a backup
+  rule / config plugin and a development build check).
+- **Real ePolicy**: `ePolicyStatus` is always `NOT_ISSUED` in the synthetic runtime; the wallet
+  shows demonstration cards only (ADR-011). Real issuance needs the evidence AGENTS.md lists.
+- **Not verified on a device**: M1 is checked by type check, jest unit tests and the headless
+  Android export; no emulator, simulator or phone run was done in this environment.
+- **Lao wording**: drafts, pending review by a Lao speaker, as on the web (including the Lao
+  month abbreviations in `src/dates.ts`).
 - Feature flags and settings will come from the API (release rings, ADR-046), never from the bundle.

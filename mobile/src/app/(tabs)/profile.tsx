@@ -1,6 +1,8 @@
+import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { apiBaseUrl } from '../../api';
-import { Card, Screen, T } from '../../components';
+import { useAuth } from '../../auth';
+import { Button, Card, Screen, T } from '../../components';
 import { useI18n, type Lang } from '../../i18n';
 import { colors, fonts, space } from '../../theme';
 
@@ -11,6 +13,8 @@ const LANGS: { lang: Lang; label: string; font?: string }[] = [
 
 export default function ProfileScreen() {
   const { t, lang, setLang } = useI18n();
+  const { signOut } = useAuth();
+  const [busy, setBusy] = useState(false);
   return (
     <Screen title={t('Profile')}>
       <Card>
@@ -41,7 +45,19 @@ export default function ProfileScreen() {
         </View>
       </Card>
       <Card>
-        <T style={{ color: colors.muted }}>{t('Sign-in arrives in a later milestone.')}</T>
+        <T style={{ color: colors.muted }}>
+          {t('Signing out removes your saved policies from this phone.')}
+        </T>
+        <Button
+          variant="secondary"
+          label={t('Sign out')}
+          busy={busy}
+          onPress={() => {
+            setBusy(true);
+            // The session listener sends the app back to the sign-in screen.
+            void signOut().finally(() => setBusy(false));
+          }}
+        />
         <T style={{ color: colors.muted, fontSize: 13 }}>
           {t('API server')}: {apiBaseUrl()}
         </T>

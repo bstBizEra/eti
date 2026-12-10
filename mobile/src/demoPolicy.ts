@@ -1,5 +1,6 @@
-// The sample ePolicy card on the Wallet screen. Synthetic only (ADR-011): no real traveller,
-// insurer or coverage. Formatting comes from ../shared, the same helpers the web and API use
+// A synthetic sample ePolicy card, kept as a test fixture and the ADR-079 sharing proof (the
+// M1 wallet shows the traveller's own demonstration cards instead). Synthetic only (ADR-011):
+// no real traveller, insurer or coverage. Formatting comes from ../shared, the same helpers the web and API use
 // (ADR-079 sharing proof): kip amounts via shared/money.ts, the printed short reference via
 // shared/qrRef.ts.
 import { formatLak, kipToMinor } from '../../shared/money';

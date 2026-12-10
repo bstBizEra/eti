@@ -689,7 +689,7 @@ export class Platform {
       for (const row of rows) {
         const money = (
           await db.query(
-            'SELECT p.status AS payment,q.product_name,q.insurer_id,(SELECT b.status FROM bind_attempts b WHERE b.quote_id=q.id) AS bind FROM payments p JOIN quotes q ON q.id=p.quote_id WHERE p.snapshot_id=$1',
+            'SELECT p.status AS payment,q.product_name,q.insurer_id,b.status AS bind,b.authority AS bind_authority FROM payments p JOIN quotes q ON q.id=p.quote_id LEFT JOIN bind_attempts b ON b.quote_id=q.id WHERE p.snapshot_id=$1',
             [row.current_snapshot],
           )
         ).rows[0];
@@ -719,6 +719,7 @@ export class Platform {
         cards.push({
           caseId: row.id,
           reference: row.reference,
+          kind: row.kind,
           destination: p.destination,
           startDate: p.startDate,
           endDate: p.endDate,
@@ -730,6 +731,7 @@ export class Platform {
           insurerName: brand?.name.en ?? null,
           paymentStatus: money.payment ?? null,
           insurerStatus: money.bind ?? null,
+          bindAuthority: money.bind_authority ?? null,
           ePolicyStatus: 'NOT_ISSUED',
           insurerHotline: brand?.hotline ?? null,
           synthetic: true,
