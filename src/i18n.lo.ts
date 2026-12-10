@@ -2863,6 +2863,10 @@ export const LO: Record<string, string> = {
   Female: 'ຍິງ',
   Unspecified: 'ບໍ່ລະບຸ',
   'Add the gender of every traveller before payment.': 'ເພີ່ມເພດຂອງຜູ້ເດີນທາງທຸກຄົນກ່ອນຊຳລະ.',
+  // Individual one-person form (UX retest M6, 7 Dec 2026). DRAFT wording.
+  'Your details': 'ຂໍ້ມູນຂອງທ່ານ',
+  'As on the travel document.': 'ຕາມທີ່ລະບຸໃນເອກະສານເດີນທາງ.',
+  'Submit application': 'ສົ່ງໃບສະໝັກ',
   'One traveller per line: full name, nationality (LA), date of birth (YYYY-MM-DD), document number, gender (M, F or X). Tabs or commas.':
     'ຜູ້ເດີນທາງໜຶ່ງຄົນຕໍ່ແຖວ: ຊື່ ແລະ ນາມສະກຸນ, ສັນຊາດ (LA), ວັນເດືອນປີເກີດ (ປປປປ-ດດ-ວວ), ເລກທີເອກະສານ, ເພດ (M, F ຫຼື X). ຂັ້ນດ້ວຍແທັບ ຫຼື ຈຸດ.',
   // Admin Settings (ADR-060). DRAFT Lao, pending native review.

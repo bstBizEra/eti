@@ -104,6 +104,9 @@ export function ApplicationDetail({
     q = d.quotes.find((q) => q.id === payment?.quoteId) ?? d.quotes[0],
     quoteExpired = q ? new Date(q.expiresAt).getTime() <= Date.now() : false,
     canSubmit = me.role !== 'preparer';
+  // An individual reads the submission count (first submission = version 1); the group and
+  // operator views keep the case version that reviews, quotes and endorsements cite.
+  const shownVersion = d.kind === 'individual' ? d.submissionNumber : d.version;
   const draftEntry =
     d.tour && !['RETURNED', 'REJECTED'].includes(d.tour.status) ? d.tour.payload : d.payload;
   const shownEntry = d.snapshotId
@@ -183,7 +186,7 @@ export function ApplicationDetail({
     `${destinationLabel(d.destination)} · ${date(d.startDate)} – ${date(d.endDate)}`,
     d.status === 'DRAFT'
       ? `${travellers} · ${t('draft')}`
-      : `${t('Submitted version')} ${d.version} · ${travellers}`,
+      : `${t('Submitted version')} ${shownVersion} · ${travellers}`,
     q
       ? `${q.productName} · ${money(q.amountMinor, q.currency)} · ${
           payment ? label(payment.status) : t(q.acceptedAt ? 'terms accepted' : 'quote ready')
@@ -206,7 +209,7 @@ export function ApplicationDetail({
         {t('All applications')}
       </a>
       <PageHeading
-        eyebrow={`${d.reference} · ${t('VERSION')} ${d.version}`}
+        eyebrow={`${d.reference} · ${t('VERSION')} ${shownVersion}`}
         title={destinationLabel(d.destination)}
         subtitle={`${date(d.startDate)} – ${date(d.endDate)} · ${t(d.kind === 'group' ? 'Group tour' : 'Individual trip')}`}
         action={<Badge value={shownStatus(d)} />}
@@ -341,7 +344,10 @@ export function ApplicationDetail({
                             )
                           }
                         >
-                          {t('Submit frozen version')} <ArrowUpRight size={16} />
+                          {d.kind === 'individual'
+                            ? t('Submit application')
+                            : t('Submit frozen version')}{' '}
+                          <ArrowUpRight size={16} />
                         </button>,
                       )}
                     </>
@@ -355,7 +361,7 @@ export function ApplicationDetail({
                     <LockKeyhole size={19} />
                     {t('Submitted version')}
                   </h3>
-                  <span className="muted">v{d.version}</span>
+                  <span className="muted">v{shownVersion}</span>
                 </div>
                 <p>
                   {t(
@@ -859,7 +865,7 @@ export function ApplicationDetail({
                 <Badge value={d.status} />
                 <h3>{t('Demonstration ePolicy record')}</h3>
                 <p className="muted">
-                  {t('Case reference')} {d.reference} {t('· version')} {d.version}
+                  {t('Case reference')} {d.reference} {t('· version')} {shownVersion}
                   {t(
                     '. This record traces the simulated workflow. It is not an ePolicy, a policy number or insurance coverage. Real issuance needs a confirmed bind by the selected insurer and approved eTravel issuance authority.',
                   )}

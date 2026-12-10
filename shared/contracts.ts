@@ -171,6 +171,12 @@ export type CaseSummary = {
 export type CaseDetail = CaseSummary & {
   payload: Application;
   rosterVersion: number;
+  /**
+   * Version as the traveller reads it: 1 for the first submitted insurance snapshot, counting
+   * up with each revision. A draft carries the number it takes when submitted. `version` is
+   * the optimistic-locking counter and grows with every saved edit.
+   */
+  submissionNumber: number;
   snapshotId: string | null;
   snapshotHash: string | null;
   demoBindReady: boolean;

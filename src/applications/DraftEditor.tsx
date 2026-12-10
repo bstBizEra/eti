@@ -3,8 +3,23 @@ import { createPortal } from 'react-dom';
 import { bandFor } from '../../shared/products';
 import { useCatalog } from '../catalog';
 import { Plus, Check, Download, Trash2, Upload, LockKeyhole } from 'lucide-react';
-import type { Application, CaseDetail, Traveller, FieldError } from '../../shared/contracts';
-import { api, ApiError, date, destinationLabel, emptyTraveller, type ActionProps } from '../lib';
+import {
+  travellerGenders,
+  type Application,
+  type CaseDetail,
+  type Traveller,
+  type FieldError,
+  type TravellerGender,
+} from '../../shared/contracts';
+import {
+  api,
+  ApiError,
+  date,
+  destinationLabel,
+  emptyTraveller,
+  genderLabel,
+  type ActionProps,
+} from '../lib';
 import { Field, CountrySelect } from '../components';
 import { BorderPicker, PlacePicker, useLaoReferences } from '../references';
 import { t } from '../i18n';
@@ -13,6 +28,16 @@ import { PassportScan } from '../PassportScan';
 import { destinationText, RateCard, sharedDraftPayload } from './shared';
 import { CoverChoice } from './CoverChoice';
 import { PeoplePicker } from '../traveller/PeoplePicker';
+/** An individual trip opens with one blank person form instead of an empty roster (M6). */
+const editorPayload = (detail: CaseDetail): Application => {
+  const p = sharedDraftPayload(detail);
+  return p.kind === 'individual' && p.travellers.length === 0
+    ? { ...p, travellers: [emptyTraveller()] }
+    : p;
+};
+/** A blank, untouched person row is not saved (the step 1 trip form saves the same payload). */
+const blankRow = (row: Traveller) =>
+  !row.name.trim() && !row.documentNumber.trim() && !row.birthDate && !row.gender;
 export function DraftEditor({
   detail,
   me,
@@ -39,7 +64,7 @@ export function DraftEditor({
 }) {
   const { catalog, error: referenceError } = useLaoReferences();
   const products = useCatalog();
-  const [p, setP] = useState<Application>(() => sharedDraftPayload(detail)),
+  const [p, setP] = useState<Application>(() => editorPayload(detail)),
     [csv, setCsv] = useState(''),
     [sourceKind, setSourceKind] = useState<'csv' | 'xlsx'>('csv'),
     [importBatchId, setImportBatchId] = useState<string | null>(null),
@@ -132,7 +157,7 @@ export function DraftEditor({
     [],
   );
   useEffect(() => {
-    setP(sharedDraftPayload(detail));
+    setP(editorPayload(detail));
     setTravellerPage(0);
     setInvalidTraveller(null);
     setImportBatchId(null);
@@ -172,6 +197,17 @@ export function DraftEditor({
       ),
     });
   };
+  const setGender = (index: number, gender: TravellerGender | undefined) => {
+    setImportBatchId(null);
+    setImportSelection(null);
+    setP({
+      ...p,
+      travellers: p.travellers.map((person, i) => (i === index ? { ...person, gender } : person)),
+    });
+  };
+  // One person on an individual trip: a short form, no manifest tools (M6).
+  const individual = p.kind === 'individual',
+    single = individual && p.travellers.length <= 1;
   const firstTraveller = travellerPage * travellerPageSize,
     travellerPages = Math.ceil(p.travellers.length / travellerPageSize);
   function downloadCsv(filename: string, content: string) {
@@ -276,7 +312,9 @@ export function DraftEditor({
       try {
         await api(`/cases/${detail.id}`, me, 'PUT', {
           expectedVersion: detail.version,
-          payload: p,
+          payload: individual
+            ? { ...p, travellers: p.travellers.filter((row) => !blankRow(row)) }
+            : p,
           ...(importBatchId ? { importBatchId } : {}),
           ...(importSelection ? { importSelection } : {}),
         });
@@ -352,7 +390,7 @@ export function DraftEditor({
         <div className="panel">
           <div className="section-title">
             <div>
-              <h3>{t('Traveller details')}</h3>
+              <h3>{single ? t('Your details') : t('Traveller details')}</h3>
               <p className="muted">{t('Enter names as they appear on the travel document.')}</p>
             </div>
             <span className="count-pill">{p.travellers.length}</span>
@@ -371,7 +409,7 @@ export function DraftEditor({
               : {invalidTraveller.message}
             </p>
           )}
-          {p.travellers.length === 0 && (
+          {p.travellers.length === 0 && !individual && (
             <div className="roster-example">
               <p>
                 <strong>{t('Example only · not saved')}</strong>
@@ -416,28 +454,30 @@ export function DraftEditor({
                     <span className="eyebrow">
                       {t('PERSON')} {String(i + 1).padStart(2, '0')}
                     </span>
-                    <button
-                      type="button"
-                      className="icon-button"
-                      aria-label={`Remove traveller ${i + 1}`}
-                      onClick={() => {
-                        setInvalidTraveller(null);
-                        setImportBatchId(null);
-                        setImportSelection(null);
-                        setP({ ...p, travellers: p.travellers.filter((_, n) => n !== i) });
-                        setTravellerPage(
-                          Math.min(
-                            travellerPage,
-                            Math.max(
-                              0,
-                              Math.ceil((p.travellers.length - 1) / travellerPageSize) - 1,
+                    {!single && (
+                      <button
+                        type="button"
+                        className="icon-button"
+                        aria-label={`Remove traveller ${i + 1}`}
+                        onClick={() => {
+                          setInvalidTraveller(null);
+                          setImportBatchId(null);
+                          setImportSelection(null);
+                          setP({ ...p, travellers: p.travellers.filter((_, n) => n !== i) });
+                          setTravellerPage(
+                            Math.min(
+                              travellerPage,
+                              Math.max(
+                                0,
+                                Math.ceil((p.travellers.length - 1) / travellerPageSize) - 1,
+                              ),
                             ),
-                          ),
-                        );
-                      }}
-                    >
-                      <Trash2 size={16} />
-                    </button>
+                          );
+                        }}
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    )}
                   </div>
                   {isEnabled(me, 'traveller.signin') && (
                     <PassportScan
@@ -523,6 +563,27 @@ export function DraftEditor({
                         onChange={(e) => updateTraveller(i, 'documentNumber', e.target.value)}
                       />
                     </Field>
+                    {individual && (
+                      <Field label={t('Gender')} hint={t('As on the travel document.')}>
+                        <select
+                          id={`traveller-${i}-gender`}
+                          value={person.gender ?? ''}
+                          onChange={(e) =>
+                            setGender(
+                              i,
+                              (e.target.value || undefined) as TravellerGender | undefined,
+                            )
+                          }
+                        >
+                          <option value="">{t('Choose')}</option>
+                          {travellerGenders.map((g) => (
+                            <option key={g} value={g}>
+                              {t(genderLabel[g])}
+                            </option>
+                          ))}
+                        </select>
+                      </Field>
+                    )}
                   </div>
                 </fieldset>
               );
@@ -607,11 +668,13 @@ export function DraftEditor({
                   }}
                 />
               )}
-            <button type="button" className="text-link" onClick={template}>
-              {t('Download CSV template')} <Download size={14} />
-            </button>
+            {!single && (
+              <button type="button" className="text-link" onClick={template}>
+                {t('Download CSV template')} <Download size={14} />
+              </button>
+            )}
           </div>
-          {(p.kind === 'group' || p.kind === 'individual') && (
+          {!single && (
             <>
               {preview?.errors.length ? (
                 <p className="error-copy" role="alert">

@@ -63,7 +63,7 @@ test('LaoQR purchase on a phone: pending, timeout, new QR, success, receipt and 
     const saveBar = page.locator('.save-bar');
     expect(await saveBar.evaluate((el) => getComputedStyle(el).position)).toBe('sticky');
     await page.getByLabel('I have checked the traveller details').check();
-    const submit = page.getByRole('button', { name: 'Submit frozen version' });
+    const submit = page.getByRole('button', { name: 'Submit application' });
     expect(await submit.evaluate((el) => getComputedStyle(el.parentElement!).position)).toBe(
       'sticky',
     );

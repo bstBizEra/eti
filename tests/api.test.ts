@@ -534,6 +534,43 @@ test('QA-12/14 revision invalidates old quotes and cannot reuse an insurance sna
   );
 });
 
+test('UX M6: an individual first submission reads version 1 and keeps the traveller gender', async () => {
+  const a = await actor(1),
+    c = await create(a);
+  assert.equal(c.submissionNumber, 1);
+  // One saved edit moves the locking version to 2; the traveller still sees version 1.
+  const payload = {
+    ...c.payload,
+    travellers: [{ ...c.payload.travellers[0], gender: 'F' }],
+  };
+  const saved = (
+    await send(a, 'put', `/cases/${c.id}`, { expectedVersion: c.version, payload }).expect(200)
+  ).body;
+  assert.equal(saved.version, c.version + 1);
+  assert.equal(saved.submissionNumber, 1);
+  const first = await submit(a, saved);
+  assert.equal(first.status === 'DRAFT', false);
+  assert.equal(first.version, saved.version);
+  assert.equal(first.submissionNumber, 1);
+  assert.equal(first.payload.travellers[0].gender, 'F');
+  // A revision opens draft 2; its submission is the second frozen snapshot.
+  const revised = (
+    await send(a, 'post', `/cases/${c.id}/revise`, { expectedVersion: first.version }).expect(201)
+  ).body;
+  assert.equal(revised.status, 'DRAFT');
+  assert.equal(revised.submissionNumber, 2);
+  const second = await submit(a, revised);
+  assert.equal(second.submissionNumber, 2);
+  assert.equal(
+    (
+      await db.pool.query(
+        "SELECT count(*)::int AS n FROM snapshots WHERE case_id=$1 AND purpose='insurance'",
+        [c.id],
+      )
+    ).rows[0].n,
+    2,
+  );
+});
 test('TeleTour-first freezes the shared roster and insurance can follow during review', async () => {
   const operator = await actor(2),
     other = await actor(5),
