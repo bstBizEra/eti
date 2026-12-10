@@ -18,6 +18,12 @@ export type Config = {
   integrations: IntegrationSettings;
   /** Traveller broker (ADR-054); undefined = the traveller broker routes answer 404. */
   travellerOidc?: TravellerOidc;
+  /**
+   * Reverse proxies in front of the API whose X-Forwarded-For is trusted (Express
+   * `trust proxy`). 0 = none (default). Behind a load balancer, 0 makes every visitor share
+   * the balancer's address, so the per-address rate limits act as one global limit.
+   */
+  trustProxyHops: number;
 };
 export type TravellerOidc = {
   issuer: string;
@@ -79,7 +85,17 @@ export function loadConfig(): Config {
     metricsToken: metricsToken(process.env.METRICS_TOKEN),
     integrations,
     travellerOidc: travellerOidc(process.env, production, origin, port),
+    trustProxyHops: trustProxyHops(process.env.TRUST_PROXY_HOPS),
   };
+}
+
+/** TRUST_PROXY_HOPS: a whole number of proxy hops, 0 to 3; anything else is refused. */
+export function trustProxyHops(value: string | undefined) {
+  if (value === undefined || value === '') return 0;
+  const hops = Number(value);
+  if (!Number.isInteger(hops) || hops < 0 || hops > 3)
+    throw new Error('TRUST_PROXY_HOPS must be a whole number from 0 to 3.');
+  return hops;
 }
 
 /**

@@ -2310,6 +2310,8 @@ export async function createApp(config: Config = loadConfig()) {
     { logger: false, bodyParser: false },
   );
   app.setGlobalPrefix('api/v1');
+  // req.ip from the trusted proxy's X-Forwarded-For, so rate limits count each visitor.
+  app.getHttpAdapter().getInstance().set('trust proxy', config.trustProxyHops);
   app.useGlobalFilters(new Errors());
   app.use(
     helmet({
