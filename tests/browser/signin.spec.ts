@@ -110,7 +110,6 @@ test('one-time-code sign-in registers a traveller and passport lines pre-fill th
       await picker.getByLabel('Province').selectOption(String(province.pid));
       await picker.getByLabel('District').selectOption(String(district.did));
       await page.getByRole('button', { name: 'Continue to cover & travellers' }).click();
-      await page.getByRole('button', { name: 'Add traveller' }).click();
       await page.getByRole('button', { name: 'Scan passport' }).click();
       const rowScan = page.getByRole('region', { name: 'Scan passport' });
       await enterMrz(rowScan);

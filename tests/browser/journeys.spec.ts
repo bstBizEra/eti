@@ -46,7 +46,9 @@ test('individual application to demonstration evidence, responsive and accessibl
     .getByLabel('Planned entry · Border of Access')
     .selectOption(String(borders.checkpoints[0].id));
   await page.getByRole('button', { name: 'Continue to cover & travellers' }).click();
-  await expect(page.getByText('Example only · not saved')).toBeVisible();
+  // One person: a short form with gender and no manifest tools (UX retest M6).
+  await expect(page.locator('fieldset.traveller-form')).toHaveCount(1);
+  await expect(page.getByText('Import a CSV or XLSX manifest')).toHaveCount(0);
   await expect(page.getByRole('radio', { name: /Gold/ })).toBeChecked();
   await expect(page.getByRole('radio', { name: /Platinum/ })).toBeDisabled();
   // No insurer is pre-selected; the operator's own choice here carries into step 3 (UX test
@@ -55,7 +57,6 @@ test('individual application to demonstration evidence, responsive and accessibl
     0,
   );
   await page.getByRole('radio', { name: 'Placeholder insurer C' }).check();
-  await page.getByRole('button', { name: 'Add traveller' }).click();
   await page.getByLabel('Full name', { exact: true }).fill('Synthetic Browser Traveller');
   await page.getByLabel('Date of birth', { exact: true }).fill('1990-01-01');
   await page.getByLabel('Travel document number').fill('TEST-BROWSER');
@@ -73,9 +74,9 @@ test('individual application to demonstration evidence, responsive and accessibl
     })),
   ).toEqual([]);
   await page.getByLabel('I have checked the traveller details').check();
-  await page.getByRole('button', { name: 'Submit frozen version' }).click();
+  await page.getByRole('button', { name: 'Submit application' }).click();
   // Step 2 folds to its summary once submitted; step 3 opens.
-  await expect(page.getByText(/Submitted version \d+ ·/)).toBeVisible();
+  await expect(page.getByText('Submitted version 1 · 1 traveller')).toBeVisible();
   await expect(page.getByRole('button', { name: /Step 3 · Review & payment/ })).toHaveAttribute(
     'aria-expanded',
     'true',
@@ -176,6 +177,8 @@ test('retail dates highlight proposed bands and friends can be imported without 
   ).toContainText(/LAK\s?212,500/);
   await chooseDestination(page.locator('.new-form .place-picker'));
   await page.getByRole('button', { name: 'Continue to cover & travellers' }).click();
+  // Manifest tools appear once a second person is listed (UX retest M6).
+  await page.getByRole('button', { name: 'Add traveller' }).click();
   await page.getByText('Import a CSV or XLSX manifest').click();
   await page
     .getByLabel('Or paste CSV')
@@ -217,6 +220,7 @@ test('purchaser explicitly selects valid rows from an errorful manifest before s
   await page.getByRole('button', { name: 'Continue to cover & travellers' }).click();
   await expect(page).toHaveURL(/#case\/[0-9a-f-]+$/);
   const caseId = new URL(page.url()).hash.slice('#case/'.length);
+  await page.getByRole('button', { name: 'Add traveller' }).click();
   await page.getByText('Import a CSV or XLSX manifest').click();
   await page
     .getByLabel('Or paste CSV')
@@ -308,6 +312,8 @@ test('manifest preview pages errors while the report retains every location', as
   await page.getByRole('link', { name: 'Start an application', exact: true }).click();
   await chooseDestination(page.locator('.new-form .place-picker'));
   await page.getByRole('button', { name: 'Continue to cover & travellers' }).click();
+  // Manifest tools appear once a second person is listed (UX retest M6).
+  await page.getByRole('button', { name: 'Add traveller' }).click();
   await page.getByText('Import a CSV or XLSX manifest').click();
   const header = 'name,nationality,birthDate,documentNumber';
   const invalidRows = Array.from(

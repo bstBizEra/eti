@@ -9,6 +9,7 @@ import type {
   Role,
   Jurisdiction,
   FeatureFlags,
+  TravellerGender,
 } from '../shared/contracts';
 import type { InsuranceStage } from '../shared/insuranceStage';
 import type { TeletourReviewInfo } from '../shared/teletour';
@@ -152,6 +153,12 @@ export const emptyTraveller = (): Traveller => ({
   birthDate: '',
   documentNumber: '',
 });
+/** Gender labels, as on a travel document (group roster and the individual form). */
+export const genderLabel: Record<TravellerGender, string> = {
+  M: 'Male (M)',
+  F: 'Female (F)',
+  X: 'Unspecified (X)',
+};
 export type ActionProps = {
   me: Me;
   busy: boolean;
