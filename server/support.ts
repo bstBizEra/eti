@@ -19,28 +19,6 @@ export type { PublicVerification } from '../shared/support.js';
 export const supportFlag = 'traveller.app';
 export const publicVerifyFlag = 'traveller.public-verify';
 
-/** A fixed-window counter per key, held in memory by one API process. */
-export class WindowLimiter {
-  private readonly windows = new Map<string, { count: number; until: number }>();
-  constructor(
-    public limit: number,
-    private readonly windowMs: number,
-  ) {}
-  take(key: string, now = Date.now()) {
-    let window = this.windows.get(key);
-    if (!window || window.until <= now) {
-      window = { count: 0, until: now + this.windowMs };
-      this.windows.set(key, window);
-    }
-    if (this.windows.size > 10000)
-      for (const [k, v] of this.windows) if (v.until <= now) this.windows.delete(k);
-    return ++window.count <= this.limit;
-  }
-  reset() {
-    this.windows.clear();
-  }
-}
-
 /** Calendar date in Laos, where trips are taken, as YYYY-MM-DD. */
 export const vientianeDate = (now: Date) =>
   new Intl.DateTimeFormat('en-CA', {

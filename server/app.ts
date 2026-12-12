@@ -28,18 +28,13 @@ import { Auth, fail } from './auth.js';
 import { Platform } from './platform.js';
 import { DevelopmentOtpSender, Otp } from './otp.js';
 import { TravellerSignin } from './traveller.js';
+import { SharedLimiter } from './rateLimit.js';
 import { SignInMethods } from './linking.js';
 import { loadFlags } from './flags.js';
 import { govDashboard, govDashboardFlag } from './govDashboard.js';
 import { GroupCheckout } from './groupCheckout.js';
 import { groupCheckoutFlag } from '../shared/groupCheckout.js';
-import {
-  EventLimiter,
-  Pseudonymiser,
-  pilotAnalyticsFlag,
-  pilotEventBatch,
-  recordPilotEvents,
-} from './pilot.js';
+import { Pseudonymiser, pilotAnalyticsFlag, pilotEventBatch, recordPilotEvents } from './pilot.js';
 import { listNotifications, markAllRead, markRead, unreadCount } from './notifications.js';
 import { createFacility, listFacilities, updateFacility } from './facilities.js';
 import {
@@ -90,12 +85,7 @@ import { uploadMaxBytes } from '../shared/contracts.js';
 import { createHash } from 'node:crypto';
 import { loadConfig, type Config } from './config.js';
 import { Integrations } from './integrations.js';
-import {
-  WindowLimiter,
-  createSupportRequest,
-  listSupportRequests,
-  supportFlag,
-} from './support.js';
+import { createSupportRequest, listSupportRequests, supportFlag } from './support.js';
 import {
   assertHospital,
   caseNotices,
@@ -347,7 +337,8 @@ class UploadStore {
 }
 /** Pilot funnel analytics helpers (ADR-032): actor pseudonyms and the per-actor budget. */
 class PilotEvents {
-  readonly limiter = new EventLimiter();
+  /** Events per actor per minute, shared by every API instance (ADR-088). */
+  readonly limiter = new SharedLimiter('pilot.events', 60, 60_000);
   constructor(readonly pseudonyms: Pseudonymiser) {}
 }
 @Controller()
@@ -398,7 +389,7 @@ class Api {
     return ctx;
   }
   /** Cover checks per hospital user per minute; the QR token space is not guessable anyway. */
-  readonly hospitalLookups = new WindowLimiter(30, 60_000);
+  readonly hospitalLookups = new SharedLimiter('hospital.cover-checks', 30, 60_000);
   /**
    * Admin console (ADR-033): 404 while `admin.console` is off for the actor, 403 for any
    * role outside `allowed` or a tenant that is not an operations organisation. `run` then
@@ -1433,7 +1424,7 @@ class Api {
     if (!flags[pilotAnalyticsFlag]) return;
     const { events } = pilotEventBatch.parse(body);
     const actor = this.pilot.pseudonyms.actor(ctx.userId);
-    if (!this.pilot.limiter.take(actor, events.length))
+    if (!(await this.pilot.limiter.take(this.db, actor, events.length)))
       fail(429, 'RATE_LIMIT', 'Too many events. Try again shortly.');
     await this.db.tx(ctx, (db) => recordPilotEvents(db, ctx, actor, events));
   }
@@ -1722,7 +1713,7 @@ class Api {
   @Post('hospital/cover-checks') async coverCheck(@Req() req: Request, @Body() body: unknown) {
     const ctx = await this.hospitalContext(req, true);
     const input = coverCheckInput.parse(body);
-    if (!this.hospitalLookups.take(ctx.userId))
+    if (!(await this.hospitalLookups.take(this.db, ctx.userId)))
       fail(429, 'RATE_LIMIT', 'Too many checks. Try again shortly.');
     const facilityDenied = (error: { message?: string }) => {
       if (error?.message === 'FACILITY_DENIED')
@@ -2368,26 +2359,26 @@ export async function createApp(config: Config = loadConfig()) {
   // HTTP metrics (ADR-048). Logs carry a keyed pseudonym of the user, never the id.
   const logActor = new Pseudonymiser(config.key, 'etravel-log-actor-v1');
   app.use(requestObserver((userId) => logActor.actor(userId)));
-  const buckets = new Map<string, { count: number; until: number }>();
+  // Requests per client address per minute, shared by every API instance (ADR-088). Test
+  // processes share one address and one database, so the test limit is out of reach.
+  const perAddress = new SharedLimiter(
+    'http.address',
+    process.env.NODE_ENV === 'test' ? 1_000_000 : 300,
+    60_000,
+  );
   app.use((req: Request, res: Response, next: () => void) => {
     if (req.path.startsWith('/api/')) res.setHeader('Cache-Control', 'no-store');
-    const now = Date.now(),
-      key = req.ip ?? 'unknown';
-    let b = buckets.get(key);
-    if (!b || b.until < now) {
-      b = { count: 0, until: now + 60000 };
-      buckets.set(key, b);
-    }
-    if (buckets.size > 10000)
-      for (const [key, value] of buckets) if (value.until < now) buckets.delete(key);
-    if (++b.count > (process.env.NODE_ENV === 'test' ? 10000 : 300)) {
-      res.setHeader('Retry-After', '60');
-      res
-        .status(429)
-        .json({ error: { code: 'RATE_LIMIT', message: 'Too many requests. Try again shortly.' } });
-      return;
-    }
-    next();
+    perAddress.take(database, req.ip ?? 'unknown').then(
+      (allowed) => {
+        if (allowed) return next();
+        res.setHeader('Retry-After', '60');
+        res.status(429).json({
+          error: { code: 'RATE_LIMIT', message: 'Too many requests. Try again shortly.' },
+        });
+      },
+      // Database unreachable: pass on; the handler then fails on its own database work.
+      () => next(),
+    );
   });
   // Prometheus text at GET /api/v1/metrics; 404 unless METRICS_TOKEN is configured.
   app.use(metricsEndpoint(config.metricsToken, database.pool));
