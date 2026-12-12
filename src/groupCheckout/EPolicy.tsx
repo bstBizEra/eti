@@ -5,6 +5,7 @@ import { ArrowLeft, FileDown } from 'lucide-react';
 import type { CaseDetail, Traveller } from '../../shared/contracts';
 import { groupReceipt, type GroupCertificate } from '../../shared/groupCheckout';
 import { travelDays } from '../../shared/products';
+import { pointLabel } from '../../shared/checkpointNames';
 import { useCatalog } from '../catalog';
 import type { PublicContacts } from '../../shared/settings';
 import { insurerNames, useInsurers } from '../insurers';
@@ -102,7 +103,7 @@ export function EPolicy({ me, caseId, index }: { me: Me; caseId: string; index: 
   const days = travelDays(p.startDate, p.endDate);
   const operator = me.memberships.find((m) => m.id === me.tenantId)?.name ?? '—';
   const border = p.entryBorder
-    ? `${p.entryBorder.lo} / ${p.entryBorder.en}`
+    ? `${p.entryBorder.lo} / ${pointLabel(p.entryPoint, p.entryBorder)}`
     : (p.entryPoint ?? '—');
   const insuredCount = certs.length;
   const totalMinor = index === null ? receipt.totalMinor : receipt.perPersonMinor;

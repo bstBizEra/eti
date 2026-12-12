@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Countdown, DemoLaoQr } from './DemoLaoQr';
 import { bandFor } from '../../shared/products';
+import { pointLabel } from '../../shared/checkpointNames';
 import { productText, useCatalog } from '../catalog';
 import { useInsurers } from '../insurers';
 import { ArrowUpRight, Check, ArrowLeft, AlertCircle, Download, LockKeyhole } from 'lucide-react';
@@ -189,7 +190,9 @@ export function ApplicationDetail({
   // A draft edits trip details inside step 1; DraftEditor renders its trip fields into this slot.
   const [tripSlot, setTripSlot] = useState<HTMLDivElement | null>(null);
   const travellers = `${d.travellerCount} ${t(d.travellerCount === 1 ? 'traveller' : 'travellers')}`;
-  const entryText = shownEntry?.entryBorder?.en ?? shownEntry?.entryPoint;
+  const entryText = shownEntry?.entryBorder
+    ? pointLabel(shownEntry.entryPoint, shownEntry.entryBorder)
+    : shownEntry?.entryPoint;
   const summaries = [
     `${destinationLabel(d.destination)} · ${date(d.startDate)} – ${date(d.endDate)}`,
     d.status === 'DRAFT'

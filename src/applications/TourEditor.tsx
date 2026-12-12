@@ -10,6 +10,7 @@ import { caseInsuranceStage, sharedDraftPayload } from './shared';
 import type { TeletourCase, TeletourReadiness } from '../../shared/teletour';
 import { FieldNote, PolicyNote, ReadinessChecklist, openComments } from './TeleTour';
 import { placeRefEn, villageEn } from '../../shared/placeNames';
+import { pointLabel } from '../../shared/checkpointNames';
 export function TourEditor({
   detail,
   me,
@@ -724,7 +725,7 @@ export function TourEditor({
             <div>
               <dt>{t('Border of Access · planned entry and exit')}</dt>
               <dd>
-                {p.entryPoint} → {p.exitPoint}
+                {pointLabel(p.entryPoint, p.entryBorder)} → {pointLabel(p.exitPoint, p.exitBorder)}
                 {(p.entryBorder || p.exitBorder) && (
                   <small>
                     {' '}

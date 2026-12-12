@@ -20,6 +20,7 @@ import {
 import { fail } from './auth.js';
 import { borders, places } from './references.js';
 import { placeEn } from '../shared/placeNames.js';
+import { checkpointLabel } from '../shared/checkpointNames.js';
 
 // Government oversight dashboard (ADR-058, migration 053). Every query runs as the runtime
 // role under the officer's RLS context: gov_stat_cells returns only cells inside the
@@ -274,7 +275,12 @@ export async function govDashboard(
   );
   const cpCounts = discloseList(cpRaw, min);
   const checkpoints = cpCodes
-    .map((code, i) => ({ code, name: nameOf(checkpointById.get(code), code), count: cpCounts[i] }))
+    .map((code, i) => {
+      const row = checkpointById.get(code);
+      // English: the D3 checkpoint label (ADR-082); Lao unchanged.
+      const name = nameOf(row && { ...row, name_en: checkpointLabel(row.id, row.name_en) }, code);
+      return { code, name, count: cpCounts[i] };
+    })
     .sort((a, b) => (b.count.value ?? -1) - (a.count.value ?? -1));
 
   const trend = trendPeriods.map((p) => ({
