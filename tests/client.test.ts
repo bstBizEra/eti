@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { api, ApiError } from '../src/lib.js';
+import { api, ApiError, date, dateTime } from '../src/lib.js';
 import { auditLabel, auditGroupLabel } from '../src/audit.js';
 import { dayMonthTime, loadLao, monthShort, monthYear, setLang } from '../src/i18n.js';
 import { auditGroups, auditGroupIds } from '../shared/audit.js';
@@ -84,5 +84,16 @@ test('L1: Lao month labels do not depend on browser Lao locale data', () => {
   assert.equal(monthYear(dec), 'ທັນວາ 2026');
   assert.equal(monthShort(new Date('2026-01-15T00:00:00Z')), 'ມ.ກ.');
   assert.equal(dayMonthTime(new Date('2026-12-10T07:05:00Z')), '10 ທ.ວ. 2026, 14:05');
+  setLang('en');
+});
+
+test('L1 (12 Dec test): shared date and date-time formats read in Lao on a Lao page', () => {
+  setLang('en');
+  assert.equal(date('2026-12-12'), '12 Dec 2026');
+  assert.equal(dateTime('2026-12-10T07:05:00Z'), '10 Dec 2026, 14:05');
+  setLang('lo');
+  assert.equal(date('2026-12-12'), '12 ທ.ວ. 2026');
+  assert.equal(date('2027-01-03'), '3 ມ.ກ. 2027');
+  assert.equal(dateTime('2026-12-10T07:05:00Z'), '10 ທ.ວ. 2026, 14:05');
   setLang('en');
 });

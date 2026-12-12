@@ -4,7 +4,7 @@
 // cover. The API, RLS and the database trigger enforce author-only edits and four-eyes.
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
-import { api, ApiError, type Me } from '../lib';
+import { api, ApiError, dateTime, type Me } from '../lib';
 import { ErrorBox, PageHeading } from '../components';
 import { t } from '../i18n';
 import {
@@ -24,17 +24,8 @@ import {
   type RuleVersionList,
 } from '../../shared/rules';
 
-const when = (iso: string | null) =>
-  iso
-    ? new Date(iso).toLocaleString('en-GB', {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        timeZone: 'Asia/Vientiane',
-      })
-    : '–';
+// One date-and-time format, in Lao on a Lao page (L1, 12 Dec test).
+const when = (iso: string | null) => (iso ? dateTime(iso) : '–');
 const kindName = (kind: RuleKind) =>
   t(
     {

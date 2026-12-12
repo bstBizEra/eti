@@ -3,20 +3,13 @@
 // with keyset "Load older" paging from GET /cases/:id/audit. Lives outside kit.tsx so it
 // loads with the lazy case-detail chunk instead of the entry bundle.
 import { useEffect, useId, useRef, useState } from 'react';
-import { api, type Me } from '../lib';
+import { api, dateTime, type Me } from '../lib';
 import { t } from '../i18n';
 import { auditLabel, auditGroupLabel } from '../audit';
 import { auditGroupIds, type AuditGroup, type AuditPage } from '../../shared/audit';
 
-const when = (iso: string) =>
-  new Date(iso).toLocaleString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone: 'Asia/Vientiane',
-  });
+// One date-and-time format, in Lao on a Lao page (L1, 12 Dec test).
+const when = (iso: string) => dateTime(iso);
 
 export function AuditTrail({
   caseId,
