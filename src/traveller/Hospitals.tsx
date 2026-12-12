@@ -13,6 +13,7 @@ import {
   sortFacilities,
   telHref,
   type Position,
+  openingHours,
 } from './hospitals';
 import { mapProvider, type MapProvider } from './map';
 import { placeRefEn } from '../../shared/placeNames';
@@ -296,9 +297,9 @@ export function Hospitals({
                     )}
                   </div>
                   {facility.address && <p className="facility-line">{facility.address}</p>}
-                  {facility.openingHours && (
+                  {(facility.openingHours || facility.openingHoursLo) && (
                     <p className="facility-line">
-                      {t('Opening hours:')} {facility.openingHours}
+                      {t('Opening hours:')} {openingHours(facility, lang)}
                     </p>
                   )}
                   {facility.phone ? (

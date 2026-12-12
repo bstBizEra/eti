@@ -27,6 +27,12 @@ export function distanceTo(facility: Facility, from: Position | null) {
 export const facilityName = (facility: Facility, lang: 'en' | 'lo') =>
   lang === 'lo' ? facility.nameLo : facility.nameEn;
 
+/** Opening hours in the reader's language; either line stands in when the other is empty (ADR-086). */
+export const openingHours = (facility: Facility, lang: 'en' | 'lo') =>
+  lang === 'lo'
+    ? facility.openingHoursLo || facility.openingHours
+    : facility.openingHours || facility.openingHoursLo;
+
 export type ListedFacility = { facility: Facility; distanceKm: number | null };
 
 /**

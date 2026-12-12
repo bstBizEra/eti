@@ -54,6 +54,7 @@ const sample = (overrides: Record<string, unknown> = {}) => ({
   address: 'Sample Road 9',
   phone: '+856 00 000 0901',
   openingHours: 'Daily 08:00–16:00',
+  openingHoursLo: 'ທຸກມື້ 08:00–16:00',
   emergency24h: false,
   latitude: 19.45,
   longitude: 103.19,
@@ -129,6 +130,7 @@ test('an editor creates, updates and retires a facility; travellers see the chan
     assert.equal(created.district.en, 'Pek');
     assert.equal(created.verifiedOn, '2026-12-01');
     assert.deepEqual(created.insurerNetworks, []);
+    assert.equal(created.openingHoursLo, 'ທຸກມື້ 08:00–16:00');
     const traveller = await actor(1);
     const listed = (await traveller.agent.get('/api/v1/facilities?province=9').expect(200)).body
       .items as Facility[];
@@ -139,10 +141,17 @@ test('an editor creates, updates and retires a facility; travellers see the chan
         editor,
         'put',
         `/facilities/${created.id}`,
-        sample({ nameEn: created.nameEn, emergency24h: true, verifiedOn: null, phone: null }),
+        sample({
+          nameEn: created.nameEn,
+          emergency24h: true,
+          verifiedOn: null,
+          phone: null,
+          openingHoursLo: 'ເປີດທຸກມື້, 24 ຊົ່ວໂມງ',
+        }),
       ).expect(200)
     ).body as Facility;
     assert.equal(updated.emergency24h, true);
+    assert.equal(updated.openingHoursLo, 'ເປີດທຸກມື້, 24 ຊົ່ວໂມງ');
     assert.equal(updated.verifiedOn, null);
     assert.equal(updated.phone, null);
 
@@ -183,6 +192,7 @@ test('directory writes are validated', async () => {
     { latitude: 18, longitude: null },
     { source: '' },
     { verifiedOn: '2026-13-01' },
+    { openingHoursLo: 'ທ'.repeat(201) },
     { insurerNetworks: Array.from({ length: 21 }, (_, i) => `n${i}`) },
     { extra: true },
   ];
