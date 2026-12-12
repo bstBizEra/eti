@@ -13,6 +13,7 @@
 // - It grants nothing: it only renders this copy. Synthetic: no card is coverage (ADR-011).
 import { CryptoDigestAlgorithm, digestStringAsync } from 'expo-crypto';
 import { File, Paths } from 'expo-file-system';
+import { Platform } from 'react-native';
 import type { DelegatedReview } from '../../shared/insurerStatus';
 import { formatShortRef, shortRefFromHash } from '../../shared/qrRef';
 import { getWallet, isNetworkFailure, type WalletCard, type WalletPayload } from './api';
@@ -58,14 +59,34 @@ export interface CacheStore {
 }
 
 const fileName = 'etravel-wallet-v1.json';
+/**
+ * Kept out of device backups (Wave 1, M2). Android: the app sets `allowBackup: false`
+ * (app.config.ts), so nothing of it reaches a Google Drive backup. iOS backs up the
+ * Documents folder to iCloud, so the wallet lives in Caches, which iOS never backs up. iOS
+ * may empty Caches when the phone is short of space; the next online load saves it again.
+ */
+export const walletDirectory = (os: string = Platform.OS) =>
+  os === 'ios' ? Paths.cache : Paths.document;
+const walletFile = () => new File(walletDirectory(), fileName);
+/** Earlier builds kept the wallet in Documents on iOS too: that copy is removed on first use. */
+const removeLegacyCopy = () => {
+  if (Platform.OS !== 'ios') return;
+  const legacy = new File(Paths.document, fileName);
+  if (legacy.exists) legacy.delete();
+};
 export const fileCacheStore: CacheStore = {
   read: async () => {
-    const file = new File(Paths.document, fileName);
+    removeLegacyCopy();
+    const file = walletFile();
     return file.exists ? file.text() : null;
   },
-  write: (text) => new File(Paths.document, fileName).write(text),
+  write: async (text) => {
+    removeLegacyCopy();
+    walletFile().write(text);
+  },
   clear: async () => {
-    const file = new File(Paths.document, fileName);
+    removeLegacyCopy();
+    const file = walletFile();
     if (file.exists) file.delete();
   },
 };

@@ -31,6 +31,9 @@ const config: ExpoConfig = {
       monochromeImage: './assets/android-icon-monochrome.png',
     },
     predictiveBackGestureEnabled: false,
+    // No Android Auto Backup (M2): the app keeps nothing worth restoring, and the offline
+    // wallet (names, QR tokens) must not leave the phone in a Google Drive backup.
+    allowBackup: false,
   },
   plugins: [
     'expo-router',
