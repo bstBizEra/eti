@@ -449,6 +449,11 @@ export const productSettingSchema = z
       .regex(/^[A-Za-z0-9._-]{3,60}$/, 'Use 3 to 60 letters, digits, dots, dashes or underscores.'),
     status: z.enum(productStatuses),
     synthetic: z.boolean(),
+    /**
+     * Suggested and selected by default for a new trip (ADR-085). At most one active product;
+     * versions saved before it existed suggest the first active product.
+     */
+    suggested: z.boolean().optional().default(false),
   })
   .strict()
   .superRefine((p, ctx) => {
@@ -480,6 +485,20 @@ export const productsSettingSchema = z
         });
       seen.add(p.id);
     });
+    if (b.products.filter((p) => p.suggested).length > 1)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['products'],
+        message: 'Suggest one package only.',
+      });
+    b.products.forEach((p, i) => {
+      if (p.suggested && p.status !== 'active')
+        ctx.addIssue({
+          code: 'custom',
+          path: ['products', i, 'suggested'],
+          message: 'A withdrawn package cannot be suggested.',
+        });
+    });
     if (!b.products.some((p) => p.status === 'active'))
       ctx.addIssue({
         code: 'custom',
@@ -504,6 +523,7 @@ export const defaultProductsSetting: ProductsSetting = {
     termsVersion: p.termsVersion,
     status: 'active' as const,
     synthetic: p.synthetic,
+    suggested: !!p.suggested,
   })),
   commissionRateBps: defaultCommissionRateBps,
 };
@@ -518,6 +538,7 @@ export const productFromSetting = (p: ProductSetting): Product => ({
   exclusions: p.exclusions.en,
   termsVersion: p.termsVersion,
   synthetic: p.synthetic,
+  ...(p.suggested ? { suggested: true } : {}),
   lo: {
     name: p.name.lo,
     description: p.description.lo,

@@ -167,6 +167,15 @@
 .ep-insured td:first-child {
   width: 9%;
 }
+/* The policy number keeps one line: a wrap pushed the A4 sheet onto a second page whenever
+   its random hex part ran wide. */
+.ep-policy th:first-child,
+.ep-policy td:first-child {
+  width: 24%;
+}
+.ep-policy td:first-child {
+  white-space: nowrap;
+}
 .ep-insured th:nth-child(2),
 .ep-insured td:nth-child(2) {
   width: 30%;
@@ -272,6 +281,10 @@
   .ep-insured td {
     font-size: 7pt;
     padding: 3px 2px;
+  }
+  .ep-policy td:first-child {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
   .ep-footer {
     grid-template-columns: 1fr;

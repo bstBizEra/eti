@@ -58,20 +58,49 @@ test('ADR-027 payment polling backs off, is bounded and stops on terminal states
 });
 
 test('ADR-027 package suggestion names the trip-length band from shared products', async () => {
-  const { suggestedProduct } = await import('../shared/products.js');
+  const { suggestedProduct, defaultProductId, products } = await import('../shared/products.js');
   const short = suggestedProduct('2026-12-01', '2026-12-03');
   assert.equal(short?.productId, 'gold-demo');
   assert.equal(short?.days, 3);
   assert.deepEqual([short?.band.minDays, short?.band.maxDays], [2, 3]);
-  assert.equal(short?.platinumAvailable, false);
-  assert.equal(short?.platinumMinDays, 4);
+  assert.equal(short?.alternative?.product.id, 'platinum-demo');
+  assert.equal(short?.alternative?.available, false);
+  assert.equal(short?.alternative?.minDays, 4);
   const long = suggestedProduct('2026-12-01', '2026-12-10');
   assert.deepEqual(
-    [long?.band.minDays, long?.band.maxDays, long?.platinumAvailable],
+    [long?.band.minDays, long?.band.maxDays, long?.alternative?.available],
     [8, 14, true],
   );
   assert.equal(suggestedProduct('2026-12-01', '2027-03-01'), null);
   assert.equal(suggestedProduct('bad', '2026-12-01'), null);
+  // ADR-085: the package Settings marks is suggested; with none marked, the first listed.
+  const flipped = products.map((p) => ({ ...p, suggested: p.id === 'platinum-demo' }));
+  assert.equal(defaultProductId(flipped), 'platinum-demo');
+  assert.equal(suggestedProduct('2026-12-01', '2026-12-10', flipped)?.productId, 'platinum-demo');
+  assert.equal(
+    suggestedProduct('2026-12-01', '2026-12-10', flipped)?.alternative?.product.id,
+    'gold-demo',
+  );
+  // Platinum has no 1-day band, so nothing is suggested for a day trip.
+  assert.equal(suggestedProduct('2026-12-01', '2026-12-01', flipped), null);
+  const unmarked = products.map((p) => ({ ...p, suggested: false }));
+  assert.equal(defaultProductId(unmarked), 'gold-demo');
+  assert.equal(defaultProductId([]), '');
+  // Settings refuses two suggested packages and a withdrawn suggested one.
+  const { productsSettingSchema, defaultProductsSetting } = await import('../shared/settings.js');
+  assert.ok(productsSettingSchema.safeParse(defaultProductsSetting).success);
+  const both = {
+    ...defaultProductsSetting,
+    products: defaultProductsSetting.products.map((p) => ({ ...p, suggested: true })),
+  };
+  assert.equal(productsSettingSchema.safeParse(both).success, false);
+  const withdrawn = {
+    ...defaultProductsSetting,
+    products: defaultProductsSetting.products.map((p) =>
+      p.suggested ? { ...p, status: 'withdrawn' as const } : p,
+    ),
+  };
+  assert.equal(productsSettingSchema.safeParse(withdrawn).success, false);
 });
 
 test('L1: Lao month labels do not depend on browser Lao locale data', () => {

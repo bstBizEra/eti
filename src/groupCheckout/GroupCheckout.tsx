@@ -21,7 +21,7 @@ import {
   type GroupCertificate,
   type GroupReceipt,
 } from '../../shared/groupCheckout';
-import { bandFor } from '../../shared/products';
+import { bandFor, defaultProductId } from '../../shared/products';
 import { productText, useCatalog } from '../catalog';
 import { insurerNames, useInsurers } from '../insurers';
 import { api, date, emptyTraveller, genderLabel, money, type ActionProps, dateTime } from '../lib';
@@ -59,10 +59,12 @@ export function GroupCheckout({ me, busy, act, caseId }: ActionProps & { caseId?
     destination: '',
   });
   const [roster, setRoster] = useState<Traveller[]>([emptyTraveller()]);
-  const [productId, setProductId] = useState('gold-demo');
   const [insurerId, setInsurerId] = useState('');
   const insurers = useInsurers();
   const products = useCatalog();
+  // The package Settings suggests (ADR-085) until the agency picks another.
+  const [picked, setProductId] = useState('');
+  const productId = products.some((p) => p.id === picked) ? picked : defaultProductId(products);
   const [method, setMethod] = useState<'lao_qr' | 'card'>('lao_qr');
   const [attested, setAttested] = useState(false);
   const [termsAccepted, setTermsAccepted] = useState(false);
