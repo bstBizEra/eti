@@ -1143,6 +1143,17 @@ export const LO: Record<string, string> = {
   'Platinum adds higher accident and medical limits.':
     'Platinum ເພີ່ມວົງເງິນອຸບັດຕິເຫດ ແລະ ການແພດທີ່ສູງກວ່າ.',
   'Platinum starts at {days} days.': 'Platinum ເລີ່ມແຕ່ {days} ມື້.',
+  // ADR-085: the suggested package comes from Settings. DRAFT Lao, pending native review.
+  '{name} suggested: your {days}-day trip is in the {band} day band.':
+    'ແນະນຳ {name}: ການເດີນທາງ {days} ມື້ຂອງທ່ານຢູ່ໃນຊ່ວງ {band} ມື້.',
+  '{name} is also available for these dates.': '{name} ກໍມີໃຫ້ເລືອກສຳລັບວັນທີເຫຼົ່ານີ້.',
+  '{name} starts at {days} days.': '{name} ເລີ່ມແຕ່ {days} ມື້.',
+  '{name} is selected by default. Dates highlight the matching price band.':
+    '{name} ຖືກເລືອກໄວ້ກ່ອນ. ວັນທີຈະເນັ້ນຂັ້ນລາຄາທີ່ກົງກັນ.',
+  'Suggested by default': 'ແນະນຳເປັນຄ່າເລີ່ມຕົ້ນ',
+  'Suggest and select this package by default': 'ແນະນຳ ແລະ ເລືອກແພັກເກດນີ້ເປັນຄ່າເລີ່ມຕົ້ນ',
+  'Suggest one package only.': 'ແນະນຳໄດ້ແພັກເກດດຽວເທົ່ານັ້ນ.',
+  'A withdrawn package cannot be suggested.': 'ແພັກເກດທີ່ຖອນແລ້ວ ບໍ່ສາມາດແນະນຳໄດ້.',
   'Demonstration payment · no money moves': 'ການຈ່າຍເງິນສາທິດ · ບໍ່ມີເງິນເຄື່ອນຍ້າຍ',
   'How would you like to pay?': 'ທ່ານຕ້ອງການຈ່າຍແນວໃດ?',
   'Scan with your banking app. This demonstration QR cannot be paid.':

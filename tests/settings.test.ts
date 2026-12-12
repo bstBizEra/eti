@@ -789,6 +789,7 @@ test('products and emergency numbers: four-eyes approval reprices quotes and upd
     bands: [{ minDays: 1, maxDays: 5, amountMinor: 123_000 }],
     termsVersion: 'settings-test-1',
     synthetic: true,
+    suggested: false,
   };
   await approveNew('products', (body: ProductsSetting) => ({
     ...body,
