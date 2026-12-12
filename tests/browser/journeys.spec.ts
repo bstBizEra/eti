@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { loadConfig } from '../../server/config.js';
+import { checkpointLabel } from '../../shared/checkpointNames.js';
 
 // The destination is chosen as a province and district; there is no free-text destination field.
 async function chooseDestination(picker: Locator, provinceIndex = 0) {
@@ -85,7 +86,11 @@ test('individual application to demonstration evidence, responsive and accessibl
   await expect(page.locator('.summary-grid')).toContainText('Placeholder insurer C');
   await expect(page.getByText('Choose an insurer to get a quote.')).toHaveCount(0);
   await page.getByRole('button', { name: 'Change insurer or package' }).click();
-  await expect(page.getByText(`Planned entry: ${borders.checkpoints[0].name_en}`)).toBeVisible();
+  await expect(
+    page.getByText(
+      `Planned entry: ${checkpointLabel(borders.checkpoints[0].id, borders.checkpoints[0].name_en)}`,
+    ),
+  ).toBeVisible();
   await page.getByRole('radio', { name: 'Placeholder insurer B' }).check();
   await page.getByRole('button', { name: 'Get demonstration quote' }).first().click();
   await page.getByLabel('I confirm the listed travellers').check();
