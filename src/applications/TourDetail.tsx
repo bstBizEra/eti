@@ -109,7 +109,7 @@ function TourDetailBody({
         <ArrowLeft size={17} /> {t('TeleTour cases')}
       </a>
       <PageHeading
-        eyebrow={`${d.reference} · GROUP TRIP`}
+        eyebrow={`${d.reference} · ${t('GROUP TRIP')}`}
         title={t('TeleTour Contract')}
         subtitle={`${destinationLabel(d.destination)} · ${date(d.startDate)} – ${date(d.endDate)}`}
         action={<Badge value={d.tour?.status ?? 'NOT_SUBMITTED'} />}

@@ -1,4 +1,4 @@
-import { t } from './i18n';
+import { dayMonthTime, getLang, laoDayMonthYear, t } from './i18n';
 import { statusWord } from './status';
 import type {
   Application,
@@ -130,25 +130,29 @@ export const money = (amount: number, currency: string) =>
   new Intl.NumberFormat('en', { style: 'currency', currency, maximumFractionDigits: 0 }).format(
     amount / 100,
   );
-export const date = (value: string) =>
-  new Date(value + 'T12:00:00').toLocaleDateString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  });
+// L1 (12 Dec test): dates and times read in Lao on a Lao page; browsers ship no Lao locale
+// data, so the Lao month names come from src/i18n.ts. English is unchanged.
+export const date = (value: string) => {
+  const d = new Date(value + 'T12:00:00');
+  return getLang() === 'lo'
+    ? laoDayMonthYear(d.getDate(), d.getMonth() + 1, d.getFullYear())
+    : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+};
 /**
  * One date-and-time format for every portal (UX test finding 12): "6 Dec 2026, 11:31" on
  * the Asia/Vientiane clock, whatever the browser's locale or zone. Dates alone use `date`.
  */
 export const dateTime = (iso: string | Date) =>
-  new Date(iso).toLocaleString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone: 'Asia/Vientiane',
-  });
+  getLang() === 'lo'
+    ? dayMonthTime(new Date(iso))
+    : new Date(iso).toLocaleString('en-GB', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZone: 'Asia/Vientiane',
+      });
 export const emptyTraveller = (): Traveller => ({
   name: '',
   nationality: 'LA',

@@ -17,7 +17,7 @@ import {
   Siren,
   UsersRound,
 } from 'lucide-react';
-import { api, ApiError, type Actor, type Me } from '../lib';
+import { api, ApiError, dateTime, type Actor, type Me } from '../lib';
 import { isEnabled } from '../flags';
 import { sosDeskFlag } from '../../shared/sos';
 import { Badge, Brand, ErrorBox, PageHeading } from '../components';
@@ -69,15 +69,8 @@ const SupportDesk = lazy(() =>
   import('../support/SupportDesk').then((m) => ({ default: m.SupportDesk })),
 );
 
-const when = (iso: string) =>
-  new Date(iso).toLocaleString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone: 'Asia/Vientiane',
-  });
+// One date-and-time format, in Lao on a Lao page (L1, 12 Dec test).
+const when = (iso: string) => dateTime(iso);
 
 const kindLabel = (kind: AdminExceptionKind) =>
   t(

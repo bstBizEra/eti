@@ -29,7 +29,7 @@ import type {
   InsurerWorkspace as Workspace,
 } from '../shared/contracts';
 import { PageHeading, Badge, Field, ErrorBox, useLanguage } from './components';
-import { api, ApiError, money, type Me, dateTime } from './lib';
+import { api, ApiError, money, type Me, date, dateTime } from './lib';
 import { t } from './i18n';
 import { isEnabled } from './flags';
 import './insurer.css';
@@ -174,13 +174,7 @@ const stamp = (iso: string) =>
     timeZone: 'Asia/Vientiane',
   });
 const shortHash = (hash: string) => hash.slice(0, 12);
-const day = (date: string) =>
-  new Date(date + 'T00:00:00Z').toLocaleDateString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    timeZone: 'UTC',
-  });
+const day = (value: string) => date(value);
 const teletourLabel = (state: InsurerWorkItem['teletour']['state']) =>
   ({
     NOT_SUBMITTED: t('Not submitted yet'),

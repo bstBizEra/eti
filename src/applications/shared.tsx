@@ -67,7 +67,8 @@ export function RateCard({ startDate, endDate }: { startDate: string; endDate: s
         .join(' · ')
     : '';
   return (
-    <aside className="rate-card" aria-label={t('Proposed packages by cover days')}>
+    // N9 (12 Dec test): in Lao the table can scroll sideways, so keyboard users can reach it.
+    <aside className="rate-card" tabIndex={0} aria-label={t('Proposed packages by cover days')}>
       <p className="rate-card-status" role="status">
         <strong>
           {days

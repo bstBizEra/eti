@@ -4,7 +4,7 @@
 // edits and, for sensitive sections, a second approver.
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
 import { ExternalLink, PencilLine, Plus } from 'lucide-react';
-import { api, ApiError, money, type Me } from '../lib';
+import { api, ApiError, dateTime, money, type Me } from '../lib';
 import { ErrorBox, PageHeading } from '../components';
 import type { AdminPendingAccessList } from '../../shared/admin';
 import { t } from '../i18n';
@@ -60,17 +60,8 @@ import {
   type DisplayCurrency,
 } from '../../shared/money';
 
-const when = (iso: string | null) =>
-  iso
-    ? new Date(iso).toLocaleString('en-GB', {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        timeZone: 'Asia/Vientiane',
-      })
-    : '–';
+// One date-and-time format, in Lao on a Lao page (L1, 12 Dec test).
+const when = (iso: string | null) => (iso ? dateTime(iso) : '–');
 const statusName = (status: SettingStatus) =>
   t(
     {

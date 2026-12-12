@@ -1229,7 +1229,7 @@ export const LO: Record<string, string> = {
     'ຍັງບໍ່ມີສັນຍາປະກັນໄພ. ການເດີນທາງຈະສະແດງຢູ່ນີ້ຫຼັງຈາກການຈ່າຍເງິນສາທິດ ຫຼື ຄຳຕອບຂອງບໍລິສັດປະກັນໄພ.',
   'Demonstration · no coverage': 'ສາທິດ · ບໍ່ມີການຄຸ້ມຄອງ',
   'This is not an insurance policy. No insurer covers this trip.':
-    'ນີ້ບໍ່ແມ່ນສັນຍາປະກັນໄພປະກັນໄພ. ບໍ່ມີບໍລິສັດປະກັນໄພໃດຄຸ້ມຄອງການເດີນທາງນີ້.',
+    'ນີ້ບໍ່ແມ່ນສັນຍາປະກັນໄພ. ບໍ່ມີບໍລິສັດປະກັນໄພໃດຄຸ້ມຄອງການເດີນທາງນີ້.',
   'Package not recorded': 'ບໍ່ໄດ້ບັນທຶກແພັກເກດ',
   '{count} travellers': 'ຜູ້ເດີນທາງ {count} ຄົນ',
   '1 traveller': 'ຜູ້ເດີນທາງ 1 ຄົນ',
@@ -3219,4 +3219,11 @@ export const LO: Record<string, string> = {
   'press Generate days': 'ກົດ ສ້າງມື້',
   'Press Generate days to add one plan per travel day.':
     'ກົດ ສ້າງມື້ ເພື່ອເພີ່ມແຜນໃຫ້ທຸກມື້ເດີນທາງ.',
+  // L1 (12 Dec test): strings that still showed in English on Lao pages. DRAFT, Lao review PENDING.
+  'Request type': 'ປະເພດຄຳຮ້ອງ',
+  'Client ID': 'ລະຫັດລູກຄ້າ (Client ID)',
+  'Proposed cover': 'ການຄຸ້ມຄອງທີ່ສະເໜີ',
+  'Change insurer or package': 'ປ່ຽນບໍລິສັດປະກັນໄພ ຫຼື ແພັກເກດ',
+  'Choose an insurer to get a quote.': 'ເລືອກບໍລິສັດປະກັນໄພເພື່ອຮັບໃບສະເໜີລາຄາ.',
+  'Try again with a revision': 'ລອງໃໝ່ດ້ວຍການແກ້ໄຂ',
 };
