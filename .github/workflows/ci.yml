@@ -111,4 +111,5 @@ jobs:
       - run: npm test
       # Headless JS bundle for Android (Metro + Hermes bytecode); no native build, no EAS.
       - run: npm run export:android
-      - run: npm audit --omit=dev --audit-level=high
+      # Mobile ships to devices: fail on moderate runtime advisories (ADR-090).
+      - run: npm audit --omit=dev --audit-level=moderate
