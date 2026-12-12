@@ -61,7 +61,9 @@ import {
   publicView,
   vientianeDate,
   type PublicVerification,
+  maskName,
 } from './support.js';
+import { shortRefFromHash } from '../shared/qrRef.js';
 import { auditGroups, auditGroupIds, auditPageSize, type AuditPage } from '../shared/audit.js';
 import { stageOpen, teletourFlag, type StageOrder } from '../shared/teletour.js';
 import {
@@ -74,6 +76,32 @@ import {
 } from './teletour.js';
 
 const uuid = z.string().uuid();
+// Values the border list accepts (migration 031 and 069 CHECKs); anything else is shown
+// as "Cannot confirm" rather than failing the payment or approval that fed it (ADR-081).
+const borderCoverage = new Set([
+  'NOT_STARTED',
+  'PAYMENT_PENDING',
+  'PAYMENT_FAILED',
+  'ISSUANCE_PENDING',
+  'ISSUANCE_BLOCKED_PERMIT',
+  'DEMO_CONFIRMED',
+  'DEMO_DECLINED',
+  'BIND_UNKNOWN',
+  'CANNOT_CONFIRM',
+  'DELEGATED_REVIEW_PENDING',
+  'DELEGATED_DECLINED',
+]);
+const borderPermit = new Set([
+  'NOT_APPLICABLE',
+  'NOT_SUBMITTED',
+  'TOURISM_REVIEW',
+  'SECURITY_REVIEW',
+  'DEMO_APPROVED',
+  'RETURNED',
+  'REJECTED',
+  'CANNOT_CONFIRM',
+]);
+const borderMasked = /^[^\s*]\*\*\*( [^\s*]\*\*\*){0,5}$/;
 const auditQuery = z
   .object({
     cursor: z.string().max(200).optional(),
@@ -415,6 +443,89 @@ export class Platform {
     );
     await this.audit(db, ctx, row, 'bind.delegated_demo.simulated_confirmed', snapshot.id);
     return true;
+  }
+  /**
+   * Feeds the border officer list from this case (ADR-081, owner decision D2, 12 Dec 2026):
+   * a group once its current TeleTour version is approved, at its planned entry and exit
+   * checkpoints; an individual trip once paid, at its planned entry checkpoint only. One row
+   * per traveller who holds a QR. Each row is the existing projection (masked name, QR hash
+   * and short reference, the two statuses from the verification check). Anything no longer
+   * wanted is withdrawn by `border_feed_sync` (migration 069), which also feeds nothing for a
+   * cancelled trip. Synthetic only (ADR-011).
+   */
+  private async syncBorderFeed(db: PoolClient, ctx: Context, caseId: string) {
+    const row = await this.row(db, caseId);
+    const rows: Record<string, unknown>[] = [];
+    let plan: { checkpoint: string; direction: 'entry' | 'exit'; date: string }[] = [];
+    if (row.kind === 'group') {
+      const tour = await this.latestTour(db, row.id);
+      const approved =
+        tour &&
+        Number(tour.roster_version ?? 1) === Number(row.roster_version) &&
+        this.tourStatus(await this.decisions(db, tour.id)) === 'DEMO_APPROVED';
+      if (approved) {
+        const app = decrypt<Snapshot>(
+          tour.payload,
+          `${row.tenant_id}:${tour.id}`,
+          this.db.config.key,
+        ).application;
+        if (app.entryBorder)
+          plan.push({ checkpoint: app.entryBorder.id, direction: 'entry', date: app.startDate });
+        if (app.exitBorder)
+          plan.push({ checkpoint: app.exitBorder.id, direction: 'exit', date: app.endDate });
+      }
+    } else if (row.current_snapshot) {
+      const paid = (
+        await db.query(
+          "SELECT 1 FROM payments WHERE snapshot_id=$1 AND status='SIMULATED_SUCCEEDED'",
+          [row.current_snapshot],
+        )
+      ).rowCount;
+      const app = this.payload(row);
+      if (paid && app.entryBorder)
+        plan.push({ checkpoint: app.entryBorder.id, direction: 'entry', date: app.startDate });
+    }
+    plan = plan.filter((item) => /^[A-Za-z0-9-]{1,32}$/.test(item.checkpoint));
+    if (plan.length) {
+      const handles = (
+        await db.query(
+          'SELECT token_hash,membership_id FROM verification_handles WHERE case_id=$1 ORDER BY traveller_index',
+          [row.id],
+        )
+      ).rows as { token_hash: string; membership_id: string }[];
+      const travellers: Record<string, unknown>[] = [];
+      for (const handle of handles) {
+        const check = await this.verificationFor(db, row.tenant_id, handle.token_hash);
+        if (!check?.traveller || !/^[0-9a-f]{64}$/.test(handle.token_hash)) continue;
+        const masked = maskName(check.traveller.name).split(' ').slice(0, 6).join(' ');
+        if (!borderMasked.test(masked)) continue;
+        travellers.push({
+          traveller: handle.membership_id,
+          masked_name: masked,
+          qr_ref: shortRefFromHash(handle.token_hash),
+          qr_hash: handle.token_hash,
+          coverage: borderCoverage.has(check.statuses.insurance.status)
+            ? check.statuses.insurance.status
+            : 'CANNOT_CONFIRM',
+          permit: borderPermit.has(check.statuses.teletour.status)
+            ? check.statuses.teletour.status
+            : 'CANNOT_CONFIRM',
+        });
+      }
+      // An opaque group id and label from the case id (never the case reference).
+      const digest = hash(`border-group:${row.id}`);
+      const group =
+        row.kind === 'group' && travellers.length >= 2 && travellers.length <= 500
+          ? {
+              group_key: `${digest.slice(0, 8)}-${digest.slice(8, 12)}-4${digest.slice(13, 16)}-8${digest.slice(17, 20)}-${digest.slice(20, 32)}`,
+              group_label: `G-${shortRefFromHash(digest).slice(0, 6)}`,
+              group_size: travellers.length,
+            }
+          : { group_key: null, group_label: null, group_size: null };
+      for (const item of plan)
+        for (const traveller of travellers) rows.push({ ...item, ...traveller, ...group });
+    }
+    await db.query('SELECT border_feed_sync($1,$2::jsonb)', [row.id, JSON.stringify(rows)]);
   }
   /**
    * Government dashboard count (ADR-073, migration 063): for a confirmed individual bind,
@@ -1784,6 +1895,8 @@ export class Platform {
       await this.db.tx(agency, async (db) => {
         await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [found.case_id]);
         await this.issueDelegated(db, agency, await this.row(db, found.case_id, true));
+        // D2: an approved group joins the border list (ADR-081).
+        await this.syncBorderFeed(db, agency, found.case_id);
       });
     }
     return { status: 'RECORDED', synthetic: true, ...(contract ? { contract } : {}) };
@@ -2059,7 +2172,10 @@ export class Platform {
     }
     // Issue after payment (ADR-034 amendment): with `bind.delegated` on, a successful
     // payment issues the demo ePolicy at once; a group waits for its TeleTour approval.
-    if (status === 'SIMULATED_SUCCEEDED') await this.issueDelegated(db, ctx, current);
+    if (status === 'SIMULATED_SUCCEEDED') {
+      await this.issueDelegated(db, ctx, current);
+      await this.syncBorderFeed(db, ctx, current.id);
+    }
   }
   async simulatePayment(ctx: Context, id: string, input: unknown) {
     roles(ctx, ['customer', 'submitter']);
@@ -2407,6 +2523,7 @@ export class Platform {
               snapshot.insured_hash,
               snapshot.id,
             );
+          await this.syncBorderFeed(db, ctx, id);
           if (final)
             await this.audit(
               db,

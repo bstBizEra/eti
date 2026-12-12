@@ -7,6 +7,7 @@ import { createApp } from '../server/app.js';
 import { loadConfig } from '../server/config.js';
 import { Database } from '../server/database.js';
 import { insuredHash } from '../server/domain.js';
+import { borders } from '../server/references.js';
 import type { AgencyEndorsements, AgencyWorkspace } from '../shared/agency.js';
 import type { Application, CaseDetail, InsurerWorkspace } from '../shared/contracts.js';
 
@@ -85,6 +86,15 @@ const tourPayload = (c: { payload: Application }): Application => ({
     },
   ],
 });
+const wattayRow = borders.checkpoints.find((row) => row.id === 4)!;
+const wattay = {
+  catalogVersion: borders.version,
+  id: '4',
+  lo: wattayRow.name_lo,
+  en: wattayRow.name_en,
+  crossingType: wattayRow.crossing_type,
+  province: wattayRow.province_en,
+};
 const detail = async (a: Actor, id: string) =>
   (await call(a, 'get', `/cases/${id}`).expect(200)).body as CaseDetail;
 
@@ -559,7 +569,8 @@ test('an applied change to a TeleTour group needs a new TeleTour review before a
       expectedVersion: 0,
       idempotencyKey: randomUUID(),
       attested: true,
-      payload: tourPayload(created),
+      // A planned entry checkpoint, so the approval feeds the border list (ADR-081).
+      payload: { ...tourPayload(created), entryPoint: wattay.en, entryBorder: wattay },
     }).expect(201)
   ).body as CaseDetail;
   const insurance = await submitInsurance(agency, toured);
@@ -577,6 +588,14 @@ test('an applied change to a TeleTour group needs a new TeleTour review before a
   );
   // The insurer sees the approved TeleTour version, and its response clock starts at that
   // approval, not at payment (UX test finding 4).
+  const fed = async () =>
+    (
+      await db.pool.query<{ revoked: boolean }>(
+        'SELECT revoked FROM border_arrivals WHERE source_case_id=$1',
+        [insurance.id],
+      )
+    ).rows;
+  assert.ok((await fed()).length > 0 && (await fed()).every((row) => !row.revoked));
   const waiting = (await insurerQueue()).items.find(
     (i) => i.caseReference === insurance.reference && i.setVersion === 1,
   )!;
@@ -613,6 +632,8 @@ test('an applied change to a TeleTour group needs a new TeleTour review before a
 
   const amended = await detail(agency, insurance.id);
   assert.equal(amended.tourNeedsResubmission, true);
+  // The approval was for the old roster: its border rows are withdrawn (ADR-081).
+  assert.ok((await fed()).every((row) => row.revoked));
   assert.equal(amended.demoBindReady, false, 'the old TeleTour approval is never reused');
   assert.equal(amended.bind, null, 'the old bind is never reused');
   assert.equal(amended.travellerCount, 3);
@@ -622,7 +643,7 @@ test('an applied change to a TeleTour group needs a new TeleTour review before a
       expectedVersion: 1,
       idempotencyKey: randomUUID(),
       attested: true,
-      payload: tourPayload(amended),
+      payload: { ...tourPayload(amended), entryPoint: wattay.en, entryBorder: wattay },
     }).expect(201)
   ).body as CaseDetail;
   assert.equal(resubmitted.tour?.version, 2);

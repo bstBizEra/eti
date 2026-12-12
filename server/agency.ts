@@ -503,6 +503,9 @@ export async function applyEndorsement(
       row.id,
     ],
   );
+  // The new roster needs a new TeleTour approval: the group's border rows are withdrawn until
+  // that approval feeds them again (ADR-081).
+  if (row.kind === 'group') await db.query("SELECT border_feed_sync($1,'[]'::jsonb)", [row.id]);
   const applied = (
     await db.query(
       `INSERT INTO agency_endorsement_applications(id,endorsement_id,task_id,case_id,tenant_id,

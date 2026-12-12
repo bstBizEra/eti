@@ -484,6 +484,9 @@ export async function insurerDecide(db: PoolClient, ctx: Context, id: string, in
       request_status=CASE WHEN $6 THEN 'closed' ELSE request_status END WHERE id=$1`,
     [id, status, body.reason ?? null, amount, ctx.userId, close],
   );
+  // A cancelled whole trip leaves the border list (ADR-081, owner decision D2). The function
+  // checks the fact itself (a trip-scope refund now approved) and does nothing otherwise.
+  if (status !== 'declined') await db.query('SELECT border_feed_withdraw($1)', [row.case_id]);
   return one(db, id, false);
 }
 
