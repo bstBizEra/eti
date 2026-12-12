@@ -1,10 +1,10 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
+import { serviceTimes } from './catalog.js';
 import {
   adultAge,
   ageOn,
-  claimLinkHours,
   personClaimSchema,
   personCopySchema,
   personCreateSchema,
@@ -238,7 +238,14 @@ export async function createClaimLink(
     await db.query<{ expires_at: Date }>(
       `INSERT INTO saved_person_claim_links(id,person_id,tenant_id,owner_id,token_hash,expires_at)
        VALUES($1,$2,$3,$4,$5,now()+make_interval(hours=>$6)) RETURNING expires_at`,
-      [randomUUID(), id, ctx.tenantId, ctx.userId, hash(token), claimLinkHours],
+      [
+        randomUUID(),
+        id,
+        ctx.tenantId,
+        ctx.userId,
+        hash(token),
+        (await serviceTimes(db)).claimLinkHours,
+      ],
     )
   ).rows[0].expires_at;
   return { token, expiresAt: new Date(expires).toISOString() };

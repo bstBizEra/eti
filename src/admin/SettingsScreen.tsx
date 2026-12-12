@@ -8,6 +8,8 @@ import { api, ApiError, dateTime, money, type Me } from '../lib';
 import { ErrorBox, PageHeading } from '../components';
 import type { AdminPendingAccessList } from '../../shared/admin';
 import { t } from '../i18n';
+import { ticketCategories } from '../../shared/support';
+import { categoryLabel } from '../support/labels';
 import {
   insuranceGateNames,
   insuranceGates,
@@ -40,6 +42,8 @@ import {
   rateCadenceNames,
   rateCadences,
   type GovDashboardPolicySetting,
+  type ServiceTimesSetting,
+  serviceTimeLimits,
   type TeletourReviewPolicySetting,
   type ProductSetting,
   type ProductsSetting,
@@ -107,6 +111,7 @@ const sectionNames: Record<LiveSettingSection, string> = {
   emergency_numbers: 'Emergency numbers',
   gov_dashboard_policy: 'Government dashboard privacy',
   exchange_rates: 'Currency and exchange rates',
+  service_times: 'Service times and schedules',
   teletour_review_policy: 'TeleTour review policy',
 };
 
@@ -135,6 +140,7 @@ export function SettingsScreen({ me, rulesOn }: { me: Me; rulesOn: boolean }) {
           {tabButton('emergency_numbers', sectionNames.emergency_numbers)}
           {tabButton('gov_dashboard_policy', sectionNames.gov_dashboard_policy)}
           {tabButton('exchange_rates', sectionNames.exchange_rates)}
+          {tabButton('service_times', sectionNames.service_times)}
           {tabButton('teletour_review_policy', sectionNames.teletour_review_policy)}
           {rulesOn && (
             <a href="#rules">
@@ -241,6 +247,20 @@ export function SettingsScreen({ me, rulesOn }: { me: Me; rulesOn: boolean }) {
               editLabel="Edit exchange rates"
               View={({ version }) => <RatesView value={version.body as ExchangeRatesSetting} />}
               Fields={RatesFields}
+            />
+          )}
+          {tab === 'service_times' && (
+            <VersionedSection
+              key="service_times"
+              me={me}
+              section="service_times"
+              intro="How long a quote can be paid, the insurer and support response targets, how long links and reopen windows last, when a case counts as stuck, and when the nightly government count runs. A second admin or finance member approves every change. A quote, ticket or link keeps the time it was made with."
+              empty="No version is approved yet. The times the system used before Settings are in use."
+              editLabel="Edit service times"
+              View={({ version }) => (
+                <ServiceTimesView value={version.body as ServiceTimesSetting} />
+              )}
+              Fields={ServiceTimesFields}
             />
           )}
           {tab === 'teletour_review_policy' && (
@@ -1884,6 +1904,139 @@ function RatesFields({ body: raw, setBody, issues }: FieldsProps) {
           {t('Open the BOL exchange rate page')}
         </a>
       </p>
+    </>
+  );
+}
+
+type ServiceTimeKey = Exclude<keyof ServiceTimesSetting, 'supportTargets'>;
+const serviceTimeFields: { key: ServiceTimeKey; label: string; unit: string }[] = [
+  { key: 'quoteValidMinutes', label: 'Quote and payment can be paid for', unit: 'minutes' },
+  { key: 'insurerReviewMinutes', label: 'Insurer response target', unit: 'minutes' },
+  { key: 'claimLinkHours', label: 'Hospital claim link valid for', unit: 'hours' },
+  { key: 'stuckAfterHours', label: 'Case is flagged as stuck after', unit: 'hours' },
+  { key: 'supportReopenDays', label: 'Resolved ticket can be reopened for', unit: 'days' },
+  {
+    key: 'govRollupHour',
+    label: 'Nightly government count starts at (Vientiane hour)',
+    unit: 'hour',
+  },
+];
+
+function ServiceTimesView({ value }: { value: ServiceTimesSetting }) {
+  return (
+    <>
+      <dl className="admin-facts settings-facts">
+        {serviceTimeFields.map((f) => (
+          <div key={f.key}>
+            <dt>{t(f.label)}</dt>
+            <dd>
+              {f.key === 'govRollupHour'
+                ? `${String(value.govRollupHour).padStart(2, '0')}:00`
+                : `${value[f.key]} ${t(f.unit)}`}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <div className="table-scroll" tabIndex={0} role="region" aria-label={t('Support targets')}>
+        <table className="admin-table">
+          <thead>
+            <tr>
+              <th scope="col">{t('Support topic')}</th>
+              <th scope="col">{t('First response (hours)')}</th>
+              <th scope="col">{t('Resolution (hours)')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {ticketCategories.map((c) => (
+              <tr key={c}>
+                <th scope="row">{categoryLabel(c)}</th>
+                <td>{value.supportTargets[c].firstResponseHours}</td>
+                <td>{value.supportTargets[c].resolutionHours}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
+
+function ServiceTimesFields({ body: raw, setBody, issues }: FieldsProps) {
+  const body = raw as ServiceTimesSetting;
+  const id = useId();
+  const number = (
+    path: string,
+    label: string,
+    value: number,
+    [min, max]: readonly [number, number],
+    onChange: (n: number) => void,
+  ) => {
+    const key = `${id}-${path.replace(/\./g, '-')}`;
+    return (
+      <label className="field" key={path}>
+        <span>{label}</span>
+        <input
+          type="number"
+          min={min}
+          max={max}
+          step={1}
+          value={value}
+          aria-invalid={issues.has(path) || undefined}
+          aria-describedby={issues.has(path) ? key : `${key}-hint`}
+          onChange={(e) => onChange(Math.round(Number(e.target.value)))}
+        />
+        <small id={`${key}-hint`} className="muted">
+          {t('From {min} to {max}').replace('{min}', String(min)).replace('{max}', String(max))}
+        </small>
+        {issues.get(path) && (
+          <small id={key} className="field-error">
+            {t(issues.get(path)!)}
+          </small>
+        )}
+      </label>
+    );
+  };
+  return (
+    <>
+      {serviceTimeFields.map((f) =>
+        number(f.key, `${t(f.label)} (${t(f.unit)})`, body[f.key], serviceTimeLimits[f.key], (n) =>
+          setBody({ ...body, [f.key]: n }),
+        ),
+      )}
+      <h3>{t('Support targets')}</h3>
+      {ticketCategories.map((c) => (
+        <fieldset className="settings-pair" key={c}>
+          <legend>{categoryLabel(c)}</legend>
+          {number(
+            `supportTargets.${c}.firstResponseHours`,
+            t('First response (hours)'),
+            body.supportTargets[c].firstResponseHours,
+            serviceTimeLimits.firstResponseHours,
+            (n) =>
+              setBody({
+                ...body,
+                supportTargets: {
+                  ...body.supportTargets,
+                  [c]: { ...body.supportTargets[c], firstResponseHours: n },
+                },
+              }),
+          )}
+          {number(
+            `supportTargets.${c}.resolutionHours`,
+            t('Resolution (hours)'),
+            body.supportTargets[c].resolutionHours,
+            serviceTimeLimits.resolutionHours,
+            (n) =>
+              setBody({
+                ...body,
+                supportTargets: {
+                  ...body.supportTargets,
+                  [c]: { ...body.supportTargets[c], resolutionHours: n },
+                },
+              }),
+          )}
+        </fieldset>
+      ))}
     </>
   );
 }

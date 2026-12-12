@@ -3131,6 +3131,27 @@ export const LO: Record<string, string> = {
   'rate of': 'ອັດຕາວັນທີ',
   indicative: 'ປະມານການ',
   'Currency and exchange rates': 'ສະກຸນເງິນ ແລະ ອັດຕາແລກປ່ຽນ',
+  // Service times (ADR-083). DRAFT Lao, pending native review.
+  'Service times and schedules': 'ເວລາບໍລິການ ແລະ ຕາຕະລາງເວລາ',
+  'How long a quote can be paid, the insurer and support response targets, how long links and reopen windows last, when a case counts as stuck, and when the nightly government count runs. A second admin or finance member approves every change. A quote, ticket or link keeps the time it was made with.':
+    'ໄລຍະເວລາທີ່ສາມາດຈ່າຍໃບສະເໜີລາຄາ, ເປົ້າໝາຍເວລາຕອບກັບຂອງບໍລິສັດປະກັນໄພ ແລະ ຝ່າຍຊ່ວຍເຫຼືອ, ໄລຍະເວລາຂອງລິ້ງ ແລະ ການເປີດຄືນ, ເວລາທີ່ກໍລະນີຖືວ່າຄ້າງ, ແລະ ເວລາທີ່ການນັບຂໍ້ມູນລັດຖະບານປະຈຳຄືນເລີ່ມ. ຜູ້ບໍລິຫານ ຫຼື ພະນັກງານການເງິນຄົນທີສອງອະນຸມັດທຸກການປ່ຽນແປງ. ໃບສະເໜີລາຄາ, ຄຳຮ້ອງ ຫຼື ລິ້ງ ຮັກສາເວລາທີ່ໃຊ້ຕອນສ້າງ.',
+  'No version is approved yet. The times the system used before Settings are in use.':
+    'ຍັງບໍ່ມີສະບັບທີ່ອະນຸມັດ. ລະບົບໃຊ້ເວລາເດີມກ່ອນມີການຕັ້ງຄ່າ.',
+  'Edit service times': 'ແກ້ໄຂເວລາບໍລິການ',
+  'Quote and payment can be paid for': 'ໃບສະເໜີລາຄາ ແລະ ການຈ່າຍເງິນ ຈ່າຍໄດ້ພາຍໃນ',
+  'Insurer response target': 'ເປົ້າໝາຍເວລາຕອບກັບຂອງບໍລິສັດປະກັນໄພ',
+  'Hospital claim link valid for': 'ລິ້ງການຮຽກຮ້ອງຂອງໂຮງໝໍ ໃຊ້ໄດ້ພາຍໃນ',
+  'Case is flagged as stuck after': 'ກໍລະນີຖືກໝາຍວ່າຄ້າງຫຼັງຈາກ',
+  'Resolved ticket can be reopened for': 'ຄຳຮ້ອງທີ່ແກ້ໄຂແລ້ວ ເປີດຄືນໄດ້ພາຍໃນ',
+  'Nightly government count starts at (Vientiane hour)':
+    'ການນັບຂໍ້ມູນລັດຖະບານປະຈຳຄືນ ເລີ່ມເວລາ (ຊົ່ວໂມງວຽງຈັນ)',
+  minutes: 'ນາທີ',
+  hours: 'ຊົ່ວໂມງ',
+  hour: 'ຊົ່ວໂມງ',
+  'Support targets': 'ເປົ້າໝາຍເວລາຂອງຝ່າຍຊ່ວຍເຫຼືອ',
+  'Support topic': 'ຫົວຂໍ້ການຊ່ວຍເຫຼືອ',
+  'First response (hours)': 'ຕອບກັບຄັ້ງທຳອິດ (ຊົ່ວໂມງ)',
+  'Resolution (hours)': 'ແກ້ໄຂສຳເລັດ (ຊົ່ວໂມງ)',
   // TeleTour review policy (ADR-084). DRAFT Lao, pending native review.
   'TeleTour review policy': 'ນະໂຍບາຍການກວດສອບ TeleTour',
   'The order in which Tourism and Public Security review a TeleTour submission, how long each has to answer, how long passports must stay valid after the trip, and whether group insurance must be paid before submitting. A second admin or finance member approves every change. A submission keeps the order and targets it was sent with. These are working values until the ministries decide them (ADR-004).':

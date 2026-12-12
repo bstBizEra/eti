@@ -9,6 +9,9 @@ import { products as defaultProducts, type Product } from './products.js';
 import { govDataSources } from './govDashboard.js';
 import { insuranceGates, stageOrders } from './teletour.js';
 import { displayCurrencies, type DisplayCurrency, type LakRates } from './money.js';
+import { supportReopenDays, supportSla, ticketCategories, type TicketCategory } from './support.js';
+import { stuckAfterHours } from './admin.js';
+import { claimLinkHours } from './contracts.js';
 import {
   emergencyNumbers as defaultEmergencyNumbers,
   type EmergencyNumber,
@@ -26,6 +29,7 @@ export const settingSections = [
   'emergency_numbers',
   'gov_dashboard_policy',
   'exchange_rates',
+  'service_times',
   'teletour_review_policy',
 ] as const;
 export type SettingSection = (typeof settingSections)[number];
@@ -38,6 +42,7 @@ export const liveSettingSections = [
   'emergency_numbers',
   'gov_dashboard_policy',
   'exchange_rates',
+  'service_times',
   'teletour_review_policy',
 ] as const satisfies readonly SettingSection[];
 export type LiveSettingSection = (typeof liveSettingSections)[number];
@@ -60,6 +65,7 @@ export const publicSettingSections = [
   'products',
   'emergency_numbers',
   'exchange_rates',
+  'service_times',
 ] as const satisfies readonly SettingSection[];
 
 export const settingStatuses = ['draft', 'submitted', 'approved', 'rejected', 'retired'] as const;
@@ -716,6 +722,84 @@ export type PublicExchangeRates = {
 export type { DisplayCurrency };
 
 /**
+ * Service times (ADR-083, migration 070; owner decision 12 December 2026: times and
+ * schedules are Settings, not code). Each value is read where it is used, from the approved
+ * version, or from these defaults (the values the code used before) until one is approved.
+ * Values copied onto a record when it is made (a quote's expiry, a support ticket's targets
+ * and reopen window, a claim link's expiry) keep the value they were made with.
+ */
+const wholeNumber = (min: number, max: number) =>
+  z
+    .number()
+    .int('Use a whole number.')
+    .min(min, `Use ${min} or more.`)
+    .max(max, `Use ${max} or less.`);
+export const serviceTimeLimits = {
+  quoteValidMinutes: [5, 1440],
+  insurerReviewMinutes: [15, 20160],
+  claimLinkHours: [1, 168],
+  stuckAfterHours: [1, 720],
+  supportReopenDays: [1, 90],
+  govRollupHour: [0, 23],
+  firstResponseHours: [1, 720],
+  resolutionHours: [1, 2160],
+} as const;
+const lim = (k: keyof typeof serviceTimeLimits) =>
+  wholeNumber(serviceTimeLimits[k][0], serviceTimeLimits[k][1]);
+const supportTarget = z
+  .object({
+    firstResponseHours: lim('firstResponseHours'),
+    resolutionHours: lim('resolutionHours'),
+  })
+  .strict()
+  .refine((t) => t.firstResponseHours <= t.resolutionHours, {
+    path: ['resolutionHours'],
+    message: 'Resolution cannot come before the first response.',
+  });
+export const serviceTimesSchema = z
+  .object({
+    /** How long a quote, and the payment QR made from it, can be paid. */
+    quoteValidMinutes: lim('quoteValidMinutes'),
+    /** Insurer response target for a bind or endorsement (was INSURER_SLA_MINUTES). */
+    insurerReviewMinutes: lim('insurerReviewMinutes'),
+    /** How long a hospital claim link stays usable. */
+    claimLinkHours: lim('claimLinkHours'),
+    /** When the operations console lists a case as stuck. */
+    stuckAfterHours: lim('stuckAfterHours'),
+    /** How long a resolved support ticket can be reopened by the requester. */
+    supportReopenDays: lim('supportReopenDays'),
+    /** Support targets per ticket category, copied onto each ticket when it opens. */
+    supportTargets: z
+      .object(
+        Object.fromEntries(ticketCategories.map((c) => [c, supportTarget])) as Record<
+          TicketCategory,
+          typeof supportTarget
+        >,
+      )
+      .strict(),
+    /** Hour in Vientiane (0 to 23) the nightly government count job starts. */
+    govRollupHour: lim('govRollupHour'),
+  })
+  .strict();
+export type ServiceTimesSetting = z.infer<typeof serviceTimesSchema>;
+export const defaultServiceTimes: ServiceTimesSetting = {
+  quoteValidMinutes: 30,
+  insurerReviewMinutes: 240,
+  claimLinkHours,
+  stuckAfterHours,
+  supportReopenDays,
+  supportTargets: Object.fromEntries(
+    ticketCategories.map((c) => [c, { ...supportSla.targets[c] }]),
+  ) as ServiceTimesSetting['supportTargets'],
+  govRollupHour: 2,
+};
+/** Signed-out view (GET /api/v1/settings/service-times): the effective times. */
+export type PublicServiceTimes = ServiceTimesSetting & {
+  version: number | null;
+  approvedAt: string | null;
+};
+
+/**
  * TeleTour review policy (ADR-084, migration 071; owner decision 12 December 2026). The
  * one-row table teletour_review_policies (migration 030) keeps the policy the TeleTour flow
  * reads; approving a version writes that row in the same transaction. Each submission copies
@@ -766,6 +850,7 @@ export const settingSecretNames: Record<LiveSettingSection, readonly string[]> =
   emergency_numbers: [],
   gov_dashboard_policy: [],
   exchange_rates: [],
+  service_times: [],
   teletour_review_policy: [],
 };
 /** A secret as typed: no whitespace, 8 to 512 characters. */
@@ -785,6 +870,7 @@ export type SettingBodies = {
   emergency_numbers: EmergencyNumbersSetting;
   gov_dashboard_policy: GovDashboardPolicySetting;
   exchange_rates: ExchangeRatesSetting;
+  service_times: ServiceTimesSetting;
   teletour_review_policy: TeletourReviewPolicySetting;
 };
 export type SettingBody = SettingBodies[LiveSettingSection];
@@ -796,6 +882,7 @@ export const settingBodySchemas = {
   emergency_numbers: emergencyNumbersSchema,
   gov_dashboard_policy: govDashboardPolicySchema,
   exchange_rates: exchangeRatesSchema,
+  service_times: serviceTimesSchema,
   teletour_review_policy: teletourReviewPolicySchema,
 } as const;
 export const settingDefaults: SettingBodies = {
@@ -806,6 +893,7 @@ export const settingDefaults: SettingBodies = {
   emergency_numbers: defaultEmergencyNumbersSetting,
   gov_dashboard_policy: defaultGovDashboardPolicy,
   exchange_rates: defaultExchangeRates,
+  service_times: defaultServiceTimes,
   teletour_review_policy: defaultTeletourReviewPolicy,
 };
 

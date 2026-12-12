@@ -14,8 +14,12 @@ import {
   govDashboardPolicySchema,
   defaultInsurerPartners,
   defaultProductsSetting,
+  defaultServiceTimes,
+  serviceTimesSchema,
   defaultTeletourReviewPolicy,
   teletourReviewPolicySchema,
+  type PublicServiceTimes,
+  type ServiceTimesSetting,
   emergencyNumbersSchema,
   productsSettingSchema,
   type EmergencyNumbersSetting,
@@ -39,7 +43,9 @@ import {
 } from '../shared/settings.js';
 import type { AuditPage } from '../shared/audit.js';
 import { assertQuotable, brandOfTenant, insurerDirectory } from '../server/insurerDirectory.js';
-import { productCatalog, quotableProduct } from '../server/catalog.js';
+import { productCatalog, quotableProduct, serviceTimes } from '../server/catalog.js';
+import { nightlyHour } from '../server/govNightly.js';
+import { supportSla } from '../shared/support.js';
 import { priceFor, products as workbook } from '../shared/products.js';
 import {
   envFromSettings,
@@ -139,6 +145,7 @@ test('contracts: contacts validate public data only; sections and four-eyes matc
     'emergency_numbers',
     'gov_dashboard_policy',
     'exchange_rates',
+    'service_times',
     'teletour_review_policy',
   ]);
   assert.equal(needsSecondApprover('contacts'), false);
@@ -883,6 +890,110 @@ test('government dashboard policy: bounds, four-eyes approval writes the policy 
   await assert.rejects(
     db.tx({ userId: user(admin), tenantId: operations }, (tx) =>
       tx.query('UPDATE gov_dashboard_policy SET min_cell=3'),
+    ),
+  );
+});
+
+test('service times: bounds, four-eyes approval, public view and server readers (ADR-083)', async () => {
+  // Defaults are the values the code used before Settings.
+  assert.equal(serviceTimesSchema.safeParse(defaultServiceTimes).success, true);
+  assert.equal(defaultServiceTimes.quoteValidMinutes, 30);
+  assert.equal(defaultServiceTimes.claimLinkHours, 72);
+  assert.equal(defaultServiceTimes.stuckAfterHours, 48);
+  assert.equal(defaultServiceTimes.supportReopenDays, 14);
+  assert.equal(defaultServiceTimes.govRollupHour, 2);
+  assert.deepEqual(defaultServiceTimes.supportTargets.payment, supportSla.targets.payment);
+  for (const bad of [
+    { quoteValidMinutes: 4 },
+    { quoteValidMinutes: 30.5 },
+    // The claim link table allows at most 7 days (migration 020).
+    { claimLinkHours: 169 },
+    { supportReopenDays: 0 },
+    { govRollupHour: 24 },
+    { extra: 1 },
+    {
+      supportTargets: {
+        ...defaultServiceTimes.supportTargets,
+        payment: { firstResponseHours: 10, resolutionHours: 5 },
+      },
+    },
+  ])
+    assert.equal(
+      serviceTimesSchema.safeParse({ ...defaultServiceTimes, ...bad }).success,
+      false,
+      JSON.stringify(bad),
+    );
+
+  await flagOn(operations);
+  const a = await actor(admin),
+    second = await actor(secondAdmin),
+    clerk = await actor(staff);
+  const server = app.getHttpServer();
+  const asAdmin = <T>(fn: (tx: never) => Promise<T>) =>
+    db.tx({ userId: user(admin), tenantId: operations }, (tx) => fn(tx as never));
+  const approve = async (body: ServiceTimesSetting) => {
+    const items = (await get(a, '/admin/settings/versions?section=service_times').expect(200)).body
+      .items as SettingVersion[];
+    const active = items.find((v) => v.status === 'approved');
+    const draft = (
+      await send(a, 'post', '/admin/settings/versions', {
+        section: 'service_times',
+        ...(active ? { fromVersionId: active.id } : {}),
+      }).expect(201)
+    ).body as SettingVersion;
+    const saved = (
+      await send(a, 'put', `/admin/settings/versions/${draft.id}`, {
+        body,
+        expectedRevision: draft.revision,
+      }).expect(200)
+    ).body as SettingVersion;
+    await send(a, 'post', `/admin/settings/versions/${saved.id}/submit`).expect(201);
+    // Four-eyes: the author cannot approve; a second admin can.
+    await send(a, 'post', `/admin/settings/versions/${saved.id}/decision`, {
+      approve: true,
+    }).expect(403);
+    await send(second, 'post', `/admin/settings/versions/${saved.id}/decision`, {
+      approve: true,
+    }).expect(201);
+    return saved;
+  };
+
+  // Staff cannot author a version.
+  assert.equal(
+    (await send(clerk, 'post', '/admin/settings/versions', { section: 'service_times' })).status,
+    403,
+  );
+  // Out of bounds is refused at the API.
+  const draft = (
+    await send(a, 'post', '/admin/settings/versions', { section: 'service_times' }).expect(201)
+  ).body as SettingVersion;
+  await send(a, 'put', `/admin/settings/versions/${draft.id}`, {
+    body: { ...defaultServiceTimes, quoteValidMinutes: 2 },
+    expectedRevision: draft.revision,
+  }).expect(400);
+
+  // Other test files run at the same time against the defaults, so this test only lengthens
+  // quote validity (harmless to them) and restores the defaults at the end.
+  const longer = { ...defaultServiceTimes, quoteValidMinutes: 45 };
+  const saved = await approve(longer);
+  const shown = (await request(server).get('/api/v1/settings/service-times').expect(200))
+    .body as PublicServiceTimes;
+  assert.equal(shown.quoteValidMinutes, 45);
+  assert.ok(shown.version !== null && shown.version >= saved.version);
+  const times = await asAdmin((tx) => serviceTimes(tx));
+  assert.equal(times.quoteValidMinutes, 45);
+  assert.equal(times.supportReopenDays, 14);
+  // The nightly worker reads the approved start hour through the same public reader.
+  assert.equal(await nightlyHour(db.pool), 2);
+  const broken = { query: async () => Promise.reject(new Error('down')) } as never;
+  assert.equal(await nightlyHour(broken, '5'), 5);
+
+  await approve(defaultServiceTimes);
+  assert.equal((await asAdmin((tx) => serviceTimes(tx))).quoteValidMinutes, 30);
+  // The runtime role cannot write a ticket's copied reopen window afterwards.
+  await assert.rejects(
+    db.tx({ userId: user(admin), tenantId: operations }, (tx) =>
+      tx.query('UPDATE support_tickets SET reopen_days=90'),
     ),
   );
 });
