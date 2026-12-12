@@ -2,6 +2,12 @@ import { priceFor } from '../shared/products.js';
 import { productCatalog, quotableProduct } from './catalog.js';
 import { assertQuotable, insurerDirectory, insurerName } from './insurerDirectory.js';
 import { insuranceStage, type InsuranceStage } from '../shared/insuranceStage.js';
+import {
+  DELEGATED_DECLINED,
+  DELEGATED_REVIEW_PENDING,
+  delegatedReview,
+  ePolicyStatus,
+} from '../shared/insurerStatus.js';
 import { randomUUID, randomBytes, createHmac, timingSafeEqual } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
@@ -611,17 +617,39 @@ export class Platform {
   private async financial(db: PoolClient, snapshotId: string | null) {
     return (
       await db.query(
-        "SELECT EXISTS(SELECT 1 FROM payments p JOIN quotes q ON q.id=p.quote_id WHERE q.snapshot_id=$1 AND p.status='SIMULATED_SUCCEEDED') AS paid, EXISTS(SELECT 1 FROM bind_attempts b JOIN quotes q ON q.id=b.quote_id WHERE q.snapshot_id=$1 AND b.status='SIMULATED_CONFIRMED') AS bound, EXISTS(SELECT 1 FROM quotes q WHERE q.snapshot_id=$1 AND q.accepted_at IS NOT NULL) AS quote_accepted",
+        `SELECT EXISTS(SELECT 1 FROM payments p JOIN quotes q ON q.id=p.quote_id WHERE q.snapshot_id=$1 AND p.status='SIMULATED_SUCCEEDED') AS paid,
+          EXISTS(SELECT 1 FROM bind_attempts b JOIN quotes q ON q.id=b.quote_id WHERE q.snapshot_id=$1 AND b.status='SIMULATED_CONFIRMED') AS bound,
+          EXISTS(SELECT 1 FROM bind_attempts b JOIN quotes q ON q.id=b.quote_id WHERE q.snapshot_id=$1 AND b.status='SIMULATED_CONFIRMED' AND b.authority='delegated_demo') AS delegated,
+          (SELECT d.outcome FROM insurer_decisions d JOIN insurer_tasks t ON t.id=d.task_id WHERE t.snapshot_id=$1 AND d.set_version=1 AND d.outcome<>'REFERRED_DEMO' ORDER BY d.created_at,d.id LIMIT 1) AS decision,
+          EXISTS(SELECT 1 FROM quotes q WHERE q.snapshot_id=$1 AND q.accepted_at IS NOT NULL) AS quote_accepted`,
         [snapshotId],
       )
     ).rows[0] as {
       paid: boolean;
       bound: boolean;
+      delegated: boolean;
+      decision: InsurerDecisionOutcome | null;
       quote_accepted: boolean;
     };
   }
-  private stage(f: { paid: boolean; bound: boolean; quote_accepted: boolean }) {
-    return insuranceStage({ quoteAccepted: f.quote_accepted, paid: f.paid, bound: f.bound });
+  private stage(f: {
+    paid: boolean;
+    bound: boolean;
+    delegated: boolean;
+    decision: InsurerDecisionOutcome | null;
+    quote_accepted: boolean;
+  }) {
+    return insuranceStage({
+      quoteAccepted: f.quote_accepted,
+      paid: f.paid,
+      bound: f.bound,
+      review: delegatedReview(
+        f.bound
+          ? { status: 'SIMULATED_CONFIRMED', authority: f.delegated ? 'delegated_demo' : null }
+          : null,
+        f.decision,
+      ),
+    });
   }
   private async summary(
     db: PoolClient,
@@ -696,6 +724,11 @@ export class Platform {
         if (!money || (money.payment !== 'SIMULATED_SUCCEEDED' && !money.bind)) continue;
         const p = this.payload(row);
         const brand = directory.insurers.find((i) => i.id === money.insurer_id);
+        // D1 (12 Dec 2026): a delegated issue reads "insurer review pending" until it accepts.
+        const review = delegatedReview(
+          money.bind ? { status: money.bind, authority: money.bind_authority } : null,
+          (await this.insurerTaskState(db, row.current_snapshot))?.decision?.outcome,
+        );
         const handles = (
           await db.query(
             'SELECT h.id,h.traveller_index,h.token_cipher,h.membership_id,m.source,m.legacy_anchor_id FROM verification_handles h JOIN trip_memberships m ON m.id=h.membership_id WHERE h.case_id=$1',
@@ -732,7 +765,8 @@ export class Platform {
           paymentStatus: money.payment ?? null,
           insurerStatus: money.bind ?? null,
           bindAuthority: money.bind_authority ?? null,
-          ePolicyStatus: 'NOT_ISSUED',
+          insurerReview: review,
+          ePolicyStatus: ePolicyStatus(money.bind, money.bind_authority, review),
           insurerHotline: brand?.hotline ?? null,
           synthetic: true,
         });
@@ -1018,7 +1052,9 @@ export class Platform {
         verification,
         quotes,
         payments,
-        bind,
+        bind: bind
+          ? { ...bind, review: delegatedReview(bind, taskState?.decision?.outcome) }
+          : null,
         provisional,
         insurerTask,
         tourNeedsResubmission: await this.tourSuperseded(db, row, tourRow),
@@ -2588,6 +2624,13 @@ export class Platform {
       ? (await db.query('SELECT status FROM payments WHERE snapshot_id=$1', [row.current_snapshot]))
           .rows[0]
       : null;
+    // D1 (12 Dec 2026): a delegated issue stays "insurer review pending" until it accepts.
+    const review = delegatedReview(
+      bind,
+      bind?.authority === 'delegated_demo'
+        ? (await this.insurerTaskState(db, row.current_snapshot))?.decision?.outcome
+        : null,
+    );
     const tourRow = await this.latestTour(db, row.id);
     const tourDecisions = tourRow ? await this.decisions(db, tourRow.id) : [];
     const lastCheckedAt = new Date().toISOString();
@@ -2639,7 +2682,11 @@ export class Platform {
           : !matching
             ? 'CANNOT_CONFIRM'
             : bind?.status === 'SIMULATED_CONFIRMED'
-              ? 'DEMO_CONFIRMED'
+              ? review === 'PENDING'
+                ? DELEGATED_REVIEW_PENDING
+                : review === 'DECLINED'
+                  ? DELEGATED_DECLINED
+                  : 'DEMO_CONFIRMED'
               : bind?.status === 'SIMULATED_DECLINED'
                 ? 'DEMO_DECLINED'
                 : bind?.status === 'SIMULATED_UNKNOWN'
@@ -2671,8 +2718,9 @@ export class Platform {
     // Issued under delegated insurer authority (ADR-034 amendment, migration 059): who
     // published the demo ePolicy and for which insurer, so hospital and public verify say the
     // same thing as the insurer and agency views (ADR-031/038 amendment, 7 Dec).
+    // A declined delegated issue is cancelled (refund under review): no "issued by" line.
     const issue =
-      matching && bind?.status === 'SIMULATED_CONFIRMED' && bind?.authority === 'delegated_demo'
+      matching && review && review !== 'DECLINED'
         ? await this.issueParties(db, row, String(bind.insurer_id))
         : null;
     return {
@@ -2685,6 +2733,8 @@ export class Platform {
       matching: Boolean(matching),
       paymentStatus: (payment?.status as string | undefined) ?? null,
       bindStatus: (bind?.status as string | undefined) ?? null,
+      bindAuthority: (bind?.authority as string | undefined) ?? null,
+      review,
     };
   }
   /**

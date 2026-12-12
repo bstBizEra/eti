@@ -69,6 +69,14 @@ describe('wallet cache', () => {
       { name: 'Second Traveller', token: null, shortRef: null },
     ]);
     expect(card.bindAuthority).toBe('delegated_demo');
+    // An older server sends no review: kept as null, which the card shows as pending (D1).
+    expect(card.insurerReview).toBeNull();
+    const reviewed = await buildWalletCache(
+      payload({ insurerReview: 'ACCEPTED' }),
+      '2026-12-10T07:00:00Z',
+      digest,
+    );
+    expect(reviewed.cards[0].insurerReview).toBe('ACCEPTED');
     expect(card.kind).toBe('individual');
     expect(card.synthetic).toBe(true);
     const text = JSON.stringify(built);

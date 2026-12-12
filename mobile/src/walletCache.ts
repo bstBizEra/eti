@@ -13,6 +13,7 @@
 // - It grants nothing: it only renders this copy. Synthetic: no card is coverage (ADR-011).
 import { CryptoDigestAlgorithm, digestStringAsync } from 'expo-crypto';
 import { File, Paths } from 'expo-file-system';
+import type { DelegatedReview } from '../../shared/insurerStatus';
 import { formatShortRef, shortRefFromHash } from '../../shared/qrRef';
 import { getWallet, isNetworkFailure, type WalletCard, type WalletPayload } from './api';
 import { vientianeToday } from './dates';
@@ -41,6 +42,8 @@ export type CachedCard = {
   insurerStatus: string | null;
   /** `delegated_demo` shows the delegated-issue wording; otherwise the simulator wording. */
   bindAuthority: 'simulated' | 'delegated_demo' | null;
+  /** The insurer's review of a delegated issue: pending until it accepts or declines (D1). */
+  insurerReview: DelegatedReview | null;
   /** Always true: every card says "Demonstration · no coverage". */
   synthetic: true;
 };
@@ -101,6 +104,8 @@ const text = (value: unknown) => (typeof value === 'string' ? value : '');
 const textOrNull = (value: unknown) => (typeof value === 'string' ? value : null);
 const tokenOrNull = (value: unknown) =>
   typeof value === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value) ? value : null;
+const review = (value: unknown): DelegatedReview | null =>
+  value === 'PENDING' || value === 'ACCEPTED' || value === 'DECLINED' ? value : null;
 const authority = (value: unknown) =>
   value === 'simulated' || value === 'delegated_demo' ? value : null;
 
@@ -126,6 +131,7 @@ function sanitizeCard(card: Partial<CachedCard>): CachedCard {
     paymentStatus: textOrNull(card.paymentStatus),
     insurerStatus: textOrNull(card.insurerStatus),
     bindAuthority: authority(card.bindAuthority),
+    insurerReview: review(card.insurerReview),
     synthetic: true,
   };
 }
@@ -166,6 +172,7 @@ export async function buildWalletCache(
         paymentStatus: card.paymentStatus,
         insurerStatus: card.insurerStatus,
         bindAuthority: card.bindAuthority ?? null,
+        insurerReview: card.insurerReview ?? null,
       }),
     );
   }

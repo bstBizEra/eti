@@ -1,4 +1,5 @@
 import type { WalletCard, WalletPayload } from '../../shared/contracts';
+import { ePolicyStatus } from '../../shared/insurerStatus';
 
 /**
  * Offline wallet snapshot (ADR-028). The traveller app keeps the last wallet it loaded online
@@ -34,6 +35,16 @@ const textOrNull = (value: unknown) => (typeof value === 'string' ? value : null
 
 /** Copies only the fields the wallet shows. Unknown or sensitive fields are dropped. */
 export function sanitizeCard(card: WalletCard): WalletCard {
+  const bindAuthority =
+    card.bindAuthority === 'simulated' || card.bindAuthority === 'delegated_demo'
+      ? card.bindAuthority
+      : null;
+  const insurerReview =
+    card.insurerReview === 'PENDING' ||
+    card.insurerReview === 'ACCEPTED' ||
+    card.insurerReview === 'DECLINED'
+      ? card.insurerReview
+      : null;
   return {
     caseId: text(card.caseId),
     reference: text(card.reference),
@@ -49,11 +60,10 @@ export function sanitizeCard(card: WalletCard): WalletCard {
     insurerName: textOrNull(card.insurerName),
     paymentStatus: textOrNull(card.paymentStatus),
     insurerStatus: textOrNull(card.insurerStatus),
-    bindAuthority:
-      card.bindAuthority === 'simulated' || card.bindAuthority === 'delegated_demo'
-        ? card.bindAuthority
-        : null,
-    ePolicyStatus: 'NOT_ISSUED',
+    bindAuthority,
+    insurerReview,
+    // Derived, never copied: a saved card cannot claim an ePolicy its bind does not support.
+    ePolicyStatus: ePolicyStatus(card.insurerStatus, bindAuthority, insurerReview),
     insurerHotline: textOrNull(card.insurerHotline),
     synthetic: true,
   };
