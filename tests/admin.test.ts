@@ -359,9 +359,24 @@ test('ADR-033: personal data is masked unless this actor has an unexpired, reaso
   ).rows.map((r) => r.action);
   assert.deepEqual(actions, ['pii.revealed', 'pii.revealed', 'pii.reveal_ended']);
 
+  // A delegated issue (migration 068, UX test N3) reads as eTravel with its trigger, not as
+  // the person whose session wrote the row. Inserted directly: the console only reads.
+  const someone = (
+    await db.pool.query('SELECT actor_id,tenant_id FROM audit_events WHERE case_id=$1 LIMIT 1', [
+      c.id,
+    ])
+  ).rows[0];
+  await db.pool.query(
+    "INSERT INTO audit_events(id,tenant_id,case_id,actor_id,action) VALUES($1,$2,$3,$4,'bind.delegated_demo.simulated_confirmed')",
+    [randomUUID(), someone.tenant_id, c.id, someone.actor_id],
+  );
   // The case's own trail is readable by admin and staff, not finance.
   const caseTrail = (await get(a, `/admin/cases/${c.id}/audit`).expect(200)).body as AuditPage;
   assert.ok(caseTrail.items.some((e) => e.action.startsWith('snapshot')));
+  const issue = caseTrail.items.find((e) => e.action === 'bind.delegated_demo.simulated_confirmed');
+  assert.equal(issue?.actor, 'eTravel · delegated issue');
+  assert.equal(issue?.systemTrigger, c.kind === 'group' ? 'teletour_approval' : 'payment');
+  assert.ok(caseTrail.items.filter((e) => e !== issue).every((e) => !e.systemTrigger));
   await get(s, `/admin/cases/${c.id}/audit?group=submission`).expect(200);
   await get(f, `/admin/cases/${c.id}/audit`).expect(403);
   await get(a, `/admin/cases/${c.id}/audit?group=bogus`).expect(400);
