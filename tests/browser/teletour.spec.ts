@@ -312,3 +312,51 @@ test('agency on a phone: pinned comments, readiness checklist, v2 and demo contr
     for (const a of [agency, tourism, security]) await a.ctx.dispose();
   });
 });
+
+test('N4: an empty daily plan keeps Review active and says to generate the days', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'One width is enough for this check.');
+  const agency = await signIn(seeded(2));
+  const created: Case = await call(agency, '/cases', {
+    kind: 'group',
+    destination: 'TeleTour empty plan',
+    startDate: start,
+    endDate: end,
+    travellers: [
+      {
+        name: 'Specimen Group Traveller',
+        nationality: 'LA',
+        birthDate: '1990-01-01',
+        documentNumber: 'TT-' + randomUUID().slice(0, 8),
+      },
+    ],
+    itinerary: [],
+  });
+  await page.goto('/');
+  await page.getByLabel('Demonstration account').selectOption({ label: 'Sone · tour operator' });
+  await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
+  await page.goto('/#tour/' + created.id);
+  const tour = page.locator('#teletour');
+  const review = tour.getByRole('button', { name: 'Review TeleTour version' });
+  const generate = tour.getByRole('button', { name: 'Generate days', exact: true });
+  // Before: greyed out with no reason. Now: active, with the reason beside it.
+  await expect(review).toBeEnabled();
+  await expect(tour.locator('#tour-plan-hint')).toHaveText(
+    'Daily travel plan: 0 / 2 days. Press Generate days to add one plan per travel day.',
+  );
+  await review.click();
+  const summary = tour.getByRole('alert').filter({ hasText: 'required' });
+  const planItem = summary.getByRole('button', {
+    name: 'Daily travel plan · press Generate days',
+  });
+  await expect(planItem).toBeVisible();
+  await expect(tour.getByRole('heading', { name: /^Review TeleTour version \d/ })).toHaveCount(0);
+  expect(await axe(page)).toEqual([]);
+  await planItem.click();
+  await expect(generate).toBeFocused();
+  await generate.click();
+  await expect(planItem).toHaveCount(0);
+  await expect(tour.locator('#tour-plan-hint')).toHaveCount(0);
+  await expect(tour.locator('fieldset.itinerary-day')).toHaveCount(2);
+});
