@@ -6,7 +6,12 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { api, type Me } from '../lib';
 import { t } from '../i18n';
 import { auditLabel, auditGroupLabel } from '../audit';
-import { auditGroupIds, type AuditGroup, type AuditPage } from '../../shared/audit';
+import {
+  auditGroupIds,
+  type AuditGroup,
+  type AuditPage,
+  type SystemTrigger,
+} from '../../shared/audit';
 
 const when = (iso: string) =>
   new Date(iso).toLocaleString('en-GB', {
@@ -17,6 +22,14 @@ const when = (iso: string) =>
     minute: '2-digit',
     timeZone: 'Asia/Vientiane',
   });
+
+/** eTravel acting itself (delegated issue, UX test N3), named with its trigger. */
+const systemActor = (trigger: SystemTrigger) =>
+  t(
+    trigger === 'payment'
+      ? 'eTravel · delegated issue after payment'
+      : 'eTravel · delegated issue after TeleTour approval',
+  );
 
 export function AuditTrail({
   caseId,
@@ -172,7 +185,8 @@ export function AuditTrail({
               <strong>{auditLabel(event.action)}</strong>
               <span className="audit-trail-meta">
                 {event.subject && <>{event.subject} · </>}
-                {event.actor} · <time dateTime={event.createdAt}>{when(event.createdAt)}</time>
+                {event.systemTrigger ? systemActor(event.systemTrigger) : event.actor} ·{' '}
+                <time dateTime={event.createdAt}>{when(event.createdAt)}</time>
               </span>
             </li>
           ))}

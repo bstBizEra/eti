@@ -7,9 +7,28 @@ export type AuditEvent = {
   action: string;
   createdAt: string;
   actor: string;
+  /**
+   * Set when eTravel itself acted, not a person (12 Dec 2026 UX test N3): the delegated demo
+   * issue (ADR-034 amendment 2) records what triggered it, a successful payment or the last
+   * TeleTour approval. `actor` then reads "eTravel · delegated issue".
+   */
+  systemTrigger?: SystemTrigger;
   /** Admin console events only: who or what the action was about (ADR-033). */
   subject?: string;
 };
+/** What made eTravel act on its own: a successful payment or the last TeleTour approval. */
+export type SystemTrigger = 'payment' | 'teletour_approval';
+/** The one audit action eTravel writes as itself, not as the signed-in person. */
+export const delegatedIssueAction = 'bind.delegated_demo.simulated_confirmed';
+/** How the API names eTravel as the actor of a delegated issue. */
+export const systemActorName = 'eTravel · delegated issue';
+/**
+ * SQL for the actor columns of one `audit_events a` row joined to `users u` and, for the
+ * trigger, `cases c` (LEFT JOIN: null when the viewer cannot read the case). Fixed text,
+ * never built from input.
+ */
+export const auditActorSql = `CASE WHEN a.action='${delegatedIssueAction}' THEN '${systemActorName}' ELSE u.name END AS actor, CASE WHEN a.action='${delegatedIssueAction}' THEN CASE c.kind WHEN 'group' THEN 'teletour_approval' WHEN 'individual' THEN 'payment' END END AS "systemTrigger"`;
+
 /** A newest-first page; `nextCursor` is opaque and null on the last page. */
 export type AuditPage = { items: AuditEvent[]; nextCursor: string | null };
 

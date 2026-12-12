@@ -9,6 +9,7 @@ import { Database } from '../server/database.js';
 import { insuredHash } from '../server/domain.js';
 import type { AgencyEndorsements, AgencyWorkspace } from '../shared/agency.js';
 import type { Application, CaseDetail, InsurerWorkspace } from '../shared/contracts.js';
+import { delegatedIssueAction, type AuditPage } from '../shared/audit.js';
 
 // Agency workspace (ADR-035, migration 029). Agencies, a traveller and an insurer user are
 // made per run; the insurer user joins the seeded demonstration insurer tenant A. Tourism and
@@ -740,6 +741,15 @@ test('issue after payment: delegated demo bind at payment, groups at TeleTour ap
     const soloDone = await detail(customer, solo.id);
     assert.deepEqual(soloDone.bind, { status: 'SIMULATED_CONFIRMED', authority: 'delegated_demo' });
     assert.ok(soloDone.verification.length > 0, 'traveller QR issued with the ePolicy');
+    // UX test N3: eTravel issued it, after the payment; the traveller is not shown as issuer.
+    const soloIssue = soloDone.audit.find((e) => e.action === delegatedIssueAction);
+    assert.equal(soloIssue?.actor, 'eTravel · delegated issue');
+    assert.equal(soloIssue?.systemTrigger, 'payment');
+    // The payment itself stays the traveller's own action.
+    assert.ok(
+      soloDone.audit.some((e) => e.action !== delegatedIssueAction && !e.systemTrigger),
+      'person actions keep their actor',
+    );
     // The wallet card says it was a delegated issue, so the app shows the delegated wording.
     const soloCard = (await call(customer, 'get', '/wallet').expect(200)).body.cards.find(
       (card: { caseId: string }) => card.caseId === solo.id,
@@ -801,6 +811,17 @@ test('issue after payment: delegated demo bind at payment, groups at TeleTour ap
       ),
     );
     assert.ok(issued.verification.length >= 2);
+    // UX test N3: issued by eTravel at the TeleTour approval, not by the submitter.
+    const groupIssue = issued.audit.find((e) => e.action === delegatedIssueAction);
+    assert.equal(groupIssue?.actor, 'eTravel · delegated issue');
+    assert.equal(groupIssue?.systemTrigger, 'teletour_approval');
+    const page = (
+      await call(otherAgency, 'get', `/cases/${insurance.id}/audit?group=insurance`).expect(200)
+    ).body as AuditPage;
+    assert.equal(
+      page.items.find((e) => e.action === delegatedIssueAction)?.systemTrigger,
+      'teletour_approval',
+    );
     // A repeated bind request returns the issued one; nothing is recorded twice.
     await call(otherAgency, 'post', `/cases/${insurance.id}/simulate-bind`, {
       quoteId: quote.id,
