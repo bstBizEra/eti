@@ -48,10 +48,30 @@ export async function runNightlyOnce(pool: pg.Pool, now = new Date()) {
   }
 }
 
+/**
+ * The start hour from Admin Settings (ADR-083 service times), else GOV_ROLLUP_HOUR, else 02:00.
+ * Read before each sleep, so an approved change applies from the next night without a restart.
+ */
+export async function nightlyHour(pool: pg.Pool, envHour = process.env.GOV_ROLLUP_HOUR) {
+  const fallback = Number(envHour ?? defaultNightlyHour);
+  try {
+    const row = (
+      await pool.query<{ body: { govRollupHour?: unknown } }>(
+        "SELECT body FROM settings_public('service_times')",
+      )
+    ).rows[0];
+    const hour = row?.body.govRollupHour;
+    if (Number.isInteger(hour) && (hour as number) >= 0 && (hour as number) <= 23)
+      return hour as number;
+  } catch (error) {
+    log('settings_unreadable', { error: error instanceof Error ? error.message : String(error) });
+  }
+  return fallback;
+}
+
 async function main() {
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error('Set DATABASE_URL to the gov job login (member of etravel_gov_job).');
-  const hour = Number(process.env.GOV_ROLLUP_HOUR ?? defaultNightlyHour);
   const pool = new pg.Pool({ connectionString: url, max: 1 });
   let stopping = false;
   let wake: (() => void) | undefined;
@@ -78,7 +98,7 @@ async function main() {
     } catch (error) {
       log('failed', { error: error instanceof Error ? error.message : String(error) });
     }
-    next = nextNightlyRun(new Date(), hour);
+    next = nextNightlyRun(new Date(), await nightlyHour(pool));
   }
   await pool.end();
   log('stopped');

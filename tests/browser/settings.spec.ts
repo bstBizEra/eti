@@ -242,6 +242,19 @@ test('settings: products and emergency numbers explain invalid bands and sources
     await expect(page.getByText('Hide counts under 3 at least.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Save draft' })).toBeDisabled();
     expect(await axe(page)).toEqual([]);
+    // Service times (ADR-083): a support target cannot be resolved before its first response.
+    await page.getByRole('button', { name: 'Service times and schedules' }).click();
+    await page.getByRole('button', { name: 'Edit service times' }).click();
+    await expect(
+      page.getByRole('spinbutton', { name: 'Quote and payment can be paid for (minutes)' }),
+    ).toHaveValue('30');
+    const payment = page.getByRole('group', { name: 'Payment', exact: true });
+    await payment.getByRole('spinbutton', { name: 'Resolution (hours)' }).fill('2');
+    await expect(
+      payment.getByText('Resolution cannot come before the first response.'),
+    ).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Save draft' })).toBeDisabled();
+    expect(await axe(page)).toEqual([]);
   });
 });
 
