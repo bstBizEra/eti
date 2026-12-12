@@ -14,6 +14,8 @@ export type Product = {
   exclusions: string;
   termsVersion: string;
   synthetic: boolean;
+  /** Suggested and selected by default (ADR-085); at most one product. */
+  suggested?: boolean;
   /** Lao wording from Admin Settings; absent for the defaults, which screens translate. */
   lo?: {
     name: string | null;
@@ -28,6 +30,7 @@ export const products: Product[] = [
   {
     id: 'gold-demo',
     name: 'Gold',
+    suggested: true,
     description: 'Proposed travel cover with accident, medical and assistance benefits.',
     currency: 'LAK',
     bands: [
@@ -136,21 +139,37 @@ export function priceFor(
 }
 
 /**
+ * The package suggested and selected by default (ADR-085): the active product Admin Settings
+ * marks as suggested, else the first one listed. Never a product id fixed in code.
+ */
+export function defaultProduct(catalog: Catalog = products): Product | undefined {
+  return catalog.find((p) => p.suggested) ?? catalog[0];
+}
+export const defaultProductId = (catalog: Catalog = products) => defaultProduct(catalog)?.id ?? '';
+
+/**
  * The package to suggest for a trip, with the facts behind its one-line reason (ADR-027).
- * Gold is the default whenever it is eligible (ADR-011 clarification, 18 October 2026); the
- * reason names the trip-length band and what Platinum would change. Not advice and not an
- * eligibility decision: insurer terms remain unverified.
+ * The suggested package (ADR-085) is the default whenever it is eligible; the reason names
+ * the trip-length band and whether the next listed package is also available. Not advice and
+ * not an eligibility decision: insurer terms remain unverified.
  */
 export function suggestedProduct(startDate: string, endDate: string, catalog: Catalog = products) {
   const days = travelDays(startDate, endDate);
-  const band = bandFor('gold-demo', startDate, endDate, catalog);
-  const platinum = catalog.find((p) => p.id === 'platinum-demo');
-  if (days === null || !band || !platinum) return null;
+  const product = defaultProduct(catalog);
+  const band = product && bandFor(product.id, startDate, endDate, catalog);
+  if (days === null || !product || !band) return null;
+  const other = catalog.find((p) => p.id !== product.id);
   return {
-    productId: 'gold-demo',
+    productId: product.id,
+    product,
     days,
     band,
-    platinumAvailable: !!bandFor(platinum.id, startDate, endDate, catalog),
-    platinumMinDays: Math.min(...platinum.bands.map((b) => b.minDays)),
+    alternative: other
+      ? {
+          product: other,
+          available: !!bandFor(other.id, startDate, endDate, catalog),
+          minDays: Math.min(...other.bands.map((b) => b.minDays)),
+        }
+      : null,
   };
 }

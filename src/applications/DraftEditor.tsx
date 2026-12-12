@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { bandFor } from '../../shared/products';
+import { bandFor, defaultProductId } from '../../shared/products';
 import { useCatalog } from '../catalog';
 import { Plus, Check, Download, Trash2, Upload, LockKeyhole } from 'lucide-react';
 import {
@@ -180,11 +180,13 @@ export function DraftEditor({
     }
   }, [invalidTraveller, travellerPage]);
   useEffect(() => {
+    // The package Settings suggests (ADR-085) replaces a choice these dates do not allow.
+    const fallback = defaultProductId(products);
     if (
       !bandFor(productId, p.startDate, p.endDate, products) &&
-      bandFor('gold-demo', p.startDate, p.endDate, products)
+      bandFor(fallback, p.startDate, p.endDate, products)
     )
-      onProductChange('gold-demo');
+      onProductChange(fallback);
   }, [p.startDate, p.endDate, productId, onProductChange]);
   const updateTraveller = (index: number, key: keyof Traveller, value: string) => {
     setInvalidTraveller(null);
