@@ -6,10 +6,23 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { api, dateTime, type Me } from '../lib';
 import { t } from '../i18n';
 import { auditLabel, auditGroupLabel } from '../audit';
-import { auditGroupIds, type AuditGroup, type AuditPage } from '../../shared/audit';
+import {
+  auditGroupIds,
+  type AuditGroup,
+  type AuditPage,
+  type SystemTrigger,
+} from '../../shared/audit';
 
 // One date-and-time format, in Lao on a Lao page (L1, 12 Dec test).
 const when = (iso: string) => dateTime(iso);
+
+/** eTravel acting itself (delegated issue, UX test N3), named with its trigger. */
+const systemActor = (trigger: SystemTrigger) =>
+  t(
+    trigger === 'payment'
+      ? 'eTravel · delegated issue after payment'
+      : 'eTravel · delegated issue after TeleTour approval',
+  );
 
 export function AuditTrail({
   caseId,
@@ -165,7 +178,8 @@ export function AuditTrail({
               <strong>{auditLabel(event.action)}</strong>
               <span className="audit-trail-meta">
                 {event.subject && <>{event.subject} · </>}
-                {event.actor} · <time dateTime={event.createdAt}>{when(event.createdAt)}</time>
+                {event.systemTrigger ? systemActor(event.systemTrigger) : event.actor} ·{' '}
+                <time dateTime={event.createdAt}>{when(event.createdAt)}</time>
               </span>
             </li>
           ))}

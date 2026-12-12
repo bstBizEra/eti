@@ -6,6 +6,7 @@ import { t } from './i18n';
 import { commentFields, commentFieldLabels, stageOpen } from '../shared/teletour';
 import { CommentList, StageClock, StageSlaRow } from './applications/TeleTour';
 import { placeRefEn, villageEn } from '../shared/placeNames';
+import { pointLabel } from '../shared/checkpointNames';
 import { useVillageNames } from './references';
 type FieldComment = { field: string; comment: string };
 type Outcome = 'DEMO_APPROVED' | 'RETURNED' | 'REJECTED';
@@ -158,7 +159,8 @@ export function ReviewWorkspace({
               </p>
               {review.payload.entryPoint && (
                 <p>
-                  {t('Planned entry Border of Access:')} {review.payload.entryPoint}
+                  {t('Planned entry Border of Access:')}{' '}
+                  {pointLabel(review.payload.entryPoint, review.payload.entryBorder)}
                   {review.payload.entryBorder &&
                     ` · ${review.payload.entryBorder.crossingType}, ${review.payload.entryBorder.province}`}
                 </p>

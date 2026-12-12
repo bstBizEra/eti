@@ -7,6 +7,7 @@ import type {
   FieldError,
 } from '../shared/contracts.js';
 import { placeEn } from '../shared/placeNames.js';
+import { checkpointLabel } from '../shared/checkpointNames.js';
 
 const referenceDir =
   process.env.NODE_ENV === 'production' || !existsSync(resolve('public/reference'))
@@ -60,7 +61,8 @@ function validBorder(value: BorderReference, text: string | undefined) {
   return (
     value.catalogVersion === borders.version &&
     !!row &&
-    text === row.name_en &&
+    // The catalog spelling (drafts before D3) or the D3 display label (ADR-082).
+    (text === row.name_en || text === checkpointLabel(row.id, row.name_en)) &&
     row.name_lo === value.lo &&
     row.name_en === value.en &&
     row.crossing_type === value.crossingType &&

@@ -4,6 +4,7 @@ import { Field, useLanguage } from './components';
 
 import { t } from './i18n';
 import { placeEn, villageEn, type LaoVillageNames } from '../shared/placeNames';
+import { checkpointLabel } from '../shared/checkpointNames';
 type PlaceRow = { pid: number; name_lo: string; name_en: string; iso: string };
 type DistrictRow = { did: number; pid: number; name_lo: string; name_en: string };
 type VillageRow = { vid: number; did: number; name_lo: string; name_en: string };
@@ -256,7 +257,7 @@ export function BorderPicker({
                 (item) => String(item.id) === e.target.value,
               );
               onChange(
-                row ? row.name_en : '',
+                row ? checkpointLabel(row.id, row.name_en) : '',
                 row
                   ? {
                       catalogVersion: catalog.borders.version,
@@ -273,7 +274,9 @@ export function BorderPicker({
             <option value="">{t('Manual / unknown checkpoint')}</option>
             {catalog.borders.checkpoints.map((row) => (
               <option key={row.id} value={row.id}>
-                {lang === 'lo' ? row.name_lo : `${row.name_en} · ${row.province_en}`}
+                {lang === 'lo'
+                  ? row.name_lo
+                  : `${checkpointLabel(row.id, row.name_en)} · ${row.province_en}`}
               </option>
             ))}
           </select>

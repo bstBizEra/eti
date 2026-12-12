@@ -62,7 +62,14 @@ import {
   vientianeDate,
   type PublicVerification,
 } from './support.js';
-import { auditGroups, auditGroupIds, auditPageSize, type AuditPage } from '../shared/audit.js';
+import {
+  auditActorSql,
+  auditGroups,
+  auditGroupIds,
+  auditPageSize,
+  delegatedIssueAction,
+  type AuditPage,
+} from '../shared/audit.js';
 import { stageOpen, teletourFlag, type StageOrder } from '../shared/teletour.js';
 import {
   assertReady,
@@ -413,7 +420,8 @@ export class Platform {
       snapshot.insured_hash,
       snapshot.id,
     );
-    await this.audit(db, ctx, row, 'bind.delegated_demo.simulated_confirmed', snapshot.id);
+    // Shown as eTravel acting, with its trigger, never as the signed-in person (UX test N3).
+    await this.audit(db, ctx, row, delegatedIssueAction, snapshot.id);
     return true;
   }
   /**
@@ -879,13 +887,17 @@ export class Platform {
     values.push(limit + 1);
     const rows = (
       await db.query(
-        `SELECT a.id,a.action,a.created_at AS "createdAt",u.name AS actor,to_char(a.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_at FROM audit_events a JOIN users u ON u.id=a.actor_id WHERE ${where} ORDER BY a.created_at DESC,a.id DESC LIMIT $${values.length}`,
+        `SELECT a.id,a.action,a.created_at AS "createdAt",${auditActorSql},to_char(a.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_at FROM audit_events a JOIN users u ON u.id=a.actor_id LEFT JOIN cases c ON c.id=a.case_id WHERE ${where} ORDER BY a.created_at DESC,a.id DESC LIMIT $${values.length}`,
         values,
       )
     ).rows;
     const last = rows[limit - 1];
     return {
-      items: rows.slice(0, limit).map(({ cursor_at: _cursorAt, ...item }) => item),
+      items: rows
+        .slice(0, limit)
+        .map(({ cursor_at: _cursorAt, systemTrigger, ...item }) =>
+          systemTrigger ? { ...item, systemTrigger } : item,
+        ),
       nextCursor: rows.length > limit ? encodeCursor(last.cursor_at, last.id) : null,
     };
   }
