@@ -36,11 +36,14 @@ export function TourEditor({
   const reviewHeading = useRef<HTMLHeadingElement>(null);
   // L4 (7 Dec retest): on a long plan the browser bubble alone hides what is missing, so a
   // summary above the review button lists every empty required field with a jump to it.
-  const [missing, setMissing] = useState<{ label: string; el: HTMLElement }[]>([]);
+  // N4 (12 Dec test): the review button stays active; a daily plan that does not cover every
+  // travel day is listed in the same summary, with a jump to "Generate days".
+  const [missing, setMissing] = useState<{ label: string; el: HTMLElement; plan?: true }[]>([]);
   const missingCheck = useRef(false);
+  const generateButton = useRef<HTMLButtonElement>(null);
   const listMissing = (form: HTMLFormElement) =>
-    setMissing(
-      [...form.querySelectorAll<HTMLInputElement>('input:invalid, select:invalid')].map((el) => {
+    setMissing([
+      ...[...form.querySelectorAll<HTMLInputElement>('input:invalid, select:invalid')].map((el) => {
         const field = el.id
           ? form.querySelector(`label[for="${CSS.escape(el.id)}"]`)?.textContent?.trim()
           : undefined;
@@ -48,7 +51,16 @@ export function TourEditor({
         const label = field || el.getAttribute('aria-label') || t('Required field');
         return { label: day ? `${day} · ${label}` : label, el };
       }),
-    );
+      ...(planShort && generateButton.current
+        ? [
+            {
+              label: `${t('Daily travel plan')} · ${t('press Generate days')}`,
+              el: generateButton.current,
+              plan: true as const,
+            },
+          ]
+        : []),
+    ]);
   const entryInput = useRef<HTMLInputElement>(null);
   const reviewed = useRef(false);
   const [p, setP] = useState<Application>(() => {
@@ -90,6 +102,10 @@ export function TourEditor({
       itinerary: tour?.payload.itinerary ?? detail.payload.itinerary,
     };
   });
+  const planDays = travelDays(p.startDate, p.endDate);
+  const planShort = p.itinerary.length !== planDays;
+  // The plan entry leaves the summary once "Generate days" fixes it (a click, not a change).
+  const shownMissing = planShort ? missing : missing.filter((item) => !item.plan);
   const legacyRoster = p.travellers.some((row) => !row.membershipId);
   const assignmentPageSize = 20;
   const firstAssignment = assignmentPage * assignmentPageSize;
@@ -240,6 +256,10 @@ export function TourEditor({
         <form
           onSubmit={(event) => {
             event.preventDefault();
+            if (planShort) {
+              listMissing(event.currentTarget);
+              return;
+            }
             setMissing([]);
             setReviewing(true);
           }}
@@ -598,7 +618,12 @@ export function TourEditor({
               <p className="muted">{t('Route, meals, stay and shopping for every travel day.')}</p>
               <FieldNote comments={comments} field="itinerary" />
             </div>
-            <button type="button" className="button secondary" onClick={generateDays}>
+            <button
+              ref={generateButton}
+              type="button"
+              className="button secondary"
+              onClick={generateDays}
+            >
               <CalendarDays size={16} /> {t('Generate days')}
             </button>
           </div>
@@ -661,15 +686,15 @@ export function TourEditor({
             <span>{t('Group insurance')}</span>
             <Badge value={caseInsuranceStage(detail)} />
           </p>
-          {missing.length > 0 && (
+          {shownMissing.length > 0 && (
             <div className="notice missing-summary" role="alert" aria-labelledby="tour-missing">
               <strong id="tour-missing">
-                {missing.length === 1
+                {shownMissing.length === 1
                   ? t('1 required field is empty')
-                  : `${missing.length} ${t('required fields are empty')}`}
+                  : `${shownMissing.length} ${t('required fields are empty')}`}
               </strong>
               <ul>
-                {missing.map(({ label, el }, i) => (
+                {shownMissing.map(({ label, el }, i) => (
                   <li key={i}>
                     <button
                       type="button"
@@ -686,9 +711,16 @@ export function TourEditor({
               </ul>
             </div>
           )}
+          {planShort && (
+            <p className="muted" id="tour-plan-hint">
+              {t('Daily travel plan')}: {p.itinerary.length} / {planDays} {t('days')}.{' '}
+              {t('Press Generate days to add one plan per travel day.')}
+            </p>
+          )}
           <button
             className="button primary"
-            disabled={busy || p.itinerary.length !== travelDays(p.startDate, p.endDate)}
+            disabled={busy}
+            aria-describedby={planShort ? 'tour-plan-hint' : undefined}
           >
             {t('Review TeleTour version')} <ArrowUpRight size={16} />
           </button>

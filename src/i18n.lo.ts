@@ -3212,4 +3212,7 @@ export const LO: Record<string, string> = {
     'ຍົກເລີກຫຼັງບໍລິສັດປະກັນໄພປະຕິເສດ (ສາທິດ) · ກຳລັງພິຈາລະນາການຄືນເງິນ',
   'The insurer declined after issue, so the demonstration ePolicy is cancelled. A refund is under review.':
     'ບໍລິສັດປະກັນໄພປະຕິເສດຫຼັງການອອກ, ສະນັ້ນ ePolicy ສາທິດ ຖືກຍົກເລີກ. ກຳລັງພິຈາລະນາການຄືນເງິນ.',
+  'press Generate days': 'ກົດ ສ້າງມື້',
+  'Press Generate days to add one plan per travel day.':
+    'ກົດ ສ້າງມື້ ເພື່ອເພີ່ມແຜນໃຫ້ທຸກມື້ເດີນທາງ.',
 };
