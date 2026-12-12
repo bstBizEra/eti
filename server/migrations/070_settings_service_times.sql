@@ -7,7 +7,9 @@
 -- Rollback: a support ticket opened under a published version carries sla_source 'settings'
 -- and its own reopen_days; keep both columns if rolling back the code.
 
--- 1. A new settings section (same CHECK shape migrations 057 and 062 rebuilt).
+-- 1. A new settings section (same CHECK shape migrations 057 and 062 rebuilt). The list also
+--    names teletour_review_policy (migration 071, ADR-084), so the order in which the two
+--    migrations reach a database does not matter.
 DO $$ DECLARE c record; BEGIN
  FOR c IN SELECT conname FROM pg_constraint
    WHERE conrelid='public.setting_versions'::regclass AND contype='c'
@@ -18,7 +20,7 @@ DO $$ DECLARE c record; BEGIN
 END $$;
 ALTER TABLE setting_versions ADD CONSTRAINT setting_versions_section_check
  CHECK(section IN ('contacts','signin_providers','insurer_partners','products','emergency_numbers',
-  'gov_dashboard_policy','exchange_rates','service_times'));
+  'gov_dashboard_policy','exchange_rates','service_times','teletour_review_policy'));
 
 -- 2. Service times are public reference data (no personal or secret value), served signed-out
 --    like the products, so every role that uses one reads it the same way.
