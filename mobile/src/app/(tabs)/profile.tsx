@@ -58,9 +58,12 @@ export default function ProfileScreen() {
             void signOut().finally(() => setBusy(false));
           }}
         />
-        <T style={{ color: colors.muted, fontSize: 13 }}>
-          {t('API server')}: {apiBaseUrl()}
-        </T>
+        {/* Developer information only (N7, 12 Dec 2026): release builds never show it. */}
+        {__DEV__ ? (
+          <T style={{ color: colors.muted, fontSize: 13 }}>
+            {t('API server')}: {apiBaseUrl()}
+          </T>
+        ) : null}
       </Card>
     </Screen>
   );

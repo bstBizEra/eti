@@ -1,13 +1,33 @@
+import { useEffect, useState } from 'react';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
-import { emergencyNumbers, needsConfirmation, telHref } from '../../../../shared/emergencyNumbers';
+import {
+  emergencyNumbers as bundled,
+  needsConfirmation,
+  telHref,
+} from '../../../../shared/emergencyNumbers';
+import { loadNumbers, savedNumbers, type NumbersLoad } from '../../emergencyNumbers';
 import { Card, Screen, T } from '../../components';
 import { useI18n } from '../../i18n';
 import { colors } from '../../theme';
 
-// Help and SOS. The numbers come from shared/emergencyNumbers.ts, the one list the web
-// wallet and SOS screen use; each stays "Pending Ministry confirmation" until MoPS confirms.
+// Help and SOS. The numbers come from admin Settings through the same public API the web
+// uses (N5, 12 Dec 2026), saved for offline; the bundled list only stands in on a first run
+// with no network. Each stays "Pending Ministry confirmation" until MoPS confirms.
 export default function HelpScreen() {
   const { t, lang } = useI18n();
+  const [list, setList] = useState<NumbersLoad>({ numbers: bundled, source: 'bundled' });
+  useEffect(() => {
+    let active = true;
+    // The saved copy first (instant, offline), then Settings' current list.
+    void savedNumbers().then(
+      (saved) => active && setList((now) => (now.source === 'live' ? now : saved)),
+    );
+    void loadNumbers().then((loaded) => active && setList(loaded));
+    return () => {
+      active = false;
+    };
+  }, []);
+  const emergencyNumbers = list.numbers;
   return (
     <Screen title={t('Help & SOS')}>
       <T style={{ color: colors.muted }}>
