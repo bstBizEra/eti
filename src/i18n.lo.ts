@@ -3142,6 +3142,27 @@ export const LO: Record<string, string> = {
   'rate of': 'ອັດຕາວັນທີ',
   indicative: 'ປະມານການ',
   'Currency and exchange rates': 'ສະກຸນເງິນ ແລະ ອັດຕາແລກປ່ຽນ',
+  // Service times (ADR-083). DRAFT Lao, pending native review.
+  'Service times and schedules': 'ເວລາບໍລິການ ແລະ ຕາຕະລາງເວລາ',
+  'How long a quote can be paid, the insurer and support response targets, how long links and reopen windows last, when a case counts as stuck, and when the nightly government count runs. A second admin or finance member approves every change. A quote, ticket or link keeps the time it was made with.':
+    'ໄລຍະເວລາທີ່ສາມາດຈ່າຍໃບສະເໜີລາຄາ, ເປົ້າໝາຍເວລາຕອບກັບຂອງບໍລິສັດປະກັນໄພ ແລະ ຝ່າຍຊ່ວຍເຫຼືອ, ໄລຍະເວລາຂອງລິ້ງ ແລະ ການເປີດຄືນ, ເວລາທີ່ກໍລະນີຖືວ່າຄ້າງ, ແລະ ເວລາທີ່ການນັບຂໍ້ມູນລັດຖະບານປະຈຳຄືນເລີ່ມ. ຜູ້ບໍລິຫານ ຫຼື ພະນັກງານການເງິນຄົນທີສອງອະນຸມັດທຸກການປ່ຽນແປງ. ໃບສະເໜີລາຄາ, ຄຳຮ້ອງ ຫຼື ລິ້ງ ຮັກສາເວລາທີ່ໃຊ້ຕອນສ້າງ.',
+  'No version is approved yet. The times the system used before Settings are in use.':
+    'ຍັງບໍ່ມີສະບັບທີ່ອະນຸມັດ. ລະບົບໃຊ້ເວລາເດີມກ່ອນມີການຕັ້ງຄ່າ.',
+  'Edit service times': 'ແກ້ໄຂເວລາບໍລິການ',
+  'Quote and payment can be paid for': 'ໃບສະເໜີລາຄາ ແລະ ການຈ່າຍເງິນ ຈ່າຍໄດ້ພາຍໃນ',
+  'Insurer response target': 'ເປົ້າໝາຍເວລາຕອບກັບຂອງບໍລິສັດປະກັນໄພ',
+  'Hospital claim link valid for': 'ລິ້ງການຮຽກຮ້ອງຂອງໂຮງໝໍ ໃຊ້ໄດ້ພາຍໃນ',
+  'Case is flagged as stuck after': 'ກໍລະນີຖືກໝາຍວ່າຄ້າງຫຼັງຈາກ',
+  'Resolved ticket can be reopened for': 'ຄຳຮ້ອງທີ່ແກ້ໄຂແລ້ວ ເປີດຄືນໄດ້ພາຍໃນ',
+  'Nightly government count starts at (Vientiane hour)':
+    'ການນັບຂໍ້ມູນລັດຖະບານປະຈຳຄືນ ເລີ່ມເວລາ (ຊົ່ວໂມງວຽງຈັນ)',
+  minutes: 'ນາທີ',
+  hours: 'ຊົ່ວໂມງ',
+  hour: 'ຊົ່ວໂມງ',
+  'Support targets': 'ເປົ້າໝາຍເວລາຂອງຝ່າຍຊ່ວຍເຫຼືອ',
+  'Support topic': 'ຫົວຂໍ້ການຊ່ວຍເຫຼືອ',
+  'First response (hours)': 'ຕອບກັບຄັ້ງທຳອິດ (ຊົ່ວໂມງ)',
+  'Resolution (hours)': 'ແກ້ໄຂສຳເລັດ (ຊົ່ວໂມງ)',
   'LAK is the base currency: every price, premium, hospital amount, claim, refund, commission and statement is stored and decided in kip. These rates only add indicative US dollar, Thai baht and Chinese yuan (RMB) figures beside kip amounts. A second admin or finance member approves every change.':
     'ກີບ (LAK) ເປັນສະກຸນເງິນຫຼັກ: ທຸກລາຄາ, ຄ່າທຳນຽມປະກັນໄພ, ຈຳນວນເງິນໂຮງໝໍ, ການຮຽກຮ້ອງ, ການຄືນເງິນ, ຄ່ານາຍໜ້າ ແລະ ໃບແຈ້ງຍອດ ຖືກບັນທຶກ ແລະ ຕັດສິນເປັນກີບ. ອັດຕາເຫຼົ່ານີ້ພຽງແຕ່ສະແດງຕົວເລກປະມານເປັນໂດລາສະຫະລັດ, ບາດໄທ ແລະ ຢວນຈີນ (RMB) ຂ້າງຈຳນວນເງິນກີບ. ຜູ້ບໍລິຫານ ຫຼື ພະນັກງານການເງິນຄົນທີສອງອະນຸມັດທຸກການປ່ຽນແປງ.',
   'No exchange rates are approved yet. Screens show kip only.':

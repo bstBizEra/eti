@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
+import { serviceTimes } from './catalog.js';
 import { z } from 'zod';
 import type { Application, Context } from '../shared/contracts.js';
 import {
   assignableRoles,
   consoleRoles,
   revealMinutes,
-  stuckAfterHours,
   type AdminCase,
   type AdminExceptionQueue,
   type AdminGrantResult,
@@ -76,6 +76,7 @@ async function audit(
 }
 
 export async function listExceptions(db: PoolClient): Promise<AdminExceptionQueue> {
+  const { stuckAfterHours } = await serviceTimes(db);
   const rows = (
     await db.query(
       `SELECT kind,case_id AS "caseId",reference,case_kind AS "caseKind",tenant_name AS "tenantName",detail,since FROM operations_exceptions(make_interval(hours => $1))`,

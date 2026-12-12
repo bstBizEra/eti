@@ -23,8 +23,8 @@ import {
   type SettingVersion,
   type SettingVersionList,
 } from '../shared/settings.js';
-import { revealMinutes, stuckAfterHours } from '../shared/admin.js';
-import { claimLinkHours, savedPeopleLimit, uploadMaxBytes } from '../shared/contracts.js';
+import { revealMinutes } from '../shared/admin.js';
+import { savedPeopleLimit, uploadMaxBytes } from '../shared/contracts.js';
 import { fail } from './auth.js';
 import { encrypt } from './domain.js';
 import { brokerIssuer } from './admin.js';
@@ -388,18 +388,6 @@ export async function systemSettings(db: PoolClient, flags: FeatureFlags): Promi
         label: 'Personal data reveal lasts (minutes)',
         value: String(revealMinutes),
         source: 'shared/admin.ts',
-      },
-      {
-        id: 'stuck_after_hours',
-        label: 'Case is flagged as stuck after (hours)',
-        value: String(stuckAfterHours),
-        source: 'shared/admin.ts',
-      },
-      {
-        id: 'claim_link_hours',
-        label: 'Hospital claim link valid for (hours)',
-        value: String(claimLinkHours),
-        source: 'shared/contracts.ts',
       },
       {
         id: 'saved_people_limit',

@@ -4,6 +4,7 @@ import {
   defaultEmergencyNumbersSetting,
   defaultExchangeRates,
   defaultProductsSetting,
+  defaultServiceTimes,
   exchangeRatesStale,
   parseSettingBody,
   productFromSetting,
@@ -11,6 +12,8 @@ import {
   type PublicCatalog,
   type PublicEmergencyNumbers,
   type PublicExchangeRates,
+  type PublicServiceTimes,
+  type ServiceTimesSetting,
 } from '../shared/settings.js';
 import { fail } from './auth.js';
 
@@ -30,7 +33,7 @@ export type ProductCatalog = {
 
 async function approvedBody(
   db: PoolClient,
-  section: 'products' | 'emergency_numbers' | 'exchange_rates',
+  section: 'products' | 'emergency_numbers' | 'exchange_rates' | 'service_times',
 ) {
   return (
     await db.query<{ version: number; body: unknown; approved_at: Date }>(
@@ -94,3 +97,34 @@ export async function publishedExchangeRates(db: PoolClient): Promise<PublicExch
     approvedAt: row ? new Date(row.approved_at).toISOString() : null,
   };
 }
+
+export type ServiceTimes = ServiceTimesSetting & {
+  version: number | null;
+  approvedAt: string | null;
+};
+
+/**
+ * Service times (ADR-083): the approved version, or the defaults (the values the code used
+ * before) until one is approved. `insurerReviewMinutes` falls back to INSURER_SLA_MINUTES
+ * until a version is approved, so an environment that set it keeps its value.
+ */
+export async function serviceTimes(
+  db: PoolClient,
+  fallback: { insurerReviewMinutes?: number } = {},
+): Promise<ServiceTimes> {
+  const row = await approvedBody(db, 'service_times');
+  const body = row
+    ? parseSettingBody('service_times', row.body)
+    : {
+        ...defaultServiceTimes,
+        insurerReviewMinutes:
+          fallback.insurerReviewMinutes ?? defaultServiceTimes.insurerReviewMinutes,
+      };
+  return {
+    ...body,
+    version: row?.version ?? null,
+    approvedAt: row ? new Date(row.approved_at).toISOString() : null,
+  };
+}
+
+export const publicServiceTimes = (times: ServiceTimes): PublicServiceTimes => times;

@@ -3,10 +3,10 @@ import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import type { Context } from '../shared/contracts.js';
 import { noteProblem } from '../shared/hospital.js';
+import { serviceTimes } from './catalog.js';
 import {
   canMoveTicket,
   supportDeskRoles,
-  supportReopenDays,
   supportRequesterRoles,
   supportSla,
   ticketCategories,
@@ -120,6 +120,7 @@ type TicketRow = {
   sla_version: string;
   first_response_hours: number;
   resolution_hours: number;
+  reopen_days: number;
   first_responded_at: Date | null;
   resolved_at: Date | null;
   closed_at: Date | null;
@@ -152,7 +153,7 @@ function summary(row: TicketRow): TicketSummary {
     resolvedAt,
     reopenableUntil:
       row.status === 'resolved' && resolvedAt
-        ? new Date(Date.parse(resolvedAt) + supportReopenDays * 86_400_000).toISOString()
+        ? new Date(Date.parse(resolvedAt) + row.reopen_days * 86_400_000).toISOString()
         : null,
   };
 }
@@ -399,14 +400,20 @@ async function open(
   else kind = input.category === 'complaint' ? 'complaint' : 'support';
   const routed = kind === 'decision_dispute' || kind === 'refund_review';
   const file = await attachment(db, input.uploadId, uploads);
-  const target = supportSla.targets[input.category];
+  // Targets and the reopen window from Settings (ADR-083), copied onto the ticket.
+  const times = await serviceTimes(db);
+  const target = times.supportTargets[input.category];
+  const sla =
+    times.version === null
+      ? { source: supportSla.source, version: supportSla.version }
+      : { source: 'settings', version: `settings-v${times.version}` };
   const id = randomUUID();
   const ticket = (
     await db.query<TicketRow>(
       `INSERT INTO support_tickets(id,reference,tenant_id,requester_id,requester_side,category,kind,
         link_kind,link_id,link_reference,case_reference,routed_to,insurer_tenant_id,formal_path,
-        sla_source,sla_version,first_response_hours,resolution_hours)
-       VALUES($1,$2,$3,$4,actor_support_side(),$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING *`,
+        sla_source,sla_version,first_response_hours,resolution_hours,reopen_days)
+       VALUES($1,$2,$3,$4,actor_support_side(),$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING *`,
       [
         id,
         'TKT-' + randomBytes(4).toString('hex').toUpperCase(),
@@ -421,10 +428,11 @@ async function open(
         routed ? 'insurer' : 'etravel',
         routed ? facts!.insurer_tenant_id : null,
         facts?.appeal ?? null,
-        supportSla.source,
-        supportSla.version,
+        sla.source,
+        sla.version,
         target.firstResponseHours,
         target.resolutionHours,
+        times.supportReopenDays,
       ],
     )
   ).rows[0];
@@ -543,8 +551,8 @@ export async function requesterMove(
   const row = await requesterTicket(db, id);
   if (row.status !== 'resolved')
     fail(409, 'INVALID_TRANSITION', `A ${row.status} ticket cannot become ${to}.`);
-  if (to === 'open' && Date.now() - row.resolved_at!.getTime() > supportReopenDays * 86_400_000)
-    fail(409, 'REOPEN_WINDOW_PASSED', `A ticket can be reopened for ${supportReopenDays} days.`);
+  if (to === 'open' && Date.now() - row.resolved_at!.getTime() > row.reopen_days * 86_400_000)
+    fail(409, 'REOPEN_WINDOW_PASSED', `A ticket can be reopened for ${row.reopen_days} days.`);
   await setStatus(db, id, to);
   return ticketDetail(db, ctx, key, id, uploads);
 }
@@ -653,9 +661,9 @@ export async function deskMove(db: PoolClient, ctx: Context, id: string, input: 
   if (
     row.status === 'resolved' &&
     status === 'open' &&
-    Date.now() - row.resolved_at!.getTime() > supportReopenDays * 86_400_000
+    Date.now() - row.resolved_at!.getTime() > row.reopen_days * 86_400_000
   )
-    fail(409, 'REOPEN_WINDOW_PASSED', `A ticket can be reopened for ${supportReopenDays} days.`);
+    fail(409, 'REOPEN_WINDOW_PASSED', `A ticket can be reopened for ${row.reopen_days} days.`);
   await setStatus(db, id, status);
   await audit(
     db,
