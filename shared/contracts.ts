@@ -573,6 +573,8 @@ export const facilityInput = z
       .nullable()
       .default(null),
     openingHours: z.string().trim().max(200).default(''),
+    /** The same hours in Lao (ADR-086); empty shows the English line. */
+    openingHoursLo: z.string().trim().max(200).default(''),
     emergency24h: z.boolean().default(false),
     latitude: z.number().min(-90).max(90).nullable().default(null),
     longitude: z.number().min(-180).max(180).nullable().default(null),
@@ -598,6 +600,7 @@ export type Facility = {
   address: string;
   phone: string | null;
   openingHours: string;
+  openingHoursLo: string;
   emergency24h: boolean;
   latitude: number | null;
   longitude: number | null;

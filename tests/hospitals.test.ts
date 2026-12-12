@@ -7,6 +7,7 @@ import {
   cacheKey,
   formatDistance,
   haversineKm,
+  openingHours,
   saveDirectory,
   savedDirectory,
   sortFacilities,
@@ -26,6 +27,7 @@ const facility = (id: string, extra: Partial<Facility> = {}): Facility => ({
   address: '',
   phone: null,
   openingHours: '',
+  openingHoursLo: '',
   emergency24h: false,
   latitude: null,
   longitude: null,
@@ -150,4 +152,18 @@ test('the map stub renders a plain note, no map, and makes no network call', (t)
   assert.doesNotMatch(html.replaceAll('http://www.w3.org/2000/svg', ''), /https?:\/\//);
   assert.doesNotMatch(html, /\b(src|href)=/);
   assert.equal(fetchMock.mock.callCount(), 0);
+});
+
+test('ADR-086 opening hours follow the reader language; an empty line falls back to the other', () => {
+  const both = facility('h', {
+    openingHours: 'Daily 08:00–16:00',
+    openingHoursLo: 'ທຸກມື້ 08:00–16:00',
+  });
+  assert.equal(openingHours(both, 'en'), 'Daily 08:00–16:00');
+  assert.equal(openingHours(both, 'lo'), 'ທຸກມື້ 08:00–16:00');
+  const english = facility('e', { openingHours: 'Daily 08:00–16:00' });
+  assert.equal(openingHours(english, 'lo'), 'Daily 08:00–16:00');
+  const lao = facility('l', { openingHoursLo: 'ທຸກມື້ 08:00–16:00' });
+  assert.equal(openingHours(lao, 'en'), 'ທຸກມື້ 08:00–16:00');
+  assert.equal(openingHours(facility('n'), 'lo'), '');
 });
