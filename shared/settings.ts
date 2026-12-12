@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { diffRuleBodies, type RuleChange } from './rules.js';
 import { products as defaultProducts, type Product } from './products.js';
 import { govDataSources } from './govDashboard.js';
+import { insuranceGates, stageOrders } from './teletour.js';
 import { displayCurrencies, type DisplayCurrency, type LakRates } from './money.js';
 import {
   emergencyNumbers as defaultEmergencyNumbers,
@@ -25,6 +26,7 @@ export const settingSections = [
   'emergency_numbers',
   'gov_dashboard_policy',
   'exchange_rates',
+  'teletour_review_policy',
 ] as const;
 export type SettingSection = (typeof settingSections)[number];
 /** Sections the API serves today; the rest arrive in later steps and answer 404 until then. */
@@ -36,6 +38,7 @@ export const liveSettingSections = [
   'emergency_numbers',
   'gov_dashboard_policy',
   'exchange_rates',
+  'teletour_review_policy',
 ] as const satisfies readonly SettingSection[];
 export type LiveSettingSection = (typeof liveSettingSections)[number];
 export const isLiveSection = (s: string): s is LiveSettingSection =>
@@ -713,6 +716,45 @@ export type PublicExchangeRates = {
 export type { DisplayCurrency };
 
 /**
+ * TeleTour review policy (ADR-084, migration 071; owner decision 12 December 2026). The
+ * one-row table teletour_review_policies (migration 030) keeps the policy the TeleTour flow
+ * reads; approving a version writes that row in the same transaction. Each submission copies
+ * the stage order and response targets when it is sent, so a later change never moves an
+ * open review. Bounds mirror the table CHECKs. Configuration only: the ministries' real
+ * order, targets and gate are ADR-004 decisions and the row keeps its PENDING_ADR_004 mark.
+ */
+export const teletourReviewPolicySchema = z
+  .object({
+    stageOrder: z.enum(stageOrders),
+    tourismSlaHours: z
+      .number()
+      .int('Use a whole number.')
+      .min(1, 'Use 1 or more.')
+      .max(2160, 'Use 2160 or less.'),
+    securitySlaHours: z
+      .number()
+      .int('Use a whole number.')
+      .min(1, 'Use 1 or more.')
+      .max(2160, 'Use 2160 or less.'),
+    passportMarginDays: z
+      .number()
+      .int('Use a whole number.')
+      .min(0, 'Use 0 or more.')
+      .max(366, 'Use 366 or less.'),
+    insuranceGate: z.enum(insuranceGates),
+  })
+  .strict();
+export type TeletourReviewPolicySetting = z.infer<typeof teletourReviewPolicySchema>;
+/** The values migration 030 seeded (today's behaviour). */
+export const defaultTeletourReviewPolicy: TeletourReviewPolicySetting = {
+  stageOrder: 'tourism_then_security',
+  tourismSlaHours: 72,
+  securitySlaHours: 72,
+  passportMarginDays: 180,
+  insuranceGate: 'advisory',
+};
+
+/**
  * Write-only secrets per section, by name `<provider>.<field>`. The API stores them encrypted
  * and only ever answers whether each is set (migration 050).
  */
@@ -724,6 +766,7 @@ export const settingSecretNames: Record<LiveSettingSection, readonly string[]> =
   emergency_numbers: [],
   gov_dashboard_policy: [],
   exchange_rates: [],
+  teletour_review_policy: [],
 };
 /** A secret as typed: no whitespace, 8 to 512 characters. */
 export const secretValueSchema = z
@@ -742,6 +785,7 @@ export type SettingBodies = {
   emergency_numbers: EmergencyNumbersSetting;
   gov_dashboard_policy: GovDashboardPolicySetting;
   exchange_rates: ExchangeRatesSetting;
+  teletour_review_policy: TeletourReviewPolicySetting;
 };
 export type SettingBody = SettingBodies[LiveSettingSection];
 export const settingBodySchemas = {
@@ -752,6 +796,7 @@ export const settingBodySchemas = {
   emergency_numbers: emergencyNumbersSchema,
   gov_dashboard_policy: govDashboardPolicySchema,
   exchange_rates: exchangeRatesSchema,
+  teletour_review_policy: teletourReviewPolicySchema,
 } as const;
 export const settingDefaults: SettingBodies = {
   contacts: emptyContacts,
@@ -761,6 +806,7 @@ export const settingDefaults: SettingBodies = {
   emergency_numbers: defaultEmergencyNumbersSetting,
   gov_dashboard_policy: defaultGovDashboardPolicy,
   exchange_rates: defaultExchangeRates,
+  teletour_review_policy: defaultTeletourReviewPolicy,
 };
 
 /** Validates a body for its section; throws a ZodError (400 VALIDATION_ERROR at the API). */

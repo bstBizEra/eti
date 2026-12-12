@@ -3131,6 +3131,22 @@ export const LO: Record<string, string> = {
   'rate of': 'ອັດຕາວັນທີ',
   indicative: 'ປະມານການ',
   'Currency and exchange rates': 'ສະກຸນເງິນ ແລະ ອັດຕາແລກປ່ຽນ',
+  // TeleTour review policy (ADR-084). DRAFT Lao, pending native review.
+  'TeleTour review policy': 'ນະໂຍບາຍການກວດສອບ TeleTour',
+  'The order in which Tourism and Public Security review a TeleTour submission, how long each has to answer, how long passports must stay valid after the trip, and whether group insurance must be paid before submitting. A second admin or finance member approves every change. A submission keeps the order and targets it was sent with. These are working values until the ministries decide them (ADR-004).':
+    'ລຳດັບທີ່ການທ່ອງທ່ຽວ ແລະ ປ້ອງກັນຄວາມສະຫງົບກວດສອບການຍື່ນ TeleTour, ໄລຍະເວລາທີ່ແຕ່ລະຝ່າຍຕ້ອງຕອບ, ໜັງສືຜ່ານແດນຕ້ອງມີອາຍຸຫຼັງການເດີນທາງດົນປານໃດ, ແລະ ຕ້ອງຈ່າຍປະກັນໄພກຸ່ມກ່ອນຍື່ນຫຼືບໍ່. ຜູ້ບໍລິຫານ ຫຼື ພະນັກງານການເງິນຄົນທີສອງອະນຸມັດທຸກການປ່ຽນແປງ. ການຍື່ນຮັກສາລຳດັບ ແລະ ເປົ້າໝາຍເວລາທີ່ໃຊ້ຕອນສົ່ງ. ຄ່າເຫຼົ່ານີ້ເປັນຄ່າຊົ່ວຄາວຈົນກວ່າກະຊວງຈະຕັດສິນ (ADR-004).',
+  'No version is approved yet. Tourism reviews first, then Public Security, 72 hours each; passports valid 180 days after the trip; insurance advisory.':
+    'ຍັງບໍ່ມີສະບັບທີ່ອະນຸມັດ. ການທ່ອງທ່ຽວກວດກ່ອນ, ແລ້ວຈຶ່ງປ້ອງກັນຄວາມສະຫງົບ, ຝ່າຍລະ 72 ຊົ່ວໂມງ; ໜັງສືຜ່ານແດນມີອາຍຸ 180 ມື້ຫຼັງການເດີນທາງ; ປະກັນໄພເປັນຄຳແນະນຳ.',
+  'Edit TeleTour review policy': 'ແກ້ໄຂນະໂຍບາຍການກວດສອບ TeleTour',
+  'Tourism response target (hours)': 'ເປົ້າໝາຍເວລາຕອບຂອງການທ່ອງທ່ຽວ (ຊົ່ວໂມງ)',
+  'Public Security response target (hours)': 'ເປົ້າໝາຍເວລາຕອບຂອງປ້ອງກັນຄວາມສະຫງົບ (ຊົ່ວໂມງ)',
+  'Passport valid after the trip ends (days)': 'ໜັງສືຜ່ານແດນມີອາຍຸຫຼັງສິ້ນສຸດການເດີນທາງ (ມື້)',
+  'Advisory: reviewers see whether the group insurance is paid':
+    'ຄຳແນະນຳ: ຜູ້ກວດສອບເຫັນວ່າປະກັນໄພກຸ່ມຈ່າຍແລ້ວຫຼືບໍ່',
+  'Paid first: TeleTour can be submitted only after the group insurance is paid':
+    'ຈ່າຍກ່ອນ: ຍື່ນ TeleTour ໄດ້ຫຼັງຈາກຈ່າຍປະກັນໄພກຸ່ມແລ້ວເທົ່ານັ້ນ',
+  'A submission already sent keeps the rule it was sent under.':
+    'ການຍື່ນທີ່ສົ່ງແລ້ວ ຮັກສາກົດທີ່ໃຊ້ຕອນສົ່ງ.',
   'LAK is the base currency: every price, premium, hospital amount, claim, refund, commission and statement is stored and decided in kip. These rates only add indicative US dollar, Thai baht and Chinese yuan (RMB) figures beside kip amounts. A second admin or finance member approves every change.':
     'ກີບ (LAK) ເປັນສະກຸນເງິນຫຼັກ: ທຸກລາຄາ, ຄ່າທຳນຽມປະກັນໄພ, ຈຳນວນເງິນໂຮງໝໍ, ການຮຽກຮ້ອງ, ການຄືນເງິນ, ຄ່ານາຍໜ້າ ແລະ ໃບແຈ້ງຍອດ ຖືກບັນທຶກ ແລະ ຕັດສິນເປັນກີບ. ອັດຕາເຫຼົ່ານີ້ພຽງແຕ່ສະແດງຕົວເລກປະມານເປັນໂດລາສະຫະລັດ, ບາດໄທ ແລະ ຢວນຈີນ (RMB) ຂ້າງຈຳນວນເງິນກີບ. ຜູ້ບໍລິຫານ ຫຼື ພະນັກງານການເງິນຄົນທີສອງອະນຸມັດທຸກການປ່ຽນແປງ.',
   'No exchange rates are approved yet. Screens show kip only.':
