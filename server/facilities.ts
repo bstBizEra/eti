@@ -43,6 +43,7 @@ function view(row: Record<string, unknown>): Facility {
     address: String(row.address),
     phone: row.phone === null ? null : String(row.phone),
     openingHours: String(row.opening_hours),
+    openingHoursLo: String(row.opening_hours_lo ?? ''),
     emergency24h: Boolean(row.emergency_24h),
     latitude: row.latitude === null ? null : Number(row.latitude),
     longitude: row.longitude === null ? null : Number(row.longitude),
@@ -126,6 +127,7 @@ const values = (input: ReturnType<typeof parse>) => [
   input.source,
   input.verifiedOn,
   input.active,
+  input.openingHoursLo,
 ];
 
 export async function createFacility(db: PoolClient, ctx: Context, body: unknown) {
@@ -136,8 +138,8 @@ export async function createFacility(db: PoolClient, ctx: Context, body: unknown
     await db.query(
       `INSERT INTO facilities(name_en,name_lo,kind,province_id,district_id,catalog_version,address,
         phone,opening_hours,emergency_24h,latitude,longitude,insurer_networks,source,verified_on,
-        active,id,created_by,updated_by)
-       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$18) RETURNING *`,
+        active,opening_hours_lo,id,created_by,updated_by)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$19) RETURNING *`,
       [...values(input), id, ctx.userId],
     )
   ).rows[0];
@@ -152,8 +154,9 @@ export async function updateFacility(db: PoolClient, ctx: Context, id: string, b
     await db.query(
       `UPDATE facilities SET name_en=$1,name_lo=$2,kind=$3,province_id=$4,district_id=$5,
         catalog_version=$6,address=$7,phone=$8,opening_hours=$9,emergency_24h=$10,latitude=$11,
-        longitude=$12,insurer_networks=$13,source=$14,verified_on=$15,active=$16,updated_by=$18
-       WHERE id=$17 RETURNING *`,
+        longitude=$12,insurer_networks=$13,source=$14,verified_on=$15,active=$16,
+        opening_hours_lo=$17,updated_by=$19
+       WHERE id=$18 RETURNING *`,
       [...values(input), id, ctx.userId],
     )
   ).rows[0];

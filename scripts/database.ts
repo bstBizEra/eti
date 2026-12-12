@@ -456,6 +456,12 @@ try {
         false,
       ],
     ];
+    // Draft Lao for the sample hours (ADR-086), pending the Lao-language review.
+    const hoursLo: Record<string, string> = {
+      'Open every day, 24 hours': 'ເປີດທຸກມື້, 24 ຊົ່ວໂມງ',
+      'Mon–Sat 08:00–17:00': 'ວັນຈັນ–ວັນເສົາ 08:00–17:00',
+      'Daily 09:00–20:00': 'ທຸກມື້ 09:00–20:00',
+    };
     for (const [
       n,
       en,
@@ -474,8 +480,9 @@ try {
     ] of facilities)
       await client.query(
         `INSERT INTO facilities(id,name_en,name_lo,kind,province_id,district_id,catalog_version,address,phone,
-          opening_hours,emergency_24h,latitude,longitude,insurer_networks,source,verified_on,active)
-         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'{}','Synthetic sample data (development seed)',$14,$15)
+          opening_hours,emergency_24h,latitude,longitude,insurer_networks,source,verified_on,active,
+          opening_hours_lo)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'{}','Synthetic sample data (development seed)',$14,$15,$16)
          ON CONFLICT DO NOTHING`,
         [
           `00000000-0000-4000-8000-0000000021${n.padStart(2, '0')}`,
@@ -493,6 +500,7 @@ try {
           lng,
           verified,
           active,
+          hoursLo[String(hours)] ?? '',
         ],
       );
     // Demonstration network (ADR-042 amendment): every placeholder insurer marks the sample
