@@ -8,7 +8,6 @@ import { ErrorBox, PageHeading } from '../components';
 import { t } from '../i18n';
 import {
   canMoveTicket,
-  supportReopenDays,
   ticketCategories,
   ticketLimits,
   ticketStatuses,
@@ -245,10 +244,11 @@ function DeskTicket({ me, id }: { me: Me; id: string }) {
     event.preventDefault();
     fn();
   };
+  // The ticket carries its own reopen window (ADR-083), copied from Settings when it opened.
   const reopenable =
     data?.status === 'resolved' &&
-    !!data.resolvedAt &&
-    now - Date.parse(data.resolvedAt) <= supportReopenDays * 86_400_000;
+    !!data.reopenableUntil &&
+    now <= Date.parse(data.reopenableUntil);
   return (
     <>
       <p>

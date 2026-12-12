@@ -1,5 +1,5 @@
 import { priceFor } from '../shared/products.js';
-import { productCatalog, quotableProduct } from './catalog.js';
+import { productCatalog, quotableProduct, serviceTimes } from './catalog.js';
 import { assertQuotable, insurerDirectory, insurerName } from './insurerDirectory.js';
 import { insuranceStage, type InsuranceStage } from '../shared/insuranceStage.js';
 import {
@@ -1982,7 +1982,7 @@ export class Platform {
           'This proposed plan is unavailable for these travel dates.',
         );
       await db.query(
-        "INSERT INTO quotes(id,case_id,tenant_id,snapshot_id,insured_hash,product_id,product_name,terms_version,amount_minor,currency,expires_at,insurer_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,now()+interval '30 minutes',$11)",
+        'INSERT INTO quotes(id,case_id,tenant_id,snapshot_id,insured_hash,product_id,product_name,terms_version,amount_minor,currency,expires_at,insurer_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,now()+make_interval(mins=>$12),$11)',
         [
           quoteId,
           id,
@@ -1995,6 +1995,8 @@ export class Platform {
           amount,
           product.currency,
           body.insurerId,
+          // Quote validity from Settings (ADR-083); the quote keeps the expiry it was made with.
+          (await serviceTimes(db)).quoteValidMinutes,
         ],
       );
       await this.audit(db, ctx, row, 'quote.offered.demo', row.current_snapshot);

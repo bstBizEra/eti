@@ -182,7 +182,9 @@ import {
   productCatalog,
   publicCatalog,
   publicEmergencyNumbers,
+  publicServiceTimes,
   publishedExchangeRates,
+  serviceTimes,
 } from './catalog.js';
 import { financeFlag } from '../shared/finance.js';
 import {
@@ -1195,6 +1197,16 @@ class Api {
       return publishedExchangeRates(db);
     });
   }
+  /** Signed-out service times (ADR-083): quote validity, support targets and the like. */
+  @Get('settings/service-times') serviceTimesPublic(@Res({ passthrough: true }) res: Response) {
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    return this.db.tx(undefined, async (db) => {
+      await db.query('SET LOCAL transaction_read_only = on');
+      return publicServiceTimes(
+        await serviceTimes(db, { insurerReviewMinutes: this.db.config.insurerSlaMinutes }),
+      );
+    });
+  }
   /** Signed-out emergency numbers for the wallet and SOS list (ADR-063). */
   @Get('settings/emergency-numbers') emergencyNumbersList(
     @Res({ passthrough: true }) res: Response,
@@ -1840,7 +1852,14 @@ class Api {
   }
   @Get('insurer/workspace') async insurerQueue(@Req() req: Request) {
     const ctx = await this.insurerContext(req);
-    return this.db.tx(ctx, (db) => insurerWorkspace(db, ctx, this.db.config.insurerSlaMinutes));
+    return this.db.tx(ctx, async (db) =>
+      insurerWorkspace(
+        db,
+        ctx,
+        (await serviceTimes(db, { insurerReviewMinutes: this.db.config.insurerSlaMinutes }))
+          .insurerReviewMinutes,
+      ),
+    );
   }
   @Post('insurer/workspace/decisions') async insurerDecision(
     @Req() req: Request,
