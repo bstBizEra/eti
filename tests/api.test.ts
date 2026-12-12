@@ -1738,10 +1738,25 @@ test('production database startup rejects its privileged migration identity', as
 });
 
 test('QA-02/25 expired sessions and forged identity callback are rejected', async () => {
-  const a = await actor(6);
-  await db.pool.query("UPDATE sessions SET expires_at=now()-interval '1 second' WHERE user_id=$1", [
-    user(6),
-  ]);
+  // Expire only this sign-in's session: other test files sign the same seeded user in at the
+  // same time (gop.test.ts), and expiring all of user 6's sessions made them fail with 401.
+  const agent = request.agent(app.getHttpServer());
+  const signIn = await agent
+    .post('/api/v1/auth/dev')
+    .set('Origin', origin)
+    .send({ userId: user(6) })
+    .expect(201);
+  const cookie = ([] as string[])
+    .concat(signIn.headers['set-cookie'] ?? [])
+    .find((c) => c.startsWith('etravel_session='));
+  assert.ok(cookie);
+  const token = decodeURIComponent(cookie!.split(';')[0].slice('etravel_session='.length));
+  const a = { agent };
+  const expired = await db.pool.query(
+    "UPDATE sessions SET expires_at=now()-interval '1 second' WHERE token_hash=$1",
+    [hash(token)],
+  );
+  assert.equal(expired.rowCount, 1);
   await a.agent.get('/api/v1/cases').expect(401);
   await a.agent.delete('/api/v1/auth/session').set('Origin', origin).expect(200);
   await a.agent.get('/api/v1/auth/callback?state=forged').expect(400);
