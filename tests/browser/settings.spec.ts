@@ -253,6 +253,14 @@ test('settings: products and emergency numbers explain invalid bands and sources
     await expect(
       payment.getByText('Resolution cannot come before the first response.'),
     ).toBeVisible();
+    // TeleTour review policy (ADR-084): a response target needs at least 1 hour.
+    await page.getByRole('button', { name: 'TeleTour review policy' }).click();
+    await page.getByRole('button', { name: 'Edit TeleTour review policy' }).click();
+    await expect(page.getByRole('combobox', { name: 'Review order' })).toHaveValue(
+      'tourism_then_security',
+    );
+    await page.getByRole('spinbutton', { name: 'Tourism response target (hours)' }).fill('0');
+    await expect(page.getByText('Use 1 or more.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Save draft' })).toBeDisabled();
     expect(await axe(page)).toEqual([]);
   });

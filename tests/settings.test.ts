@@ -16,6 +16,8 @@ import {
   defaultProductsSetting,
   defaultServiceTimes,
   serviceTimesSchema,
+  defaultTeletourReviewPolicy,
+  teletourReviewPolicySchema,
   type PublicServiceTimes,
   type ServiceTimesSetting,
   emergencyNumbersSchema,
@@ -144,6 +146,7 @@ test('contracts: contacts validate public data only; sections and four-eyes matc
     'gov_dashboard_policy',
     'exchange_rates',
     'service_times',
+    'teletour_review_policy',
   ]);
   assert.equal(needsSecondApprover('contacts'), false);
   for (const s of ['signin_providers', 'insurer_partners', 'products'] as const)
@@ -992,6 +995,84 @@ test('service times: bounds, four-eyes approval, public view and server readers 
   await assert.rejects(
     db.tx({ userId: user(admin), tenantId: operations }, (tx) =>
       tx.query('UPDATE support_tickets SET reopen_days=90'),
+    ),
+  );
+});
+
+test('TeleTour review policy: bounds, four-eyes approval writes the policy row (ADR-084)', async () => {
+  // Bounds mirror the teletour_review_policies CHECKs (migration 030).
+  assert.equal(teletourReviewPolicySchema.safeParse(defaultTeletourReviewPolicy).success, true);
+  for (const bad of [
+    { tourismSlaHours: 0 },
+    { securitySlaHours: 2161 },
+    { passportMarginDays: -1 },
+    { passportMarginDays: 367 },
+    { stageOrder: 'security_only' },
+    { insuranceGate: 'none' },
+    { tourismSlaHours: 1.5 },
+    { extra: 1 },
+  ])
+    assert.equal(
+      teletourReviewPolicySchema.safeParse({ ...defaultTeletourReviewPolicy, ...bad }).success,
+      false,
+      JSON.stringify(bad),
+    );
+
+  await flagOn(operations);
+  const a = await actor(admin),
+    second = await actor(secondAdmin);
+  const row = () =>
+    db.tx({ userId: user(admin), tenantId: operations }, async (tx) => {
+      const r = await tx.query<{
+        stage_order: string;
+        tourism_sla_hours: number;
+        passport_margin_days: number;
+        insurance_gate: string;
+        decision_status: string;
+        updated_at: Date;
+      }>(
+        "SELECT stage_order,tourism_sla_hours,passport_margin_days,insurance_gate,decision_status,updated_at FROM teletour_review_policies WHERE id='default'",
+      );
+      return r.rows[0];
+    });
+  const draft = (
+    await send(a, 'post', '/admin/settings/versions', { section: 'teletour_review_policy' }).expect(
+      201,
+    )
+  ).body as SettingVersion;
+  assert.deepEqual(draft.body, defaultTeletourReviewPolicy);
+  await send(a, 'put', `/admin/settings/versions/${draft.id}`, {
+    body: { ...defaultTeletourReviewPolicy, tourismSlaHours: 0 },
+    expectedRevision: draft.revision,
+  }).expect(400);
+  // TeleTour tests read the live policy at the same time, so this keeps the seeded values and
+  // proves the write through updated_at.
+  const saved = (
+    await send(a, 'put', `/admin/settings/versions/${draft.id}`, {
+      body: defaultTeletourReviewPolicy,
+      expectedRevision: draft.revision,
+    }).expect(200)
+  ).body as SettingVersion;
+  await send(a, 'post', `/admin/settings/versions/${saved.id}/submit`).expect(201);
+  const before = await row();
+  await send(a, 'post', `/admin/settings/versions/${saved.id}/decision`, { approve: true }).expect(
+    403,
+  );
+  assert.equal((await row()).updated_at.getTime(), before.updated_at.getTime());
+  await send(second, 'post', `/admin/settings/versions/${saved.id}/decision`, {
+    approve: true,
+  }).expect(201);
+  const after = await row();
+  assert.equal(after.stage_order, 'tourism_then_security');
+  assert.equal(after.tourism_sla_hours, 72);
+  assert.equal(after.passport_margin_days, 180);
+  assert.equal(after.insurance_gate, 'advisory');
+  // Configuration only: the ministries' decision mark is untouched.
+  assert.equal(after.decision_status, 'PENDING_ADR_004');
+  assert.ok(after.updated_at.getTime() > before.updated_at.getTime());
+  await assert.rejects(
+    db.tx({ userId: user(admin), tenantId: operations }, (tx) =>
+      tx.query("UPDATE teletour_review_policies SET tourism_sla_hours=1 WHERE id='default'"),
     ),
   );
 });
