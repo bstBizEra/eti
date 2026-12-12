@@ -186,16 +186,21 @@ type AuditRow = {
   createdAt: Date;
   actor: string;
   subject?: string | null;
+  system_trigger?: 'payment' | 'teletour_approval' | null;
   cursor_at: string;
 };
 function pageOf(rows: AuditRow[], limit: number): AuditPage {
   const last = rows[limit - 1];
   return {
-    items: rows.slice(0, limit).map(({ cursor_at: _c, subject, createdAt, ...item }) => ({
-      ...item,
-      createdAt: new Date(createdAt).toISOString(),
-      ...(subject ? { subject } : {}),
-    })),
+    items: rows
+      .slice(0, limit)
+      .map(({ cursor_at: _c, subject, createdAt, system_trigger, ...item }) => ({
+        ...item,
+        createdAt: new Date(createdAt).toISOString(),
+        ...(subject ? { subject } : {}),
+        // eTravel acted itself (delegated issue, migration 068): what triggered it.
+        ...(system_trigger ? { systemTrigger: system_trigger } : {}),
+      })),
     nextCursor: rows.length > limit ? encodeCursor(last.cursor_at, last.id) : null,
   };
 }
@@ -212,7 +217,7 @@ export async function caseAudit(db: PoolClient, id: string, input: unknown): Pro
   await caseRow(db, id);
   const rows = (
     await db.query(
-      'SELECT id,action,created_at AS "createdAt",actor,cursor_at FROM operations_case_audit($1,$2,$3,$4,$5)',
+      'SELECT id,action,created_at AS "createdAt",actor,system_trigger,cursor_at FROM operations_case_audit($1,$2,$3,$4,$5)',
       [
         id,
         group ? auditGroups[group as keyof typeof auditGroups] : null,

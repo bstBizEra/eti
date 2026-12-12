@@ -3175,6 +3175,10 @@ export const LO: Record<string, string> = {
   'Valid, issued by {by} on behalf of {insurer} (demo)':
     'ໃຊ້ໄດ້, ອອກໂດຍ {by} ໃນນາມຂອງ {insurer} (ສາທິດ)',
   'Issued by {by} on behalf of {insurer} (demo)': 'ອອກໂດຍ {by} ໃນນາມຂອງ {insurer} (ສາທິດ)',
+  // Audit actor of a delegated issue (UX test N3, 12 Dec 2026). Draft Lao, pending native review.
+  'eTravel · delegated issue after payment': 'eTravel · ອອກພາຍໃຕ້ອຳນາດມອບໝາຍ ຫຼັງການຊຳລະ',
+  'eTravel · delegated issue after TeleTour approval':
+    'eTravel · ອອກພາຍໃຕ້ອຳນາດມອບໝາຍ ຫຼັງ TeleTour ອະນຸມັດ',
   // Delegated issue status (D1, 12 Dec 2026). Draft Lao, pending native review.
   'Issued (demo) · insurer review pending': 'ອອກແລ້ວ (ສາທິດ) · ລໍຖ້າບໍລິສັດປະກັນໄພກວດສອບ',
   'Cancelled · refund under review': 'ຍົກເລີກແລ້ວ · ກຳລັງພິຈາລະນາການຄືນເງິນ',
