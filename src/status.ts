@@ -44,6 +44,9 @@ const STATUS: Record<string, Entry> = {
   ACCEPTED_DEMO: ['Insurer accepted (demo)', 'demo'],
   DECLINED_DEMO: ['Insurer declined (demo)', 'blocked'],
   SIMULATED_CONFIRMED: ['Insurer confirmed (demo)', 'demo'],
+  // Delegated issue (D1, 12 Dec 2026): issued before the insurer reviews it.
+  DELEGATED_REVIEW_PENDING: ['Issued (demo) · insurer review pending', 'waiting'],
+  DELEGATED_DECLINED: ['Cancelled · refund under review', 'blocked'],
   INSURER_CONFIRMED_DEMO: ['Insurer confirmed (demo)', 'demo'],
   DEMO_CONFIRMED: ['Insurer confirmed (demo)', 'demo'],
   SIMULATED_DECLINED: ['Insurer declined (demo)', 'blocked'],
@@ -55,6 +58,7 @@ const STATUS: Record<string, Entry> = {
   NOT_ISSUED: ['Not issued', 'idle'],
   EPOLICY_NOT_ISSUED: ['Not issued', 'idle'],
   EPOLICY_ISSUED_DEMO: ['Issued (demo)', 'demo'],
+  EPOLICY_CANCELLED_DEMO: ['Cancelled · refund under review', 'blocked'],
   NOT_RECORDED: ['Not recorded (older version)', 'idle'],
   CANNOT_CONFIRM: ['Cannot confirm', 'blocked'],
 };

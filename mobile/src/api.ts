@@ -9,6 +9,7 @@
 //
 // Feature flags and settings come from the API (release rings, ADR-046), never from the app
 // bundle, so the app shows only what the server has switched on.
+import type { DelegatedReview, EPolicyStatus } from '../../shared/insurerStatus';
 import Constants from 'expo-constants';
 import { clearSession, currentToken, saveSession } from './session';
 
@@ -147,7 +148,12 @@ export type TripSummary = {
   travellerCount: number;
   updatedAt: string;
   insuranceStage:
-    'NOT_STARTED' | 'QUOTE_ACCEPTED' | 'PAID_AWAITING_INSURER' | 'INSURER_CONFIRMED_DEMO';
+    | 'NOT_STARTED'
+    | 'QUOTE_ACCEPTED'
+    | 'PAID_AWAITING_INSURER'
+    | 'DELEGATED_REVIEW_PENDING'
+    | 'DELEGATED_DECLINED'
+    | 'INSURER_CONFIRMED_DEMO';
 };
 
 /** The signed-in traveller's trips (the same endpoint the web traveller app uses). */
@@ -155,7 +161,8 @@ export const listTrips = (init?: { signal?: AbortSignal }) => getJson<unknown>('
 
 /**
  * One card of `GET /api/v1/wallet` (shared/contracts.ts `WalletCard`), the payload the web's
- * offline wallet (ADR-028) stores. Synthetic: `ePolicyStatus` is always NOT_ISSUED.
+ * offline wallet (ADR-028) stores. Synthetic: an issued `ePolicyStatus` is a demonstration
+ * record under delegated insurer authority, never coverage.
  */
 export type WalletCard = {
   caseId: string;
@@ -170,7 +177,9 @@ export type WalletCard = {
   paymentStatus: string | null;
   insurerStatus: string | null;
   bindAuthority?: 'simulated' | 'delegated_demo' | null;
-  ePolicyStatus: 'NOT_ISSUED';
+  /** The insurer's review of a delegated issue (D1, 12 Dec 2026); missing on older servers. */
+  insurerReview?: DelegatedReview | null;
+  ePolicyStatus: EPolicyStatus;
   insurerHotline: string | null;
   synthetic: true;
 };

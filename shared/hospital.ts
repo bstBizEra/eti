@@ -70,6 +70,8 @@ export type CoverStatus =
   | 'SIMULATED_CONFIRMED'
   | 'SIMULATED_DECLINED'
   | 'SIMULATED_UNKNOWN'
+  | 'DELEGATED_REVIEW_PENDING'
+  | 'DELEGATED_DECLINED'
   | 'AWAITING_INSURER'
   | 'SIMULATED_SUCCEEDED'
   | 'SIMULATED_FAILED'
@@ -77,6 +79,7 @@ export type CoverStatus =
   | 'NOT_STARTED'
   | 'EPOLICY_NOT_ISSUED'
   | 'EPOLICY_ISSUED_DEMO'
+  | 'EPOLICY_CANCELLED_DEMO'
   | 'CANNOT_CONFIRM';
 
 /** The only traveller data a hospital sees: a masked name and trip dates. */
@@ -87,7 +90,10 @@ export type CoverCard = {
   trip: { startDate: string; endDate: string } | null;
   insurer: { status: CoverStatus };
   payment: { status: CoverStatus };
-  ePolicy: { status: 'EPOLICY_NOT_ISSUED' | 'EPOLICY_ISSUED_DEMO' | 'CANNOT_CONFIRM' };
+  ePolicy: {
+    status:
+      'EPOLICY_NOT_ISSUED' | 'EPOLICY_ISSUED_DEMO' | 'EPOLICY_CANCELLED_DEMO' | 'CANNOT_CONFIRM';
+  };
   /**
    * Present only for a demo ePolicy issued under delegated insurer authority: the publisher
    * (the tour agency, or eTravel for an individual trip) and the risk-bearing insurer, by

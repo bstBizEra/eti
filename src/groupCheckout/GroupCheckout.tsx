@@ -741,7 +741,11 @@ function Certificates({ detail: d, receipt: r }: { detail: CaseDetail; receipt: 
             <li data-state={r.insurerConfirmed ? 'done' : 'next'}>
               {r.insurerConfirmed
                 ? t('Insurer confirmed (demo)')
-                : t('Insurer confirmation waits for the TeleTour approval of this group')}
+                : r.insurerReviewPending
+                  ? t('Issued (demo) · insurer review pending')
+                  : r.insurerDeclined
+                    ? t('Cancelled · refund under review')
+                    : t('Insurer confirmation waits for the TeleTour approval of this group')}
             </li>
           </ul>
           <div className="gc-next-actions">

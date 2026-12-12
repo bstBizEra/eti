@@ -7,7 +7,15 @@ export type StepState = 'done' | 'demo' | 'current' | 'todo' | 'blocked';
 export type TripStep = { label: string; state: StepState };
 export type Trip = TripSummary & { statusCode: string; steps: TripStep[] };
 
-const STAGES = ['NOT_STARTED', 'QUOTE_ACCEPTED', 'PAID_AWAITING_INSURER', 'INSURER_CONFIRMED_DEMO'];
+const STAGES = [
+  'NOT_STARTED',
+  'QUOTE_ACCEPTED',
+  'PAID_AWAITING_INSURER',
+  'DELEGATED_REVIEW_PENDING',
+  'INSURER_CONFIRMED_DEMO',
+];
+// Cancelled after a delegated issue (D1): shown as blocked, never as a step reached.
+const DECLINED_STAGE = 'DELEGATED_DECLINED';
 
 /** English status words, as on the web (src/status.ts); translated through i18n. */
 const STATUS_WORDS: Record<string, string> = {
@@ -22,6 +30,10 @@ const STATUS_WORDS: Record<string, string> = {
   QUOTE_ACCEPTED: 'Quote accepted',
   PAID_AWAITING_INSURER: 'Paid · awaiting insurer',
   INSURER_CONFIRMED_DEMO: 'Insurer confirmed (demo)',
+  DELEGATED_REVIEW_PENDING: 'Issued (demo) · insurer review pending',
+  DELEGATED_DECLINED: 'Cancelled · refund under review',
+  EPOLICY_ISSUED_DEMO: 'Issued (demo)',
+  EPOLICY_CANCELLED_DEMO: 'Cancelled · refund under review',
   SIMULATED_CONFIRMED: 'Insurer confirmed (demo)',
   SIMULATED_DECLINED: 'Insurer declined (demo)',
   SIMULATED_UNKNOWN: 'Insurer outcome unknown',
@@ -67,9 +79,18 @@ export function tripSteps(trip: Pick<TripSummary, 'kind' | 'status' | 'insurance
   const quoteState = reviewed && stage >= 1 ? 'done' : next(false, reviewed);
   steps.push({ label: 'Quote accepted', state: quoteState });
   // Payment and the insurer's answer are simulated: "demo", never "done".
-  const paid = stage >= 2;
+  const declined = trip.insuranceStage === DECLINED_STAGE;
+  const paid = stage >= 2 || declined;
   steps.push({ label: 'Payment simulated', state: next(paid, quoteState === 'done') });
-  steps.push({ label: 'Insurer confirmed (demo)', state: next(stage >= 3, paid) });
+  if (declined) {
+    steps.push({ label: 'Cancelled · refund under review', state: 'blocked' });
+  } else if (trip.insuranceStage === 'DELEGATED_REVIEW_PENDING') {
+    // Issued under delegated authority; the insurer has not reviewed it yet (D1).
+    steps.push({ label: 'Issued (demo) · insurer review pending', state: 'demo' });
+    steps.push({ label: 'Insurer confirmed (demo)', state: 'current' });
+  } else {
+    steps.push({ label: 'Insurer confirmed (demo)', state: next(stage >= 4, paid) });
+  }
   return steps;
 }
 
@@ -84,7 +105,7 @@ export function toTrips(body: unknown): Trip[] {
   const trips: Trip[] = [];
   for (const row of body as Record<string, unknown>[]) {
     if (!row || typeof row.id !== 'string' || typeof row.reference !== 'string') continue;
-    const stage = STAGES.includes(text(row.insuranceStage))
+    const stage = [...STAGES, DECLINED_STAGE].includes(text(row.insuranceStage))
       ? (row.insuranceStage as TripSummary['insuranceStage'])
       : 'NOT_STARTED';
     const summary: TripSummary = {

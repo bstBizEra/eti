@@ -738,14 +738,22 @@ test('issue after payment: delegated demo bind at payment, groups at TeleTour ap
     await submitInsurance(customer, solo);
     await pay(customer, solo.id);
     const soloDone = await detail(customer, solo.id);
-    assert.deepEqual(soloDone.bind, { status: 'SIMULATED_CONFIRMED', authority: 'delegated_demo' });
+    // D1 (12 Dec 2026): issued, but never "insurer confirmed" before the insurer reviews it.
+    // An individual trip has no insurer task, so its review stays pending.
+    assert.deepEqual(soloDone.bind, {
+      status: 'SIMULATED_CONFIRMED',
+      authority: 'delegated_demo',
+      review: 'PENDING',
+    });
+    assert.equal(soloDone.insuranceStage, 'DELEGATED_REVIEW_PENDING');
     assert.ok(soloDone.verification.length > 0, 'traveller QR issued with the ePolicy');
     // The wallet card says it was a delegated issue, so the app shows the delegated wording.
     const soloCard = (await call(customer, 'get', '/wallet').expect(200)).body.cards.find(
       (card: { caseId: string }) => card.caseId === solo.id,
     );
     assert.equal(soloCard.bindAuthority, 'delegated_demo');
-    assert.equal(soloCard.ePolicyStatus, 'NOT_ISSUED');
+    assert.equal(soloCard.insurerReview, 'PENDING');
+    assert.equal(soloCard.ePolicyStatus, 'EPOLICY_ISSUED_DEMO');
     assert.equal(soloCard.synthetic, true);
 
     // A group paid before its TeleTour approval waits; the last approval issues it.
@@ -785,7 +793,16 @@ test('issue after payment: delegated demo bind at payment, groups at TeleTour ap
       201,
     );
     const issued = await detail(otherAgency, insurance.id);
-    assert.deepEqual(issued.bind, { status: 'SIMULATED_CONFIRMED', authority: 'delegated_demo' });
+    assert.deepEqual(issued.bind, {
+      status: 'SIMULATED_CONFIRMED',
+      authority: 'delegated_demo',
+      review: 'PENDING',
+    });
+    assert.equal(issued.insuranceStage, 'DELEGATED_REVIEW_PENDING');
+    const token = issued.verification[0].token;
+    const verifyNow = async () =>
+      (await call(otherAgency, 'post', '/verification/check', { token }).expect(201)).body;
+    assert.equal((await verifyNow()).insurance.status, 'DELEGATED_REVIEW_PENDING');
     // The insurer sees the delegated issue (migration 064) and reviews after it.
     const review = (await insurerQueue()).items.find(
       (i) => i.caseReference === insurance.reference,
@@ -801,6 +818,14 @@ test('issue after payment: delegated demo bind at payment, groups at TeleTour ap
       ),
     );
     assert.ok(issued.verification.length >= 2);
+    // A referral is not an answer: still pending. Then the insurer accepts after issue.
+    await insurerDecides(insurance.reference, 'refer', 'Synthetic: confirm the guide licence');
+    assert.equal((await detail(otherAgency, insurance.id)).bind?.review, 'PENDING');
+    await insurerDecides(insurance.reference, 'accept');
+    const confirmed = await detail(otherAgency, insurance.id);
+    assert.equal(confirmed.bind?.review, 'ACCEPTED');
+    assert.equal(confirmed.insuranceStage, 'INSURER_CONFIRMED_DEMO');
+    assert.equal((await verifyNow()).insurance.status, 'DEMO_CONFIRMED');
     // A repeated bind request returns the issued one; nothing is recorded twice.
     await call(otherAgency, 'post', `/cases/${insurance.id}/simulate-bind`, {
       quoteId: quote.id,

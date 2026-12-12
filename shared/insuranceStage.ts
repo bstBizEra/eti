@@ -4,14 +4,28 @@
  * needs insurance is not enforced, and no stage here is coverage.
  */
 export type InsuranceStage =
-  'NOT_STARTED' | 'QUOTE_ACCEPTED' | 'PAID_AWAITING_INSURER' | 'INSURER_CONFIRMED_DEMO';
+  | 'NOT_STARTED'
+  | 'QUOTE_ACCEPTED'
+  | 'PAID_AWAITING_INSURER'
+  | 'DELEGATED_REVIEW_PENDING'
+  | 'DELEGATED_DECLINED'
+  | 'INSURER_CONFIRMED_DEMO';
+/**
+ * `review` is the insurer's review of a delegated issue (D1, 12 Dec 2026): a delegated bind is
+ * "issued, insurer review pending" until the insurer accepts, and cancelled on a decline.
+ */
 export const insuranceStage = (facts: {
   quoteAccepted: boolean;
   paid: boolean;
   bound: boolean;
+  review?: 'PENDING' | 'ACCEPTED' | 'DECLINED' | null;
 }): InsuranceStage =>
   facts.bound
-    ? 'INSURER_CONFIRMED_DEMO'
+    ? facts.review === 'PENDING'
+      ? 'DELEGATED_REVIEW_PENDING'
+      : facts.review === 'DECLINED'
+        ? 'DELEGATED_DECLINED'
+        : 'INSURER_CONFIRMED_DEMO'
     : facts.paid
       ? 'PAID_AWAITING_INSURER'
       : facts.quoteAccepted

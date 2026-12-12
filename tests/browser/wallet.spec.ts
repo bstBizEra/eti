@@ -13,7 +13,7 @@ async function axe(page: Page) {
 }
 
 /** A synthetic individual purchase through the API, as the signed-in page's own session. */
-async function seedPurchase(page: Page, documentNumber: string) {
+async function seedPurchase(page: Page, documentNumber: string, bind = true) {
   const me = await (await page.request.get('/api/v1/me')).json();
   const headers = { Origin: origin, 'X-CSRF-Token': me.csrf, 'X-Tenant-ID': me.tenantId };
   const post = async (path: string, data: unknown) => {
@@ -51,11 +51,12 @@ async function seedPurchase(page: Page, documentNumber: string) {
     method: 'lao_qr',
   });
   await post(`/payments/${payment.id}/simulate`, { outcome: 'success' });
-  await post(`/cases/${created.id}/simulate-bind`, {
-    quoteId: quote.id,
-    idempotencyKey: randomUUID(),
-    outcome: 'confirm',
-  });
+  if (bind)
+    await post(`/cases/${created.id}/simulate-bind`, {
+      quoteId: quote.id,
+      idempotencyKey: randomUUID(),
+      outcome: 'confirm',
+    });
   return created as { id: string; reference: string };
 }
 
@@ -202,4 +203,35 @@ test('offline wallet: a paid trip opens with QR and emergency numbers offline; s
     await page.unroute('**/*');
     await context.setOffline(false);
   });
+});
+
+test('a delegated issue reads "insurer review pending" in the wallet, never "Insurer confirmed"', async ({
+  page,
+}) => {
+  // D1 (12 Dec 2026 UX test N1/N2): `bind.delegated` issues the demo ePolicy at payment and
+  // the insurer reviews afterwards. An individual trip has no insurer task, so it stays pending.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await withTenantFlag('traveller.app', travellerTenant, () =>
+    withTenantFlag('bind.delegated', travellerTenant, async () => {
+      await page.goto('/');
+      await page
+        .getByLabel('Demonstration account')
+        .selectOption({ label: 'Dao · unrelated traveller' });
+      await expect(page.getByRole('navigation', { name: 'Traveller navigation' })).toBeVisible();
+      const trip = await seedPurchase(page, 'TEST-DELEG-' + randomUUID().slice(0, 8), false);
+
+      await page.goto('/app#wallet');
+      await page.reload();
+      const card = page.getByRole('article', { name: 'Luang Prabang' }).filter({
+        hasText: trip.reference,
+      });
+      await expect(card).toBeVisible();
+      await expect(card.getByText('Issued (demo) · insurer review pending')).toBeVisible();
+      await expect(card.getByText('Issued (demo)', { exact: true })).toBeVisible();
+      await expect(card.getByText('Insurer confirmed (demo)')).toHaveCount(0);
+      await expect(card.getByText('Not issued')).toHaveCount(0);
+      await expect(card.getByText('Demonstration · no coverage')).toBeVisible();
+      expect(await axe(page)).toEqual([]);
+    }),
+  );
 });

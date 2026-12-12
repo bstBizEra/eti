@@ -1,6 +1,13 @@
 import { formatDate, formatDateTime } from '../dates';
 import { translate } from '../i18n';
-import { rememberTrips, rememberedTrip, forgetTrips, toTrips, tripSteps } from '../trips';
+import {
+  rememberTrips,
+  rememberedTrip,
+  forgetTrips,
+  toTrips,
+  statusWord,
+  tripSteps,
+} from '../trips';
 
 const row = (over: Record<string, unknown> = {}) => ({
   id: 'case-1',
@@ -62,6 +69,26 @@ describe('trips list mapping', () => {
       insuranceStage: 'PAID_AWAITING_INSURER',
     });
     expect(paid[3].state).toBe('current');
+  });
+
+  it('a delegated issue is pending until the insurer accepts, and blocked on a decline (D1)', () => {
+    const pending = tripSteps({
+      kind: 'individual',
+      status: 'READY_FOR_QUOTE',
+      insuranceStage: 'DELEGATED_REVIEW_PENDING',
+    });
+    expect(pending.slice(2).map((s) => [s.label, s.state])).toEqual([
+      ['Payment simulated', 'demo'],
+      ['Issued (demo) · insurer review pending', 'demo'],
+      ['Insurer confirmed (demo)', 'current'],
+    ]);
+    const declined = tripSteps({
+      kind: 'individual',
+      status: 'READY_FOR_QUOTE',
+      insuranceStage: 'DELEGATED_DECLINED',
+    });
+    expect(declined.at(-1)).toEqual({ label: 'Cancelled · refund under review', state: 'blocked' });
+    expect(statusWord('DELEGATED_REVIEW_PENDING')).toBe('Issued (demo) · insurer review pending');
   });
 
   it('adds the ministry review step for a group and stops on rejection', () => {

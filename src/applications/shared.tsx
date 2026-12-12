@@ -7,6 +7,7 @@ import { money, shownStatus } from '../lib';
 import { Badge } from '../components';
 import { t } from '../i18n';
 import { placeRefEn } from '../../shared/placeNames';
+import { insurerStatusCode } from '../../shared/insurerStatus';
 // Official romanisation with the common English name beside it (ADR-074).
 export const destinationText = (place: {
   province: { id: string; en: string };
@@ -37,6 +38,8 @@ const nextFor: Record<string, string> = {
   SIMULATED_CONFIRMED: 'Nothing needed. Demonstration only: no coverage.',
   SIMULATED_DECLINED: 'No cover in this demonstration.',
   SIMULATED_UNKNOWN: 'Wait for the insurer outcome.',
+  DELEGATED_REVIEW_PENDING: 'Nothing needed. The insurer reviews the demo ePolicy after issue.',
+  DELEGATED_DECLINED: 'Cancel the trip insurance. A refund is assessed.',
 };
 
 const when = (value: string) =>
@@ -186,6 +189,8 @@ export function JourneyStep({
 }
 export function StatusBoard({ detail: d }: { detail: CaseDetail }) {
   const payment = d.payments[0];
+  // A delegated issue reads "insurer review pending" until the insurer accepts (D1).
+  const insurerCode = insurerStatusCode(d.bind?.status, d.bind?.authority, d.bind?.review);
   const latestTourDecision = d.tour?.decisions.reduce<string | null>(
     (latest, decision) => (!latest || decision.createdAt > latest ? decision.createdAt : latest),
     null,
@@ -212,16 +217,19 @@ export function StatusBoard({ detail: d }: { detail: CaseDetail }) {
       },
       {
         name: 'Insurer',
-        status: d.bind?.status ?? d.insurerTask?.status ?? 'NOT_STARTED',
-        source: d.insurerTask?.insurerDecides
-          ? 'Insurer workspace (demonstration)'
-          : 'Insurer simulator (demonstration)',
+        status: insurerCode ?? d.insurerTask?.status ?? 'NOT_STARTED',
+        source:
+          d.bind?.authority === 'delegated_demo'
+            ? 'Delegated issue, reviewed by the insurer after (demonstration)'
+            : d.insurerTask?.insurerDecides
+              ? 'Insurer workspace (demonstration)'
+              : 'Insurer simulator (demonstration)',
         at: d.bind ? undefined : d.insurerTask?.decidedAt,
         next:
           (!d.bind && d.insurerTask?.status === 'PRE_REVIEW_DEMO' && d.insurerTask.insurerDecides
             ? 'Wait for the insurer to decide in its workspace.'
             : undefined) ??
-          nextFor[d.bind?.status ?? d.insurerTask?.status ?? ''] ??
+          nextFor[insurerCode ?? d.insurerTask?.status ?? ''] ??
           (payment?.status === 'SIMULATED_SUCCEEDED'
             ? 'Waiting for the insurer step.'
             : 'Starts after payment.'),

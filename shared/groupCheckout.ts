@@ -2,6 +2,11 @@ import { z } from 'zod';
 import type { CaseDetail, Traveller, TravellerGender } from './contracts.js';
 import { travellerSchema } from './contracts.js';
 import { bandFor, insurers, products, travelDays, type Catalog } from './products.js';
+import {
+  DELEGATED_DECLINED,
+  DELEGATED_REVIEW_PENDING,
+  insurerStatusCode,
+} from './insurerStatus.js';
 
 /**
  * Group tour insurance checkout (ADR-056). A tour operator buys proposed cover for a whole
@@ -90,6 +95,13 @@ export type GroupReceipt = {
   certificates: GroupCertificate[];
   /** True when the demonstration insurer has confirmed; groups also need TeleTour approval. */
   insurerConfirmed: boolean;
+  /**
+   * Issued under delegated insurer authority and not yet reviewed by the insurer (D1,
+   * 12 Dec 2026). Never shown as "Insurer confirmed" until the insurer accepts.
+   */
+  insurerReviewPending: boolean;
+  /** The insurer declined after a delegated issue: cancelled, refund under review. */
+  insurerDeclined: boolean;
 };
 
 /**
@@ -106,6 +118,7 @@ export function groupReceipt(
   const quote = d.quotes.find((q) => q.id === payment.quoteId);
   if (!quote) return null;
   const success = payment.attempts.find((a) => a.status === 'SUCCEEDED');
+  const insurerCode = insurerStatusCode(d.bind?.status, d.bind?.authority, d.bind?.review);
   const travellers = d.payload.travellers;
   const index = new Map(travellers.map((t, i) => [t.membershipId, i]));
   const certificates = [...d.verification]
@@ -140,7 +153,9 @@ export function groupReceipt(
     totalMinor: quote.amountMinor,
     currency: quote.currency,
     certificates,
-    insurerConfirmed: d.bind?.status === 'SIMULATED_CONFIRMED',
+    insurerConfirmed: insurerCode === 'SIMULATED_CONFIRMED',
+    insurerReviewPending: insurerCode === DELEGATED_REVIEW_PENDING,
+    insurerDeclined: insurerCode === DELEGATED_DECLINED,
   };
 }
 
