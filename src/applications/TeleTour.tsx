@@ -13,6 +13,7 @@ import {
   Printer,
 } from 'lucide-react';
 import type { CaseDetail } from '../../shared/contracts';
+import { pointLabel } from '../../shared/checkpointNames';
 import {
   commentFieldLabel,
   readinessLabels,
@@ -314,7 +315,8 @@ export function ContractView({ detail: d, data }: { detail: CaseDetail; data: Te
             <div>
               <dt>{t('Planned entry and exit')}</dt>
               <dd>
-                {tour.entryPoint} → {tour.exitPoint}
+                {pointLabel(tour.entryPoint, tour.entryBorder)} →{' '}
+                {pointLabel(tour.exitPoint, tour.exitBorder)}
               </dd>
             </div>
           )}
