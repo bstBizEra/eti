@@ -1460,6 +1460,7 @@ function ProductsView({ value }: { value: ProductsSetting }) {
                 </th>
                 <td>
                   {t(productStatusLabels[p.status])}
+                  {p.suggested && <div>{t('Suggested by default')}</div>}
                   {p.synthetic && <div className="muted">{t('Synthetic placeholder')}</div>}
                 </td>
                 <td>
@@ -1560,6 +1561,7 @@ function ProductsFields({ body: raw, setBody, issues }: FieldsProps) {
           termsVersion: `draft-${new Date().toISOString().slice(0, 10)}`,
           status: 'withdrawn',
           synthetic: false,
+          suggested: false,
         },
       ],
     });
@@ -1604,6 +1606,23 @@ function ProductsFields({ body: raw, setBody, issues }: FieldsProps) {
                 </option>
               ))}
             </select>
+          </label>
+          <label className="check-label">
+            <input
+              type="radio"
+              name={`${id}-suggested`}
+              checked={!!p.suggested}
+              disabled={p.status !== 'active'}
+              {...aria(`products.${i}.suggested`)}
+              onChange={() =>
+                setBody({
+                  ...body,
+                  products: body.products.map((q, k) => ({ ...q, suggested: k === i })),
+                })
+              }
+            />
+            <span>{t('Suggest and select this package by default')}</span>
+            {err(`products.${i}.suggested`)}
           </label>
           <label className="field">
             <span>{t('Terms version')}</span>

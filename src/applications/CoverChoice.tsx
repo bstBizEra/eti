@@ -1,5 +1,5 @@
 import { type ReactNode } from 'react';
-import { bandFor, travelDays, suggestedProduct } from '../../shared/products';
+import { bandFor, defaultProduct, travelDays, suggestedProduct } from '../../shared/products';
 import { featureText, productText, useCatalog } from '../catalog';
 import { insurerLogoUrl, useInsurers } from '../insurers';
 import { Sparkles } from 'lucide-react';
@@ -37,6 +37,8 @@ export function CoverChoice({
   const selectedProduct = products.find((product) => product.id === productId);
   const band = bandFor(productId, startDate, endDate, products);
   const days = travelDays(startDate, endDate);
+  const fallback = defaultProduct(products);
+  const defaultName = fallback ? productText(fallback, 'name') : '';
   return (
     <div className="coverage-grid">
       <div className="coverage-inputs">
@@ -81,20 +83,27 @@ export function CoverChoice({
           <p className="package-suggestion">
             <Sparkles size={16} aria-hidden="true" />
             <span>
-              {t('Gold suggested: your {days}-day trip is in the {band} day band.')
+              {t('{name} suggested: your {days}-day trip is in the {band} day band.')
+                .replace('{name}', productText(suggestion.product, 'name'))
                 .replace('{days}', String(suggestion.days))
-                .replace('{band}', `${suggestion.band.minDays}–${suggestion.band.maxDays}`)}{' '}
-              {suggestion.platinumAvailable
-                ? t('Platinum adds higher accident and medical limits.')
-                : t('Platinum starts at {days} days.').replace(
-                    '{days}',
-                    String(suggestion.platinumMinDays),
-                  )}
+                .replace('{band}', `${suggestion.band.minDays}–${suggestion.band.maxDays}`)}
+              {suggestion.alternative &&
+                ' ' +
+                  (suggestion.alternative.available
+                    ? t('{name} is also available for these dates.')
+                    : t('{name} starts at {days} days.').replace(
+                        '{days}',
+                        String(suggestion.alternative.minDays),
+                      )
+                  ).replace('{name}', productText(suggestion.alternative.product, 'name'))}
             </span>
           </p>
         ) : (
           <p className="fineprint">
-            {t('Gold is selected by default. Dates highlight the matching price band.')}
+            {t('{name} is selected by default. Dates highlight the matching price band.').replace(
+              '{name}',
+              defaultName,
+            )}
           </p>
         )}
         {products.map((product) => {

@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { bandFor, travelDays } from '../../shared/products';
+import { bandFor, defaultProductId, travelDays } from '../../shared/products';
 import { productText, useCatalog } from '../catalog';
 import { ShieldCheck, Check } from 'lucide-react';
 import type { Application, CaseDetail } from '../../shared/contracts';
@@ -305,10 +305,11 @@ export function useCoverChoice(caseId: string) {
       const raw = JSON.parse(sessionStorage.getItem(key) ?? 'null');
       return {
         insurerId: typeof raw?.insurerId === 'string' ? raw.insurerId : '',
-        productId: typeof raw?.productId === 'string' ? raw.productId : 'gold-demo',
+        // Empty until chosen: the package Settings suggests stands in (ADR-085).
+        productId: typeof raw?.productId === 'string' ? raw.productId : '',
       };
     } catch {
-      return { insurerId: '', productId: 'gold-demo' };
+      return { insurerId: '', productId: '' };
     }
   };
   const [choice, setChoice] = useState(read);
@@ -328,9 +329,12 @@ export function useCoverChoice(caseId: string) {
       }
       return merged;
     });
+  const products = useCatalog();
   return {
     insurerId: choice.insurerId,
-    productId: choice.productId,
+    productId: products.some((p) => p.id === choice.productId)
+      ? choice.productId
+      : defaultProductId(products),
     setInsurerId: (insurerId: string) => update({ insurerId }),
     setProductId: (productId: string) => update({ productId }),
   };
