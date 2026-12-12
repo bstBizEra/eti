@@ -5,7 +5,19 @@ import type { Application, FieldError } from './contracts.js';
 
 export const teletourFlag = 'teletour.v2';
 
-export type StageOrder = 'tourism_then_security' | 'security_then_tourism' | 'parallel';
+export const stageOrders = ['tourism_then_security', 'security_then_tourism', 'parallel'] as const;
+export type StageOrder = (typeof stageOrders)[number];
+export const stageOrderNames: Record<StageOrder, string> = {
+  tourism_then_security: 'Tourism first, then Public security',
+  security_then_tourism: 'Public security first, then Tourism',
+  parallel: 'Tourism and Public security in parallel',
+};
+export const insuranceGates = ['advisory', 'paid_before_submit'] as const;
+export const insuranceGateNames: Record<(typeof insuranceGates)[number], string> = {
+  advisory: 'Advisory: reviewers see whether the group insurance is paid',
+  paid_before_submit:
+    'Paid first: TeleTour can be submitted only after the group insurance is paid',
+};
 export type ReviewStage = 'tourism' | 'security';
 
 /** Review configuration. Real values await ADR-004 (order, SLA) and ADR-017 (insurance gate). */
