@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { InsuranceStage } from './insuranceStage.js';
 import type { AuditEvent } from './audit.js';
+import type { DelegatedReview, EPolicyStatus } from './insurerStatus.js';
 
 export const date = z
   .string()
@@ -198,7 +199,12 @@ export type CaseDetail = CaseSummary & {
    * `authority` is `delegated_demo` when the demo ePolicy was issued right after payment under
    * delegated insurer authority (`bind.delegated`, migration 059), else `simulated`.
    */
-  bind: { status: string; authority: 'simulated' | 'delegated_demo' } | null;
+  bind: {
+    status: string;
+    authority: 'simulated' | 'delegated_demo';
+    /** The insurer's review of a delegated issue (D1, 12 Dec 2026); null when not delegated. */
+    review: DelegatedReview | null;
+  } | null;
   provisional: { status: string; createdAt: string } | null;
   /**
    * The group case's insurer task (migration 011) with the insurer's own answer on the bind
@@ -639,8 +645,16 @@ export type WalletCard = {
    * Decides which demonstration wording the wallet shows; never coverage.
    */
   bindAuthority: 'simulated' | 'delegated_demo' | null;
-  /** eTravel ePolicy status. Always NOT_ISSUED in the synthetic runtime (ADR-011). */
-  ePolicyStatus: 'NOT_ISSUED';
+  /**
+   * The insurer's review of a delegated issue (D1, 12 Dec 2026): PENDING until it accepts or
+   * declines; null when the bind was not delegated. Shown through `insurerStatusCode`.
+   */
+  insurerReview: DelegatedReview | null;
+  /**
+   * eTravel ePolicy status: EPOLICY_ISSUED_DEMO under delegated authority (cancelled on an
+   * insurer decline), else NOT_ISSUED. Always a demonstration record, never coverage (ADR-011).
+   */
+  ePolicyStatus: EPolicyStatus;
   /** Insurer emergency hotline; null until an insurer contract provides one. */
   insurerHotline: string | null;
   /** True for every card while the runtime is synthetic: no coverage exists. */

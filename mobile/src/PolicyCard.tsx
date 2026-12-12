@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ePolicyStatus, insurerStatusCode } from '../../shared/insurerStatus';
 import { Pressable, StyleSheet, View } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 import { webBaseUrl } from './api';
@@ -16,6 +17,10 @@ export function PolicyCard({ card }: { card: CachedCard }) {
   const [selected, setSelected] = useState(0);
   const traveller = card.travellers[selected] ?? card.travellers[0];
   const delegated = card.bindAuthority === 'delegated_demo';
+  // One status after a delegated issue (D1, 12 Dec 2026): "insurer review pending" until the
+  // insurer accepts; a card saved before the review field existed reads as pending.
+  const insurerCode = insurerStatusCode(card.insurerStatus, card.bindAuthority, card.insurerReview);
+  const policyCode = ePolicyStatus(card.insurerStatus, card.bindAuthority, card.insurerReview);
   const rows: [string, string][] = [
     [t('Travel dates'), `${formatDate(card.startDate, lang)} – ${formatDate(card.endDate, lang)}`],
     [t('Package'), card.packageName ?? t('Package not recorded')],
@@ -23,9 +28,9 @@ export function PolicyCard({ card }: { card: CachedCard }) {
     [t('Payment'), card.paymentStatus ? t(statusWord(card.paymentStatus)) : t('Not recorded')],
     [
       t('Insurer response'),
-      card.insurerStatus ? t(statusWord(card.insurerStatus)) : t('Paid · awaiting insurer'),
+      insurerCode ? t(statusWord(insurerCode)) : t('Paid · awaiting insurer'),
     ],
-    [t('ePolicy'), t('Not issued')],
+    [t('ePolicy'), t(statusWord(policyCode))],
   ];
   return (
     <View style={styles.card}>
@@ -56,24 +61,30 @@ export function PolicyCard({ card }: { card: CachedCard }) {
       {card.insurerStatus ? (
         <View style={styles.authority}>
           <T bold style={styles.authorityTitle}>
-            {delegated
-              ? card.kind === 'group'
-                ? t('ePolicy issued after TeleTour approval (demo)')
-                : t('ePolicy issued after payment (demo)')
-              : t(statusWord(card.insurerStatus))}
+            {delegated && card.insurerReview === 'DECLINED'
+              ? t('Cancelled · refund under review')
+              : delegated
+                ? card.kind === 'group'
+                  ? t('ePolicy issued after TeleTour approval (demo)')
+                  : t('ePolicy issued after payment (demo)')
+                : t(statusWord(card.insurerStatus))}
           </T>
           <T style={styles.authorityText}>
-            {delegated
-              ? card.kind === 'group'
-                ? t(
-                    'Issued when the paid group’s TeleTour plan was approved by both ministries, under delegated insurer authority. The insurer reviews it afterwards. Demonstration only: no insurance coverage until a signed delegation agreement exists.',
-                  )
+            {delegated && card.insurerReview === 'DECLINED'
+              ? t(
+                  'The insurer declined after issue, so the demonstration ePolicy is cancelled. A refund is under review.',
+                )
+              : delegated
+                ? card.kind === 'group'
+                  ? t(
+                      'Issued when the paid group’s TeleTour plan was approved by both ministries, under delegated insurer authority. The insurer reviews it afterwards. Demonstration only: no insurance coverage until a signed delegation agreement exists.',
+                    )
+                  : t(
+                      'Issued right after the successful payment under delegated insurer authority. The insurer reviews it afterwards. Demonstration only: no insurance coverage until a signed delegation agreement exists.',
+                    )
                 : t(
-                    'Issued right after the successful payment under delegated insurer authority. The insurer reviews it afterwards. Demonstration only: no insurance coverage until a signed delegation agreement exists.',
-                  )
-              : t(
-                  'Simulation results provide no insurance coverage. A real policy requires authoritative insurer confirmation.',
-                )}
+                    'Simulation results provide no insurance coverage. A real policy requires authoritative insurer confirmation.',
+                  )}
           </T>
         </View>
       ) : null}

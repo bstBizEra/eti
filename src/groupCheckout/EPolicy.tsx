@@ -296,7 +296,11 @@ export function EPolicy({ me, caseId, index }: { me: Me; caseId: string; index: 
             en={
               receipt.insurerConfirmed
                 ? 'Insurer confirmed (demo)'
-                : 'Payment recorded (mock). Insurer confirmation waits for the TeleTour approval.'
+                : receipt.insurerReviewPending
+                  ? 'Issued (demo) under delegated insurer authority · insurer review pending'
+                  : receipt.insurerDeclined
+                    ? 'Cancelled after the insurer declined (demo) · refund under review'
+                    : 'Payment recorded (mock). Insurer confirmation waits for the TeleTour approval.'
             }
           />
           {product && <Term en={product.exclusions} />}

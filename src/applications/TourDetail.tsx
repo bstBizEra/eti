@@ -22,12 +22,19 @@ const insuranceNext: Record<InsuranceStage, string> = {
   QUOTE_ACCEPTED: 'Quote accepted. Complete payment for the group.',
   PAID_AWAITING_INSURER:
     'Payment received (demo). The selected insurer confirms after TeleTour approval.',
+  DELEGATED_REVIEW_PENDING:
+    'Demo ePolicy issued under delegated insurer authority. The insurer reviews it after issue. No real coverage exists.',
+  DELEGATED_DECLINED:
+    'The insurer declined after issue (demo). Cancel the group insurance; a refund is assessed.',
   INSURER_CONFIRMED_DEMO: 'Insurer confirmed (demo). No real coverage exists.',
 };
 /** Insurance shown as the first step of a group trip (planned rule: needed before TeleTour approval). */
 function GroupInsuranceReadiness({ detail: d }: { detail: CaseDetail }) {
   const stage = caseInsuranceStage(d);
-  const ready = stage === 'PAID_AWAITING_INSURER' || stage === 'INSURER_CONFIRMED_DEMO';
+  const ready =
+    stage === 'PAID_AWAITING_INSURER' ||
+    stage === 'DELEGATED_REVIEW_PENDING' ||
+    stage === 'INSURER_CONFIRMED_DEMO';
   return (
     <section className="panel" aria-labelledby="group-insurance-title">
       <div className="section-title">

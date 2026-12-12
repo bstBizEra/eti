@@ -802,7 +802,7 @@ test('delegated demo ePolicy: hospital and public verify say who issued it for w
         }).expect(201)
       ).body.card;
       assert.equal(card.validity, 'VALID');
-      assert.deepEqual(card.insurer, { status: 'SIMULATED_CONFIRMED' });
+      assert.deepEqual(card.insurer, { status: 'DELEGATED_REVIEW_PENDING' });
       assert.deepEqual(card.ePolicy, { status: 'EPOLICY_ISSUED_DEMO' });
       assert.deepEqual(card.issue, expected);
     });
@@ -814,7 +814,7 @@ test('delegated demo ePolicy: hospital and public verify say who issued it for w
         .expect(201)
     ).body;
     assert.equal(view.validity, 'VALID');
-    assert.equal(view.insurance.status, 'DEMO_CONFIRMED');
+    assert.equal(view.insurance.status, 'DELEGATED_REVIEW_PENDING');
     assert.deepEqual(view.issue, expected);
     assert.equal(view.noCoverage, true);
     // Only names: no case reference, id, document or birth date rides along.

@@ -3179,4 +3179,41 @@ export const LO: Record<string, string> = {
   'eTravel · delegated issue after payment': 'eTravel · ອອກພາຍໃຕ້ອຳນາດມອບໝາຍ ຫຼັງການຊຳລະ',
   'eTravel · delegated issue after TeleTour approval':
     'eTravel · ອອກພາຍໃຕ້ອຳນາດມອບໝາຍ ຫຼັງ TeleTour ອະນຸມັດ',
+  // Delegated issue status (D1, 12 Dec 2026). Draft Lao, pending native review.
+  'Issued (demo) · insurer review pending': 'ອອກແລ້ວ (ສາທິດ) · ລໍຖ້າບໍລິສັດປະກັນໄພກວດສອບ',
+  'Cancelled · refund under review': 'ຍົກເລີກແລ້ວ · ກຳລັງພິຈາລະນາການຄືນເງິນ',
+  'The demo ePolicy was issued under delegated insurer authority. The insurer has not reviewed it yet.':
+    'ePolicy ສາທິດ ອອກພາຍໃຕ້ອຳນາດທີ່ບໍລິສັດປະກັນໄພມອບໝາຍ. ບໍລິສັດປະກັນໄພຍັງບໍ່ທັນກວດສອບ.',
+  'Nothing to do. We show the insurer review here.':
+    'ບໍ່ຕ້ອງເຮັດຫຍັງ. ພວກເຮົາຈະສະແດງຜົນການກວດສອບຂອງບໍລິສັດປະກັນໄພຢູ່ນີ້.',
+  'The insurer declined after issue (demo). The demo ePolicy is cancelled.':
+    'ບໍລິສັດປະກັນໄພປະຕິເສດຫຼັງການອອກ (ສາທິດ). ePolicy ສາທິດ ຖືກຍົກເລີກແລ້ວ.',
+  'A refund is under review. We show the outcome here.':
+    'ກຳລັງພິຈາລະນາການຄືນເງິນ. ພວກເຮົາຈະສະແດງຜົນຢູ່ນີ້.',
+  'The insurer reviewed and confirmed (demo). This is not real cover.':
+    'ບໍລິສັດປະກັນໄພກວດສອບ ແລະ ຢືນຢັນແລ້ວ (ສາທິດ). ນີ້ບໍ່ແມ່ນການຄຸ້ມຄອງແທ້.',
+  'Nothing to do. Demonstration only: no coverage.':
+    'ບໍ່ຕ້ອງເຮັດຫຍັງ. ສາທິດເທົ່ານັ້ນ: ບໍ່ມີການຄຸ້ມຄອງ.',
+  'A demonstration ePolicy was issued. It is not an insurance policy: no cover.':
+    'ອອກ ePolicy ສາທິດແລ້ວ. ມັນບໍ່ແມ່ນກົມມະທຳປະກັນໄພ: ບໍ່ມີການຄຸ້ມຄອງ.',
+  'Show the traveller QR in your wallet when asked.':
+    'ສະແດງ QR ຂອງນັກທ່ອງທ່ຽວໃນກະເປົາຂອງທ່ານເມື່ອມີການຂໍ.',
+  'The demonstration ePolicy was cancelled after the insurer declined.':
+    'ePolicy ສາທິດ ຖືກຍົກເລີກຫຼັງຈາກບໍລິສັດປະກັນໄພປະຕິເສດ.',
+  'Delegated issue, reviewed by the insurer after (demonstration)':
+    'ອອກພາຍໃຕ້ອຳນາດມອບໝາຍ, ບໍລິສັດປະກັນໄພກວດສອບພາຍຫຼັງ (ສາທິດ)',
+  'Nothing needed. The insurer reviews the demo ePolicy after issue.':
+    'ບໍ່ຕ້ອງເຮັດຫຍັງ. ບໍລິສັດປະກັນໄພກວດສອບ ePolicy ສາທິດ ຫຼັງການອອກ.',
+  'Cancel the trip insurance. A refund is assessed.':
+    'ຍົກເລີກປະກັນໄພຂອງການເດີນທາງ. ຈະມີການປະເມີນການຄືນເງິນ.',
+  'Demo ePolicy issued under delegated insurer authority. The insurer reviews it after issue. No real coverage exists.':
+    'ອອກ ePolicy ສາທິດ ພາຍໃຕ້ອຳນາດທີ່ບໍລິສັດປະກັນໄພມອບໝາຍ. ບໍລິສັດປະກັນໄພກວດສອບຫຼັງການອອກ. ບໍ່ມີການຄຸ້ມຄອງແທ້.',
+  'The insurer declined after issue (demo). Cancel the group insurance; a refund is assessed.':
+    'ບໍລິສັດປະກັນໄພປະຕິເສດຫຼັງການອອກ (ສາທິດ). ຍົກເລີກປະກັນໄພຂອງກຸ່ມ; ຈະມີການປະເມີນການຄືນເງິນ.',
+  'Issued (demo) under delegated insurer authority · insurer review pending':
+    'ອອກແລ້ວ (ສາທິດ) ພາຍໃຕ້ອຳນາດທີ່ບໍລິສັດປະກັນໄພມອບໝາຍ · ລໍຖ້າບໍລິສັດປະກັນໄພກວດສອບ',
+  'Cancelled after the insurer declined (demo) · refund under review':
+    'ຍົກເລີກຫຼັງບໍລິສັດປະກັນໄພປະຕິເສດ (ສາທິດ) · ກຳລັງພິຈາລະນາການຄືນເງິນ',
+  'The insurer declined after issue, so the demonstration ePolicy is cancelled. A refund is under review.':
+    'ບໍລິສັດປະກັນໄພປະຕິເສດຫຼັງການອອກ, ສະນັ້ນ ePolicy ສາທິດ ຖືກຍົກເລີກ. ກຳລັງພິຈາລະນາການຄືນເງິນ.',
 };

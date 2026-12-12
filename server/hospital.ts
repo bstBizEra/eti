@@ -19,6 +19,12 @@ import {
 import { fail } from './auth.js';
 import { contentHash, decrypt, encrypt, hash } from './domain.js';
 import { maskName, vientianeDate } from './support.js';
+import {
+  DELEGATED_DECLINED,
+  DELEGATED_REVIEW_PENDING,
+  insurerStatusCode,
+  type DelegatedReview,
+} from '../shared/insurerStatus.js';
 
 export { hospitalPortalFlag } from '../shared/hospital.js';
 
@@ -172,13 +178,22 @@ type Verification = {
   statuses: { insurance: { status: string } };
   paymentStatus: string | null;
   bindStatus: string | null;
+  bindAuthority?: string | null;
+  review?: DelegatedReview | null;
   issue?: { by: string; onBehalfOf: string } | null;
 };
 
-const insurerStatus = (bind: string | null): CoverStatus =>
-  bind === 'SIMULATED_CONFIRMED' || bind === 'SIMULATED_DECLINED' || bind === 'SIMULATED_UNKNOWN'
-    ? bind
+// A delegated issue reads "insurer review pending" until the insurer accepts (D1, 12 Dec 2026).
+const insurerStatus = (v: Verification): CoverStatus => {
+  const code = insurerStatusCode(v.bindStatus, v.bindAuthority, v.review);
+  return code === 'SIMULATED_CONFIRMED' ||
+    code === 'SIMULATED_DECLINED' ||
+    code === 'SIMULATED_UNKNOWN' ||
+    code === DELEGATED_REVIEW_PENDING ||
+    code === DELEGATED_DECLINED
+    ? code
     : 'AWAITING_INSURER';
+};
 const paymentStatus = (payment: string | null): CoverStatus =>
   payment === 'SIMULATED_SUCCEEDED' || payment === 'SIMULATED_FAILED' || payment === 'PENDING'
     ? payment
@@ -207,11 +222,17 @@ export function coverCard(v: Verification | null, today: string): CoverCard {
       v.trip.endDate < today ? 'EXPIRED' : v.trip.startDate > today ? 'NOT_STARTED' : 'VALID',
     maskedName: maskName(v.traveller.name),
     trip: { startDate: v.trip.startDate, endDate: v.trip.endDate },
-    insurer: { status: insured ? insurerStatus(v.bindStatus) : 'NOT_STARTED' },
+    insurer: { status: insured ? insurerStatus(v) : 'NOT_STARTED' },
     payment: { status: insured ? paymentStatus(v.paymentStatus) : 'NOT_STARTED' },
     // Only the delegated demo issue (ADR-034 amendment) publishes a demo ePolicy; it is
     // still synthetic and never coverage (ADR-011).
-    ePolicy: { status: issue ? 'EPOLICY_ISSUED_DEMO' : 'EPOLICY_NOT_ISSUED' },
+    ePolicy: {
+      status: issue
+        ? 'EPOLICY_ISSUED_DEMO'
+        : insured && v.review === 'DECLINED'
+          ? 'EPOLICY_CANCELLED_DEMO'
+          : 'EPOLICY_NOT_ISSUED',
+    },
     ...(issue ? { issue: { by: issue.by, onBehalfOf: issue.onBehalfOf } } : {}),
   };
 }

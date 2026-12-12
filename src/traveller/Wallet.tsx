@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import type { WalletCard } from '../../shared/contracts';
 import { needsConfirmation, telHref } from '../../shared/emergencyNumbers';
+import { insurerStatusCode } from '../../shared/insurerStatus';
 import { useEmergencyNumbers } from '../catalog';
 import { date, destinationLabel } from '../lib';
 import { Badge, Brand, useLanguage, QrReference } from '../components';
@@ -145,7 +146,12 @@ function WalletCardView({ card }: { card: WalletCard }) {
             <dt>{t('Insurer')}</dt>
             <dd>
               {card.insurerStatus ? (
-                <Badge value={card.insurerStatus} />
+                <Badge
+                  value={
+                    insurerStatusCode(card.insurerStatus, card.bindAuthority, card.insurerReview) ??
+                    card.insurerStatus
+                  }
+                />
               ) : (
                 <Badge value="PAID_AWAITING_INSURER" />
               )}
