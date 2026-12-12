@@ -17,6 +17,7 @@ import { pointLabel } from '../../shared/checkpointNames';
 import {
   commentFieldLabel,
   readinessLabels,
+  stageOrderNames,
   type ReadinessItem,
   type ReturnComment,
   type ReviewPolicy,
@@ -30,11 +31,7 @@ import { SlaTimer } from '../ui/kit';
 import { t } from '../i18n';
 
 const stageName = (stage: string) => (stage === 'tourism' ? t('Tourism') : t('Public security'));
-const orderText: Record<ReviewPolicy['stageOrder'], string> = {
-  tourism_then_security: 'Tourism first, then Public security',
-  security_then_tourism: 'Public security first, then Tourism',
-  parallel: 'Tourism and Public security in parallel',
-};
+const orderText = stageOrderNames;
 const when = (iso: string) =>
   new Date(iso).toLocaleString('en-GB', {
     day: 'numeric',
