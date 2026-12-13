@@ -19,14 +19,27 @@ import {
 } from '../../shared/products';
 import { formatLak } from '../../shared/money';
 import { getJson, request, type FieldError } from './api';
+import { addDays } from './dates';
+import type { DestinationPlace, EntryBorder } from './places';
 
 // --- Contract copies (shared/contracts.ts imports zod, which this app does not bundle) -----
+
+export type TravellerGender = 'M' | 'F' | 'X';
+export const travellerGenders: TravellerGender[] = ['M', 'F', 'X'];
+/** The web's labels (src/lib.ts genderLabel), translated through the shared Lao dictionary. */
+export const genderLabel: Record<TravellerGender, string> = {
+  M: 'Male (M)',
+  F: 'Female (F)',
+  X: 'Unspecified (X)',
+};
 
 export type TravellerInput = {
   name: string;
   nationality: string;
   birthDate: string;
   documentNumber: string;
+  /** Optional, as on the web; the ePolicy prints it (data-input review H3/H5). */
+  gender?: TravellerGender;
 };
 
 export type Quote = {
@@ -88,18 +101,31 @@ export type Insurer = { id: string; name: string; nameLo: string | null; status:
 
 export const getCase = (id: string) => getJson<BuyCase>(`/cases/${encodeURIComponent(id)}`);
 
-export const createTrip = (trip: { destination: string; startDate: string; endDate: string }) =>
-  request<BuyCase>('/cases', {
-    method: 'POST',
-    body: {
-      kind: 'individual',
-      destination: trip.destination.trim(),
-      startDate: trip.startDate,
-      endDate: trip.endDate,
-      travellers: [],
-      itinerary: [],
-    },
-  });
+export type TripInput = {
+  destination: string;
+  /** The district picked from the catalog; absent when the destination was typed. */
+  destinationPlace?: DestinationPlace;
+  entryPoint?: string;
+  entryBorder?: EntryBorder;
+  startDate: string;
+  endDate: string;
+};
+
+/** The POST /cases body for an individual draft, as the web's trip step sends it. */
+export const tripBody = (trip: TripInput) => ({
+  kind: 'individual' as const,
+  destination: trip.destination.trim(),
+  ...(trip.destinationPlace ? { destinationPlace: trip.destinationPlace } : {}),
+  ...(trip.entryPoint?.trim() ? { entryPoint: trip.entryPoint.trim() } : {}),
+  ...(trip.entryBorder ? { entryBorder: trip.entryBorder } : {}),
+  startDate: trip.startDate,
+  endDate: trip.endDate,
+  travellers: [],
+  itinerary: [],
+});
+
+export const createTrip = (trip: TripInput) =>
+  request<BuyCase>('/cases', { method: 'POST', body: tripBody(trip) });
 
 /** Saves the travellers on the draft (the web's step 2 save), keeping the other trip fields. */
 export const saveTravellers = (c: BuyCase, travellers: TravellerInput[]) =>
@@ -218,9 +244,9 @@ export function tripProblems(
 ): string[] {
   const problems: string[] = [];
   if (trip.destination.trim().length < 2)
-    problems.push('Enter the destination (at least 2 characters).');
+    problems.push('Choose the province and district you are travelling to.');
   if (!validDate(trip.startDate) || !validDate(trip.endDate))
-    problems.push('Enter dates as YYYY-MM-DD.');
+    problems.push('Choose the trip dates.');
   else {
     if (trip.startDate < today) problems.push('The trip cannot start in the past.');
     if (trip.endDate < trip.startDate) problems.push('The trip cannot end before it starts.');
@@ -230,19 +256,28 @@ export function tripProblems(
 
 export const blankTraveller = (): TravellerInput => ({
   name: '',
-  nationality: '',
+  nationality: 'LA',
   birthDate: '',
   documentNumber: '',
 });
+
+/** Document numbers as the web types them (L3): capitals, no spaces. */
+export const documentNumberInput = (value: string) => value.toUpperCase().replace(/\s+/g, '');
 
 export const cleanTraveller = (t: TravellerInput): TravellerInput => ({
   name: t.name.trim(),
   nationality: t.nationality.trim().toUpperCase(),
   birthDate: t.birthDate.trim(),
-  documentNumber: t.documentNumber.trim(),
+  documentNumber: documentNumberInput(t.documentNumber),
+  ...(t.gender ? { gender: t.gender } : {}),
 });
 
-export type TravellerField = keyof TravellerInput;
+export type TravellerField = Exclude<keyof TravellerInput, 'gender'> | 'gender';
+
+/** The earliest birth date the forms offer (L2), as the web's date inputs. */
+export const earliestBirthDate = '1900-01-01';
+/** The furthest trip date the date pickers offer: two years ahead (a picker range, not a rule). */
+export const latestTripDate = (today: string) => addDays(today, 730);
 
 /** The first problem per field for one traveller, as the server's schema checks it. */
 export function travellerProblems(
@@ -254,8 +289,9 @@ export function travellerProblems(
   if (c.name.length < 2 || c.name.length > 160)
     out.name = 'Enter the full name as on the document.';
   if (!/^[A-Z]{2}$/.test(c.nationality)) out.nationality = 'Use a two-letter nationality code';
-  if (!validDate(c.birthDate)) out.birthDate = 'Enter dates as YYYY-MM-DD.';
+  if (!validDate(c.birthDate)) out.birthDate = 'Choose the date of birth.';
   else if (c.birthDate > today) out.birthDate = 'The date of birth cannot be in the future.';
+  else if (c.birthDate < earliestBirthDate) out.birthDate = 'Check the date of birth.';
   if (c.documentNumber.length < 3 || c.documentNumber.length > 40)
     out.documentNumber = 'Enter the document number (3 to 40 characters).';
   return out;
@@ -265,9 +301,10 @@ export function travellerProblems(
 export function travellerFieldErrors(fields: FieldError[]) {
   const out: { index: number; field: TravellerField }[] = [];
   for (const f of fields) {
-    const match = /^payload\.travellers\.(\d+)\.(name|nationality|birthDate|documentNumber)$/.exec(
-      f.path,
-    );
+    const match =
+      /^payload\.travellers\.(\d+)\.(name|nationality|birthDate|documentNumber|gender)$/.exec(
+        f.path,
+      );
     if (match) out.push({ index: Number(match[1]), field: match[2] as TravellerField });
   }
   return out;

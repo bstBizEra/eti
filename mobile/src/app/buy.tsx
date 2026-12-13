@@ -12,7 +12,11 @@ import {
   createTrip,
   currentQuote,
   defaultPick,
+  documentNumberInput,
+  earliestBirthDate,
   estimate,
+  genderLabel,
+  latestTripDate,
   getAttempt,
   getCase,
   loadCatalog,
@@ -28,6 +32,7 @@ import {
   submitTrip,
   travellerFieldErrors,
   travellerProblems,
+  travellerGenders,
   tripProblems,
   type BuyCase,
   type Insurer,
@@ -36,7 +41,19 @@ import {
   type TravellerInput,
 } from '../buy';
 import { Button, Card, Field, Loading, Notice, Screen, T } from '../components';
-import { formatDate, formatDateTime, vientianeToday } from '../dates';
+import { addDays, formatDate, formatDateTime, vientianeToday } from '../dates';
+import { DateField, PickerField } from '../pickers';
+import {
+  checkpointOptions,
+  countryOptions,
+  destinationLabel,
+  destinationPlace,
+  destinationText,
+  districtOptions,
+  entryBorder,
+  entryText,
+  provinceOptions,
+} from '../places';
 import { useI18n } from '../i18n';
 import { colors, space } from '../theme';
 
@@ -137,7 +154,9 @@ export default function BuyScreen() {
   const [error, setError] = useState<string | null>(null);
 
   // Step 1: trip.
-  const [destination, setDestination] = useState('');
+  const [provinceId, setProvinceId] = useState('');
+  const [districtId, setDistrictId] = useState('');
+  const [checkpointId, setCheckpointId] = useState('');
   const [startDate, setStartDate] = useState(nextDay(today));
   const [endDate, setEndDate] = useState(nextDay(today));
   const [tripTried, setTripTried] = useState(false);
@@ -241,7 +260,11 @@ export default function BuyScreen() {
   const stepIndex = { trip: 0, travellers: 1, cover: 2, pay: 2, done: 3 }[step];
   const q = detail ? currentQuote(detail) : null;
   const payment = detail?.payments[0] ?? null;
+  const place = destinationPlace(provinceId, districtId);
+  const destination = place ? destinationText(place) : '';
+  const border = checkpointId ? entryBorder(checkpointId) : undefined;
   const tripErrors = tripProblems({ destination, startDate, endDate }, today);
+  const lastTripDay = latestTripDate(today);
   const travellerErrors = travellers.map((row) => travellerProblems(row, today));
   const travellersValid = travellerErrors.every((e) => Object.keys(e).length === 0);
   const fieldError = (index: number, field: TravellerField) => {
@@ -288,28 +311,61 @@ export default function BuyScreen() {
             {t('Individual travel')}
           </T>
           <T style={styles.muted}>{t('For you and the people travelling with you.')}</T>
-          <Field
-            label={t('Destination')}
-            value={destination}
-            onChangeText={setDestination}
-            maxLength={160}
-            autoCapitalize="words"
+          {/* H2: the same province and district choice, and entry checkpoint, as the web. */}
+          <PickerField
+            label={t('Destination province')}
+            options={provinceOptions(lang)}
+            value={provinceId}
+            placeholder={t('Select province')}
+            onChange={(id) => {
+              setProvinceId(id);
+              setDistrictId('');
+            }}
+            error={tripTried && !provinceId ? t('Choose the province and district.') : undefined}
           />
-          <Field
+          <PickerField
+            label={t('Destination district')}
+            options={provinceId ? districtOptions(provinceId, lang) : []}
+            value={districtId}
+            placeholder={provinceId ? t('Select district') : t('Choose the province first.')}
+            disabled={!provinceId}
+            onChange={setDistrictId}
+            error={
+              tripTried && provinceId && !districtId
+                ? t('Choose the province and district.')
+                : undefined
+            }
+          />
+          <PickerField
+            label={t('Planned entry checkpoint (optional)')}
+            options={[
+              { value: '', label: t('Manual / unknown checkpoint') },
+              ...checkpointOptions(lang),
+            ]}
+            value={checkpointId}
+            placeholder={t('Manual / unknown checkpoint')}
+            onChange={setCheckpointId}
+          />
+          <T style={styles.muted}>
+            {t('Reference only. This selection does not confirm an official address or permit.')}
+          </T>
+          {/* H3: dates from a picker, never before today (Vientiane), end never before start. */}
+          <DateField
             label={t('Planned entry date / requested cover start')}
-            hint="YYYY-MM-DD"
             value={startDate}
-            onChangeText={setStartDate}
-            maxLength={10}
-            keyboardType="numbers-and-punctuation"
+            min={today}
+            max={lastTripDay}
+            onChange={(day) => {
+              setStartDate(day);
+              if (endDate < day) setEndDate(day);
+            }}
           />
-          <Field
+          <DateField
             label={t('Planned exit date / requested cover end')}
-            hint="YYYY-MM-DD"
             value={endDate}
-            onChangeText={setEndDate}
-            maxLength={10}
-            keyboardType="numbers-and-punctuation"
+            min={startDate >= today ? startDate : today}
+            max={lastTripDay}
+            onChange={setEndDate}
           />
           <T style={styles.muted}>
             {t(
@@ -326,7 +382,13 @@ export default function BuyScreen() {
               setTripTried(true);
               if (tripErrors.length) return;
               void run(async () => {
-                const created = await createTrip({ destination, startDate, endDate });
+                const created = await createTrip({
+                  destination,
+                  destinationPlace: place,
+                  ...(border ? { entryBorder: border, entryPoint: entryText(border) } : {}),
+                  startDate,
+                  endDate,
+                });
                 router.setParams({ id: created.id });
                 await reload(created.id);
               });
@@ -341,7 +403,14 @@ export default function BuyScreen() {
             {t('Travellers')}
           </T>
           <T style={styles.muted}>
-            {`${detail.destination} · ${formatDate(detail.startDate, lang)} – ${formatDate(detail.endDate, lang)}`}
+            {`${
+              detail.payload.destinationPlace
+                ? destinationLabel(
+                    detail.payload.destinationPlace as Parameters<typeof destinationLabel>[0],
+                    lang,
+                  )
+                : detail.destination
+            } · ${formatDate(detail.startDate, lang)} – ${formatDate(detail.endDate, lang)}`}
           </T>
           <Notice>
             {t(
@@ -359,27 +428,43 @@ export default function BuyScreen() {
                 autoCapitalize="words"
                 error={fieldError(index, 'name')}
               />
-              <Field
-                label={t('Nationality (two-letter code)')}
+              <PickerField
+                label={t('Nationality')}
+                options={countryOptions(lang)}
                 value={row.nationality}
-                onChangeText={(v) => setTraveller(index, { nationality: v })}
-                maxLength={2}
-                autoCapitalize="characters"
+                placeholder={t('Choose')}
+                onChange={(v) => setTraveller(index, { nationality: v })}
+                firstCount={6}
+                firstTitle={t('Neighbouring countries')}
+                restTitle={t('All countries')}
                 error={fieldError(index, 'nationality')}
               />
-              <Field
+              <DateField
                 label={t('Date of birth')}
                 value={row.birthDate}
-                onChangeText={(v) => setTraveller(index, { birthDate: v })}
-                maxLength={10}
-                keyboardType="numbers-and-punctuation"
-                hint="YYYY-MM-DD"
+                min={earliestBirthDate}
+                max={today}
+                start={addDays(today, -30 * 365)}
                 error={fieldError(index, 'birthDate')}
+                onChange={(v) => setTraveller(index, { birthDate: v })}
+              />
+              <PickerField
+                label={t('Gender (optional)')}
+                hint={t('As on the travel document.')}
+                options={travellerGenders.map((g) => ({ value: g, label: t(genderLabel[g]) }))}
+                value={row.gender ?? ''}
+                placeholder={t('Choose')}
+                onChange={(v) =>
+                  setTraveller(index, { gender: (v || undefined) as TravellerInput['gender'] })
+                }
+                error={fieldError(index, 'gender')}
               />
               <Field
                 label={t('Document number')}
                 value={row.documentNumber}
-                onChangeText={(v) => setTraveller(index, { documentNumber: v })}
+                onChangeText={(v) =>
+                  setTraveller(index, { documentNumber: documentNumberInput(v) })
+                }
                 maxLength={40}
                 autoCapitalize="characters"
                 autoCorrect={false}
