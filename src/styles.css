@@ -2214,6 +2214,61 @@ main#main-content {
     margin-left: var(--space-md);
     font-size: 12px;
   }
+  /* U2 (13 Dec retest): staff chrome took about half of a phone's first screen. Brand, tabs,
+     one row of desk controls and a one-line demo strip; the tab row fades at its edges so
+     clipped labels read as scrollable. */
+  .sidebar {
+    padding-top: var(--space-md);
+  }
+  .sidebar .brand {
+    margin-bottom: var(--space-sm);
+  }
+  .sidebar nav {
+    margin-bottom: var(--space-xs);
+    /* Keyboard focus scrolls a tab clear of the faded edges. */
+    scroll-padding-inline: 16px 32px;
+    mask-image: linear-gradient(
+      to right,
+      transparent 0,
+      #000 12px,
+      #000 calc(100% - 28px),
+      transparent
+    );
+  }
+  .topbar {
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+    padding-block: var(--space-xs);
+    min-height: 52px;
+  }
+  .topbar > div:first-child {
+    display: none;
+  }
+  .top-actions {
+    flex-wrap: nowrap;
+    min-width: 0;
+    justify-content: flex-end;
+  }
+  .top-actions .account-switch {
+    min-width: 0;
+    flex: 0 1 auto;
+    max-width: 150px;
+  }
+  .demo-strip {
+    flex-wrap: nowrap;
+    min-width: 0;
+  }
+  .demo-strip strong {
+    flex: none;
+  }
+  .demo-strip > span:last-child {
+    width: auto;
+    min-width: 0;
+    margin-left: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   .page-heading {
     margin-bottom: var(--space-xl);
     align-items: flex-start;
