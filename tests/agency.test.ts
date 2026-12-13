@@ -614,6 +614,15 @@ test('an applied change to a TeleTour group needs a new TeleTour review before a
   const bound = await detail(agency, insurance.id);
   assert.equal(bound.bind?.status, 'SIMULATED_CONFIRMED');
   assert.equal(bound.tourNeedsResubmission, false);
+  // ADR-094: the owner heard of the insurer's acceptance and of the demo ePolicy issue.
+  const told = (
+    await db.pool.query(
+      'SELECT n.kind FROM notifications n JOIN cases c ON c.id=n.case_id AND c.owner_id=n.user_id WHERE n.case_id=$1',
+      [insurance.id],
+    )
+  ).rows.map((r) => r.kind as string);
+  assert.ok(told.includes('bind.accepted'));
+  assert.ok(told.includes('policy.issued'));
   // Without an applied change an approved TeleTour version stays frozen.
   await call(agency, 'post', `/cases/${insurance.id}/teletour`, {
     expectedVersion: 1,

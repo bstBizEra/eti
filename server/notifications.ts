@@ -13,7 +13,8 @@ import { fail } from './auth.js';
 // from these rows by a database trigger and sent by a separate worker (ADR-096,
 // server/notifyDelivery.ts); no live provider exists yet.
 
-const reference = /^ET-[A-Z0-9-]{1,40}$/;
+// Case references (ET-) and the references of claims, guarantees, refunds, tickets and SOS.
+const reference = /^(ET|CLM|GOP|RFD|TKT|SOS)-[A-Z0-9-]{1,40}$/;
 const cursorText =
   /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z)\|([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
 
@@ -86,6 +87,20 @@ export async function notify(
       await db.query('ROLLBACK TO SAVEPOINT notify_recipient');
     }
   }
+}
+
+/**
+ * Cross-tenant and fan-out events (ADR-094, migration 077): the definer function checks that
+ * the caller just acted on the object and writes rows only for the party it concerns.
+ * `eventId` makes a repeated event idempotent; it defaults to the object.
+ */
+export async function notifyEvent(
+  db: PoolClient,
+  kind: NotificationKind,
+  objectId: string,
+  eventId?: string,
+) {
+  await db.query('SELECT notify_event($1,$2,$3)', [kind, objectId, eventId ?? null]);
 }
 
 /** Unread count for the actor in the selected tenant (RLS scopes the rows). */

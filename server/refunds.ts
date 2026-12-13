@@ -1,4 +1,5 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { notifyEvent } from './notifications.js';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import type { Application, Context, Traveller } from '../shared/contracts.js';
@@ -415,6 +416,7 @@ export async function submitRefund(db: PoolClient, ctx: Context, key: string, id
     [id, endorsementId],
   );
   await caseAudit(db, ctx, row, 'refund.submitted.demo');
+  await notifyEvent(db, 'refund.submitted', id);
   return one(db, id, true);
 }
 
@@ -487,6 +489,7 @@ export async function insurerDecide(db: PoolClient, ctx: Context, id: string, in
   // A cancelled whole trip leaves the border list (ADR-081, owner decision D2). The function
   // checks the fact itself (a trip-scope refund now approved) and does nothing otherwise.
   if (status !== 'declined') await db.query('SELECT border_feed_withdraw($1)', [row.case_id]);
+  await notifyEvent(db, 'refund.decided', id);
   return one(db, id, false);
 }
 
@@ -534,6 +537,7 @@ export async function moneyAction(db: PoolClient, ctx: Context, id: string, inpu
      WHERE id=$1`,
     [id, to, ctx.userId, 'SIM-RFD-' + randomBytes(4).toString('hex').toUpperCase()],
   );
+  if (to === 'refunded_synthetic') await notifyEvent(db, 'refund.paid', id);
   return one(db, id, false);
 }
 

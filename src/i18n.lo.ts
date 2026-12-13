@@ -1736,6 +1736,30 @@ export const LO: Record<string, string> = {
   'TeleTour version rejected (demo)': 'ສະບັບ TeleTour ຖືກປະຕິເສດ (ສາທິດ)',
   'TeleTour demonstration contract recorded · not a permit':
     'ບັນທຶກສັນຍາສາທິດ TeleTour ແລ້ວ · ບໍ່ແມ່ນໃບອະນຸຍາດ',
+  // Core state change notifications (ADR-094): Lao drafts pending review.
+  'New claim to review (demonstration)': 'ມີການຮຽກຮ້ອງໃໝ່ທີ່ຕ້ອງກວດ (ສາທິດ)',
+  'The insurer needs more information on your claim':
+    'ບໍລິສັດປະກັນຕ້ອງການຂໍ້ມູນເພີ່ມສຳລັບການຮຽກຮ້ອງຂອງທ່ານ',
+  'Your claim has a decision (demonstration)': 'ການຮຽກຮ້ອງຂອງທ່ານມີຄຳຕັດສິນແລ້ວ (ສາທິດ)',
+  'Claim payout recorded (demonstration, no money moved)':
+    'ບັນທຶກການຈ່າຍຄ່າຮຽກຮ້ອງແລ້ວ (ສາທິດ, ບໍ່ມີການໂອນເງິນ)',
+  'New guarantee of payment request (demonstration)': 'ມີຄຳຂໍໜັງສືຄ້ຳປະກັນການຈ່າຍໃໝ່ (ສາທິດ)',
+  'The insurer asked for more information on a guarantee':
+    'ບໍລິສັດປະກັນຂໍຂໍ້ມູນເພີ່ມສຳລັບໜັງສືຄ້ຳປະກັນ',
+  'Guarantee of payment decided (demonstration)': 'ໜັງສືຄ້ຳປະກັນການຈ່າຍມີຄຳຕັດສິນແລ້ວ (ສາທິດ)',
+  'New refund request to decide (demonstration)': 'ມີຄຳຂໍຄືນເງິນໃໝ່ທີ່ຕ້ອງຕັດສິນ (ສາທິດ)',
+  'Your refund request has a decision (demonstration)': 'ຄຳຂໍຄືນເງິນຂອງທ່ານມີຄຳຕັດສິນແລ້ວ (ສາທິດ)',
+  'Refund recorded (demonstration, no money moved)':
+    'ບັນທຶກການຄືນເງິນແລ້ວ (ສາທິດ, ບໍ່ມີການໂອນເງິນ)',
+  'Support replied to your ticket': 'ຝ່າຍຊ່ວຍເຫຼືອຕອບປີ້ຂອງທ່ານແລ້ວ',
+  'Your support ticket status changed': 'ສະຖານະປີ້ຊ່ວຍເຫຼືອຂອງທ່ານປ່ຽນແລ້ວ',
+  'Your SOS was received by the help desk': 'ສູນຊ່ວຍເຫຼືອໄດ້ຮັບ SOS ຂອງທ່ານແລ້ວ',
+  'Your SOS case was closed': 'ກໍລະນີ SOS ຂອງທ່ານປິດແລ້ວ',
+  'Demonstration ePolicy issued · not real cover': 'ອອກ ePolicy ສາທິດແລ້ວ · ບໍ່ແມ່ນການຄຸ້ມຄອງແທ້',
+  'The insurer accepted this trip (demonstration)': 'ບໍລິສັດປະກັນຮັບການເດີນທາງນີ້ແລ້ວ (ສາທິດ)',
+  'The insurer declined this trip (demonstration)': 'ບໍລິສັດປະກັນປະຕິເສດການເດີນທາງນີ້ (ສາທິດ)',
+  'A settings change is waiting for your approval': 'ມີການປ່ຽນແປງການຕັ້ງຄ່າລໍຖ້າການອະນຸມັດຂອງທ່ານ',
+  'An admin role request is waiting for your approval': 'ມີຄຳຂໍສິດຜູ້ດູແລລໍຖ້າການອະນຸມັດຂອງທ່ານ',
   // Phase 2 step 6: hospital/clinic portal v1 (ADR-038). DRAFT Lao, pending native review.
   'The camera could not be opened. Type or paste the QR reference.':
     'ບໍ່ສາມາດເປີດກ້ອງໄດ້. ພິມ ຫຼື ວາງເລກອ້າງອີງ QR.',

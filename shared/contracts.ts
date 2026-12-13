@@ -423,6 +423,26 @@ export const notificationKinds = [
   'teletour.approved',
   // The insurer's members learn of a new pre-review task (ADR-092, migration 076).
   'insurer.prereview.assigned',
+  // Core state changes (ADR-094, migration 077), written by notify_event only.
+  'claim.submitted',
+  'claim.info.requested',
+  'claim.decided',
+  'claim.paid',
+  'gop.submitted',
+  'gop.info.requested',
+  'gop.decided',
+  'refund.submitted',
+  'refund.decided',
+  'refund.paid',
+  'support.replied',
+  'support.status',
+  'sos.acknowledged',
+  'sos.resolved',
+  'policy.issued',
+  'bind.accepted',
+  'bind.declined',
+  'approval.setting.pending',
+  'approval.admin.pending',
 ] as const;
 export type NotificationKind = (typeof notificationKinds)[number];
 export type NotificationItem = {

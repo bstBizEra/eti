@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { notifyEvent } from './notifications.js';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import {
@@ -268,6 +269,14 @@ export async function decide(db: PoolClient, ctx: Context, input: unknown) {
       ],
     )
   ).rows[0];
+  // The case owner hears of a final answer; a referral is internal to the insurer.
+  if (body.outcome !== 'refer')
+    await notifyEvent(
+      db,
+      body.outcome === 'accept' ? 'bind.accepted' : 'bind.declined',
+      body.taskId,
+      String(row.id),
+    );
   return { decision: decisionView(row), synthetic: true, noCoverage: true };
 }
 

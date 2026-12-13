@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { notifyEvent } from './notifications.js';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import type { Context, FeatureFlags } from '../shared/contracts.js';
@@ -231,6 +232,7 @@ export async function submitSettingDraft(db: PoolClient, ctx: Context, id: strin
     ctx.userId,
   ]);
   await audit(db, ctx, 'submitted', id);
+  await notifyEvent(db, 'approval.setting.pending', id);
   return version(db, id);
 }
 

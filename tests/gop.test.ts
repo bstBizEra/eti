@@ -511,6 +511,21 @@ test('GOP lifecycle: scoped reads, info request, decision, invoice, synthetic re
     })
       .expect(409)
       .expect(({ body }) => assert.equal(body.error.code, 'ALREADY_DECIDED'));
+    // ADR-094: the insurer heard of the request; the hospital member who raised it heard of
+    // the information request and the decision. Nobody else, and only the GOP reference.
+    const notes = (
+      await db.pool.query(
+        'SELECT user_id,kind,case_id,params FROM notifications WHERE source_id=$1 OR params=$2',
+        [draft.id, { reference: submitted.reference }],
+      )
+    ).rows;
+    const kinds = (who: string) =>
+      notes.filter((n) => n.user_id === who).map((n) => n.kind as string);
+    assert.ok(kinds(user(9)).includes('gop.submitted'));
+    assert.ok(kinds(keoId).includes('gop.info.requested'));
+    assert.ok(kinds(keoId).includes('gop.decided'));
+    assert.ok(!kinds(user(1)).length && !kinds(user(8)).length, 'traveller and insurer A');
+    assert.ok(notes.every((n) => n.case_id === null));
     // A decided request cannot be withdrawn.
     await send(keo, `/hospital/gop/${draft.id}/withdraw`)
       .expect(409)
