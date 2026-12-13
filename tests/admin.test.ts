@@ -448,8 +448,45 @@ test('ADR-033: admins invite, change and revoke roles; admin needs a second admi
   assert.equal(decided.status, 'APPROVED');
   assert.equal(decided.decidedByName, 'Chanthala · second eTravel admin');
 
-  // Demote and revoke; both audited with the target.
-  await send(a, 'put', `/admin/users/${userId}/role`, { role: 'staff' }).expect(200);
+  // ADR-091: an admin is never demoted or revoked by one admin alone.
+  for (const refused of [
+    await send(a, 'put', `/admin/users/${userId}/role`, { role: 'staff' }).expect(409),
+    await send(a, 'post', `/admin/users/${userId}/revoke`).expect(409),
+  ])
+    assert.equal(refused.body.error.code, 'FOUR_EYES_REQUIRED');
+  await send(a, 'post', `/admin/users/${userId}/admin-requests`, {
+    reason,
+    removeTo: 'customer',
+  }).expect(400);
+  const { id: removalId } = (
+    await send(a, 'post', `/admin/users/${userId}/admin-requests`, {
+      reason: 'Hand the desk back (synthetic test)',
+      removeTo: 'staff',
+    }).expect(201)
+  ).body as { id: string };
+  await send(b, 'post', `/admin/users/${userId}/admin-requests`, {
+    reason: 'A second request while one waits',
+    removeTo: 'revoked',
+  }).expect(409);
+  assert.equal(
+    (
+      await send(a, 'post', `/admin/admin-requests/${removalId}/decision`, {
+        approve: true,
+      }).expect(403)
+    ).body.error.code,
+    'FOUR_EYES_REQUIRED',
+  );
+  const pendingRemoval = (
+    (await get(b, '/admin/users').expect(200)).body as AdminUsers
+  ).requests.find((r) => r.id === removalId)!;
+  assert.deepEqual(
+    { action: pendingRemoval.action, removeTo: pendingRemoval.removeTo },
+    { action: 'REMOVE', removeTo: 'staff' },
+  );
+  await send(b, 'post', `/admin/admin-requests/${removalId}/decision`, { approve: true }).expect(
+    201,
+  );
+  // Demoted to staff by the approval; staff is then revoked by one admin as before.
   await send(a, 'post', `/admin/users/${userId}/revoke`).expect(201);
   member = ((await get(a, '/admin/users').expect(200)).body as AdminUsers).members.find(
     (m) => m.userId === userId,
@@ -469,10 +506,12 @@ test('ADR-033: admins invite, change and revoke roles; admin needs a second admi
       'member.role_finance',
       'role.admin_requested',
       'role.admin_approved',
-      'member.role_staff',
+      'role.admin_removal_requested',
+      'role.admin_removal_approved',
       'member.revoked',
     ],
   );
+  assert.equal(trail[5].actor_id, b.userId);
   assert.equal(trail[3].actor_id, b.userId);
   const feed = (await get(a, '/admin/audit?limit=100').expect(200)).body as AuditPage;
   assert.ok(feed.items.some((e) => e.action === 'member.invited' && e.subject === name));
@@ -504,6 +543,9 @@ test('ADR-033: the database itself enforces four-eyes, tenant and self-change ru
     );
   await assert.rejects(call(userId, 'admin'), /approved by a second admin/);
   await assert.rejects(call(user(admin), 'staff'), /own membership/);
+  // ADR-091: another admin is not demoted or revoked without an approved removal.
+  await assert.rejects(call(user(secondAdmin), 'staff'), /Removing an admin/);
+  await assert.rejects(call(user(secondAdmin), 'admin', false), /Removing an admin/);
   await assert.rejects(call(userId, 'customer'), /admin, staff or finance/);
   const elsewhere = (await call(user(2), 'staff', false)) as unknown as {
     rows: { done: boolean }[];
@@ -549,6 +591,91 @@ test('ADR-033: the database itself enforces four-eyes, tenant and self-change ru
     ]),
     /Immutable record/,
   );
+});
+
+test('ADR-091: an admin steps down only through an approved removal; the last admin stays', async () => {
+  // A separate operations tenant with exactly two admins, so seeded admins stay untouched.
+  const tenant = randomUUID(),
+    p = randomUUID(),
+    q = randomUUID();
+  await db.pool.query(
+    "INSERT INTO organisations(id,name,kind) VALUES($1,'Synthetic two-admin operations','operations')",
+    [tenant],
+  );
+  for (const [id, label] of [
+    [p, 'Synthetic admin P'],
+    [q, 'Synthetic admin Q'],
+  ]) {
+    await db.pool.query(
+      "INSERT INTO users(id,issuer,subject,name) VALUES($1,'local-development',$2,$3)",
+      [id, id, label],
+    );
+    await db.pool.query("INSERT INTO memberships(user_id,tenant_id,role) VALUES($1,$2,'admin')", [
+      id,
+      tenant,
+    ]);
+  }
+  await flagOn(tenant);
+  const ap = await actor(p),
+    aq = await actor(q);
+  // P alone cannot remove Q, at the API or through the write function.
+  await send(ap, 'post', `/admin/users/${q}/revoke`).expect(409);
+  await send(ap, 'put', `/admin/users/${q}/role`, { role: 'finance' }).expect(409);
+  await assert.rejects(
+    db.tx({ userId: p, tenantId: tenant }, async (client) =>
+      client.query("SELECT operations_set_member($1,'admin',false)", [q]),
+    ),
+    /Removing an admin/,
+  );
+  // P asks to revoke Q; Q asks to demote P. Each waits for someone other than its requester.
+  const { id: removeQ } = (
+    await send(ap, 'post', `/admin/users/${q}/admin-requests`, {
+      reason: 'Q leaves the operations desk',
+      removeTo: 'revoked',
+    }).expect(201)
+  ).body as { id: string };
+  const { id: removeP } = (
+    await send(aq, 'post', `/admin/users/${p}/admin-requests`, {
+      reason: 'P moves to the finance desk',
+      removeTo: 'finance',
+    }).expect(201)
+  ).body as { id: string };
+  // Q agrees to step down: P asked, so the target deciding is the second pair of eyes.
+  await send(aq, 'post', `/admin/admin-requests/${removeQ}/decision`, { approve: true }).expect(
+    201,
+  );
+  const after = (
+    await db.pool.query('SELECT user_id,role,active FROM memberships WHERE tenant_id=$1', [tenant])
+  ).rows;
+  assert.deepEqual(Object.fromEntries(after.map((r) => [r.user_id, [r.role, r.active]])), {
+    [p]: ['admin', true],
+    [q]: ['admin', false],
+  });
+  // P is now the last active admin: agreeing to Q's request to demote P is refused.
+  const last = await send(ap, 'post', `/admin/admin-requests/${removeP}/decision`, {
+    approve: true,
+  }).expect(409);
+  assert.equal(last.body.error.code, 'LAST_ADMIN');
+  assert.equal(
+    (await db.pool.query('SELECT status FROM admin_role_requests WHERE id=$1', [removeP])).rows[0]
+      .status,
+    'PENDING',
+  );
+  await send(ap, 'post', `/admin/admin-requests/${removeP}/decision`, { approve: false }).expect(
+    201,
+  );
+  const trail = (
+    await db.pool.query(
+      'SELECT action FROM admin_audit_events WHERE tenant_id=$1 ORDER BY created_at,action',
+      [tenant],
+    )
+  ).rows.map((r) => r.action);
+  assert.deepEqual(trail, [
+    'role.admin_removal_requested',
+    'role.admin_removal_requested',
+    'role.admin_removal_approved',
+    'role.admin_removal_rejected',
+  ]);
 });
 
 test('ADR-033: a second operations tenant cannot see or change this one', async () => {

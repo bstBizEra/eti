@@ -77,6 +77,10 @@ export type AdminRoleRequest = {
   status: 'PENDING' | 'APPROVED' | 'REJECTED';
   createdAt: string;
   decidedByName: string | null;
+  /** GRANT makes the target an admin; REMOVE takes the admin role away (ADR-091). */
+  action: 'GRANT' | 'REMOVE';
+  /** For REMOVE: the target's role afterwards, or 'revoked' for no access. */
+  removeTo: 'staff' | 'finance' | 'revoked' | null;
 };
 export type AdminUsers = { members: AdminMember[]; requests: AdminRoleRequest[] };
 
