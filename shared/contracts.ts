@@ -421,6 +421,8 @@ export const notificationKinds = [
   'teletour.returned',
   'teletour.rejected',
   'teletour.approved',
+  // The insurer's members learn of a new pre-review task (ADR-092, migration 076).
+  'insurer.prereview.assigned',
 ] as const;
 export type NotificationKind = (typeof notificationKinds)[number];
 export type NotificationItem = {

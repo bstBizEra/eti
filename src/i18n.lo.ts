@@ -816,6 +816,7 @@ export const LO: Record<string, string> = {
   'Application submitted': 'ຍື່ນໃບສະໝັກແລ້ວ',
   'Demonstration quote ready': 'ໃບສະເໜີລາຄາສາທິດພ້ອມແລ້ວ',
   'Sent for demonstration insurer pre-review': 'ສົ່ງໃຫ້ບໍລິສັດປະກັນໄພກວດກາເບື້ອງຕົ້ນ (ສາທິດ)',
+  'New demonstration pre-review task': 'ມີວຽກກວດກາເບື້ອງຕົ້ນໃໝ່ (ສາທິດ)',
   Update: 'ອັບເດດ',
   // Traveller app shell (ADR-024). DRAFT Lao, pending native review like the rest of this file.
   Home: 'ໜ້າຫຼັກ',
