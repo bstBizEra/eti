@@ -756,7 +756,12 @@ test('ADR-047: integration modes are read-only, console roles and operations ten
       body.items.map((item) => item.name),
       integrationNames,
     );
-    assert.ok(body.items.every((item) => item.mode !== 'live' && item.liveAdapter === false));
+    assert.ok(body.items.every((item) => item.mode !== 'live'));
+    // Live adapters exist only for the notification and one-time-code channels (ADR-098).
+    assert.deepEqual(
+      body.items.filter((item) => item.liveAdapter).map((item) => item.name),
+      ['otp.sms', 'otp.email', 'notify.email', 'notify.sms', 'notify.push'],
+    );
     assert.ok(body.items.every((item) => ['present', 'absent'].includes(item.contractReference)));
     assert.ok(!JSON.stringify(body).includes('CONTRACT_REF'));
   }

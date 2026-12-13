@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { KeyRound } from 'lucide-react';
 import { api, ApiError } from './lib';
 import { Field } from './components';
-import { t } from './i18n';
+import { getLang, t } from './i18n';
 
 type Channel = 'email' | 'sms';
 type Started = {
@@ -47,7 +47,13 @@ export function OtpSignIn({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
   const send = (event?: FormEvent) => {
     event?.preventDefault();
     void run(async () => {
-      setStarted(await api<Started>('/auth/otp/start', null, 'POST', { channel, destination }));
+      setStarted(
+        await api<Started>('/auth/otp/start', null, 'POST', {
+          channel,
+          destination,
+          lang: getLang(),
+        }),
+      );
       setCode('');
     });
   };

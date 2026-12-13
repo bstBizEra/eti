@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { KeyRound, Link2, ShieldCheck } from 'lucide-react';
 import { api, ApiError, type Me } from './lib';
 import { Field } from './components';
-import { t } from './i18n';
+import { getLang, t } from './i18n';
 
 /**
  * Linked sign-in methods in Account (ADR-055). A traveller sees their own methods, connects
@@ -309,7 +309,13 @@ function AddCode({
   const send = (event: FormEvent) => {
     event.preventDefault();
     void run(async () => {
-      setSent(await api('/auth/otp/start', null, 'POST', { channel, destination }));
+      setSent(
+        await api('/auth/otp/start', null, 'POST', {
+          channel,
+          destination,
+          lang: getLang(),
+        }),
+      );
       setCode('');
     });
   };

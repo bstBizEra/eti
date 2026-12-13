@@ -2,6 +2,8 @@ import 'dotenv/config';
 import { pathToFileURL } from 'node:url';
 import pg from 'pg';
 import { runGovRollup, vientianeMonth } from './govRollup.js';
+import { alertOperations } from './notifyDelivery.js';
+import { errorClass, errorCode, log as writeLog, metrics } from './observability.js';
 
 // Nightly government count job (ADR-070; owner decision 7 December 2026: "run nightly").
 // A long-running worker that sleeps until the next run time in Vientiane (UTC+7, no daylight
@@ -36,7 +38,33 @@ const log = (event: string, fields: Record<string, unknown> = {}) =>
     JSON.stringify({ at: new Date().toISOString(), job: 'gov_rollup', event, ...fields }),
   );
 
-/** One run on a fresh connection. A failure is logged and the next night tries again. */
+/**
+ * A failed night (NT6): counted in etravel_job_failures_total{job="gov_rollup"}, logged with
+ * the error class and code only (ADR-048), and one in-app notice to operations admins.
+ */
+export async function reportNightlyFailure(pool: pg.Pool, error: unknown) {
+  metrics.jobFailures.inc({ job: 'gov_rollup' });
+  let alerted = false;
+  try {
+    const client = await pool.connect();
+    try {
+      alerted = await alertOperations(client, 'rollup', 'etravel_gov_job');
+    } finally {
+      client.release();
+    }
+  } catch {
+    // The database is unreachable: the log line is the only signal.
+  }
+  writeLog('error', 'gov_rollup.failed', {
+    job: 'gov_rollup',
+    errorClass: errorClass(error),
+    code: errorCode(error),
+    alerted,
+  });
+  return alerted;
+}
+
+/** One run on a fresh connection. A failure is reported and the next night tries again. */
 export async function runNightlyOnce(pool: pg.Pool, now = new Date()) {
   const client = await pool.connect();
   try {
@@ -64,7 +92,7 @@ export async function nightlyHour(pool: pg.Pool, envHour = process.env.GOV_ROLLU
     if (Number.isInteger(hour) && (hour as number) >= 0 && (hour as number) <= 23)
       return hour as number;
   } catch (error) {
-    log('settings_unreadable', { error: error instanceof Error ? error.message : String(error) });
+    log('settings_unreadable', { errorClass: errorClass(error), code: errorCode(error) });
   }
   return fallback;
 }
@@ -96,7 +124,7 @@ async function main() {
     try {
       await runNightlyOnce(pool);
     } catch (error) {
-      log('failed', { error: error instanceof Error ? error.message : String(error) });
+      await reportNightlyFailure(pool, error);
     }
     next = nextNightlyRun(new Date(), await nightlyHour(pool));
   }

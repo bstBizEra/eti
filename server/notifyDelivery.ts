@@ -2,13 +2,16 @@ import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { decrypt } from './domain.js';
 import type { Integrations } from './integrations.js';
+import { liveDeliveryAdapter, type ReceiptOutcome } from './notifyProviders.js';
+import { metrics } from './observability.js';
 import { pushTokenAad } from './pushDevices.js';
 
 // External notification delivery (ADR-096, migration 078). The worker claims due rows from
 // notification_deliveries, opens the sealed destination, renders a short message and hands it
 // to the channel adapter, then settles the row. Adapters are chosen per channel by the
 // integration registry (ADR-047): synthetic outside production (sends nothing), off in
-// production until a provider contract and a reviewed live adapter exist (Wave 2).
+// production, and live only when deployment configuration names the contract and every
+// provider setting (ADR-098, server/notifyProviders.ts).
 //
 // The message never carries claim, medical, payment or personal detail: it says only that
 // there is an update on a case reference and asks the user to open the app, so a lock screen
@@ -29,6 +32,8 @@ export const deliveryPolicy = {
   leaseSeconds: 120,
   /** One adapter call may take this long before it counts as a retryable timeout. */
   sendTimeoutMs: 10_000,
+  /** Push receipts are read this long after the ticket (Expo recommends 15 minutes). */
+  receiptDelaySeconds: 15 * 60,
 } as const;
 
 export const retryDelaySeconds = (attempt: number) =>
@@ -44,7 +49,10 @@ export type DeliveryMessage = {
   destination: string;
   subject: string;
   text: string;
-  /** Opaque data a push carries so the app can open its inbox. No personal data. */
+  /**
+   * Opaque data a push carries so the app can open its inbox. No personal data. Email and SMS
+   * adapters ignore it.
+   */
   data: { notificationId: string; kind: string; reference?: string };
 };
 
@@ -64,7 +72,10 @@ export interface DeliveryAdapter {
   readonly channel: DeliveryChannel;
   /** True for the demonstration adapter: the row is settled with synthetic=true. */
   readonly synthetic: boolean;
-  send(message: DeliveryMessage): Promise<{ providerRef: string }>;
+  /** `ticketId`: a push ticket whose receipt is checked later (Expo). */
+  send(message: DeliveryMessage): Promise<{ providerRef: string; ticketId?: string }>;
+  /** Push receipts by ticket id; tickets without a receipt yet are left out. */
+  receipts?(ids: string[]): Promise<Map<string, ReceiptOutcome>>;
 }
 
 /**
@@ -95,13 +106,24 @@ const integrationFor = {
   push: 'notify.push',
 } as const satisfies Record<DeliveryChannel, string>;
 
-/** The adapters this deployment wires: synthetic where the registry says so, none when off. */
-export function deliveryAdapters(integrations: Integrations, config: { production: boolean }) {
+/**
+ * The adapters this deployment wires: synthetic or live as the registry says, none when off.
+ * A live mode exists only after loadIntegrationSettings accepted its contract reference and
+ * provider settings, so building the live adapter here cannot meet a missing variable.
+ */
+export function deliveryAdapters(
+  integrations: Integrations,
+  config: { production: boolean },
+  env: NodeJS.ProcessEnv = process.env,
+  fetchImpl: typeof fetch = fetch,
+) {
   const adapters: Partial<Record<DeliveryChannel, DeliveryAdapter>> = {};
-  for (const channel of deliveryChannels)
-    if (integrations.mode(integrationFor[channel]) === 'synthetic')
-      adapters[channel] = new SyntheticDeliveryAdapter(channel, config);
-  // A live mode is refused at startup (no live adapter exists), so nothing else is wired.
+  for (const channel of deliveryChannels) {
+    const mode = integrations.mode(integrationFor[channel]);
+    if (mode === 'synthetic') adapters[channel] = new SyntheticDeliveryAdapter(channel, config);
+    else if (mode === 'live')
+      adapters[channel] = liveDeliveryAdapter(channel, env, config.production, fetchImpl);
+  }
   return adapters;
 }
 
@@ -138,6 +160,8 @@ export type BatchResult = {
   retried: number;
   failed: number;
   skipped: number;
+  /** Rows that failed for an operations reason (retries exhausted, credentials refused). */
+  exhausted: number;
 };
 
 type Settle = {
@@ -146,6 +170,8 @@ type Settle = {
   providerRef?: string;
   synthetic?: boolean;
   retrySeconds?: number;
+  /** Operations must look: retries ran out or the provider refused our credentials. */
+  alert?: boolean;
 };
 
 /** Runs `fn` in a short transaction as the worker role (ADR-096): nothing else is reachable. */
@@ -200,7 +226,14 @@ export async function runDeliveryBatch(
         ])
       ).rows,
   );
-  const result: BatchResult = { claimed: rows.length, sent: 0, retried: 0, failed: 0, skipped: 0 };
+  const result: BatchResult = {
+    claimed: rows.length,
+    sent: 0,
+    retried: 0,
+    failed: 0,
+    skipped: 0,
+    exhausted: 0,
+  };
   for (const row of rows) {
     const outcome = await deliver(row, deps, now(), client);
     await asWorker(client, () =>
@@ -219,8 +252,82 @@ export async function runDeliveryBatch(
     else if (outcome.status === 'PENDING') result.retried++;
     else if (outcome.status === 'FAILED') result.failed++;
     else result.skipped++;
+    if (outcome.alert) result.exhausted++;
+    metrics.notifyDeliveries.inc({ channel: row.channel, status: outcome.status.toLowerCase() });
+  }
+  // NT6: one in-app notice to operations admins (at most one per hour) when deliveries ran out
+  // of retries or the provider refused our credentials. Never fails the batch.
+  if (result.exhausted) {
+    metrics.jobFailures.inc({ job: 'notify_delivery_exhausted' }, result.exhausted);
+    await alertOperations(client, 'delivery.exhausted', 'etravel_notify_job');
   }
   return result;
+}
+
+/** Jobs that may raise an operations notice (migration 080, ops_job_failed). */
+export type OperationsAlert = 'rollup' | 'delivery' | 'delivery.exhausted';
+
+/**
+ * Writes the operations notice for a failed job through ops_job_failed (migration 080), as
+ * the job's own role. Returns false instead of throwing: a broken database must not turn a
+ * job failure into a crash loop, and the log line and counter still report it.
+ */
+export async function alertOperations(
+  client: PoolClient,
+  job: OperationsAlert,
+  role: 'etravel_notify_job' | 'etravel_gov_job',
+) {
+  try {
+    await client.query('BEGIN');
+    try {
+      await client.query(`SET LOCAL ROLE ${role}`);
+      await client.query('SELECT ops_job_failed($1)', [job]);
+      await client.query('COMMIT');
+      return true;
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    }
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Reads push receipts for tickets at least 15 minutes old (Expo) and revokes every device a
+ * receipt reports gone (DeviceNotRegistered). Returns how many tickets were settled and how
+ * many devices were pruned.
+ */
+export async function runReceiptCheck(
+  client: PoolClient,
+  adapter: DeliveryAdapter | undefined,
+  limit = 300,
+) {
+  if (!adapter?.receipts) return { checked: 0, pruned: 0 };
+  const tickets = await asWorker(client, async () =>
+    (
+      await client.query<{ ticket_id: string }>(
+        'SELECT ticket_id FROM notify_push_receipts_due($1,$2)',
+        [limit, deliveryPolicy.receiptDelaySeconds],
+      )
+    ).rows.map((r) => r.ticket_id),
+  );
+  if (!tickets.length) return { checked: 0, pruned: 0 };
+  const receipts = await adapter.receipts(tickets);
+  let pruned = 0;
+  for (const [ticket, receipt] of receipts) {
+    const gone = !receipt.ok && receipt.error.deviceGone;
+    await asWorker(client, () =>
+      client.query('SELECT notify_push_receipt_settle($1,$2,$3)', [
+        ticket,
+        receipt.ok ? 'ok' : receipt.error.code,
+        gone,
+      ]),
+    );
+    if (gone) pruned++;
+  }
+  if (pruned) metrics.pushDevicesPruned.inc({}, pruned);
+  return { checked: receipts.size, pruned };
 }
 
 async function deliver(
@@ -263,9 +370,10 @@ async function deliver(
   const text = deliveryText(row.reference);
   const refs: string[] = [];
   const errors: DeliveryError[] = [];
+  const tickets: { deviceId: string; ticketId: string }[] = [];
   for (const target of targets) {
     try {
-      const { providerRef } = await withTimeout(
+      const sent = await withTimeout(
         adapter.send({
           deliveryId: row.id,
           channel: row.channel,
@@ -279,7 +387,9 @@ async function deliver(
         }),
         deps.sendTimeoutMs ?? deliveryPolicy.sendTimeoutMs,
       );
-      refs.push(providerRef);
+      refs.push(sent.providerRef);
+      if (sent.ticketId && target.deviceId)
+        tickets.push({ deviceId: target.deviceId, ticketId: sent.ticketId });
     } catch (error) {
       const failure = asDeliveryError(error);
       errors.push(failure);
@@ -289,6 +399,11 @@ async function deliver(
         );
     }
   }
+  // Push tickets are kept so their receipts can be read later (device pruning).
+  for (const t of tickets)
+    await asWorker(client, () =>
+      client.query('SELECT notify_push_ticket($1,$2,$3)', [row.id, t.deviceId, t.ticketId]),
+    );
   // One device reached is a delivered notification; the rest is the provider's housekeeping.
   if (refs.length)
     return {
@@ -301,5 +416,11 @@ async function deliver(
   const code = (errors.find((e) => e.retryable) ?? errors[0]).code;
   if (retryable && row.attempts < deliveryPolicy.maxAttempts)
     return { status: 'PENDING', outcome: code, retrySeconds: retryDelaySeconds(row.attempts) };
-  return { status: 'FAILED', outcome: code };
+  // A wrong address or a gone device is the user's; retries running out or refused
+  // credentials are an operations problem.
+  return {
+    status: 'FAILED',
+    outcome: code,
+    alert: retryable || errors.some((e) => e.code === 'auth_rejected'),
+  };
 }
