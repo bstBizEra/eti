@@ -43,6 +43,18 @@ test('traveller app shell: trip-phase home, five tabs, accessible and 320px-safe
     await page.goto('/app#new');
     await expect(nav.getByRole('link', { name: 'Trips' })).toHaveAttribute('aria-current', 'page');
 
+    // Desktop (13 Dec retest U4): the column widens to 720px instead of staying phone-width.
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/app#home');
+    const main = page.locator('.traveller-main');
+    await expect(main).toBeVisible();
+    const mainWidth = (await main.boundingBox())?.width ?? 0;
+    expect(mainWidth).toBeGreaterThan(700);
+    expect(mainWidth).toBeLessThanOrEqual(720);
+    const barWidth = (await nav.boundingBox())?.width ?? 0;
+    expect(Math.abs(barWidth - mainWidth)).toBeLessThanOrEqual(2);
+    await page.screenshot({ path: info.outputPath('traveller-home-desktop.png'), fullPage: true });
+
     await page.setViewportSize({ width: 320, height: 720 });
     await page.goto('/app#home');
     await expect(nav).toBeVisible();
