@@ -49,7 +49,10 @@ test('traveller shell: bell only while ui.notifications is on; inbox opens and m
     await expect(page.getByRole('navigation', { name: 'Traveller navigation' })).toBeVisible();
     await expect(page.getByRole('button', { name: /^Notifications/ })).toHaveCount(0);
     await withTenantFlag('ui.notifications', travellerTenant, async () => {
-      await pool.query('UPDATE notifications SET read_at=now() WHERE user_id=$1', [dao]);
+      await pool.query(
+        'UPDATE notifications SET read_at=now() WHERE user_id=$1 AND read_at IS NULL',
+        [dao],
+      );
       await seedRow(pool, dao, travellerTenant);
       await page.reload();
       await openAndRead(page);
@@ -64,7 +67,10 @@ test('hospital portal: the desk sees its own inbox without application links', a
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await withTenantFlag('portal.hospital', hospitalTenant, () =>
     withTenantFlag('ui.notifications', hospitalTenant, async (pool) => {
-      await pool.query('UPDATE notifications SET read_at=now() WHERE user_id=$1', [keo]);
+      await pool.query(
+        'UPDATE notifications SET read_at=now() WHERE user_id=$1 AND read_at IS NULL',
+        [keo],
+      );
       await seedRow(pool, keo, hospitalTenant);
       await page.goto('/');
       await page.getByRole('combobox').selectOption({ label: 'Keo · hospital desk (sample)' });
@@ -83,7 +89,10 @@ test('border app: the officer sees the TeleTour rows already sent to them', asyn
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await withTenantFlag('portal.border', borderTenant, () =>
     withTenantFlag('ui.notifications', borderTenant, async (pool) => {
-      await pool.query('UPDATE notifications SET read_at=now() WHERE user_id=$1', [khamla]);
+      await pool.query(
+        'UPDATE notifications SET read_at=now() WHERE user_id=$1 AND read_at IS NULL',
+        [khamla],
+      );
       await seedRow(pool, khamla, borderTenant);
       await page.goto('/');
       await page
