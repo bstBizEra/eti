@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { notifyEvent } from './notifications.js';
 import type { PoolClient } from 'pg';
 import { serviceTimes } from './catalog.js';
 import { z } from 'zod';
@@ -349,6 +350,7 @@ export async function requestAdmin(db: PoolClient, ctx: Context, userId: string,
     [id, ctx.tenantId, userId, ctx.userId, reason, 'PENDING'],
   );
   await audit(db, ctx, 'role.admin_requested', { targetUserId: userId, reason });
+  await notifyEvent(db, 'approval.admin.pending', id);
   return { id };
 }
 

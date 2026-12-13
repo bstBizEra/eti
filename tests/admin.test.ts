@@ -427,6 +427,15 @@ test('ADR-033: admins invite, change and revoke roles; admin needs a second admi
     await send(a, 'post', `/admin/users/${userId}/admin-requests`, { reason }).expect(201)
   ).body as { id: string };
   await send(a, 'post', `/admin/users/${userId}/admin-requests`, { reason }).expect(409);
+  // ADR-094: every other active admin is told a request waits; the requester is not.
+  const waiting = (
+    await db.pool.query(
+      "SELECT user_id FROM notifications WHERE kind='approval.admin.pending' AND source_id=$1",
+      [requestId],
+    )
+  ).rows.map((r) => r.user_id);
+  assert.ok(waiting.includes(b.userId));
+  assert.ok(!waiting.includes(a.userId));
   const own = await send(a, 'post', `/admin/admin-requests/${requestId}/decision`, {
     approve: true,
   }).expect(403);

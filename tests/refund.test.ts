@@ -333,6 +333,26 @@ test('traveller: estimate before confirm records the rule version, then three se
     )
   ).rows.map((r) => `${r.track}:${r.to_status}`);
   assert.deepEqual(events.slice(0, 3), ['request:draft', 'request:submitted', 'decision:approved']);
+  // ADR-094: the insurer heard of the confirmed request once (the repeat added nothing); the
+  // traveller heard of the decision and of the synthetic refund, in their own tenant.
+  const notes = (
+    await db.pool.query(
+      'SELECT user_id,tenant_id,case_id,kind FROM notifications WHERE source_id=$1',
+      [draft.id],
+    )
+  ).rows;
+  const submittedRows = notes.filter((n) => n.kind === 'refund.submitted');
+  assert.ok(
+    submittedRows.length >= 1 && submittedRows.every((n) => n.tenant_id === insurerA.tenant),
+  );
+  assert.ok(submittedRows.some((n) => n.user_id === insurerA.userId));
+  for (const kind of ['refund.decided', ...(approved.approvedMinor! > 0 ? ['refund.paid'] : [])]) {
+    const rows = notes.filter((n) => n.kind === kind);
+    assert.equal(rows.length, 1, kind);
+    assert.equal(rows[0].user_id, customer.userId);
+    assert.equal(rows[0].case_id, paid.id);
+  }
+  assert.ok(!notes.some((n) => n.user_id === otherCustomer.userId));
 });
 
 test('traveller sees only own policy; cross-tenant reads and writes are refused', async () => {

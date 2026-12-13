@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
+import { notifyEvent } from './notifications.js';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import type { Context } from '../shared/contracts.js';
@@ -424,6 +425,7 @@ export async function submitGop(db: PoolClient, ctx: Context, key: string, id: s
   const row = await hospitalRow(db, id);
   if (row.request_status !== 'draft') fail(409, 'NOT_DRAFT', 'This request was already submitted.');
   await submitRow(db, ctx, row);
+  await notifyEvent(db, 'gop.submitted', id);
   return view(db, id, key, now);
 }
 
@@ -577,6 +579,7 @@ export async function decideGop(
       [id, body.outcome, limit, body.reason ?? null, ctx.userId],
     ),
   );
+  await notifyEvent(db, 'gop.decided', id);
   return view(db, id, key, now);
 }
 
@@ -600,6 +603,8 @@ export async function requestInfoGop(
   await guarded(
     db.query("UPDATE gop_requests SET request_status='info_requested' WHERE id=$1", [id]),
   );
+  // Each request for information is its own event (a guarantee can be asked more than once).
+  await notifyEvent(db, 'gop.info.requested', id, randomUUID());
   return view(db, id, key, now);
 }
 

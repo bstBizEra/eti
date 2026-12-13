@@ -189,6 +189,12 @@ test('ADR-043: drill lifecycle with log, responder, escalation and resolution', 
   assert.equal(c.status, 'escalated');
   c = (await post(s, `/sos/desk/cases/${id}/resolve`, { note: 'Drill closed' }).expect(201)).body;
   assert.equal(c.status, 'resolved');
+  // ADR-094: a drill tells no traveller (only a live case with a trip would).
+  assert.equal(
+    (await db.pool.query('SELECT count(*)::int AS n FROM notifications WHERE source_id=$1', [id]))
+      .rows[0].n,
+    0,
+  );
   assert.deepEqual(c.log.map((e) => e.kind).reverse(), [
     'opened',
     'acknowledged',

@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
+import { notifyEvent } from './notifications.js';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import type { Context } from '../shared/contracts.js';
@@ -239,6 +240,7 @@ export async function acknowledge(db: PoolClient, ctx: Context, key: string, id:
   await move(db, id, 'acknowledged');
   await log(db, ctx, key, id, 'acknowledged');
   await audit(db, ctx, 'sos.acknowledged', c.reference);
+  await notifyEvent(db, 'sos.acknowledged', id);
 }
 
 export async function addNote(
@@ -311,6 +313,7 @@ export async function resolve(
   await move(db, id, 'resolved');
   await log(db, ctx, key, id, 'resolved', { note });
   await audit(db, ctx, 'sos.resolved', c.reference);
+  await notifyEvent(db, 'sos.resolved', id);
 }
 
 /** A traveller's own SOS cases, status only (SECURITY DEFINER `sos_my_cases`). */
