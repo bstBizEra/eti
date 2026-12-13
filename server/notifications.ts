@@ -9,9 +9,9 @@ import type {
 import { fail } from './auth.js';
 
 // In-app notifications (ADR-022, migration 016). Informational only: writing one never
-// changes a case, review, payment or bind. There is no external delivery; a future
-// email/SMS/push channel adapter would read these rows and keep its own delivery records
-// once a provider contract exists.
+// changes a case, review, payment or bind. External delivery (email, SMS, push) is queued
+// from these rows by a database trigger and sent by a separate worker (ADR-096,
+// server/notifyDelivery.ts); no live provider exists yet.
 
 const reference = /^ET-[A-Z0-9-]{1,40}$/;
 const cursorText =

@@ -37,6 +37,7 @@ import { GroupCheckout } from './groupCheckout.js';
 import { groupCheckoutFlag } from '../shared/groupCheckout.js';
 import { Pseudonymiser, pilotAnalyticsFlag, pilotEventBatch, recordPilotEvents } from './pilot.js';
 import { listNotifications, markAllRead, markRead, unreadCount } from './notifications.js';
+import { registerPushDevice, removePushDevice } from './pushDevices.js';
 import { createFacility, listFacilities, updateFacility } from './facilities.js';
 import {
   decide as insurerDecide,
@@ -1378,6 +1379,19 @@ class Api {
   @Post('notifications/:id/read') async read(@Req() req: Request, @Param('id') id: string) {
     const ctx = await this.auth.context(req, true);
     return this.db.tx(ctx, (db) => markRead(db, id));
+  }
+  // Push devices (ADR-096): the app registers its push token for the signed-in user, and
+  // removes it on sign-out. Registering sends nothing; the delivery worker does that.
+  @Post('notifications/devices') async addDevice(@Req() req: Request, @Body() body: unknown) {
+    const ctx = await this.auth.context(req, true);
+    return this.db.tx(ctx, (db) => registerPushDevice(db, ctx, this.db.config.key, body));
+  }
+  @Post('notifications/devices/remove') async dropDevice(
+    @Req() req: Request,
+    @Body() body: unknown,
+  ) {
+    const ctx = await this.auth.context(req, true);
+    return this.db.tx(ctx, (db) => removePushDevice(db, this.db.config.key, body));
   }
   // Hospital finder directory (ADR-029): any signed-in role reads it; only admin and staff
   // write it (checked here and again by RLS). Not flag-gated: the flag decides the UI only.
