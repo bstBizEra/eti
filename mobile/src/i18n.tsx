@@ -124,6 +124,24 @@ const MOBILE_LO: Record<string, string> = {
   'Use a two-letter nationality code': 'ໃຊ້ລະຫັດສັນຊາດສອງຕົວອັກສອນ',
   'The date of birth cannot be in the future.': 'ວັນເດືອນປີເກີດບໍ່ສາມາດເປັນອະນາຄົດໄດ້.',
   'Enter the document number (3 to 40 characters).': 'ໃສ່ເລກເອກະສານ (3 ຫາ 40 ຕົວອັກສອນ).',
+  // Data-input review H2/H3 (13 Dec 2026): pickers on the buy screen.
+  'Choose a date': 'ເລືອກວັນທີ',
+  'Use this date': 'ໃຊ້ວັນທີນີ້',
+  Day: 'ວັນ',
+  Year: 'ປີ',
+  'No match.': 'ບໍ່ພົບລາຍການທີ່ກົງກັນ.',
+  'Choose the province and district you are travelling to.':
+    'ເລືອກແຂວງ ແລະ ເມືອງທີ່ທ່ານຈະເດີນທາງໄປ.',
+  'Choose the trip dates.': 'ເລືອກວັນທີເດີນທາງ.',
+  'Choose the date of birth.': 'ເລືອກວັນເດືອນປີເກີດ.',
+  'Check the date of birth.': 'ກວດເບິ່ງວັນເດືອນປີເກີດ.',
+  'Select province': 'ເລືອກແຂວງ',
+  'Select district': 'ເລືອກເມືອງ',
+  'Destination province': 'ແຂວງປາຍທາງ',
+  'Destination district': 'ເມືອງປາຍທາງ',
+  'Planned entry checkpoint (optional)': 'ດ່ານເຂົ້າທີ່ວາງແຜນ (ບໍ່ບັງຄັບ)',
+  'Choose the province first.': 'ເລືອກແຂວງກ່ອນ.',
+  'Gender (optional)': 'ເພດ (ບໍ່ບັງຄັບ)',
   'This build is set up without a secure (https) server address, so it cannot connect.':
     'ເວີຊັນນີ້ຕັ້ງຄ່າທີ່ຢູ່ເຊີບເວີທີ່ບໍ່ປອດໄພ (ບໍ່ແມ່ນ https), ຈຶ່ງບໍ່ສາມາດເຊື່ອມຕໍ່ໄດ້.',
 };
