@@ -52,6 +52,32 @@ const MOBILE_LO: Record<string, string> = {
   'Your policies could not be refreshed. Try again.': 'ບໍ່ສາມາດໂຫຼດກົມມະທຳຄືນໃໝ່ໄດ້. ລອງໃໝ່.',
   // M2: hospitals and clinics.
   'No hospitals or clinics here yet.': 'ຍັງບໍ່ມີໂຮງໝໍ ຫຼື ຄລີນິກຢູ່ບ່ອນນີ້.',
+  // Notifications inbox and phone notifications (ADR-096).
+  'Updates on your trips. A notification never confirms cover or a payment.':
+    'ການອັບເດດກ່ຽວກັບການເດີນທາງຂອງທ່ານ. ການແຈ້ງເຕືອນບໍ່ເຄີຍຢືນຢັນການຄຸ້ມຄອງ ຫຼື ການຊຳລະເງິນ.',
+  'Notifications could not be loaded. Try again.': 'ບໍ່ສາມາດໂຫຼດການແຈ້ງເຕືອນໄດ້. ລອງໃໝ່.',
+  'No notifications yet.': 'ຍັງບໍ່ມີການແຈ້ງເຕືອນ.',
+  'Mark all as read': 'ໝາຍທັງໝົດວ່າອ່ານແລ້ວ',
+  Unread: 'ຍັງບໍ່ໄດ້ອ່ານ',
+  'Marks it as read': 'ໝາຍວ່າອ່ານແລ້ວ',
+  'Show older': 'ສະແດງອັນເກົ່າກວ່າ',
+  'Notifications ({count} unread)': 'ການແຈ້ງເຕືອນ ({count} ຍັງບໍ່ໄດ້ອ່ານ)',
+  'Opens your notifications': 'ເປີດການແຈ້ງເຕືອນຂອງທ່ານ',
+  'Phone notifications': 'ການແຈ້ງເຕືອນໃນໂທລະສັບ',
+  'On. This phone shows a short notice when a trip has an update.':
+    'ເປີດຢູ່. ໂທລະສັບນີ້ຈະສະແດງແຈ້ງການສັ້ນໆເມື່ອການເດີນທາງມີການອັບເດດ.',
+  'Off. Updates still appear in Notifications in the app.':
+    'ປິດຢູ່. ການອັບເດດຍັງສະແດງຢູ່ໃນການແຈ້ງເຕືອນໃນແອັບ.',
+  'Notifications are blocked for eTravel in your phone settings.':
+    'ການແຈ້ງເຕືອນຂອງ eTravel ຖືກປິດກັ້ນໃນການຕັ້ງຄ່າໂທລະສັບຂອງທ່ານ.',
+  'Phone notifications are not available on this build yet.':
+    'ການແຈ້ງເຕືອນໃນໂທລະສັບຍັງບໍ່ພ້ອມໃຊ້ໃນເວີຊັນນີ້.',
+  'A notice only says that there is an update and its trip reference. Details stay in the app.':
+    'ແຈ້ງການບອກພຽງແຕ່ວ່າມີການອັບເດດ ແລະ ເລກອ້າງອີງການເດີນທາງ. ລາຍລະອຽດຢູ່ໃນແອັບເທົ່ານັ້ນ.',
+  'Phone notifications could not be turned on. Try again.':
+    'ບໍ່ສາມາດເປີດການແຈ້ງເຕືອນໃນໂທລະສັບໄດ້. ລອງໃໝ່.',
+  'Turn on phone notifications': 'ເປີດການແຈ້ງເຕືອນໃນໂທລະສັບ',
+  'Turn off phone notifications': 'ປິດການແຈ້ງເຕືອນໃນໂທລະສັບ',
 };
 
 /** Lao text for an English key, or the English text when there is no draft yet. */

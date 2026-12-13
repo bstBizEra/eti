@@ -24,6 +24,11 @@ export type Config = {
    * the balancer's address, so the per-address rate limits act as one global limit.
    */
   trustProxyHops: number;
+  /**
+   * Client-IP header set by the trusted edge (for example `do-connecting-ip` on DigitalOcean
+   * App Platform), read for per-client rate limits (ADR-093). Needs trustProxyHops above 0.
+   */
+  clientIpHeader?: string;
 };
 export type TravellerOidc = {
   issuer: string;
@@ -86,7 +91,24 @@ export function loadConfig(): Config {
     integrations,
     travellerOidc: travellerOidc(process.env, production, origin, port),
     trustProxyHops: trustProxyHops(process.env.TRUST_PROXY_HOPS),
+    clientIpHeader: clientIpHeader(
+      process.env.CLIENT_IP_HEADER,
+      trustProxyHops(process.env.TRUST_PROXY_HOPS),
+    ),
   };
+}
+
+/**
+ * CLIENT_IP_HEADER: one header name (letters, digits, hyphens). It is refused without a
+ * trusted proxy, because a visitor could then set it to any address (ADR-093).
+ */
+export function clientIpHeader(value: string | undefined, hops: number) {
+  if (value === undefined || value === '') return undefined;
+  const name = value.trim().toLowerCase();
+  if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(name))
+    throw new Error('CLIENT_IP_HEADER must be one header name.');
+  if (hops < 1) throw new Error('CLIENT_IP_HEADER needs TRUST_PROXY_HOPS of 1 or more.');
+  return name;
 }
 
 /** TRUST_PROXY_HOPS: a whole number of proxy hops, 0 to 3; anything else is refused. */

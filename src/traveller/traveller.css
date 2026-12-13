@@ -689,13 +689,24 @@
   width: 100%;
   justify-content: center;
 }
+/* U1 (13 Dec retest): one compact row, so the sticky bar no longer hides the step's choices
+   (it took about 14% of a phone screen as a note above a full-width button). */
 .traveller-app .journey .save-bar {
-  flex-direction: column;
-  align-items: stretch;
-  gap: var(--space-xs);
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-xs) var(--space-sm);
 }
 .traveller-app .journey .save-bar > span {
-  justify-content: center;
+  flex: 1;
+  max-width: none;
+  justify-content: flex-start;
+  line-height: 1.3;
+}
+.traveller-app .journey .save-bar .button {
+  width: auto;
+  min-height: 44px;
+  font-size: 14px;
 }
 .traveller-app :lang(lo) .journey p,
 .traveller-app:lang(lo) .journey p {

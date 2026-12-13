@@ -89,7 +89,7 @@ test('kit components carry text for what colour shows', () => {
     }),
   );
   assert.match(tile, /▼ -9%/);
-  assert.match(tile, /Updated <time datetime="2026-12-03T07:00:00Z">2026-12-03 07:00<\/time>/i);
+  assert.match(tile, /Updated <time datetime="2026-12-03T07:00:00Z">3 Dec 2026, 14:00<\/time>/i);
   const bars = renderToStaticMarkup(
     createElement(RankedBars, {
       label: 'Entries by checkpoint',
