@@ -49,7 +49,7 @@ import {
   encodeCursor,
   decodeCursor,
 } from './domain.js';
-import { notify } from './notifications.js';
+import { notify, notifyEvent } from './notifications.js';
 import { metrics } from './observability.js';
 import { openPermitAssessment } from './refunds.js';
 import { DemoPaymentSimulator, type PaymentProvider } from './payments.js';
@@ -450,6 +450,7 @@ export class Platform {
     );
     // Shown as eTravel acting, with its trigger, never as the signed-in person (UX test N3).
     await this.audit(db, ctx, row, delegatedIssueAction, snapshot.id);
+    await notifyEvent(db, 'policy.issued', row.id, bindId);
     return true;
   }
   /**
@@ -2528,7 +2529,10 @@ export class Platform {
             'INSERT INTO bind_attempts(id,case_id,tenant_id,quote_id,status) VALUES($1,$2,$3,$4,$5)',
             [bid, id, ctx.tenantId, q.id, status],
           );
-          if (status === 'SIMULATED_CONFIRMED') await this.recordIndividualTrip(db, row, bid, p);
+          if (status === 'SIMULATED_CONFIRMED') {
+            await this.recordIndividualTrip(db, row, bid, p);
+            await notifyEvent(db, 'policy.issued', id, bid);
+          }
           // Individual trips get their traveller QR (wallet, ADR-028) with any demonstration
           // insurer outcome, since payment already succeeded; groups keep their own rule.
           if (row.kind === 'individual' || status === 'SIMULATED_CONFIRMED')

@@ -446,6 +446,18 @@ test('traveller ticket: thread both ways, SLA timers, internal note hidden, reso
   await desk(staff, created.id, 'reply', { message: 'Closing note for the record.' }).expect(409);
   await desk(staff, created.id, 'status', { status: 'open' }).expect(409);
 
+  // ADR-094: every desk reply and status move told the requester, in their own tenant; the
+  // refused moves above added nothing, and nobody else was told.
+  const notes = (
+    await db.pool.query(
+      "SELECT user_id,tenant_id,kind,params->>'reference' AS ref FROM notifications WHERE params->>'reference'=$1",
+      [created.reference],
+    )
+  ).rows;
+  assert.ok(notes.some((n) => n.kind === 'support.replied'));
+  assert.ok(notes.some((n) => n.kind === 'support.status'));
+  assert.ok(notes.every((n) => n.user_id === customer.userId && n.tenant_id === customer.tenant));
+
   // Console audit: support.* with the reference only, never the text.
   const audit = await db.pool.query(
     'SELECT action,case_reference,reason FROM admin_audit_events WHERE case_reference=$1 ORDER BY created_at',

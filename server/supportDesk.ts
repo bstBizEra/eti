@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
+import { notifyEvent } from './notifications.js';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import type { Context } from '../shared/contracts.js';
@@ -636,6 +637,7 @@ export async function deskReply(
   const to: TicketStatus = body.waitOnRequester ? 'waiting_on_requester' : 'open';
   if (row.status !== to && canMoveTicket(row.status, to)) await setStatus(db, id, to);
   await audit(db, ctx, 'support.replied', row.reference);
+  await notifyEvent(db, 'support.replied', id, randomUUID());
 }
 
 export async function deskNote(
@@ -671,6 +673,7 @@ export async function deskMove(db: PoolClient, ctx: Context, id: string, input: 
     row.status === 'resolved' && status === 'open' ? 'support.reopened' : `support.${status}`,
     row.reference,
   );
+  await notifyEvent(db, 'support.status', id, randomUUID());
 }
 
 // ---------------------------------------------------------------- insurer side

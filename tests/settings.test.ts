@@ -409,6 +409,16 @@ test('sign-in providers: write-only encrypted secrets, four-eyes approval, broke
   );
   await send(a, 'post', `/admin/settings/versions/${draft.id}/publish`).expect(403);
   await send(a, 'post', `/admin/settings/versions/${draft.id}/submit`).expect(201);
+  // ADR-094: the other admins of the tenant are told a change waits; the author is not.
+  const waiting = (
+    await db.pool.query(
+      "SELECT user_id,tenant_id,params FROM notifications WHERE kind='approval.setting.pending' AND source_id=$1",
+      [draft.id],
+    )
+  ).rows;
+  assert.ok(waiting.length >= 1);
+  assert.ok(waiting.every((w) => w.user_id !== user(admin) && w.tenant_id === operations));
+  assert.ok(waiting.every((w) => Object.keys(w.params).length === 0));
   // Frozen: secrets of a submitted version cannot change, even directly in the database.
   await assert.rejects(
     db.tx({ userId: user(admin), tenantId: operations }, (tx) =>

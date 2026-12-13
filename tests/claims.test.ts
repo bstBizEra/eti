@@ -454,6 +454,31 @@ test('ADR-041: full claim journey with field, role, tenant and transition negati
     [claim.id],
   );
   assert.ok(!/sprain|invoice/i.test(sealed.rows[0].t));
+
+  // ADR-094: the insurer's members hear of the new claim; the traveller hears each request
+  // for information, each decision and the payout, in their own tenant. Only the reference.
+  const notes = (
+    await db.pool.query(
+      "SELECT user_id,tenant_id,case_id,kind,params FROM notifications WHERE params->>'reference'=$1 ORDER BY kind",
+      [claim.reference],
+    )
+  ).rows;
+  const of = (kind: string) => notes.filter((n) => n.kind === kind);
+  assert.ok(of('claim.submitted').some((n) => n.user_id === user(handler)));
+  assert.ok(of('claim.submitted').every((n) => n.tenant_id === insurerA && n.case_id === null));
+  for (const [kind, count] of [
+    ['claim.info.requested', 1],
+    ['claim.decided', 2],
+    ['claim.paid', 1],
+  ] as const) {
+    assert.equal(of(kind).length, count, kind);
+    assert.ok(of(kind).every((n) => n.user_id === user(traveller) && n.case_id === trip.id));
+  }
+  assert.ok(!notes.some((n) => n.user_id === user(otherTraveller) || n.user_id === user(insurerB)));
+  assert.ok(notes.every((n) => Object.keys(n.params).join() === 'reference'));
+  // Another insurer cannot write the traveller's inbox by naming the claim.
+  const forged = await asActor(other, "SELECT notify_event('claim.decided',$1) AS n", [claim.id]);
+  assert.equal(forged[0].n, 0);
 });
 
 test('ADR-041: a non-medical claim is decided by a claims handler; withdraw and drafts', async () => {

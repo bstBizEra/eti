@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
+import { notifyEvent } from './notifications.js';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import type { Application, Context } from '../shared/contracts.js';
@@ -490,6 +491,7 @@ export async function submitClaim(db: PoolClient, ctx: Context, key: string, id:
   if (r.request_status !== 'draft') invalid('This claim was already sent.');
   await assertDocuments(db, r);
   await db.query("UPDATE claims SET request_status='submitted' WHERE id=$1", [id]);
+  await notifyEvent(db, 'claim.submitted', id);
   return travellerClaim(db, ctx, key, id);
 }
 
@@ -640,6 +642,7 @@ export async function requestInformation(
     [messageId, id, encrypt(message, `claim:${id}:${messageId}`, key), ctx.userId],
   );
   await db.query("UPDATE claims SET request_status='needs_info' WHERE id=$1", [id]);
+  await notifyEvent(db, 'claim.info.requested', id, messageId);
   return detail(db, ctx, key, id, 'insurer');
 }
 
@@ -690,10 +693,11 @@ export async function decideClaim(
         'An appeal is decided by a different reviewer from the first decision.',
       );
   }
+  const decisionId = randomUUID();
   await db.query(
     'INSERT INTO claim_decisions(id,claim_id,insurer_tenant_id,round,outcome,approved_amount_minor,reason,decider_kind,decided_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)',
     [
-      randomUUID(),
+      decisionId,
       id,
       r.insurer_tenant_id,
       round,
@@ -709,6 +713,7 @@ export async function decideClaim(
       request_status=CASE WHEN $2='declined' THEN 'closed' ELSE request_status END WHERE id=$1`,
     [id, body.outcome, approved],
   );
+  await notifyEvent(db, 'claim.decided', id, decisionId);
   return detail(db, ctx, key, id, 'insurer');
 }
 
@@ -741,6 +746,7 @@ export async function moveMoney(
       request_status=CASE WHEN $2='paid_synthetic' THEN 'closed' ELSE request_status END WHERE id=$1`,
     [id, next],
   );
+  if (next === 'paid_synthetic') await notifyEvent(db, 'claim.paid', id);
   return detail(db, ctx, key, id, 'insurer');
 }
 

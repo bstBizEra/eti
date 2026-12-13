@@ -338,6 +338,19 @@ test('bind decisions: private per insurer, reasoned, idempotent and never covera
     [item.taskId],
   );
   assert.equal(finals.rows[0].n, 1);
+  // ADR-094: the case owner heard of the acceptance once, in the case's tenant; the referral
+  // stays inside the insurer and told nobody.
+  const told = (
+    await db.pool.query(
+      `SELECT n.user_id,n.tenant_id,n.kind,c.owner_id,c.tenant_id AS case_tenant FROM notifications n
+        JOIN cases c ON c.id=n.case_id WHERE n.source_id=$1 OR n.source_id=$2`,
+      [first.body.decision.id, referred.decision.id],
+    )
+  ).rows;
+  assert.equal(told.length, 1);
+  assert.equal(told[0].kind, 'bind.accepted');
+  assert.equal(told[0].user_id, told[0].owner_id);
+  assert.equal(told[0].tenant_id, told[0].case_tenant);
 
   const listed = itemFor(await queue(insurerA), group.reference)!;
   assert.equal(listed.decision?.outcome, 'ACCEPTED_DEMO');
