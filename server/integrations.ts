@@ -71,6 +71,29 @@ export const integrationSpecs = {
     production: 'off',
     current: 'Development sender (sends nothing); refused in production',
   },
+  'notify.email': {
+    purpose: 'Email a short notice that an in-app notification is waiting',
+    adr: 'ADR-096, ADR-016',
+    development: 'synthetic',
+    // Off until the Wave 2 email account and a reviewed live adapter exist; the worker
+    // settles every queued email SKIPPED, so switching on never sends a backlog.
+    production: 'off',
+    current: 'Synthetic adapter (sends nothing) outside production; off in production',
+  },
+  'notify.sms': {
+    purpose: 'Text a short notice that an in-app notification is waiting',
+    adr: 'ADR-096, ADR-016',
+    development: 'synthetic',
+    production: 'off',
+    current: 'Synthetic adapter (sends nothing) outside production; off in production',
+  },
+  'notify.push': {
+    purpose: 'Push a short notice to the traveller app',
+    adr: 'ADR-096',
+    development: 'synthetic',
+    production: 'off',
+    current: 'Synthetic adapter (sends nothing) outside production; off in production',
+  },
   'storage.objects': {
     purpose: 'Store uploaded files',
     adr: 'ADR-023, ADR-002, ADR-008',
@@ -123,6 +146,9 @@ export const liveAdapters: Record<IntegrationName, null> = {
   'payment.settlement': null,
   'otp.sms': null,
   'otp.email': null,
+  'notify.email': null,
+  'notify.sms': null,
+  'notify.push': null,
   'storage.objects': null,
   'storage.scanner': null,
   maps: null,
