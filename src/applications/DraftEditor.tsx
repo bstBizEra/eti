@@ -4,23 +4,14 @@ import { bandFor, defaultProductId } from '../../shared/products';
 import { useCatalog } from '../catalog';
 import { Plus, Check, Download, Trash2, Upload, LockKeyhole } from 'lucide-react';
 import {
-  travellerGenders,
   type Application,
   type CaseDetail,
   type Traveller,
   type FieldError,
   type TravellerGender,
 } from '../../shared/contracts';
-import {
-  api,
-  ApiError,
-  date,
-  destinationLabel,
-  emptyTraveller,
-  genderLabel,
-  type ActionProps,
-} from '../lib';
-import { Field, CountrySelect } from '../components';
+import { api, ApiError, date, destinationLabel, emptyTraveller, type ActionProps } from '../lib';
+import { Field, CountrySelect, GenderSelect, documentNumberInput } from '../components';
 import { BorderPicker, PlacePicker, useLaoReferences } from '../references';
 import { t } from '../i18n';
 import { vientianeToday } from '../../shared/tripDates';
@@ -226,7 +217,7 @@ export function DraftEditor({
   function template() {
     downloadCsv(
       'etravel-manifest.csv',
-      'name,nationality,birthDate,documentNumber\nSynthetic Traveller,LA,1990-01-01,TEST-001\n',
+      'name,nationality,birthDate,documentNumber,gender\nSynthetic Traveller,LA,1990-01-01,TEST-001,F\n',
     );
   }
   const tripInputs = (
@@ -437,6 +428,7 @@ export function DraftEditor({
                       <th>{t('Nationality')}</th>
                       <th>{t('Date of birth')}</th>
                       <th>{t('Travel document number')}</th>
+                      <th>{t('Gender')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -445,6 +437,7 @@ export function DraftEditor({
                       <td>LA</td>
                       <td>1990-01-01</td>
                       <td>TEST-001</td>
+                      <td>F</td>
                     </tr>
                   </tbody>
                 </table>
@@ -545,6 +538,8 @@ export function DraftEditor({
                         }
                         required
                         type="date"
+                        min="1900-01-01"
+                        max={new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10)}
                         value={person.birthDate}
                         onChange={(e) => updateTraveller(i, 'birthDate', e.target.value)}
                       />
@@ -570,30 +565,19 @@ export function DraftEditor({
                         maxLength={40}
                         autoComplete="off"
                         value={person.documentNumber}
-                        onChange={(e) => updateTraveller(i, 'documentNumber', e.target.value)}
+                        onChange={(e) =>
+                          updateTraveller(i, 'documentNumber', documentNumberInput(e.target.value))
+                        }
                       />
                     </Field>
-                    {individual && (
-                      <Field label={t('Gender')} hint={t('As on the travel document.')}>
-                        <select
-                          id={`traveller-${i}-gender`}
-                          value={person.gender ?? ''}
-                          onChange={(e) =>
-                            setGender(
-                              i,
-                              (e.target.value || undefined) as TravellerGender | undefined,
-                            )
-                          }
-                        >
-                          <option value="">{t('Choose')}</option>
-                          {travellerGenders.map((g) => (
-                            <option key={g} value={g}>
-                              {t(genderLabel[g])}
-                            </option>
-                          ))}
-                        </select>
-                      </Field>
-                    )}
+                    {/* Every roster asks gender once: group payment needs it for the ePolicy (H5). */}
+                    <Field label={t('Gender')} hint={t('As on the travel document.')}>
+                      <GenderSelect
+                        id={`traveller-${i}-gender`}
+                        value={person.gender}
+                        onChange={(gender) => setGender(i, gender)}
+                      />
+                    </Field>
                   </div>
                 </fieldset>
               );

@@ -56,7 +56,10 @@ const traveller = (n: number) => ({
   birthDate: '1990-01-01',
   documentNumber: `TEST-AGY-${n}-${randomUUID().slice(0, 6)}`,
 });
-const groupDraft = (travellers = [traveller(1), traveller(2)]): Application => ({
+// One traveller with gender and one without, so roster round trips keep both shapes (H5).
+const groupDraft = (
+  travellers: Application['travellers'] = [{ ...traveller(1), gender: 'F' }, traveller(2)],
+): Application => ({
   kind: 'group',
   destination: 'Luang Prabang',
   startDate: '2026-12-01',
@@ -386,6 +389,12 @@ test('endorsements: propose, see the insurer answer, apply once as a new case ve
   await propose(otherAgency, group.id, [traveller(5)]).expect(404);
 
   const kept = before.payload.travellers.map(({ membershipId: _m, ...row }) => row);
+  // H5: the roster the agency edits from keeps each traveller's gender, so kept rows go back whole.
+  assert.ok(
+    kept.some((row) => row.gender),
+    'fixture roster carries gender',
+  );
+  assert.deepEqual((await changes(agency, group.id)).travellers, kept);
   // Version 2 is declined with a reason; applying it is refused.
   await propose(agency, group.id, [...kept, traveller(3)]).expect(201);
   await insurerDecides(group.reference, 'decline', 'Synthetic: roster change too late');

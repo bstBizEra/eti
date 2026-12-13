@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { travellerSchema } from './contracts.js';
+import { travellerSchema, type TravellerGender } from './contracts.js';
 
 // Agency workspace (ADR-035, flag `agency.workspace`). Everything here is SYNTHETIC: a stage
 // is a demonstration state, a commission figure is an estimate under a placeholder rate and
@@ -111,7 +111,13 @@ export type AgencyEndorsements = {
   reference: string;
   caseVersion: number;
   rosterVersion: number;
-  travellers: { name: string; nationality: string; birthDate: string; documentNumber: string }[];
+  travellers: {
+    name: string;
+    nationality: string;
+    birthDate: string;
+    documentNumber: string;
+    gender?: TravellerGender;
+  }[];
   /** Why a change cannot be asked now, or null when it can. */
   blocked: null | 'NOT_BOUND' | 'BIND_NOT_ACCEPTED' | 'ROLE';
   requests: AgencyEndorsement[];

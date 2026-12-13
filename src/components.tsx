@@ -11,7 +11,8 @@ import {
   type SelectHTMLAttributes,
 } from 'react';
 import { PlaneTakeoff, AlertCircle } from 'lucide-react';
-import { label, ApiError } from './lib';
+import { label, ApiError, genderLabel } from './lib';
+import type { TravellerGender } from '../shared/contracts';
 import { formatShortRef, shortRefFromToken } from '../shared/qrRef';
 import { COMMON_COUNTRIES, countries, countryName } from './countries';
 import { t } from './i18n';
@@ -50,6 +51,32 @@ export function Badge({ value }: { value: string }) {
 export const LanguageContext = createContext<'en' | 'lo'>('en');
 export const useLanguage = () => useContext(LanguageContext);
 /** Nationality as a country list (ISO two-letter codes). Neighbouring countries are listed first. */
+/** Gender as on the travel document (M, F or X), in every roster and saved person (H5). */
+export function GenderSelect({
+  value,
+  onChange,
+  ...rest
+}: Omit<SelectHTMLAttributes<HTMLSelectElement>, 'onChange' | 'value'> & {
+  value: TravellerGender | undefined;
+  onChange: (gender: TravellerGender | undefined) => void;
+}) {
+  return (
+    <select
+      {...rest}
+      value={value ?? ''}
+      onChange={(e) => onChange((e.target.value || undefined) as TravellerGender | undefined)}
+    >
+      <option value="">{t('Choose')}</option>
+      {(Object.keys(genderLabel) as TravellerGender[]).map((g) => (
+        <option key={g} value={g}>
+          {t(genderLabel[g])}
+        </option>
+      ))}
+    </select>
+  );
+}
+/** A travel document number as typed: capitals, no spaces (L3). */
+export const documentNumberInput = (value: string) => value.toUpperCase().replace(/\s+/g, '');
 export function CountrySelect({
   value,
   onChange,
