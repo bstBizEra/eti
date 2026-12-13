@@ -10,6 +10,9 @@
 //   deleted on every sign-in (another account may sign in) and on sign-out
 //   (`installWalletCacheGuard`), and each card is dropped once its trip has ended on the
 //   Vientiane calendar (`readWalletCache`). Expiry or a 401 keeps it.
+// - Encrypted at rest (S9, 13 Dec 2026): the file holds AES-256-GCM ciphertext under a random
+//   key kept in expo-secure-store; a plaintext file from an earlier build is migrated on first
+//   read (walletCipher.ts). Sign-in and sign-out delete the file and the key.
 // - It grants nothing: it only renders this copy. Synthetic: no card is coverage (ADR-011).
 import { CryptoDigestAlgorithm, digestStringAsync } from 'expo-crypto';
 import { File, Paths } from 'expo-file-system';
@@ -19,6 +22,7 @@ import { formatShortRef, shortRefFromHash } from '../../shared/qrRef';
 import { getWallet, isNetworkFailure, type WalletCard, type WalletPayload } from './api';
 import { vientianeToday } from './dates';
 import { onSessionChange } from './session';
+import { encryptedStore } from './walletCipher';
 
 export type CachedTraveller = {
   name: string;
@@ -105,7 +109,13 @@ export function memoryCacheStore(): CacheStore & { peek(): string | null } {
   };
 }
 
-let store: CacheStore = fileCacheStore;
+/**
+ * The store the app uses: the wallet file, sealed with AES-256-GCM under a key kept in
+ * expo-secure-store (walletCipher.ts, S9). Clearing it deletes the file and the key.
+ */
+export const secureFileCacheStore: CacheStore = encryptedStore(fileCacheStore);
+
+let store: CacheStore = secureFileCacheStore;
 export const setCacheStore = (next: CacheStore) => {
   store = next;
 };

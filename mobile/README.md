@@ -1,12 +1,13 @@
 # eTravel traveller app (Expo / React Native)
 
-Status: milestone M1 (ADR-079, ADR-080), 10 December 2026: one-time-code sign-in, my trips
-(read-only) and the offline ePolicy wallet with QR. Synthetic demonstration only: nothing this
+Status: milestone M2 (ADR-079, ADR-080, ADR-089, ADR-099), 13 December 2026: one-time-code
+sign-in, my trips, buying individual cover (synthetic payment), the encrypted offline ePolicy
+wallet with QR, Help, SOS and hospitals. Synthetic demonstration only: nothing this
 app shows is insurance coverage (ADR-011).
 
 Native Android/iOS app for **travellers only**: sign-in, my trips, ePolicy wallet with offline QR,
 buy individual cover, claims, hospitals and SOS. Officer, agency, insurer, border, hospital and
-ministry portals stay on the web (`src/`). Buying cover, claims and hospitals are later milestones.
+ministry portals stay on the web (`src/`). Claims are a later milestone.
 
 ## M1 features
 
@@ -23,7 +24,7 @@ ministry portals stay on the web (`src/`). Buying cover, claims and hospitals ar
   "Demonstration only", never "Done". Read-only: no buying or paying.
 - **Offline wallet** (Wallet tab, `src/walletCache.ts`): `GET /api/v1/wallet`, the cards the web
   offline wallet (ADR-028) shows, saved as one JSON file in the app's document directory
-  (`expo-file-system`). Only the fields the card shows are kept (names, trip dates, statuses,
+  (`expo-file-system`), encrypted since M2 (see below). Only the fields the card shows are kept (names, trip dates, statuses,
   package and insurer names, the QR token and its printed short reference); never the session
   token, document numbers or birth dates. The file is deleted on every sign-in and sign-out. It
   survives a 401 or the 30-day session expiry (owner decision, 10 Dec 2026): the sign-in screen
@@ -46,6 +47,28 @@ ministry portals stay on the web (`src/`). Buying cover, claims and hospitals ar
   that there is an update on a reference. Needs `EXPO_PUBLIC_EAS_PROJECT_ID` (an EAS project,
   PENDING); without it the switch says notifications are not available on this build. Remote
   push does not work in Expo Go on Android: use a development build once the EAS project exists.
+
+## M2 features (ADR-099)
+
+- **Buy cover** (`src/app/buy.tsx`, `src/buy.ts`): "Insure a trip" on Trips, or "Continue" on an
+  unpaid individual trip. The web's four steps on the same API: trip (free-text destination,
+  dates), travellers with the attestation and submit, a demonstration quote (no insurer
+  pre-selected, the suggested package preselected) with terms acceptance, then the synthetic
+  payment attempt (LaoQR or card) and the demonstration simulator. "Demonstration payment · no
+  money moves" on every payment screen; no money moves and no cover is issued (ADR-007/047,
+  ADR-011). A paid trip shows in the Wallet.
+- **Help** (Help & SOS tab, `src/contacts.ts`, `src/app/help-centre.tsx`): support contacts
+  from `GET /api/v1/settings/contacts` (nothing shown until Settings approves them; saved for
+  offline), tap-to-call and mailto; the web's help-centre answers (`src/traveller/helpContent.ts`).
+- **SOS** (`src/app/sos.tsx`, `src/sos.ts`): the web's SOS. "Not a monitored emergency service",
+  emergency numbers as tap-to-call buttons, the group tour-operator note, and "Share my location
+  by SMS" (hold about 2 seconds or confirm, one foreground location read with `expo-location`,
+  the web's message text from `src/traveller/sosDevice.ts`, sent by the traveller from their
+  messages app). No live alert: `sos.live_alert` is off, so nothing is sent to anyone.
+- **S9 security** (13 Dec retest): a release build refuses a non-https API URL (`src/api.ts`;
+  http only in `__DEV__`). The wallet file is AES-256-GCM under a random key kept in
+  expo-secure-store (`src/walletCipher.ts`); a plaintext file from an earlier build is encrypted
+  on first read; sign-in and sign-out delete the file and the key.
 
 ## Stack
 
@@ -83,7 +106,8 @@ npx expo start            # QR for Expo Go on a phone, or press a / i for an emu
 - **Development build**: needed once native modules outside Expo Go are added (`npx expo run:android`
   / `npx expo run:ios` locally; no EAS project is linked yet).
 - **API**: set `EXPO_PUBLIC_API_URL` before `npx expo start` (default `http://localhost:4180`, the
-  synthetic API from `npm run dev` at the repo root). On a phone use the computer's LAN address, for
+  synthetic API from `npm run dev` at the repo root). A release build accepts only an
+  `https://` URL; plain http works only in a development build (`__DEV__`). On a phone use the computer's LAN address, for
   example `EXPO_PUBLIC_API_URL=http://192.168.1.20:4180 npx expo start`. The value reaches the app
   as `extra.apiUrl` (`app.config.ts`, read in `src/api.ts`).
 - **Web origin for QR links**: `EXPO_PUBLIC_WEB_URL` (default `http://localhost:5180`) becomes
@@ -123,10 +147,9 @@ in the `mobile` job of `.github/workflows/ci.yml`.
   `expo-secure-store` is part of Expo Go, so Expo Go still works.
 - **Offline wallet after the session ends**: DECIDED by the owner on 10 Dec 2026: the saved
   wallet stays readable without a session until each trip ends; sign-out deletes it at once.
-- **Wallet file and device backup**: the wallet file sits in the app's document directory, which
-  iOS iCloud and Android Auto Backup may include. It holds names and QR verification tokens, the
-  same data the web keeps in localStorage. Excluding it from backup is PENDING (needs a backup
-  rule / config plugin and a development build check).
+- **Wallet file and device backup**: Android sets `allowBackup: false`; iOS keeps the file in
+  Caches, which is not backed up (ADR-089). Since M2 the file is ciphertext and its key stays in
+  the keystore, so a copied file is unreadable on its own.
 - **Real ePolicy**: `ePolicyStatus` is always `NOT_ISSUED` in the synthetic runtime; the wallet
   shows demonstration cards only (ADR-011). Real issuance needs the evidence AGENTS.md lists.
 - **Not verified on a device**: M1 is checked by type check, jest unit tests and the headless
