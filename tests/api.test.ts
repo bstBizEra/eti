@@ -2868,6 +2868,15 @@ test('in-app notifications: one per event and recipient, private to the user and
   );
   assert.equal(rows.find((r) => r.kind === 'quote.offered').source_id, quote.id);
   for (const r of rows) assert.deepEqual(r.params, { reference: submitted.reference });
+  // ADR-092 (NT4): the insurer who has to act is told, once, with no case id (another tenant).
+  const assigned = (
+    await db.pool.query(
+      "SELECT user_id,case_id FROM notifications WHERE kind='insurer.prereview.assigned' AND params->>'reference'=$1",
+      [submitted.reference],
+    )
+  ).rows;
+  assert.ok(assigned.some((r) => r.user_id === user(8)));
+  assert.ok(assigned.every((r) => r.case_id === null && ![user(2), user(7)].includes(r.user_id)));
   // Each recipient sees only their own rows, newest first, with no personal data.
   const inbox = async (a: Awaited<ReturnType<typeof actor>>, query = '') =>
     (await a.agent.get('/api/v1/notifications' + query).expect(200)).body;
