@@ -1,5 +1,8 @@
 /* Traveller app shell (ADR-024). Phone-first: one column, thumb-reach tab bar.
-   On wider screens the column stays phone-width and centred; the tab bar follows it. */
+   On tablets the column stays phone-width and centred; on desktop (1024px and up) it widens
+   to 720px and card lists use two columns (13 Dec retest U4). The tab bar follows the column.
+   The width rules name main#main-content because the shared shell rule in styles.css uses that
+   id; a class alone loses to it and the column stretched to 1540px with a 560px tab bar. */
 .traveller-app {
   min-height: 100dvh;
   background: var(--canvas);
@@ -42,6 +45,9 @@
   max-width: 560px;
   margin: 0 auto;
   padding: var(--space-lg);
+}
+main#main-content.traveller-main {
+  max-width: 560px;
 }
 .traveller-main:focus {
   outline: none;
@@ -139,6 +145,20 @@
     display: grid;
     border-inline: 1px solid var(--line);
     border-radius: var(--radius-md) var(--radius-md) 0 0;
+  }
+}
+@media (min-width: 1024px) {
+  main#main-content.traveller-main,
+  .traveller-app .bottom-tab-bar {
+    max-width: 720px;
+  }
+  .quick-actions {
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  }
+  .people-list,
+  .facility-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
   }
 }
 
