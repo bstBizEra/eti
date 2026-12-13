@@ -319,16 +319,17 @@ export function useCoverChoice(caseId: string) {
     setShownFor(caseId);
     setChoice(read());
   }
-  const update = (next: Partial<{ insurerId: string; productId: string }>) =>
-    setChoice((current) => {
-      const merged = { ...current, ...next };
-      try {
-        sessionStorage.setItem(key, JSON.stringify(merged));
-      } catch {
-        // Storage may be unavailable (private mode): the choice then lasts for this view only.
-      }
-      return merged;
-    });
+  const update = (next: Partial<{ insurerId: string; productId: string }>) => {
+    // Stored at once, not inside a state updater: a case refresh can remount the step before
+    // React runs the updater, and the pick would then be lost (flaky payment.spec, Wave 1).
+    const merged = { ...read(), ...next };
+    try {
+      sessionStorage.setItem(key, JSON.stringify(merged));
+    } catch {
+      // Storage may be unavailable (private mode): the choice then lasts for this view only.
+    }
+    setChoice((current) => ({ ...current, ...next }));
+  };
   const products = useCatalog();
   return {
     insurerId: choice.insurerId,
