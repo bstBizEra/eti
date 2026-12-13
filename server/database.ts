@@ -3,12 +3,23 @@ import type { Context } from '../shared/contracts.js';
 import type { Config } from './config.js';
 export class Database {
   readonly pool: pg.Pool;
+  /**
+   * Small separate pool for rate-limit windows (ADR-093), so a flood that fills the main pool
+   * cannot also stall the limiter. Short timeouts: a slow limiter falls back to memory.
+   */
+  readonly limiterPool: pg.Pool;
   constructor(readonly config: Config) {
     this.pool = new pg.Pool({
       connectionString: config.databaseUrl,
       max: 12,
       connectionTimeoutMillis: 5000,
       statement_timeout: 10000,
+    });
+    this.limiterPool = new pg.Pool({
+      connectionString: config.databaseUrl,
+      max: 3,
+      connectionTimeoutMillis: 1000,
+      statement_timeout: 2000,
     });
   }
   async tx<T>(
@@ -55,6 +66,6 @@ export class Database {
     }
   }
   async onModuleDestroy() {
-    await this.pool.end();
+    await Promise.all([this.pool.end(), this.limiterPool.end()]);
   }
 }
