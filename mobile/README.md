@@ -36,6 +36,16 @@ ministry portals stay on the web (`src/`). Buying cover, claims and hospitals ar
   wording, otherwise the simulator wording.
 - **Dates** (`src/dates.ts`): English or Lao month names written out (Intl has no Lao data) on the
   Vientiane clock (UTC+7).
+- **Notifications** (`src/app/inbox.tsx`, `src/notifications.ts`): the account's in-app inbox
+  (`GET /api/v1/notifications`, mark one or all read, older pages), opened from Trips (with the
+  unread count) or by tapping a phone notification. Titles use the web's English text, checked by
+  `tests/notifications.test.ts`; unknown kinds show "Update", and only a system reference is shown.
+- **Phone notifications** (Profile, `src/push.ts`, ADR-096): off until the traveller turns them on;
+  then the app asks permission, gets an Expo push token and registers it
+  (`POST /api/v1/notifications/devices`). Turning off or signing out removes it. A push says only
+  that there is an update on a reference. Needs `EXPO_PUBLIC_EAS_PROJECT_ID` (an EAS project,
+  PENDING); without it the switch says notifications are not available on this build. Remote
+  push does not work in Expo Go on Android: use a development build once the EAS project exists.
 
 ## Stack
 
@@ -101,7 +111,8 @@ in the `mobile` job of `.github/workflows/ci.yml`.
 - **Store accounts and publisher**: Apple Developer and Google Play accounts, legal publisher name.
 - **Bundle id / package name**: `la.etravel.traveller.dev` is a placeholder; the final id depends on
   the publisher and the domain the owner chooses.
-- **EAS project**: none linked; no `eas.json`, no project id, no secrets in the repo.
+- **EAS project**: none linked; no `eas.json`, no project id, no secrets in the repo. Phone notifications
+  also need it, plus FCM (Android) and APNs (iOS) credentials in EAS (ADR-096).
 - **Native sign-in (ADR-080, proposed; owner acceptance PENDING)**: the API client signs in with
   the one-time code on `/api/v1/auth/native/otp/start` and `/verify` and sends the returned token
   as `Authorization: Bearer` (no cookie, no CSRF token). The token is kept only in
