@@ -15,7 +15,7 @@ import type {
 } from '../../shared/finance';
 import { matchOutcomes, statementMaxDays } from '../../shared/finance';
 import { ErrorBox, Field, PageHeading } from '../components';
-import { api, ApiError, money, type Me } from '../lib';
+import { api, ApiError, date, money, type Me } from '../lib';
 import { t } from '../i18n';
 import { FinanceNotice, OutcomeBadge, StatementLines, StatementStatusBadge, when } from './common';
 
@@ -647,7 +647,7 @@ export function StatementTable({ list, link }: { list: StatementList | null; lin
               </td>
               <td>{s.partyName}</td>
               <td>
-                {s.periodStart} – {s.periodEnd}
+                {date(s.periodStart)} – {date(s.periodEnd)}
               </td>
               <td className="finance-amount">{money(s.netMinor, s.currency)}</td>
               <td>
@@ -725,7 +725,7 @@ function StatementView({ me, id }: { me: Me; id: string }) {
         <div>
           <dt>{t('Period')}</dt>
           <dd>
-            {data.periodStart} – {data.periodEnd}
+            {date(data.periodStart)} – {date(data.periodEnd)}
           </dd>
         </div>
         <div>
