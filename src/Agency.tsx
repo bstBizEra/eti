@@ -20,7 +20,14 @@ import type {
   RosterStatus,
 } from '../shared/agency';
 import type { CaseDetail, Traveller } from '../shared/contracts';
-import { CountrySelect, ErrorBox, Field, PageHeading } from './components';
+import {
+  CountrySelect,
+  documentNumberInput,
+  ErrorBox,
+  Field,
+  GenderSelect,
+  PageHeading,
+} from './components';
 import { api, ApiError, date, destinationLabel, money, type Me, dateTime } from './lib';
 import { t } from './i18n';
 import { KIND_TONE } from './status';
@@ -471,7 +478,7 @@ function CommissionCard({ data }: { data: AgencyWorkspace }) {
 // Roster changes of one group case (route #agency/<caseId>).
 // ---------------------------------------------------------------------------------------
 
-type Row = Pick<Traveller, 'name' | 'nationality' | 'birthDate' | 'documentNumber'>;
+type Row = Pick<Traveller, 'name' | 'nationality' | 'birthDate' | 'documentNumber' | 'gender'>;
 const emptyRow = (): Row => ({ name: '', nationality: 'LA', birthDate: '', documentNumber: '' });
 const rowKey = (r: Row) => `${r.nationality}|${r.birthDate}|${r.documentNumber}`;
 
@@ -883,6 +890,8 @@ function ProposeChange({
             <input
               type="date"
               value={draft.birthDate}
+              min="1900-01-01"
+              max={new Date().toISOString().slice(0, 10)}
               onChange={(e) => setDraft({ ...draft, birthDate: e.target.value })}
             />
           </Field>
@@ -890,7 +899,16 @@ function ProposeChange({
             <input
               value={draft.documentNumber}
               autoComplete="off"
-              onChange={(e) => setDraft({ ...draft, documentNumber: e.target.value })}
+              autoCapitalize="characters"
+              onChange={(e) =>
+                setDraft({ ...draft, documentNumber: documentNumberInput(e.target.value) })
+              }
+            />
+          </Field>
+          <Field label={t('Gender')}>
+            <GenderSelect
+              value={draft.gender}
+              onChange={(gender) => setDraft({ ...draft, gender })}
             />
           </Field>
         </div>
@@ -911,7 +929,7 @@ function ProposeChange({
         <Field
           label={t('Manifest CSV')}
           hint={t(
-            'Columns: name, nationality, birthDate, documentNumber. Nothing is saved until you send.',
+            'Columns: name, nationality, birthDate, documentNumber, gender (M, F or X, optional). Nothing is saved until you send.',
           )}
         >
           <textarea rows={4} value={csv} onChange={(e) => setCsv(e.target.value)} />

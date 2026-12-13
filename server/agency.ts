@@ -324,11 +324,12 @@ export async function endorsements(
     reference: row.reference,
     caseVersion: Number(row.version),
     rosterVersion: Number(row.roster_version),
-    travellers: roster.map(({ name, nationality, birthDate, documentNumber }) => ({
+    travellers: roster.map(({ name, nationality, birthDate, documentNumber, gender }) => ({
       name,
       nationality,
       birthDate,
       documentNumber,
+      ...(gender ? { gender } : {}),
     })),
     blocked:
       ctx.role !== 'submitter'
