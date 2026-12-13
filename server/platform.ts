@@ -2183,6 +2183,9 @@ export class Platform {
           sourceId: taskId,
           reference: current.reference,
         });
+        // The insurer who has to act is told too (ADR-092, NT4): definer fan-out, since
+        // its members are in another tenant.
+        await db.query('SELECT insurer_prereview_fanout($1)', [taskId]);
       }
     }
     // Issue after payment (ADR-034 amendment): with `bind.delegated` on, a successful

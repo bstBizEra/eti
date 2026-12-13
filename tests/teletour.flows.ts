@@ -442,14 +442,18 @@ export function teletourFlows(env: () => { app: INestApplication; db: Database }
       ),
       /row-level security/,
     );
-    // Agency inbox got the return; another tenant did not.
-    const inbox = (await call(preparer, 'get', '/notifications').expect(200)).body.items as {
+    // The owner who submitted got the return; other agency staff and another tenant did not
+    // (ADR-092, NT5: no fan-out to every submitter and preparer).
+    const inbox = (await call(submitter, 'get', '/notifications').expect(200)).body.items as {
       kind: string;
       params: { reference?: string };
     }[];
     assert.ok(
       inbox.some((n) => n.kind === 'teletour.returned' && n.params.reference === group.reference),
     );
+    const preparerInbox = (await call(preparer, 'get', '/notifications').expect(200)).body
+      .items as { params: { reference?: string } }[];
+    assert.ok(!preparerInbox.some((n) => n.params.reference === group.reference));
     const otherInbox = (await call(otherSubmitter, 'get', '/notifications').expect(200)).body
       .items as { params: { reference?: string } }[];
     assert.ok(!otherInbox.some((n) => n.params.reference === group.reference));
@@ -533,7 +537,7 @@ export function teletourFlows(env: () => { app: INestApplication; db: Database }
     ).body;
     assert.match(done.contract.contractNumber, /^DEMO-TT-.+-V1$/);
     assert.equal(done.synthetic, true);
-    assert.ok(done.contract.notified.agency >= 2, 'case owner, submitter and preparer');
+    assert.ok(done.contract.notified.agency >= 1, 'case owner and submitter only (ADR-092)');
     assert.equal(done.contract.notified.insurer >= 1, true);
     assert.ok(done.contract.notified.border >= 1);
 
@@ -546,18 +550,37 @@ export function teletourFlows(env: () => { app: INestApplication; db: Database }
     assert.equal(contract.snapshotHash, tour.snapshotHash);
     assert.equal(contract.synthetic, true);
 
-    const kinds = async (a: Actor) =>
-      (
-        (await call(a, 'get', '/notifications?limit=50').expect(200)).body.items as {
-          kind: string;
-          caseId: string | null;
-          params: { reference?: string };
-        }[]
-      ).filter((n) => n.params.reference === group.reference);
-    const agencyNotes = await kinds(preparer);
+    // Pages through the whole inbox: the seeded insurer's inbox also fills from parallel test
+    // files (pre-review tasks, ADR-092), so one page of 50 may not reach this case.
+    const kinds = async (a: Actor) => {
+      const found: { kind: string; caseId: string | null; params: { reference?: string } }[] = [];
+      let cursor: string | null = null;
+      for (let page = 0; page < 40; page++) {
+        const body: {
+          items: typeof found;
+          nextCursor: string | null;
+        } = (
+          await call(
+            a,
+            'get',
+            '/notifications?limit=50' + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''),
+          ).expect(200)
+        ).body;
+        found.push(...body.items.filter((n) => n.params.reference === group.reference));
+        cursor = body.nextCursor;
+        if (!cursor) break;
+      }
+      return found;
+    };
+    const agencyNotes = await kinds(submitter);
     assert.ok(agencyNotes.some((n) => n.kind === 'teletour.approved' && n.caseId === group.id));
+    assert.ok(!(await kinds(preparer)).some((n) => n.kind === 'teletour.approved'));
     const insurerNotes = await kinds(insurer);
     assert.ok(insurerNotes.some((n) => n.kind === 'teletour.approved' && n.caseId === null));
+    // The insurer was told of its pre-review task when the demo payment queued it (NT4).
+    assert.ok(
+      insurerNotes.some((n) => n.kind === 'insurer.prereview.assigned' && n.caseId === null),
+    );
     const borderNotes = await kinds(border);
     assert.deepEqual(
       borderNotes.map((n) => [n.kind, n.caseId]),
