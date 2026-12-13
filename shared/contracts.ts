@@ -542,6 +542,8 @@ export const personDetailsSchema = z
       'Use a birth date that is not in the future',
     ),
     documentNumber: travellerSchema.shape.documentNumber,
+    /** As on the travel document, so a copy into a trip needs no second choice (H5). */
+    gender: travellerSchema.shape.gender,
   })
   .strict();
 export const personCreateSchema = personDetailsSchema;
@@ -569,6 +571,7 @@ export type SavedPerson = {
   name: string;
   nationality: string;
   birthDate: string;
+  gender?: TravellerGender;
   age: number | null;
   documentHint: string;
   version: number;

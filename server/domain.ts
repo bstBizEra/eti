@@ -195,12 +195,14 @@ export function parseManifest(csv: string): {
   try {
     raw = parse(csv, {
       columns: (header: string[]) => {
+        // Gender is an optional fifth column (H5); four-column files still import.
         const names = header.map((name) => name.trim()),
-          expected = new Set(['name', 'nationality', 'birthDate', 'documentNumber']);
+          required = ['name', 'nationality', 'birthDate', 'documentNumber'],
+          allowed = new Set([...required, 'gender']);
         if (
-          names.length !== expected.size ||
-          new Set(names).size !== expected.size ||
-          names.some((name) => !expected.has(name))
+          new Set(names).size !== names.length ||
+          names.some((name) => !allowed.has(name)) ||
+          required.some((name) => !names.includes(name))
         ) {
           invalidHeader = true;
           throw new Error('Invalid manifest header');
@@ -220,8 +222,8 @@ export function parseManifest(csv: string): {
         {
           path: 'file',
           message: invalidHeader
-            ? 'Use the supplied four-column template without duplicate or unknown headers.'
-            : 'Malformed CSV. Use the supplied four-column template.',
+            ? 'Use the supplied template without duplicate or unknown headers.'
+            : 'Malformed CSV. Use the supplied template.',
         },
       ],
       sourceRows: [],
@@ -243,6 +245,7 @@ export function parseManifest(csv: string): {
     nationality: 'Use a two-letter nationality code.',
     birthDate: 'Use a valid date in YYYY-MM-DD format.',
     documentNumber: 'Enter a travel document number (3–40 characters).',
+    gender: 'Use M, F or X for gender, or leave it empty.',
   };
   raw.forEach(({ record, info }) => {
     const fields = Object.values(record);
@@ -252,7 +255,11 @@ export function parseManifest(csv: string): {
       info.lines -
       quotedCrLf -
       fields.reduce((n, value) => n + (value.match(/\r\n|\r|\n/g)?.length ?? 0), 0);
-    const p = travellerSchema.safeParse(record);
+    // An empty gender cell is left out; a filled one is read in capitals ("f" is F).
+    const { gender, ...rest } = record;
+    const p = travellerSchema.safeParse(
+      gender?.trim() ? { ...rest, gender: gender.trim().toUpperCase() } : rest,
+    );
     if (!p.success) {
       const invalidFields = new Set<string>();
       for (const issue of p.error.issues) {

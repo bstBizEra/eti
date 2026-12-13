@@ -17,6 +17,7 @@ import {
   type SavedPeoplePage,
   type SavedPerson,
   type Traveller,
+  type TravellerGender,
 } from '../shared/contracts.js';
 import { fail } from './auth.js';
 import { decrypt, encrypt, hash } from './domain.js';
@@ -27,7 +28,14 @@ import { decrypt, encrypt, hash } from './domain.js';
 
 export const peopleFlag = 'traveller.app';
 
-type Details = { name: string; nationality: string; birthDate: string; documentNumber: string };
+type Details = {
+  name: string;
+  nationality: string;
+  birthDate: string;
+  documentNumber: string;
+  /** As on the travel document; sealed with the other details. Absent on older entries (H5). */
+  gender?: TravellerGender;
+};
 type Row = {
   id: string;
   tenant_id: string;
@@ -68,6 +76,7 @@ function view(row: Row, key: string): SavedPerson {
     name: d.name,
     nationality: d.nationality,
     birthDate: d.birthDate,
+    ...(d.gender ? { gender: d.gender } : {}),
     age: ageOn(d.birthDate, today()),
     // Enough to tell two documents apart, never the number itself.
     documentHint: d.documentNumber.slice(-3),
@@ -147,6 +156,7 @@ export async function updatePerson(
     nationality: rest.nationality,
     birthDate: rest.birthDate,
     documentNumber: rest.documentNumber ?? current.documentNumber,
+    ...(rest.gender ? { gender: rest.gender } : {}),
   };
   const version = expectedVersion + 1;
   try {
@@ -202,6 +212,7 @@ export async function copyToDraft(db: PoolClient, key: string, input: unknown) {
       nationality: d.nationality,
       birthDate: d.birthDate,
       documentNumber: d.documentNumber,
+      ...(d.gender ? { gender: d.gender } : {}),
     };
   });
   return { travellers };

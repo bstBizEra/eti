@@ -35,7 +35,7 @@ test('manifest preview rejects duplicate and unknown column headers', () => {
     const result = parseManifest(`${header}\nSynthetic A,LA,1990-01-01,TEST-A\n`);
     assert.equal(result.rows.length, 0);
     assert.equal(result.errors[0].path, 'file');
-    assert.match(result.errors[0].message, /four-column template/);
+    assert.match(result.errors[0].message, /supplied template/);
   }
   const reordered = parseManifest(
     '\uFEFFdocumentNumber,name,birthDate,nationality\nTEST-A,Synthetic A,1990-01-01,LA\n',
@@ -404,4 +404,25 @@ test('H4/H6/M8: typed kip amounts and price band gaps', async () => {
   );
   assert.deepEqual(bandGaps([{ minDays: 2, maxDays: 5 }]), [{ from: 1, to: 1 }]);
   assert.deepEqual(bandGaps([{ minDays: 1, maxDays: 60 }]), []);
+});
+
+test('H5: the manifest takes an optional gender column, read in capitals', () => {
+  const result = parseManifest(
+    'name,nationality,birthDate,documentNumber,gender\n' +
+      'Synthetic A,LA,1990-01-01,TEST-A,f\n' +
+      'Synthetic B,TH,1991-02-02,TEST-B,\n' +
+      'Synthetic C,VN,1992-03-03,TEST-C,Q\n',
+  );
+  assert.equal(result.rows.length, 2);
+  assert.equal(result.rows[0].gender, 'F');
+  assert.equal(result.rows[1].gender, undefined);
+  assert.deepEqual(result.errors, [
+    { path: 'row 4.gender', message: 'Use M, F or X for gender, or leave it empty.' },
+  ]);
+  // A four-column file still imports.
+  assert.equal(
+    parseManifest('name,nationality,birthDate,documentNumber\nSynthetic D,LA,1990-01-01,TEST-D\n')
+      .rows.length,
+    1,
+  );
 });

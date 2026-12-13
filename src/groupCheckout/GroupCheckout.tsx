@@ -25,7 +25,7 @@ import { bandFor, defaultProductId } from '../../shared/products';
 import { productText, useCatalog } from '../catalog';
 import { insurerNames, useInsurers } from '../insurers';
 import { api, date, emptyTraveller, genderLabel, money, type ActionProps, dateTime } from '../lib';
-import { CountrySelect, Field, PageHeading, QrReference } from '../components';
+import { CountrySelect, documentNumberInput, Field, PageHeading, QrReference } from '../components';
 import { PlacePicker, useLaoReferences } from '../references';
 import { CoverChoice } from '../applications/CoverChoice';
 import { destinationText } from '../applications/shared';
@@ -569,6 +569,8 @@ function RosterEditor({
                     type="date"
                     aria-label={`${t('Date of birth')} ${i + 1}`}
                     value={r.birthDate}
+                    min="1900-01-01"
+                    max={new Date().toISOString().slice(0, 10)}
                     disabled={disabled}
                     onChange={(e) => set(i, { birthDate: e.target.value })}
                   />
@@ -579,7 +581,9 @@ function RosterEditor({
                     value={r.documentNumber}
                     disabled={disabled}
                     maxLength={40}
-                    onChange={(e) => set(i, { documentNumber: e.target.value })}
+                    onChange={(e) =>
+                      set(i, { documentNumber: documentNumberInput(e.target.value) })
+                    }
                   />
                 </td>
                 <td>

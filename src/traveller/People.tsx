@@ -9,9 +9,10 @@ import {
   type PersonRelationship,
   type SavedPeoplePage,
   type SavedPerson,
+  type TravellerGender,
 } from '../../shared/contracts';
 import { api, date, type ActionProps } from '../lib';
-import { CountrySelect, Field } from '../components';
+import { CountrySelect, Field, GenderSelect, documentNumberInput } from '../components';
 import { BottomSheet } from '../ui/kit';
 import { t } from '../i18n';
 import { ageLabel, relationshipLabel } from './peopleLabels';
@@ -29,6 +30,7 @@ type Form = {
   birthDate: string;
   nationality: string;
   documentNumber: string;
+  gender?: TravellerGender;
 };
 const blank: Form = {
   relationship: 'friend',
@@ -85,6 +87,7 @@ export function PeopleScreen({ me, busy, act }: ActionProps) {
             birthDate: person.birthDate,
             nationality: person.nationality,
             documentNumber: '',
+            gender: person.gender,
           },
     );
   };
@@ -167,6 +170,9 @@ export function PeopleScreen({ me, busy, act }: ActionProps) {
               onChange={(code) => setForm({ ...form, nationality: code })}
             />
           </Field>
+          <Field label={t('Gender')} hint={t('As on the travel document.')}>
+            <GenderSelect value={form.gender} onChange={(gender) => setForm({ ...form, gender })} />
+          </Field>
           <Field
             label={t('Travel document number')}
             hint={
@@ -185,7 +191,9 @@ export function PeopleScreen({ me, busy, act }: ActionProps) {
               autoComplete="off"
               spellCheck={false}
               value={form.documentNumber}
-              onChange={(e) => setForm({ ...form, documentNumber: e.target.value })}
+              onChange={(e) =>
+                setForm({ ...form, documentNumber: documentNumberInput(e.target.value) })
+              }
             />
           </Field>
           <div className="form-actions">

@@ -1922,8 +1922,8 @@ export const LO: Record<string, string> = {
   'Add to the proposed roster': 'ເພີ່ມໃສ່ລາຍຊື່ທີ່ສະເໜີ',
   'Add travellers from a CSV manifest': 'ເພີ່ມຜູ້ເດີນທາງຈາກລາຍຊື່ CSV',
   'Manifest CSV': 'ລາຍຊື່ CSV',
-  'Columns: name, nationality, birthDate, documentNumber. Nothing is saved until you send.':
-    'ຖັນ: name, nationality, birthDate, documentNumber. ບໍ່ມີຫຍັງຖືກບັນທຶກຈົນກວ່າທ່ານຈະສົ່ງ.',
+  'Columns: name, nationality, birthDate, documentNumber, gender (M, F or X, optional). Nothing is saved until you send.':
+    'ຖັນ: name, nationality, birthDate, documentNumber, gender (M, F ຫຼື X, ບໍ່ບັງຄັບ). ບໍ່ມີຫຍັງຖືກບັນທຶກຈົນກວ່າທ່ານຈະສົ່ງ.',
   'Read manifest': 'ອ່ານລາຍຊື່',
   'Proposed roster: {to} travellers (now {from})': 'ລາຍຊື່ທີ່ສະເໜີ: {to} ຄົນ (ປັດຈຸບັນ {from})',
   'Send change to the insurer': 'ສົ່ງການປ່ຽນໄປຫາບໍລິສັດປະກັນໄພ',

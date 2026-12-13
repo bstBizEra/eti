@@ -70,15 +70,20 @@ self.onmessage = async (event: MessageEvent<ArrayBuffer>) => {
     const data = await readSheet(event.data);
     if (data.length < 2 || data.length > 1001)
       throw new Error('XLSX must contain 1–1,000 traveller rows.');
-    const headers = ['name', 'nationality', 'birthDate', 'documentNumber'];
-    if (headers.some((header, index) => data[0][index] !== header) || data[0].length !== 4)
-      throw new Error('Use the four-column template headers.');
+    // Gender is an optional fifth column (H5): older four-column files still import.
+    const headers = ['name', 'nationality', 'birthDate', 'documentNumber', 'gender'];
+    const width = data[0].length;
+    if (
+      (width !== 4 && width !== 5) ||
+      headers.slice(0, width).some((header, index) => data[0][index] !== header)
+    )
+      throw new Error('Use the template headers.');
     const csv = data
       .map((row, index) => {
         if (index > 0 && row.every((value) => value == null || value === '')) return '';
-        if (row.length !== 4 || (index > 0 && typeof row[3] !== 'string'))
+        if (row.length > width || row.length < 4 || (index > 0 && typeof row[3] !== 'string'))
           throw new Error('Every row needs four fields; format document numbers as text.');
-        return row
+        return [...row, ...Array(width - row.length).fill('')]
           .map((value) => {
             const text =
               value instanceof Date ? value.toISOString().slice(0, 10) : String(value ?? '');
@@ -92,7 +97,7 @@ self.onmessage = async (event: MessageEvent<ArrayBuffer>) => {
     postMessage({
       error:
         limitMessage ??
-        'XLSX could not be read. Use the four-column template, with document numbers formatted as text.',
+        'XLSX could not be read. Use the template, with document numbers formatted as text.',
     });
   }
 };
