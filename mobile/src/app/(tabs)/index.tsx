@@ -2,6 +2,7 @@ import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { ApiError, isNetworkFailure, listTrips } from '../../api';
+import { listInbox } from '../../notifications';
 import { Button, Card, Loading, Notice, Screen, T } from '../../components';
 import { formatDate } from '../../dates';
 import { useI18n } from '../../i18n';
@@ -17,6 +18,7 @@ export default function TripsScreen() {
   const router = useRouter();
   const [load, setLoad] = useState<Load>({ trips: null, error: null });
   const [refreshing, setRefreshing] = useState(false);
+  const [unread, setUnread] = useState<number | null>(null);
   const abort = useRef<AbortController | null>(null);
 
   const refresh = useCallback(async () => {
@@ -24,6 +26,10 @@ export default function TripsScreen() {
     const controller = new AbortController();
     abort.current = controller;
     try {
+      // The unread count is a hint only; a failure leaves the inbox link without a number.
+      void listInbox(undefined, { signal: controller.signal })
+        .then((page) => !controller.signal.aborted && setUnread(page.unread))
+        .catch(() => undefined);
       const trips = toTrips(await listTrips({ signal: controller.signal }));
       rememberTrips(trips);
       if (!controller.signal.aborted) setLoad({ trips, error: null });
@@ -65,6 +71,16 @@ export default function TripsScreen() {
         />
       }
     >
+      <Button
+        variant="secondary"
+        label={
+          unread
+            ? t('Notifications ({count} unread)').replace('{count}', String(unread))
+            : t('Notifications')
+        }
+        accessibilityHint={t('Opens your notifications')}
+        onPress={() => router.push('/inbox')}
+      />
       {load.error ? (
         <Notice tone="error">
           {load.error === 'offline'

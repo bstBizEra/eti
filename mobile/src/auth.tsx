@@ -2,6 +2,7 @@
 // (session.ts); this context only knows whether one is present and unexpired.
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { signOut as apiSignOut } from './api';
+import { disablePush } from './push';
 import { forgetTrips } from './trips';
 import { currentToken, onSessionChange } from './session';
 import { clearWalletCache, installWalletCacheGuard } from './walletCache';
@@ -12,8 +13,12 @@ type Auth = { status: SessionStatus; signOut: () => Promise<void> };
 
 const AuthContext = createContext<Auth | null>(null);
 
-/** Sign-out: revoke on the server (best effort), then forget the token, trips and wallet. */
+/**
+ * Sign-out: remove this phone's push registration while the session still works, revoke the
+ * session on the server (best effort), then forget the token, trips and wallet.
+ */
 export async function signOutEverywhere() {
+  await disablePush().catch(() => undefined);
   await apiSignOut();
   forgetTrips();
   await clearWalletCache();

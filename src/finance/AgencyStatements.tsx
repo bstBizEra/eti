@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { ReceiptText } from 'lucide-react';
 import type { StatementDetail, StatementList } from '../../shared/finance';
 import { ErrorBox } from '../components';
-import { api, ApiError, money, type Me } from '../lib';
+import { api, ApiError, date, money, type Me } from '../lib';
 import { t } from '../i18n';
 import { FinanceNotice, StatementLines, StatementStatusBadge } from './common';
 
@@ -47,7 +47,7 @@ export function AgencyStatements({ me }: { me: Me }) {
         list.items.map((s) => (
           <article key={s.id} className="finance-statement">
             <h3>
-              {s.reference} · {s.periodStart} – {s.periodEnd}
+              {s.reference} · {date(s.periodStart)} – {date(s.periodEnd)}
             </h3>
             <p>
               <StatementStatusBadge status={s.status} />

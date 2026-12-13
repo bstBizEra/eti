@@ -9,6 +9,9 @@ const apiUrl = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:4180';
 // Web app origin for the traveller QR verify link (`<webUrl>/#verify/<token>`), as the web
 // wallet draws it. Default: the local web app from `npm run dev`.
 const webUrl = process.env.EXPO_PUBLIC_WEB_URL ?? 'http://localhost:5180';
+// EAS project id for Expo push tokens (ADR-096). Unset until the store accounts and an EAS
+// project exist (PENDING); without it the Profile switch says notifications are unavailable.
+const easProjectId = process.env.EXPO_PUBLIC_EAS_PROJECT_ID?.trim();
 
 const config: ExpoConfig = {
   name: 'eTravel (dev)',
@@ -41,6 +44,8 @@ const config: ExpoConfig = {
     'expo-font',
     // Session token storage (ADR-080): no Face ID prompt; Android Auto Backup excludes the store.
     ['expo-secure-store', { faceIDPermission: false, configureAndroidBackup: true }],
+    // Phone notifications (ADR-096): permission is asked only when the traveller turns them on.
+    'expo-notifications',
   ],
   experiments: { typedRoutes: true },
   extra: {
@@ -48,6 +53,7 @@ const config: ExpoConfig = {
     webUrl,
     // Synthetic runtime only (ADR-011): nothing this build shows is real coverage.
     demonstration: true,
+    ...(easProjectId ? { eas: { projectId: easProjectId } } : {}),
   },
 };
 
