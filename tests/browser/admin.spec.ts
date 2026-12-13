@@ -143,6 +143,26 @@ test('admin console: off shows the placeholder; on lists exceptions, reveals wit
     await expect(page.getByRole('row').filter({ hasText: invitee })).toContainText('Admin');
     await expect(page.getByText('Admin requests awaiting a second admin')).toHaveCount(0);
 
+    // ADR-091: removing that admin again also needs the other admin.
+    const promoted = page.getByRole('row').filter({ hasText: invitee });
+    await expect(
+      promoted.getByRole('button', { name: `Revoke access for ${invitee}` }),
+    ).toHaveCount(0);
+    await promoted
+      .getByRole('button', { name: `Request removal of admin role for ${invitee}` })
+      .click();
+    await page.getByLabel('Afterwards').selectOption({ label: 'Remove admin, keep as staff' });
+    await page.getByLabel('Reason').fill('Pilot weeks are over, back to the desk');
+    await page.getByRole('button', { name: 'Send for approval' }).click();
+    await expect(page.getByText('You asked for this. Another admin must decide.')).toBeVisible();
+    await page
+      .getByLabel('Switch demonstration account')
+      .selectOption({ label: 'Anousone · eTravel admin' });
+    await expect(page.locator('.profile')).toContainText('Anousone');
+    await page.getByRole('link', { name: 'Users and roles' }).click();
+    await page.getByRole('button', { name: `Approve removal for ${invitee}` }).click();
+    await expect(page.getByRole('row').filter({ hasText: invitee })).toContainText('Staff');
+
     // The console audit lists the reveal and the role change.
     await page.getByRole('link', { name: 'Console audit' }).click();
     const trail = page.getByRole('list').filter({ hasText: 'Role · admin approved' });
