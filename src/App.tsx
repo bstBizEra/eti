@@ -18,17 +18,10 @@ import {
   Siren,
   Hospital,
   Settings,
-  Bell,
   CircleHelp,
   LifeBuoy,
 } from 'lucide-react';
-import type {
-  CaseDetail,
-  CaseSummary,
-  InsurerTask,
-  NotificationPage,
-  WalletPayload,
-} from '../shared/contracts';
+import type { CaseDetail, CaseSummary, InsurerTask, WalletPayload } from '../shared/contracts';
 import { api, ApiError, type Me, type Actor, type ReviewPage, type CasePage } from './lib';
 import { Brand, ErrorBox, PageHeading, LanguageContext } from './components';
 import { Overview, ApplicationList } from './Overview';
@@ -58,6 +51,7 @@ import {
 } from './border/borderStore';
 
 // Each portal's screens load as their own bundle, so a role downloads only what it uses.
+import { InboxBell } from './InboxBell';
 const NewApplication = lazy(() =>
   import('./applications/NewApplication').then((m) => ({ default: m.NewApplication })),
 );
@@ -91,7 +85,7 @@ const InsurerDesk = lazy(() => import('./Insurer').then((m) => ({ default: m.Ins
 const agency = () => import('./Agency');
 const AgencyHome = lazy(() => agency().then((m) => ({ default: m.AgencyHome })));
 const AgencyCase = lazy(() => agency().then((m) => ({ default: m.AgencyCase })));
-// The inbox panel loads on first open; only the bell lives in the entry bundle.
+// The inbox panel loads on first open; only the bell (InboxBell, ADR-095) is in the entry bundle.
 // The phone-first traveller app (ADR-024) is its own bundle, loaded only when its flag is on.
 const traveller = () => import('./traveller/TravellerApp');
 // `/app` is the traveller app's own address (ADR-024): fetch its bundle alongside
@@ -181,9 +175,6 @@ function inBackground(task: () => void, delayMs: number): () => void {
 // Admin console for eTravel staff (ADR-033), behind `admin.console`; its own chunk.
 const AdminConsole = lazy(() =>
   import('./admin/AdminConsole').then((m) => ({ default: m.AdminConsole })),
-);
-const NotificationsPanel = lazy(() =>
-  import('./Notifications').then((m) => ({ default: m.NotificationsPanel })),
 );
 function useRoute() {
   const [route, setRoute] = useState(location.hash.slice(1) || 'overview');
@@ -286,24 +277,6 @@ export function App() {
     const event = eventForRoute(route, navigator.onLine);
     if (event) track(event, { tab: tabForRoute(route), lang: lao ? 'lo' : 'en' });
   }, [travellerShell, route]);
-  // In-app notifications (ADR-022), shown only while `ui.notifications` is on (ADR-021).
-  const notificationsOn = isEnabled(me, 'ui.notifications');
-  const [unread, setUnread] = useState(0),
-    [notesOpen, setNotesOpen] = useState(false);
-  const bellRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    setUnread(me?.unreadNotifications ?? 0);
-    setNotesOpen(false);
-  }, [me]);
-  useEffect(() => {
-    // An action may have created a notification; refresh the count, not the list.
-    if (!me || !notificationsOn || revision === 0) return;
-    const abort = new AbortController();
-    api<NotificationPage>('/notifications?limit=1', me, 'GET', undefined, abort.signal)
-      .then((page) => setUnread(page.unread))
-      .catch(() => {});
-    return () => abort.abort();
-  }, [me, notificationsOn, revision]);
   const errorRef = useRef(error);
   errorRef.current = error;
   useEffect(() => {
@@ -317,10 +290,6 @@ export function App() {
     addEventListener('online', reconnect);
     return () => removeEventListener('online', reconnect);
   }, []);
-  const closeNotes = () => {
-    setNotesOpen(false);
-    requestAnimationFrame(() => bellRef.current?.focus());
-  };
   const workspaceKey = me ? `${me.userId}:${me.tenantId}:${me.role}` : '';
   const casePage = casePageState?.key === workspaceKey ? casePageState : null;
   const tourPage = tourPageState?.key === workspaceKey ? tourPageState : null;
@@ -1188,35 +1157,7 @@ export function App() {
               </strong>
             </div>
             <div className="top-actions">
-              {notificationsOn && (
-                <button
-                  ref={bellRef}
-                  type="button"
-                  className="icon-button bell-button"
-                  aria-haspopup="dialog"
-                  aria-label={
-                    unread
-                      ? t('Notifications, {count} unread').replace(
-                          '{count}',
-                          unread > 99 ? '99+' : String(unread),
-                        )
-                      : t('Notifications')
-                  }
-                  onClick={() => setNotesOpen(true)}
-                >
-                  <Bell size={18} />
-                  {unread > 0 && (
-                    <span className="bell-count" aria-hidden="true">
-                      {unread > 99 ? '99+' : unread}
-                    </span>
-                  )}
-                </button>
-              )}
-              {notificationsOn && notesOpen && (
-                <Suspense fallback={null}>
-                  <NotificationsPanel me={me} onClose={closeNotes} onUnread={setUnread} />
-                </Suspense>
-              )}
+              {me && <InboxBell me={me} refreshKey={revision} />}
               <button
                 className="icon-button"
                 aria-label={t('Sign out')}
