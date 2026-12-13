@@ -217,6 +217,34 @@ test('saved people: CRUD, sealed storage, masked responses and version checks', 
   await call(A, 'post', '/people/travellers', { ids: [created.id] }).expect(404);
 });
 
+test('H5: saved people keep gender and pass it to a draft roster; bad values are refused', async () => {
+  const doc = 'G00000021';
+  await call(A, 'post', '/people', { ...adult('Bad Gender', 'G00000022'), gender: 'Q' }).expect(
+    400,
+  );
+  const created = (
+    await call(A, 'post', '/people', { ...adult('Gina Specimen', doc), gender: 'F' }).expect(201)
+  ).body as SavedPerson;
+  assert.equal(created.gender, 'F');
+  const copy = (await call(A, 'post', '/people/travellers', { ids: [created.id] }).expect(201))
+    .body;
+  assert.equal(copy.travellers[0].gender, 'F');
+  const edited = (
+    await call(A, 'put', `/people/${created.id}`, {
+      ...adult('Gina Specimen', doc),
+      gender: 'X',
+      expectedVersion: 1,
+    }).expect(200)
+  ).body as SavedPerson;
+  assert.equal(edited.gender, 'X');
+  // A person saved without gender copies without one, so the roster asks for it.
+  const plain = (await call(A, 'post', '/people', adult('Pat Specimen', 'G00000023')).expect(201))
+    .body as SavedPerson;
+  const plainCopy = (await call(A, 'post', '/people/travellers', { ids: [plain.id] }).expect(201))
+    .body;
+  assert.equal(plainCopy.travellers[0].gender, undefined);
+});
+
 test('saved people: another user in the tenant and another tenant can neither read nor change', async () => {
   const doc = 'X12345678';
   const person = (await call(A, 'post', '/people', adult('Private Person', doc)).expect(201))
