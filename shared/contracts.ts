@@ -443,6 +443,11 @@ export const notificationKinds = [
   'bind.declined',
   'approval.setting.pending',
   'approval.admin.pending',
+  // Operations admins learn that a background job failed (ADR-098, migration 080). Staff only:
+  // written by ops_job_failed, never to a traveller, so the native app does not list them.
+  'ops.job.failed.rollup',
+  'ops.job.failed.delivery',
+  'ops.delivery.exhausted',
 ] as const;
 export type NotificationKind = (typeof notificationKinds)[number];
 export type NotificationItem = {

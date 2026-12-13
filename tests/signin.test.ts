@@ -11,6 +11,12 @@ import { Database } from '../server/database.js';
 import { hash } from '../server/domain.js';
 import { configureLogging } from '../server/observability.js';
 import { DevelopmentOtpSender, Otp, otpFlag, otpPolicy } from '../server/otp.js';
+import { DeliveryOtpSender } from '../server/otpMessage.js';
+import {
+  DeliveryError,
+  type DeliveryAdapter,
+  type DeliveryMessage,
+} from '../server/notifyDelivery.js';
 
 // ADR-025: one-time-code sign-in and self-registration. Synthetic destinations only
 // (example.test addresses and the unassigned +999 calling code).
@@ -245,13 +251,58 @@ test('production refuses the whole flow and the development sender', async () =>
   const quiet = new DevelopmentOtpSender({ production: false, devLogin: false });
   assert.deepEqual(
     await quiet.send({
+      challengeId: randomUUID(),
       channel: 'email',
       destination: 'x@example.test',
       code: '123456',
       expiresAt: new Date(),
+      subject: 'x',
+      text: 'x',
     }),
     {},
   );
+});
+
+test('ADR-098 / NT7: production sends a templated code only through a live sender', async () => {
+  const productionDb = Object.assign(Object.create(Object.getPrototypeOf(db)), db, {
+    config: { ...db.config, production: true },
+  }) as Database;
+  const sent: DeliveryMessage[] = [];
+  let failNext = false;
+  const fake: DeliveryAdapter = {
+    channel: 'sms',
+    synthetic: false,
+    async send(message) {
+      if (failNext) throw new DeliveryError('rejected', false);
+      sent.push(message);
+      return { providerRef: 'sms:fake' };
+    },
+  };
+  const otp = new Otp(productionDb, new Auth(productionDb), new DeliveryOtpSender({ sms: fake }));
+  assert.deepEqual(await otp.methods(), { otp: true, channels: ['sms'] });
+  const req = { headers: { origin } } as never;
+  const destination = phone();
+  const answer = await otp.start(req, { channel: 'sms', destination, lang: 'lo' });
+  assert.equal(answer.status, 'CODE_SENT');
+  assert.ok(!('development' in answer), 'a live sender never returns the code');
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].destination, destination);
+  assert.match(sent[0].text, /^ລະຫັດ eTravel ຂອງທ່ານແມ່ນ \d{6}\. ໃຊ້ໄດ້ 10 ນາທີ\./);
+  assert.ok(!/Your eTravel code/.test(sent[0].text), 'one language when the app sends one');
+  // Email is not live here: refused before a code is issued; a provider failure is one 503.
+  for (const [body, code] of [
+    [asEmail(), 'OTP_UNAVAILABLE'],
+    [{ channel: 'sms', destination: phone() }, 'OTP_SEND_FAILED'],
+  ] as const) {
+    failNext = code === 'OTP_SEND_FAILED';
+    await assert.rejects(otp.start(req, body), (error: unknown) => {
+      assert.ok(error instanceof HttpException);
+      assert.equal(error.getStatus(), 503);
+      assert.equal((error.getResponse() as { code: string }).code, code);
+      return true;
+    });
+  }
+  await assert.rejects(otp.start(req, { channel: 'sms', destination, lang: 'fr' }));
 });
 
 test('nothing is stored in clear and RLS confines every pre-auth request to its destination', async () => {

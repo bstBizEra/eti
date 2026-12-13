@@ -1,10 +1,13 @@
 /**
  * Lao emergency numbers shown by the traveller app (offline wallet, ADR-028; SOS v1, ADR-030).
  *
- * This is the ONE place these numbers live. Every number stays `unconfirmed` until the
- * Ministry of Public Security (MoPS) confirms it in writing; screens must then say
- * "Pending Ministry confirmation" next to it (see `needsConfirmation`). Changing a number or
- * its status is a reviewed code change that names the confirming source.
+ * These are the built-in DEFAULTS only. The source the apps show is the approved Admin
+ * Settings section `emergency_numbers` (shared/settings.ts, GET /api/v1/settings/emergency-
+ * numbers); this list is used until a version is approved, and offline before the first
+ * fetch. Every number stays `unconfirmed` until the Ministry of Public Security (MoPS)
+ * confirms it in writing; screens must then say "Pending Ministry confirmation" next to it
+ * (see `needsConfirmation`). Changing a default is a reviewed code change that names the
+ * confirming source.
  *
  * The app is not a monitored emergency service: these are public numbers the traveller
  * dials directly from the phone (`tel:` links), and no call or location is sent to eTravel.

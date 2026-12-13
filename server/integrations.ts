@@ -1,3 +1,5 @@
+import { providerEnv, providerProblems, type ProviderChannel } from './notifyProviders.js';
+
 /**
  * External integration registry (ADR-047): "visible" is not "live".
  *
@@ -11,8 +13,8 @@
  *   pending, as they did before this registry existed.
  * - `live`: a real counterparty. Requested with `ETRAVEL_LIVE_INTEGRATIONS=<name>,...` plus
  *   `<NAME>_CONTRACT_REF` (for example `PAYMENT_COLLECT_CONTRACT_REF`) naming the signed
- *   contract, AND it needs a live adapter in this build. No live adapter exists today, so
- *   startup refuses every live request.
+ *   contract, AND it needs a live adapter in this build with all of its provider settings
+ *   (ADR-098: only the notify.* and otp.* channels have one). Startup refuses anything else.
  *
  * Contract references are never returned to clients: the read-only view says only whether
  * one is present.
@@ -62,14 +64,16 @@ export const integrationSpecs = {
     adr: 'ADR-016, ADR-025',
     development: 'synthetic',
     production: 'off',
-    current: 'Development sender (sends nothing); refused in production',
+    current:
+      'Development sender (sends nothing) outside production; live: SMS API adapter, needs NOTIFY_SMS_* and a contract',
   },
   'otp.email': {
     purpose: 'Send one-time sign-in codes by email',
     adr: 'ADR-016, ADR-025',
     development: 'synthetic',
     production: 'off',
-    current: 'Development sender (sends nothing); refused in production',
+    current:
+      'Development sender (sends nothing) outside production; live: email API adapter, needs NOTIFY_EMAIL_* and a contract',
   },
   'notify.email': {
     purpose: 'Email a short notice that an in-app notification is waiting',
@@ -78,21 +82,24 @@ export const integrationSpecs = {
     // Off until the Wave 2 email account and a reviewed live adapter exist; the worker
     // settles every queued email SKIPPED, so switching on never sends a backlog.
     production: 'off',
-    current: 'Synthetic adapter (sends nothing) outside production; off in production',
+    current:
+      'Synthetic adapter (sends nothing) outside production; off in production; live: email API adapter, needs NOTIFY_EMAIL_* and a contract',
   },
   'notify.sms': {
     purpose: 'Text a short notice that an in-app notification is waiting',
     adr: 'ADR-096, ADR-016',
     development: 'synthetic',
     production: 'off',
-    current: 'Synthetic adapter (sends nothing) outside production; off in production',
+    current:
+      'Synthetic adapter (sends nothing) outside production; off in production; live: SMS API adapter, needs NOTIFY_SMS_* and a contract',
   },
   'notify.push': {
     purpose: 'Push a short notice to the traveller app',
     adr: 'ADR-096',
     development: 'synthetic',
     production: 'off',
-    current: 'Synthetic adapter (sends nothing) outside production; off in production',
+    current:
+      'Synthetic adapter (sends nothing) outside production; off in production; live: Expo push adapter, needs NOTIFY_PUSH_* and a contract',
   },
   'storage.objects': {
     purpose: 'Store uploaded files',
@@ -135,20 +142,38 @@ export type IntegrationName = keyof typeof integrationSpecs;
 export const integrationNames = Object.keys(integrationSpecs) as IntegrationName[];
 
 /**
- * Live adapters implemented in this build. None exists: every entry is `null`, and the type
- * keeps it that way until a reviewed adapter (and its contract tests) changes it. While an
- * entry is null, startup refuses live mode for it, so the synthetic labels on its responses
- * (`synthetic: true`, `noRealPayment`, `noMoneyMoves`, `liveAlerts: false`) stay true.
+ * What a live adapter in this build needs before it may be switched on: the provider
+ * settings it reads from the environment (ADR-098). `problems` names missing or invalid
+ * variables, never their values.
  */
-export const liveAdapters: Record<IntegrationName, null> = {
+export type LiveAdapterSpec = {
+  channel: ProviderChannel;
+  env: readonly string[];
+  problems(env: NodeJS.ProcessEnv): string[];
+};
+const providerAdapter = (channel: ProviderChannel): LiveAdapterSpec => ({
+  channel,
+  env: [...providerEnv[channel].required, ...providerEnv[channel].optional],
+  problems: (env) => providerProblems(channel, env, env.NODE_ENV === 'production'),
+});
+
+/**
+ * Live adapters implemented in this build. Only the notification and one-time-code channels
+ * have one (ADR-098: generic HTTPS email and SMS APIs, Expo push); the OTP channels reuse the
+ * email and SMS provider settings. Every other entry is `null`, so startup refuses live mode
+ * for it and its synthetic labels (`synthetic: true`, `noRealPayment`, `noMoneyMoves`,
+ * `liveAlerts: false`) stay true. A live entry is accepted only with its contract reference
+ * AND every provider variable present and valid.
+ */
+export const liveAdapters: Record<IntegrationName, LiveAdapterSpec | null> = {
   'payment.collect': null,
   'payment.refund': null,
   'payment.settlement': null,
-  'otp.sms': null,
-  'otp.email': null,
-  'notify.email': null,
-  'notify.sms': null,
-  'notify.push': null,
+  'otp.sms': providerAdapter('sms'),
+  'otp.email': providerAdapter('email'),
+  'notify.email': providerAdapter('email'),
+  'notify.sms': providerAdapter('sms'),
+  'notify.push': providerAdapter('push'),
   'storage.objects': null,
   'storage.scanner': null,
   maps: null,
@@ -165,7 +190,7 @@ const contractPattern = /^[A-Za-z0-9][A-Za-z0-9._/:-]{2,119}$/;
 
 /** What deployment configuration asked for, after validation. Part of Config. */
 export type IntegrationSettings = {
-  /** Integrations configured live. Always empty in this build: live is refused. */
+  /** Integrations configured live (only those with a live adapter and its settings). */
   live: readonly IntegrationName[];
   /** Integrations whose contract reference variable is set (the value is not kept). */
   contracts: readonly IntegrationName[];
@@ -173,8 +198,8 @@ export type IntegrationSettings = {
 
 /**
  * Validates the integration settings in `env`. Throws, so the server refuses to start, when
- * a live request names an unknown integration, lacks a contract reference, or names an
- * integration without a live adapter in this build (all of them today).
+ * a live request names an unknown integration, lacks a contract reference, names an
+ * integration without a live adapter in this build, or lacks that adapter's provider settings.
  */
 export function loadIntegrationSettings(env: NodeJS.ProcessEnv): IntegrationSettings {
   const requested = (env[liveIntegrationsVariable] ?? '')
@@ -195,9 +220,15 @@ export function loadIntegrationSettings(env: NodeJS.ProcessEnv): IntegrationSett
       throw new Error(
         `Live integration "${known}" requires ${contractVariable(known)} naming the signed contract (${integrationSpecs[known].adr}).`,
       );
-    if (!liveAdapters[known])
+    const adapter = liveAdapters[known];
+    if (!adapter)
       throw new Error(
         `Live integration "${known}" has no live adapter in this build; it stays ${integrationSpecs[known].production} until one is implemented and reviewed (${integrationSpecs[known].adr}).`,
+      );
+    const problems = adapter.problems(env);
+    if (problems.length)
+      throw new Error(
+        `Live integration "${known}" is missing provider settings: ${problems.join('; ')} (ADR-098).`,
       );
   }
   return { live: [...new Set(requested)] as IntegrationName[], contracts };
