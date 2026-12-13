@@ -277,6 +277,13 @@ resource "digitalocean_app" "staging" {
         value = "1"
         scope = "RUN_TIME"
       }
+      # App Platform also sets do-connecting-ip to the visitor's address and overwrites any
+      # value the visitor sent; per-client limits key on it (ADR-093).
+      env {
+        key   = "CLIENT_IP_HEADER"
+        value = "do-connecting-ip"
+        scope = "RUN_TIME"
+      }
       env {
         key   = "OIDC_ISSUER"
         value = var.oidc_issuer

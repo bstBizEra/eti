@@ -84,3 +84,63 @@ test('ADR-088 keys are stored only as a keyed hash and the runtime role cannot r
   assert.equal(await limiter.take(one, address), true);
   assert.throws(() => new SharedLimiter("x'; DROP TABLE users; --", 1, 60_000));
 });
+
+test('ADR-093 takes use the small limiter pool and fall back to a memory window when the store is down', async () => {
+  const limiter = new SharedLimiter('test.fallback', 2, 60_000);
+  const key = randomUUID();
+  const before = one.pool.totalCount;
+  assert.equal(await limiter.take(one, key), true);
+  assert.equal(one.pool.totalCount, before, 'the main pool is not used');
+  assert.ok(one.limiterPool.totalCount >= 1);
+  // A Database whose limiter store cannot be reached still limits, per instance.
+  const down = new Database({ ...loadConfig(), databaseUrl: 'postgres://nobody@127.0.0.1:1/none' });
+  try {
+    let clock = 1_000_000;
+    limiter.now = () => clock;
+    assert.equal(await limiter.take(down, key), true);
+    assert.equal(await limiter.take(down, key), true);
+    assert.equal(await limiter.take(down, key), false, 'fails closed past the limit');
+    assert.equal(await limiter.take(down, randomUUID(), 3), false, 'a batch over the limit');
+    clock += 60_000;
+    assert.equal(await limiter.take(down, key), true, 'the memory window resets');
+  } finally {
+    await down.onModuleDestroy();
+  }
+});
+
+test('ADR-093 limits count the edge client header only when configured, and IPv6 per /64', async () => {
+  const { clientAddress, limitKey } = await import('../server/clientAddress.js');
+  const { clientIpHeader } = await import('../server/config.js');
+  const req = (ip: string, headers: Record<string, string> = {}) =>
+    ({ ip, headers }) as unknown as import('express').Request;
+  assert.equal(limitKey('203.0.113.7'), '203.0.113.7');
+  assert.equal(limitKey('::ffff:203.0.113.7'), '203.0.113.7');
+  assert.equal(limitKey('2001:db8:1:2:aaaa::1'), '2001:db8:1:2::/64');
+  assert.equal(limitKey('2001:DB8:1:2:ffff:ffff:ffff:ffff'), '2001:db8:1:2::/64');
+  assert.equal(limitKey('2001:db8::1'), '2001:db8:0:0::/64');
+  assert.equal(limitKey('::1'), '0:0:0:0::/64');
+  assert.equal(limitKey('fe80::1%eth0'), 'fe80:0:0:0::/64');
+  assert.equal(limitKey(''), 'unknown');
+  assert.equal(limitKey('not-an-ip'), 'unknown');
+  // Edge header: used when named and valid; otherwise req.ip.
+  const edge = '10.0.0.5';
+  assert.equal(clientAddress(req(edge, { 'do-connecting-ip': '198.51.100.9' })), edge);
+  assert.equal(
+    clientAddress(req(edge, { 'do-connecting-ip': '198.51.100.9' }), 'do-connecting-ip'),
+    '198.51.100.9',
+  );
+  assert.equal(
+    clientAddress(
+      req(edge, { 'do-connecting-ip': '2001:db8:9:9::7, 10.0.0.1' }),
+      'do-connecting-ip',
+    ),
+    '2001:db8:9:9::/64',
+  );
+  assert.equal(clientAddress(req(edge, { 'do-connecting-ip': 'junk' }), 'do-connecting-ip'), edge);
+  assert.equal(clientAddress(req(edge), 'do-connecting-ip'), edge);
+  // The header is refused without a trusted proxy, and must be one header name.
+  assert.equal(clientIpHeader(undefined, 0), undefined);
+  assert.equal(clientIpHeader('DO-Connecting-IP', 1), 'do-connecting-ip');
+  assert.throws(() => clientIpHeader('do-connecting-ip', 0), /TRUST_PROXY_HOPS/);
+  assert.throws(() => clientIpHeader('x: y', 1), /CLIENT_IP_HEADER/);
+});

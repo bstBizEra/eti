@@ -29,6 +29,7 @@ import { Platform } from './platform.js';
 import { DevelopmentOtpSender, Otp } from './otp.js';
 import { TravellerSignin } from './traveller.js';
 import { SharedLimiter } from './rateLimit.js';
+import { clientAddress } from './clientAddress.js';
 import { SignInMethods } from './linking.js';
 import { loadFlags } from './flags.js';
 import { govDashboard, govDashboardFlag } from './govDashboard.js';
@@ -2024,7 +2025,7 @@ class Api {
   // Signed-out QR verify (ADR-031): no session, no cookie use, masked view, own rate limit.
   @Post('public/verification') async publicVerify(@Req() req: Request, @Body() body: unknown) {
     return this.platform.publicVerify(
-      req.ip ?? 'unknown',
+      (req.res?.locals.clientAddress as string | undefined) ?? clientAddress(req),
       (body as { token?: unknown } | undefined)?.token,
     );
   }
@@ -2373,7 +2374,9 @@ export async function createApp(config: Config = loadConfig()) {
   );
   app.use((req: Request, res: Response, next: () => void) => {
     if (req.path.startsWith('/api/')) res.setHeader('Cache-Control', 'no-store');
-    perAddress.take(database, req.ip ?? 'unknown').then(
+    const address = clientAddress(req, config.clientIpHeader);
+    res.locals.clientAddress = address;
+    perAddress.take(database, address).then(
       (allowed) => {
         if (allowed) return next();
         res.setHeader('Retry-After', '60');
@@ -2381,8 +2384,14 @@ export async function createApp(config: Config = loadConfig()) {
           error: { code: 'RATE_LIMIT', message: 'Too many requests. Try again shortly.' },
         });
       },
-      // Database unreachable: pass on; the handler then fails on its own database work.
-      () => next(),
+      // take() falls back to a memory window itself (ADR-093); an error here is a bug, and
+      // refusing is safer than letting the request through unlimited.
+      () => {
+        res.setHeader('Retry-After', '5');
+        res.status(503).json({
+          error: { code: 'UNAVAILABLE', message: 'Service is busy. Try again shortly.' },
+        });
+      },
     );
   });
   // Prometheus text at GET /api/v1/metrics; 404 unless METRICS_TOKEN is configured.

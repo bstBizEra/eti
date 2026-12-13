@@ -2,12 +2,37 @@
 import { NotoSansLao_400Regular } from '@expo-google-fonts/noto-sans-lao/400Regular';
 import { NotoSansLao_700Bold } from '@expo-google-fonts/noto-sans-lao/700Bold';
 import { useFonts } from 'expo-font';
-import { Stack } from 'expo-router';
+import { Stack, useRouter } from 'expo-router';
+import * as Notifications from 'expo-notifications';
+import { useEffect } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider } from '../auth';
 import { I18nProvider, useI18n } from '../i18n';
 import { colors } from '../theme';
+
+// A push that arrives while the app is open shows as a banner (ADR-096); it carries only
+// "there is an update on <reference>".
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowBanner: true,
+    shouldShowList: true,
+    shouldPlaySound: false,
+    shouldSetBadge: false,
+  }),
+});
+
+/** Tapping a phone notification opens the inbox, where the detail is read. */
+function OpenInboxOnTap() {
+  const router = useRouter();
+  useEffect(() => {
+    const subscription = Notifications.addNotificationResponseReceivedListener(() =>
+      router.push('/inbox'),
+    );
+    return () => subscription.remove();
+  }, [router]);
+  return null;
+}
 
 function Routes() {
   const { t, fontBold } = useI18n();
@@ -22,6 +47,16 @@ function Routes() {
           headerShown: true,
           title: t('Hospitals'),
           headerBackTitle: t('Help & SOS'),
+          headerTintColor: colors.primary,
+          headerTitleStyle: fontBold ? { fontFamily: fontBold } : undefined,
+        }}
+      />
+      <Stack.Screen
+        name="inbox"
+        options={{
+          headerShown: true,
+          title: t('Notifications'),
+          headerBackTitle: t('Trips'),
           headerTintColor: colors.primary,
           headerTitleStyle: fontBold ? { fontFamily: fontBold } : undefined,
         }}
@@ -50,6 +85,7 @@ export default function RootLayout() {
       <I18nProvider>
         <AuthProvider>
           <StatusBar style="dark" />
+          <OpenInboxOnTap />
           <Routes />
         </AuthProvider>
       </I18nProvider>

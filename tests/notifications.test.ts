@@ -72,3 +72,17 @@ test('notification kinds match the migration list', async () => {
   const kinds = list.slice(0, list.indexOf('))')).match(/'[a-z.]+'/g) ?? [];
   assert.deepEqual(kinds.map((k) => k.slice(1, -1)).sort(), [...notificationKinds].sort());
 });
+
+test('the native app names every web notification title with the same English text', async () => {
+  const { readFileSync } = await import('node:fs');
+  const pairs = (file: string) =>
+    new Map(
+      [...readFileSync(file, 'utf8').matchAll(/'(notifications\.[a-z.]+)': '([^']+)'/g)].map(
+        (m) => [m[1], m[2]] as const,
+      ),
+    );
+  const web = pairs('src/Notifications.tsx');
+  const mobile = pairs('mobile/src/notifications.ts');
+  assert.ok(web.size >= 7);
+  for (const [key, text] of web) assert.equal(mobile.get(key), text, key);
+});

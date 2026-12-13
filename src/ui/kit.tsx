@@ -5,6 +5,7 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { t } from '../i18n';
+import { dateTime } from '../lib';
 import { CountUp } from './progress';
 
 /**
@@ -37,7 +38,7 @@ export function KpiTile({
   );
   const source = (
     <span className="kpi-source">
-      {t('Updated')} <time dateTime={sourceTime}>{sourceTime.slice(0, 16).replace('T', ' ')}</time>
+      {t('Updated')} <time dateTime={sourceTime}>{dateTime(sourceTime)}</time>
     </span>
   );
   if (comparison)
