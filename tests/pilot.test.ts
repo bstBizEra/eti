@@ -10,7 +10,7 @@ import type { INestApplication } from '@nestjs/common';
 import { createApp } from '../server/app.js';
 import { loadConfig } from '../server/config.js';
 import { Database } from '../server/database.js';
-import { EventLimiter, Pseudonymiser } from '../server/pilot.js';
+import { Pseudonymiser } from '../server/pilot.js';
 import {
   PilotRefused,
   defaultMaxTenants,
@@ -213,6 +213,8 @@ test('pilot events: no cross-tenant insert, no runtime SELECT, auth and CSRF req
 });
 
 test('pilot events: per-actor budget answers 429 and stores nothing past it', async () => {
+  // The budget is shared through the database (ADR-088): start from an empty window.
+  await db.pool.query("DELETE FROM rate_limit_windows WHERE scope='pilot.events'");
   const phet = await actor(7);
   assert.equal(phet.tenant, tenantOps);
   const batch = { events: Array.from({ length: 20 }, () => ({ name: 'app_opened' })) };
@@ -221,10 +223,6 @@ test('pilot events: per-actor budget answers 429 and stores nothing past it', as
   const limited = await post(phet, batch).expect(429);
   assert.equal(limited.body.error.code, 'RATE_LIMIT');
   assert.equal(await count(tenantOps), before + 60);
-  const limiter = new EventLimiter(5, 1000);
-  assert.ok(limiter.take('x', 5, 0));
-  assert.ok(!limiter.take('x', 1, 10));
-  assert.ok(limiter.take('x', 1, 1001), 'the window resets');
 });
 
 test('pilot events: retention purge removes only rows older than the window', async () => {
