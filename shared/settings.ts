@@ -477,6 +477,21 @@ export const productSettingSchema = z
         });
   });
 export type ProductSetting = z.infer<typeof productSettingSchema>;
+/**
+ * Trip lengths a package has no price for, between its first and last band and from day 1
+ * (M8). A gap is allowed, but a traveller whose trip falls in it sees "not offered", so the
+ * Settings editor warns before the version is sent for approval.
+ */
+export function bandGaps(bands: readonly { minDays: number; maxDays: number }[]) {
+  const sorted = [...bands].sort((a, b) => a.minDays - b.minDays),
+    gaps: { from: number; to: number }[] = [];
+  let next = 1;
+  for (const b of sorted) {
+    if (b.minDays > next) gaps.push({ from: next, to: b.minDays - 1 });
+    next = Math.max(next, b.maxDays + 1);
+  }
+  return gaps;
+}
 export const productsSettingSchema = z
   .object({
     products: z.array(productSettingSchema).min(1).max(productLimit),

@@ -17,6 +17,7 @@ import {
   stageOrders,
 } from '../../shared/teletour';
 import {
+  bandGaps,
   emergencyIds,
   productLimit,
   productStatuses,
@@ -62,7 +63,10 @@ import {
   type SigninProviderId,
   type SigninProviders,
 } from '../../shared/settings';
+import { AmountEcho } from '../ui/Money';
 import {
+  amountText,
+  parseAmount,
   displayCurrencies,
   displayCurrencyNames,
   formatForeign,
@@ -1659,15 +1663,12 @@ function ProductsFields({ body: raw, setBody, issues }: FieldsProps) {
                       onChange={(e) => setBand({ maxDays: Number(e.target.value) })}
                     />
                   </label>
-                  <label className="field">
-                    <span>{t('Price per person')}</span>
-                    <input
-                      type="number"
-                      min={1}
-                      value={b.amountMinor}
-                      onChange={(e) => setBand({ amountMinor: Number(e.target.value) })}
-                    />
-                  </label>
+                  <KipField
+                    label={t('Price per person')}
+                    minor={b.amountMinor}
+                    currency={p.currency}
+                    onChange={(amountMinor) => setBand({ amountMinor })}
+                  />
                   {p.bands.length > 1 && (
                     <button
                       type="button"
@@ -1681,6 +1682,15 @@ function ProductsFields({ body: raw, setBody, issues }: FieldsProps) {
               );
             })}
             {err(`products.${i}.bands`)}
+            {bandGaps(p.bands).length > 0 && (
+              <p className="notice" role="status">
+                {t('No price for trips of')}{' '}
+                {bandGaps(p.bands)
+                  .map((g) => (g.from === g.to ? `${g.from}` : `${g.from}–${g.to}`))
+                  .join(', ')}{' '}
+                {t('days: travellers see this package as not offered for those lengths.')}
+              </p>
+            )}
             {p.bands.length < 12 && (
               <button
                 type="button"
@@ -2495,5 +2505,49 @@ function SystemSection({ me }: { me: Me }) {
         </>
       )}
     </>
+  );
+}
+
+/**
+ * A price typed in whole kip ("69,500"), stored in minor units (H4). The figure under the
+ * field shows the stored price, so a slip of a zero is visible before approval.
+ */
+function KipField({
+  label,
+  minor,
+  currency,
+  onChange,
+}: {
+  label: string;
+  minor: number;
+  currency: string;
+  onChange: (minor: number) => void;
+}) {
+  const id = useId();
+  const [text, setText] = useState(() => amountText(minor, currency));
+  // Follow a value changed elsewhere (reset, new band) unless the field holds unparsed text.
+  useEffect(() => {
+    const parsed = parseAmount(text, currency);
+    if (parsed !== null && parsed !== minor) setText(amountText(minor, currency));
+  }, [minor]);
+  return (
+    <label className="field">
+      <span>
+        {label} ({currency})
+      </span>
+      <input
+        inputMode={currency === 'LAK' ? 'numeric' : 'decimal'}
+        autoComplete="off"
+        value={text}
+        aria-describedby={id}
+        aria-invalid={parseAmount(text, currency) === null || undefined}
+        onChange={(e) => {
+          setText(e.target.value);
+          // An unreadable price is sent as 0, which the server refuses with a field message.
+          onChange(parseAmount(e.target.value, currency) ?? 0);
+        }}
+      />
+      <AmountEcho text={text} currency={currency} id={id} />
+    </label>
   );
 }

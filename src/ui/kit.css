@@ -311,6 +311,17 @@
 .fx-basis {
   white-space: normal;
 }
+.amount-echo {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.amount-echo.error {
+  color: var(--danger, #b42318);
+  font-weight: 400;
+}
 .finance-currency {
   margin: 0;
   align-self: end;
