@@ -4080,7 +4080,7 @@ test('public QR verify: masked, flag-gated per handle tenant, unknown and expire
   assert.equal(signedIn.traveller, undefined);
   // The public endpoint has its own per-address limit.
   const limit = platform.publicVerifyLimiter.limit;
-  platform.publicVerifyLimiter.reset();
+  await platform.publicVerifyLimiter.reset(platform.db);
   platform.publicVerifyLimiter.limit = 2;
   try {
     await anonymous().send({ token }).expect(404);
@@ -4091,7 +4091,7 @@ test('public QR verify: masked, flag-gated per handle tenant, unknown and expire
       .expect(({ body }) => assert.equal(body.error.code, 'RATE_LIMIT'));
   } finally {
     platform.publicVerifyLimiter.limit = limit;
-    platform.publicVerifyLimiter.reset();
+    await platform.publicVerifyLimiter.reset(platform.db);
   }
 });
 
