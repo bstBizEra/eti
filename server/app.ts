@@ -1212,12 +1212,7 @@ class Api {
     if (!this.db.config.devLogin) fail(404, 'NOT_FOUND', 'Not found.');
     return this.db.tx(
       undefined,
-      async (db) =>
-        (
-          await db.query(
-            "SELECT id,name FROM users WHERE issuer='local-development' ORDER BY subject",
-          )
-        ).rows,
+      async (db) => (await db.query('SELECT id,name FROM auth_development_actors()')).rows,
     );
   }
   @Post('auth/dev') async development(
@@ -1235,11 +1230,7 @@ class Api {
     const user = await this.db.tx(
       undefined,
       async (db) =>
-        (
-          await db.query("SELECT id FROM users WHERE id=$1 AND issuer='local-development'", [
-            userId,
-          ])
-        ).rows[0],
+        (await db.query('SELECT id FROM auth_development_actors() WHERE id=$1', [userId])).rows[0],
     );
     if (!user) fail(401, 'DEV_IDENTITY', 'Development identity not found.');
     return this.auth.session(userId, res);

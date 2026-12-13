@@ -101,7 +101,8 @@ export class Auth {
       async (db) =>
         (
           await db.query(
-            'SELECT s.user_id,s.csrf,s.kind,u.name,s.expires_at>now() AS active FROM sessions s JOIN users u ON u.id=s.user_id WHERE token_hash=$1 AND kind=$2',
+            // Before any user context: a definer lookup by token hash (ADR-087).
+            'SELECT user_id,csrf,kind,name,active FROM auth_session_lookup($1,$2)',
             [hash(token), kind],
           )
         ).rows[0],
@@ -127,12 +128,8 @@ export class Auth {
     const row = await this.db.tx(
       undefined,
       async (db) =>
-        (
-          await db.query(
-            "SELECT coalesce(authenticated_at>now()-make_interval(secs=>$2),false) AS fresh FROM sessions WHERE token_hash=$1 AND kind='web' AND expires_at>now()",
-            [hash(token), seconds],
-          )
-        ).rows[0],
+        (await db.query('SELECT auth_session_fresh($1,$2) AS fresh', [hash(token), seconds]))
+          .rows[0],
     );
     return row?.fresh === true;
   }
@@ -141,10 +138,7 @@ export class Auth {
     const credential = this.credential(req);
     if (credential)
       await this.db.tx(undefined, (db) =>
-        db.query('DELETE FROM sessions WHERE token_hash=$1 AND kind=$2', [
-          hash(credential.token),
-          credential.kind,
-        ]),
+        db.query('SELECT auth_session_end($1,$2)', [hash(credential.token), credential.kind]),
       );
     // A native session is revoked server-side only; the app deletes its stored token.
     if (credential?.kind === 'native') return { status: 'SIGNED_OUT' };
@@ -191,8 +185,9 @@ export class Auth {
   async session(userId: string, res: Response) {
     const token = randomBytes(32).toString('base64url'),
       csrf = randomBytes(32).toString('base64url');
-    await this.db.tx(undefined, async (db) => {
-      await db.query('DELETE FROM sessions WHERE expires_at<now()');
+    // The session policy (ADR-087) lets the runtime role write only the signed-in user's rows.
+    await this.db.tx({ userId, tenantId: '' }, async (db) => {
+      await db.query('SELECT auth_sessions_purge()');
       // A real sign-in: authenticated_at gates sensitive account changes (ADR-055). Nothing
       // refreshes a session, so it is never set anywhere else.
       await db.query(
@@ -226,7 +221,7 @@ export class Auth {
         )
       ).rows.map((r) => r.role);
       if (!roles.length || roles.some((role) => role !== 'customer')) return null;
-      await db.query('DELETE FROM sessions WHERE expires_at<now()');
+      await db.query('SELECT auth_sessions_purge()');
       return (
         await db.query<{ expires_at: Date }>(
           "INSERT INTO sessions(token_hash,user_id,csrf,expires_at,authenticated_at,kind) VALUES($1,$2,$3,now()+make_interval(secs=>$4),now(),'native') RETURNING expires_at",
@@ -299,19 +294,20 @@ export class Auth {
       const claims = tokens.claims();
       if (!claims?.sub) fail(401, 'OIDC_SUBJECT', 'Sign-in identity is missing.');
       const issuer = process.env.OIDC_ISSUER!;
-      const user = await this.db.tx(undefined, async (db) => {
-        await db.query(
-          // Sign-in times feed the admin console's pending access list (ADR-051).
-          'INSERT INTO users(id,issuer,subject,name,first_signin_at,last_signin_at) VALUES($1,$2,$3,$4,now(),now()) ON CONFLICT(issuer,subject) DO UPDATE SET last_signin_at=now()',
-          [randomUUID(), issuer, claims!.sub, String(claims!.name ?? 'Traveller').slice(0, 160)],
-        );
-        return (
-          await db.query('SELECT id FROM users WHERE issuer=$1 AND subject=$2', [
-            issuer,
-            claims!.sub,
-          ])
-        ).rows[0];
-      });
+      const user = await this.db.tx(
+        undefined,
+        async (db) =>
+          // Sign-in times feed the admin console's pending access list (ADR-051); the subject is
+          // matched inside the definer function and never read back (ADR-087).
+          (
+            await db.query('SELECT auth_oidc_user($1,$2,$3,$4) AS id', [
+              randomUUID(),
+              issuer,
+              claims!.sub,
+              String(claims!.name ?? 'Traveller').slice(0, 160),
+            ])
+          ).rows[0] as { id: string },
+      );
       await this.session(user.id, res);
       res.clearCookie('etravel_oidc', { path: '/api/v1/auth' });
       res.redirect(this.db.config.origin);

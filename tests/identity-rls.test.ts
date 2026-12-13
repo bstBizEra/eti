@@ -1,0 +1,202 @@
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { loadConfig } from '../server/config.js';
+import { Database } from '../server/database.js';
+
+// Row-level security on users, organisations and sessions (ADR-087, migration 073). Every
+// check runs through Database.tx, i.e. as the NOBYPASSRLS runtime role with the request
+// context the API would set; the superuser pool only seeds dedicated rows.
+
+let db: Database;
+const hash = (value: string) => createHash('sha256').update(value).digest('hex');
+const tenant = randomUUID();
+const alice = randomUUID(),
+  bob = randomUUID();
+const aliceToken = randomBytes(32).toString('base64url'),
+  bobToken = randomBytes(32).toString('base64url');
+
+before(async () => {
+  db = new Database(loadConfig());
+  await db.pool.query(
+    "INSERT INTO users(id,issuer,subject,name) VALUES($1::uuid,'rls-test',$1::text,'Alice RLS'),($2::uuid,'rls-test',$2::text,'Bob RLS')",
+    [alice, bob],
+  );
+  await db.pool.query(
+    "INSERT INTO organisations(id,name,kind) VALUES($1,'RLS test agency','agency')",
+    [tenant],
+  );
+  await db.pool.query(
+    "INSERT INTO sessions(token_hash,user_id,csrf,expires_at,authenticated_at) VALUES($1,$2,'csrf-a',now()+interval '1 hour',now()),($3,$4,'csrf-b',now()+interval '1 hour',now()),($5,$2,'old',now()-interval '1 hour',now()-interval '2 hours')",
+    [hash(aliceToken), alice, hash(bobToken), bob, hash(randomUUID())],
+  );
+});
+
+after(async () => {
+  await db.pool.query('DELETE FROM sessions WHERE user_id=ANY($1::uuid[])', [[alice, bob]]);
+  await db.pool.query('DELETE FROM organisations WHERE id=$1', [tenant]);
+  await db.pool.query('DELETE FROM users WHERE id=ANY($1::uuid[])', [[alice, bob]]);
+  await db.onModuleDestroy();
+});
+
+const asAlice = { userId: alice, tenantId: '' };
+
+test('ADR-087 the runtime role reads and changes only its own sessions', async () => {
+  const seen = await db.tx(asAlice, (c) =>
+    c.query<{ user_id: string }>('SELECT user_id FROM sessions WHERE user_id=ANY($1::uuid[])', [
+      [alice, bob],
+    ]),
+  );
+  assert.ok(seen.rows.length >= 1);
+  assert.ok(seen.rows.every((r) => r.user_id === alice));
+  // Bob's session is invisible to Alice: no read, no delete, no insert in his name.
+  const deleted = await db.tx(asAlice, (c) =>
+    c.query('DELETE FROM sessions WHERE token_hash=$1', [hash(bobToken)]),
+  );
+  assert.equal(deleted.rowCount, 0);
+  await assert.rejects(
+    db.tx(asAlice, (c) =>
+      c.query(
+        "INSERT INTO sessions(token_hash,user_id,csrf,expires_at,authenticated_at) VALUES($1,$2,'x',now()+interval '1 hour',now())",
+        [hash(randomUUID()), bob],
+      ),
+    ),
+    /row-level security/,
+  );
+  // With no signed-in context nothing is visible at all.
+  const anonymous = await db.tx(undefined, (c) =>
+    c.query('SELECT count(*)::int AS n FROM sessions'),
+  );
+  assert.equal(anonymous.rows[0].n, 0);
+});
+
+test('ADR-087 pre-sign-in steps go through definer functions that return only what is needed', async () => {
+  const found = await db.tx(
+    undefined,
+    async (c) =>
+      (await c.query('SELECT * FROM auth_session_lookup($1,$2)', [hash(bobToken), 'web'])).rows,
+  );
+  assert.deepEqual(Object.keys(found[0]).sort(), ['active', 'csrf', 'kind', 'name', 'user_id']);
+  assert.equal(found[0].user_id, bob);
+  assert.equal(found[0].active, true);
+  // A web token is never found as a native one.
+  const native = await db.tx(
+    undefined,
+    async (c) =>
+      (await c.query('SELECT * FROM auth_session_lookup($1,$2)', [hash(bobToken), 'native'])).rows,
+  );
+  assert.equal(native.length, 0);
+  const fresh = await db.tx(
+    undefined,
+    async (c) => (await c.query('SELECT auth_session_fresh($1,600) AS f', [hash(bobToken)])).rows,
+  );
+  assert.equal(fresh[0].f, true);
+  // Purge removes every user's expired rows; live ones stay.
+  await db.tx(undefined, (c) => c.query('SELECT auth_sessions_purge()'));
+  const left = await db.pool.query(
+    'SELECT count(*)::int AS n FROM sessions WHERE user_id=ANY($1::uuid[])',
+    [[alice, bob]],
+  );
+  assert.equal(left.rows[0].n, 2);
+  await db.tx(undefined, (c) => c.query('SELECT auth_session_end($1,$2)', [hash(bobToken), 'web']));
+  const gone = await db.pool.query('SELECT 1 FROM sessions WHERE token_hash=$1', [hash(bobToken)]);
+  assert.equal(gone.rowCount, 0);
+});
+
+test('ADR-087 users and organisations are readable only in a signed-in context, never the issuer subject', async () => {
+  const anonymousUsers = await db.tx(undefined, (c) =>
+    c.query('SELECT id FROM users WHERE id=ANY($1::uuid[])', [[alice, bob]]),
+  );
+  assert.equal(anonymousUsers.rowCount, 0);
+  const anonymousOrgs = await db.tx(undefined, (c) =>
+    c.query('SELECT id FROM organisations WHERE id=$1', [tenant]),
+  );
+  assert.equal(anonymousOrgs.rowCount, 0);
+  // Signed in, actor names still resolve (audit trails, support threads, approvals).
+  const names = await db.tx(asAlice, (c) =>
+    c.query<{ name: string }>('SELECT name FROM users WHERE id=$1', [bob]),
+  );
+  assert.equal(names.rows[0].name, 'Bob RLS');
+  const org = await db.tx(asAlice, (c) =>
+    c.query<{ name: string }>('SELECT name FROM organisations WHERE id=$1', [tenant]),
+  );
+  assert.equal(org.rows[0].name, 'RLS test agency');
+  await assert.rejects(
+    db.tx(asAlice, (c) => c.query('SELECT subject FROM users WHERE id=$1', [bob])),
+    /permission denied/,
+  );
+  await assert.rejects(
+    db.tx(asAlice, (c) => c.query("UPDATE users SET name='Changed' WHERE id=$1", [alice])),
+    /permission denied/,
+  );
+});
+
+test('ADR-087 the runtime role inserts only admin invites; broker sign-in goes through a definer', async () => {
+  await assert.rejects(
+    db.tx(asAlice, (c) =>
+      c.query("INSERT INTO users(id,issuer,subject,name) VALUES($1,'rls-test','x','Forged')", [
+        randomUUID(),
+      ]),
+    ),
+    /row-level security/,
+  );
+  await assert.rejects(
+    db.tx(undefined, (c) =>
+      c.query(
+        "INSERT INTO users(id,issuer,subject,name) VALUES($1::uuid,'etravel-invite',$1::text,'Anon')",
+        [randomUUID()],
+      ),
+    ),
+    /row-level security/,
+  );
+  const issuer = 'https://rls-broker.example',
+    subject = randomUUID();
+  const first = await db.tx(undefined, async (c) => {
+    return (
+      await c.query('SELECT auth_oidc_user($1,$2,$3,$4) AS id', [
+        randomUUID(),
+        issuer,
+        subject,
+        'Broker',
+      ])
+    ).rows[0].id as string;
+  });
+  const again = await db.tx(undefined, async (c) => {
+    return (
+      await c.query('SELECT auth_oidc_user($1,$2,$3,$4) AS id', [
+        randomUUID(),
+        issuer,
+        subject,
+        'Broker',
+      ])
+    ).rows[0].id as string;
+  });
+  assert.equal(again, first);
+  // A broker can never claim an internal identity.
+  for (const internal of ['etravel-otp', 'etravel-invite', 'local-development'])
+    await assert.rejects(
+      db.tx(undefined, (c) =>
+        c.query('SELECT auth_oidc_user($1,$2,$3,$4)', [randomUUID(), internal, alice, 'x']),
+      ),
+      /OIDC_ISSUER/,
+    );
+  await db.pool.query('DELETE FROM users WHERE id=$1', [first]);
+});
+
+test('ADR-087 the runtime role still cannot bypass RLS', async () => {
+  const role = await db.tx(undefined, (c) =>
+    c.query('SELECT rolbypassrls,rolsuper FROM pg_roles WHERE rolname=current_user'),
+  );
+  assert.deepEqual(role.rows[0], { rolbypassrls: false, rolsuper: false });
+  const rls = await db.pool.query(
+    "SELECT relname,relrowsecurity FROM pg_class WHERE relname IN ('users','organisations','sessions') AND relnamespace='public'::regnamespace ORDER BY relname",
+  );
+  assert.deepEqual(
+    rls.rows.map((r) => [r.relname, r.relrowsecurity]),
+    [
+      ['organisations', true],
+      ['sessions', true],
+      ['users', true],
+    ],
+  );
+});
