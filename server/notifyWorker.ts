@@ -2,17 +2,28 @@ import 'dotenv/config';
 import { pathToFileURL } from 'node:url';
 import pg from 'pg';
 import { Integrations, loadIntegrationSettings } from './integrations.js';
-import { deliveryAdapters, deliveryPolicy, runDeliveryBatch } from './notifyDelivery.js';
+import {
+  alertOperations,
+  deliveryAdapters,
+  deliveryPolicy,
+  runDeliveryBatch,
+  runReceiptCheck,
+} from './notifyDelivery.js';
+import { errorClass, errorCode, log as writeLog, metrics } from './observability.js';
 
 // Notification delivery worker (ADR-096). A long-running process: every few seconds it claims
 // a batch of due deliveries and settles them through the channel adapters. It connects with a
 // login that holds only etravel_notify_job (infra/staging/bootstrap-notify-job.sql), and it
-// needs the data key to open sealed destinations. Logs counts only, never a destination.
+// needs the data key to open sealed destinations. Logs go through the ADR-048 allow-list
+// logger: counts, modes and error classes only, never a destination, token or provider key.
+// A failed batch, or deliveries that ran out of retries, also count in
+// etravel_job_failures_total and raise one in-app notice to operations admins (NT6).
 
-const log = (event: string, fields: Record<string, unknown> = {}) =>
-  console.log(
-    JSON.stringify({ at: new Date().toISOString(), job: 'notify_delivery', event, ...fields }),
-  );
+const log = (level: 'info' | 'error', event: string, fields: Record<string, unknown> = {}) =>
+  writeLog(level, `notify_delivery.${event}`, { job: 'notify_delivery', ...fields });
+
+/** Push receipts are read at most this often (they become available after ~15 minutes). */
+const receiptEveryMs = 5 * 60 * 1000;
 
 /** Seconds between polls when the queue is empty (5 to 300, default 15). */
 export function pollSeconds(value = process.env.NOTIFY_POLL_SECONDS) {
@@ -33,11 +44,14 @@ async function main() {
     integrations: loadIntegrationSettings(process.env),
   });
   const adapters = deliveryAdapters(integrations, { production });
-  log('started', {
-    channels: Object.fromEntries(
-      (['email', 'sms', 'push'] as const).map((c) => [c, adapters[c] ? 'synthetic' : 'off']),
-    ),
+  const mode = (channel: 'email' | 'sms' | 'push') =>
+    adapters[channel] ? (adapters[channel].synthetic ? 'synthetic' : 'live') : 'off';
+  log('info', 'started', {
+    emailMode: mode('email'),
+    smsMode: mode('sms'),
+    pushMode: mode('push'),
   });
+  let receiptsAt = 0;
 
   const pool = new pg.Pool({ connectionString: url, max: 1 });
   let stopping = false;
@@ -53,13 +67,31 @@ async function main() {
       const client = await pool.connect();
       try {
         const result = await runDeliveryBatch(client, { dataKey, adapters });
-        if (result.claimed) log('batch', result);
+        if (result.claimed) log('info', 'batch', result);
+        if (result.exhausted) log('error', 'exhausted', { exhausted: result.exhausted });
         full = result.claimed >= deliveryPolicy.batchSize;
+        if (Date.now() - receiptsAt >= receiptEveryMs) {
+          receiptsAt = Date.now();
+          const receipts = await runReceiptCheck(client, adapters.push);
+          if (receipts.checked) log('info', 'receipts', receipts);
+        }
       } finally {
         client.release();
       }
     } catch (error) {
-      log('failed', { errorClass: error instanceof Error ? error.name : 'unknown' });
+      metrics.jobFailures.inc({ job: 'notify_delivery' });
+      let alerted = false;
+      try {
+        const client = await pool.connect();
+        try {
+          alerted = await alertOperations(client, 'delivery', 'etravel_notify_job');
+        } finally {
+          client.release();
+        }
+      } catch {
+        // The database is unreachable: the log line below is the only signal.
+      }
+      log('error', 'failed', { errorClass: errorClass(error), code: errorCode(error), alerted });
     }
     if (full || stopping) continue;
     await new Promise<void>((done) => {
@@ -71,7 +103,7 @@ async function main() {
     });
   }
   await pool.end();
-  log('stopped');
+  log('info', 'stopped');
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) await main();

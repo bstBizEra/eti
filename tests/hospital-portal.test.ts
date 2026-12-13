@@ -683,6 +683,64 @@ test('visit notices: append-only, idempotent, filtered, fanned out to traveller 
   }
 });
 
+test('NT8: a visit notice is not sent to an insurer that declined the bind', async () => {
+  const operator = await actor(user(2)),
+    keo = await actor(keoId),
+    insurerA = await actor(user(8));
+  const { group, token } = await paidGroup(operator);
+  // Insurer A's only task on this case is declined (a demonstration decision, written as the
+  // owner here): no insurer holds the cover, so no insurer is told; the traveller still is.
+  const task = (
+    await db.pool.query(
+      'SELECT id,insurer_tenant_id,insured_hash FROM insurer_tasks WHERE case_id=$1',
+      [group.id],
+    )
+  ).rows[0];
+  await db.pool.query(
+    `INSERT INTO insurer_decisions(id,task_id,insurer_tenant_id,set_version,kind,outcome,reason,
+      insured_hash,idempotency_key,request_hash,decided_by)
+     VALUES($1,$2,$3,1,'bind','DECLINED_DEMO','Outside appetite (test)',$4,$5,$6,$7)`,
+    [
+      randomUUID(),
+      task.id,
+      task.insurer_tenant_id,
+      task.insured_hash,
+      randomUUID(),
+      'b'.repeat(64),
+      user(8),
+    ],
+  );
+  const platform = app.get(Platform);
+  const realNow = platform.now;
+  platform.now = () => new Date('2026-12-02T05:00:00Z');
+  try {
+    await withFlag([keoTenant], async () => {
+      const check = (
+        await send(keo, '/hospital/cover-checks', {
+          facilityId: capitalHospital,
+          reference: token,
+          purpose: 'admission',
+        }).expect(201)
+      ).body;
+      await send(keo, '/hospital/notices', {
+        checkId: check.checkId,
+        visitDate: vientianeDate(platform.now()),
+        reason: 'admission',
+        idempotencyKey: randomUUID(),
+      }).expect(201);
+    });
+  } finally {
+    platform.now = realNow;
+  }
+  const notes = async (a: Actor) =>
+    (await a.agent.get('/api/v1/notifications?limit=50').expect(200)).body.items.filter(
+      (n: { kind: string; params: { reference?: string } }) =>
+        n.kind === 'hospital.notice.recorded' && n.params.reference === group.reference,
+    ).length;
+  assert.equal(await notes(operator), 1);
+  assert.equal(await notes(insurerA), 0);
+});
+
 test('short reference lookup: only with the matching date of birth, recorded either way', async () => {
   const operator = await actor(user(2)),
     keo = await actor(keoId),

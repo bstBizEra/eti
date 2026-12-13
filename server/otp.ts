@@ -10,13 +10,17 @@ import { clientAddress } from './clientAddress.js';
 import { encrypt } from './domain.js';
 import { metrics } from './observability.js';
 import { SharedLimiter } from './rateLimit.js';
+import { otpMessageText, OtpDeliveryError, type OtpLang } from './otpMessage.js';
+import { publicContacts } from './settings.js';
 
 /**
  * Traveller one-time-code sign-in and self-registration (ADR-025).
  *
  * ADR-016 (real sign-in) is PENDING and no email or SMS gateway is chosen, so delivery goes
- * through the pluggable {@link OtpSender}. The only implementation is the development sender,
- * which refuses to exist in production; without a sender every endpoint answers 503.
+ * through the pluggable {@link OtpSender}: the development sender (refuses to exist in
+ * production) or, only when `otp.sms` / `otp.email` is configured live with a contract and
+ * provider settings (ADR-047, ADR-098), the live sender. In production every endpoint answers
+ * 503 unless the sender is live; without a sender it always does.
  * Codes and destinations are never logged or stored in clear.
  */
 export const otpFlag = 'traveller.signin';
@@ -37,13 +41,22 @@ export const otpPolicy = {
 
 export type OtpChannel = 'email' | 'sms';
 export type OtpMessage = {
+  /** The challenge id: the provider idempotency key. */
+  challengeId: string;
   channel: OtpChannel;
   destination: string;
   code: string;
   expiresAt: Date;
+  /** Composed by otpMessageText (NT7): code, lifetime, warning, approved hotline. */
+  subject: string;
+  text: string;
 };
 /** Hands a code to the traveller. A real gateway implementation awaits ADR-016. */
 export interface OtpSender {
+  /** True only for the live sender, which is the one sender allowed in production. */
+  readonly live?: boolean;
+  /** Channels this sender can reach; both when absent. */
+  readonly channels?: OtpChannel[];
   /**
    * Delivers the message. A development sender may return the code so a local tester can
    * finish the flow; a real gateway never does.
@@ -76,9 +89,11 @@ const phone = z
   .max(40)
   .transform((v) => v.replace(/[\s().-]/g, ''))
   .pipe(z.string().regex(/^\+[1-9]\d{7,14}$/, 'Use an international number starting with +'));
+/** Message language from the app (NT7); without it the message is Lao, then English. */
+const lang = z.enum(['en', 'lo']).optional();
 const destinationSchema = z.discriminatedUnion('channel', [
-  z.object({ channel: z.literal('email'), destination: email }).strict(),
-  z.object({ channel: z.literal('sms'), destination: phone }).strict(),
+  z.object({ channel: z.literal('email'), destination: email, lang }).strict(),
+  z.object({ channel: z.literal('sms'), destination: phone, lang }).strict(),
 ]);
 const verifySchema = z.discriminatedUnion('channel', [
   z
@@ -143,16 +158,21 @@ export class Otp {
   /** What the welcome screen may offer. Public: it reveals no account or tenant data. */
   async methods() {
     return {
-      otp: !this.db.config.production && !!this.sender && (await this.flagOn()),
-      channels: ['email', 'sms'] as OtpChannel[],
+      otp: this.allowed() && (await this.flagOn()),
+      channels: this.sender?.channels ?? (['email', 'sms'] as OtpChannel[]),
     };
   }
+  /** A sender exists, and in production it is the live one (ADR-098). */
+  private allowed() {
+    return !!this.sender && (!this.db.config.production || this.sender.live === true);
+  }
   /**
-   * Production refusal first, then the rollout flag (404 while off, like uploads). Web calls
-   * must come from the app origin; native app calls (ADR-080) must not come from a browser.
+   * Production refusal first (unless the sender is live), then the rollout flag (404 while
+   * off, like uploads). Web calls must come from the app origin; native app calls (ADR-080)
+   * must not come from a browser.
    */
   private async guard(req: Request, native = false) {
-    if (this.db.config.production || !this.sender)
+    if (!this.allowed())
       fail(
         503,
         'OTP_UNAVAILABLE',
@@ -175,7 +195,9 @@ export class Otp {
    */
   async start(req: Request, body: unknown, native = false) {
     const sender = await this.guard(req, native);
-    const { channel, destination } = destinationSchema.parse(body);
+    const { channel, destination, lang: language } = destinationSchema.parse(body);
+    if (sender.channels && !sender.channels.includes(channel))
+      fail(503, 'OTP_UNAVAILABLE', 'One-time codes cannot be sent this way yet.');
     const destinationHash = this.destinationHash(channel, destination);
     const id = randomUUID(),
       code = String(randomInt(0, 1_000_000)).padStart(6, '0');
@@ -206,7 +228,25 @@ export class Otp {
     });
     if (!issued)
       fail(429, 'OTP_RATE_LIMIT', 'Too many codes were requested. Wait 15 minutes and try again.');
-    const delivery = await sender.send({ channel, destination, code, expiresAt: issued! });
+    const delivery = await sender
+      .send({
+        challengeId: id,
+        channel,
+        destination,
+        code,
+        expiresAt: issued!,
+        ...otpMessageText({
+          code,
+          minutes: Math.round(otpPolicy.ttlSeconds / 60),
+          lang: language as OtpLang | undefined,
+          hotline: await this.hotline(),
+        }),
+      })
+      .catch((error: unknown) => {
+        if (error instanceof OtpDeliveryError)
+          fail(503, 'OTP_SEND_FAILED', 'The code could not be sent. Try again in a minute.');
+        throw error;
+      });
     metrics.otpSends.inc({ channel });
     return {
       status: 'CODE_SENT',
@@ -221,6 +261,14 @@ export class Otp {
           }
         : {}),
     };
+  }
+  /** The approved support hotline for the message, or null (never fails a sign-in). */
+  private async hotline() {
+    try {
+      return (await this.db.tx(undefined, publicContacts)).supportHotline;
+    } catch {
+      return null;
+    }
   }
   /**
    * Checks `code` against the destination's latest live challenge and consumes it on a match.

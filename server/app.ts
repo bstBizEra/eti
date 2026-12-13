@@ -27,6 +27,8 @@ import { Database } from './database.js';
 import { Auth, fail } from './auth.js';
 import { Platform } from './platform.js';
 import { DevelopmentOtpSender, Otp } from './otp.js';
+import { DeliveryOtpSender } from './otpMessage.js';
+import { liveDeliveryAdapter } from './notifyProviders.js';
 import { TravellerSignin } from './traveller.js';
 import { SharedLimiter } from './rateLimit.js';
 import { clientAddress } from './clientAddress.js';
@@ -2317,21 +2319,34 @@ class Api {
 }
 @Module({})
 class Root {}
+
+/**
+ * The one-time-code sender the registry allows: live (provider settings validated at startup)
+ * when either OTP channel is live, else the development sender where one is synthetic.
+ */
+export function otpSender(
+  integrations: Integrations,
+  config: Pick<Config, 'production' | 'devLogin'>,
+  env: NodeJS.ProcessEnv = process.env,
+) {
+  const live = (['email', 'sms'] as const).filter((c) => integrations.mode(`otp.${c}`) === 'live');
+  if (live.length)
+    return new DeliveryOtpSender(
+      Object.fromEntries(live.map((c) => [c, liveDeliveryAdapter(c, env, config.production)])),
+    );
+  return integrations.synthetic('otp.email') || integrations.synthetic('otp.sms')
+    ? new DevelopmentOtpSender(config)
+    : undefined;
+}
 export async function createApp(config: Config = loadConfig()) {
   const database = new Database(config);
   await database.verifyRole();
   const auth = new Auth(database),
-    // Adapters follow the integration registry (ADR-047), never a feature flag. No live
-    // adapter exists, so each one is the synthetic adapter or nothing.
+    // Adapters follow the integration registry (ADR-047), never a feature flag. Only the
+    // one-time-code channels can be live here (ADR-098); everything else is synthetic or off.
     integrations = new Integrations(config),
     platform = new Platform(database, integrations),
-    otp = new Otp(
-      database,
-      auth,
-      integrations.synthetic('otp.email') || integrations.synthetic('otp.sms')
-        ? new DevelopmentOtpSender(config)
-        : undefined,
-    ),
+    otp = new Otp(database, auth, otpSender(integrations, config)),
     traveller = new TravellerSignin(database, auth),
     signInMethods = new SignInMethods(database, auth, traveller, otp),
     storage = new UploadStore(

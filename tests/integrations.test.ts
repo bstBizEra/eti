@@ -10,8 +10,10 @@ import {
 } from '../server/integrations.js';
 
 // Integration modes (ADR-047): a feature flag makes a feature visible; only deployment
-// configuration naming a signed contract AND a live adapter in code can make it live. No live
-// adapter exists, so every live request is refused at startup. The read-only operations view
+// configuration naming a signed contract AND a live adapter in code can make it live. Only the
+// notify.* and otp.* channels have a live adapter (ADR-098), and only with every provider
+// setting; every other live request is refused at startup. Adapter contract tests are in
+// tests/notify-providers.test.ts. The read-only operations view
 // and its authorization negatives are in tests/admin.test.ts (console pattern, ADR-033).
 
 const none = { live: [], contracts: [] };
@@ -51,7 +53,10 @@ test('ADR-047: by default nothing is live; synthetic where a demo adapter exists
     'insurer.bind': 'off',
     'sos.paging': 'off',
   });
-  assert.ok(Object.values(liveAdapters).every((adapter) => adapter === null));
+  assert.deepEqual(
+    integrationNames.filter((name) => liveAdapters[name]),
+    ['otp.sms', 'otp.email', 'notify.email', 'notify.sms', 'notify.push'],
+  );
 });
 
 test('ADR-047: live without a contract reference, without an adapter, or unknown is refused', () => {
@@ -67,7 +72,7 @@ test('ADR-047: live without a contract reference, without an adapter, or unknown
       }),
     /requires OTP_SMS_CONTRACT_REF/,
   );
-  for (const name of integrationNames)
+  for (const name of integrationNames.filter((n) => !liveAdapters[n]))
     assert.throws(
       () =>
         loadIntegrationSettings({

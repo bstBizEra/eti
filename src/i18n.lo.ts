@@ -1762,6 +1762,13 @@ export const LO: Record<string, string> = {
   'An admin role request is waiting for your approval': 'ມີຄຳຂໍສິດຜູ້ດູແລລໍຖ້າການອະນຸມັດຂອງທ່ານ',
   // ADR-097 (S7). DRAFT Lao, pending native review.
   'Another admin published new public contacts': 'ຜູ້ດູແລອີກຄົນໄດ້ເຜີຍແຜ່ຂໍ້ມູນຕິດຕໍ່ສາທາລະນະໃໝ່',
+  // Operations notices for failed background jobs (ADR-098). DRAFT Lao, pending native review.
+  'The nightly government count failed · check the job logs':
+    'ການນັບຂໍ້ມູນລັດປະຈຳຄືນລົ້ມເຫຼວ · ກະລຸນາກວດບັນທຶກຂອງວຽກ',
+  'The message delivery worker failed · check the job logs':
+    'ລະບົບສົ່ງຂໍ້ຄວາມລົ້ມເຫຼວ · ກະລຸນາກວດບັນທຶກຂອງວຽກ',
+  'Some messages could not be delivered after all retries':
+    'ບາງຂໍ້ຄວາມສົ່ງບໍ່ສຳເລັດ ຫຼັງຈາກລອງໃໝ່ຄົບທຸກຄັ້ງແລ້ວ',
   // Phase 2 step 6: hospital/clinic portal v1 (ADR-038). DRAFT Lao, pending native review.
   'The camera could not be opened. Type or paste the QR reference.':
     'ບໍ່ສາມາດເປີດກ້ອງໄດ້. ພິມ ຫຼື ວາງເລກອ້າງອີງ QR.',

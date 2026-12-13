@@ -50,6 +50,12 @@ test('Lao SOS message keeps coordinates unchanged', () => {
   assert.match(body, /17\.96667,102\.60000/);
 });
 
+test('NT9: the Lao SOS SMS writes "policy" as the app does (ກົມມະທຳ)', () => {
+  const body = buildSosMessage({ location: vientiane, reference: 'ET-2026-1', lang: 'lo' });
+  assert.match(body, /ເລກອ້າງອີງການເດີນທາງ\/ກົມມະທຳ: ET-2026-1\./);
+  assert.doesNotMatch(body, /ກົມທຳ/);
+});
+
 test('sms: link has no recipient and encodes the whole body', () => {
   const body = buildSosMessage({ location: vientiane, reference: 'A&B #1', lang: 'lo' });
   const href = smsHref(body);

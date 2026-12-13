@@ -73,16 +73,34 @@ test('notification kinds match the migration list', async () => {
   assert.deepEqual(kinds.map((k) => k.slice(1, -1)).sort(), [...notificationKinds].sort());
 });
 
-test('the native app names every web notification title with the same English text', async () => {
+/** Title key → English text, read from a source file (titles may wrap onto a second line). */
+async function titlePairs(file: string) {
   const { readFileSync } = await import('node:fs');
-  const pairs = (file: string) =>
-    new Map(
-      [...readFileSync(file, 'utf8').matchAll(/'(notifications\.[a-z.]+)': '([^']+)'/g)].map(
-        (m) => [m[1], m[2]] as const,
-      ),
-    );
-  const web = pairs('src/Notifications.tsx');
-  const mobile = pairs('mobile/src/notifications.ts');
+  return new Map(
+    [...readFileSync(file, 'utf8').matchAll(/'(notifications\.[a-z.]+)':\s*'([^']+)'/g)].map(
+      (m) => [m[1], m[2]] as const,
+    ),
+  );
+}
+
+test('the native app names every web notification title with the same English text', async () => {
+  const web = await titlePairs('src/Notifications.tsx');
+  const mobile = await titlePairs('mobile/src/notifications.ts');
   assert.ok(web.size >= 7);
-  for (const [key, text] of web) assert.equal(mobile.get(key), text, key);
+  // ops.* notices go to operations admins only (ADR-098), never to a traveller in the app.
+  for (const [key, text] of web)
+    if (!key.startsWith('notifications.ops.')) assert.equal(mobile.get(key), text, key);
+});
+
+test('NT9: every notification kind has a web title and every title has a Lao entry', async () => {
+  const web = await titlePairs('src/Notifications.tsx');
+  assert.deepEqual(
+    [...web.keys()].sort(),
+    notificationKinds.map((kind) => `notifications.${kind}`).sort(),
+  );
+  const { LO } = await import('../src/i18n.lo.js');
+  const missing = [...web.values()].filter((english) => !LO[english]?.trim());
+  assert.deepEqual(missing, [], 'Lao drafts missing for these notification titles');
+  // Lao text must be Lao script, not a copy of the English.
+  for (const english of web.values()) assert.match(LO[english], /[\u0E80-\u0EFF]/, english);
 });

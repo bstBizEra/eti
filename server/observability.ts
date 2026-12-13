@@ -38,6 +38,21 @@ export const safeLogFields = new Set([
   'reason',
   'signal',
   'metricsEnabled',
+  // Background jobs (ADR-096, ADR-098): job name, channel modes and counts only.
+  'job',
+  'channel',
+  'emailMode',
+  'smsMode',
+  'pushMode',
+  'claimed',
+  'sent',
+  'retried',
+  'failed',
+  'skipped',
+  'exhausted',
+  'checked',
+  'pruned',
+  'alerted',
 ]);
 
 const redacted = '[REDACTED]';
@@ -278,6 +293,21 @@ export const metrics = {
   flagErrors: new Counter(
     'etravel_flag_resolution_errors_total',
     'Feature flag lookups that failed with an error.',
+  ),
+  // Background jobs (ADR-096, ADR-098). Counted in the job's own process; see ENGINEERING.md.
+  notifyDeliveries: new Counter(
+    'etravel_notify_deliveries_total',
+    'External notification deliveries settled, by channel and status.',
+    ['channel', 'status'],
+  ),
+  pushDevicesPruned: new Counter(
+    'etravel_push_devices_pruned_total',
+    'Push devices revoked because a push receipt reported them gone.',
+  ),
+  jobFailures: new Counter(
+    'etravel_job_failures_total',
+    'Background job runs that failed, and deliveries that ran out of retries, by job.',
+    ['job'],
   ),
 };
 

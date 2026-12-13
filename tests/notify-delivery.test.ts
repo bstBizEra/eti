@@ -11,6 +11,8 @@ import { Integrations } from '../server/integrations.js';
 import {
   DeliveryError,
   SyntheticDeliveryAdapter,
+  alertOperations,
+  runReceiptCheck,
   deliveryAdapters,
   deliveryPolicy,
   deliveryText,
@@ -19,6 +21,7 @@ import {
   type DeliveryAdapter,
   type DeliveryChannel,
 } from '../server/notifyDelivery.js';
+import type { ReceiptOutcome } from '../server/notifyProviders.js';
 import { pollSeconds } from '../server/notifyWorker.js';
 import { pushTokenHash } from '../server/pushDevices.js';
 
@@ -165,6 +168,10 @@ before(async () => {
 });
 after(async () => {
   if (db) {
+    await db.pool.query(
+      'DELETE FROM push_receipts WHERE delivery_id IN (SELECT id FROM notification_deliveries WHERE notification_id=ANY($1::uuid[]))',
+      [notificationIds],
+    );
     await db.pool.query(
       'DELETE FROM notification_deliveries WHERE notification_id=ANY($1::uuid[])',
       [notificationIds],
@@ -406,4 +413,139 @@ test('ADR-096: message text names only the reference; retry and poll bounds hold
     ['5', '300', '4', '301', 'x', undefined].map(pollSeconds),
     [5, 300, 15, 15, 15, 15],
   );
+});
+
+test('ADR-098: a push ticket is kept and its receipt revokes a device reported gone', async () => {
+  const gone = token(4);
+  await post(a, '/notifications/devices', { token: gone, platform: 'android' }).expect(201);
+  const id = await notification(ids.a, ids.tenantA);
+  const ticket = `T${randomUUID()}`.slice(0, 36);
+  const answers = new Map<string, ReceiptOutcome>();
+  const live: DeliveryAdapter = {
+    channel: 'push',
+    synthetic: false,
+    async send(message) {
+      if (message.data.notificationId !== id || message.destination !== gone)
+        return { providerRef: 'expo:other' };
+      return { providerRef: `expo:${ticket}`, ticketId: ticket };
+    },
+    async receipts(tickets) {
+      return new Map(tickets.filter((t) => answers.has(t)).map((t) => [t, answers.get(t)!]));
+    },
+  };
+  await drain({ ...adapters(), push: live });
+  const push = (await deliveries(id)).find((d) => d.channel === 'push')!;
+  assert.deepEqual([push.status, push.synthetic], ['SENT', false]);
+  const stored = await db.pool.query(
+    'SELECT delivery_id,checked_at FROM push_receipts WHERE ticket_id=$1',
+    [ticket],
+  );
+  assert.equal(stored.rows[0].delivery_id, push.id);
+
+  const client = await db.pool.connect();
+  try {
+    // Too young: not asked yet. After 15 minutes, a receipt reporting the device gone revokes it.
+    assert.deepEqual(await runReceiptCheck(client, live), { checked: 0, pruned: 0 });
+    await db.pool.query(
+      "UPDATE push_receipts SET created_at=now()-interval '16 minutes' WHERE ticket_id=$1",
+      [ticket],
+    );
+    answers.set(ticket, {
+      ok: false,
+      error: new DeliveryError('device_not_registered', false, true),
+    });
+    const result = await runReceiptCheck(client, live);
+    assert.ok(result.checked >= 1 && result.pruned >= 1);
+  } finally {
+    client.release();
+  }
+  const device = await db.pool.query('SELECT revoked_at FROM push_devices WHERE token_hash=$1', [
+    pushTokenHash(db.config.key, gone),
+  ]);
+  assert.notEqual(device.rows[0].revoked_at, null);
+  const settled = await db.pool.query('SELECT outcome FROM push_receipts WHERE ticket_id=$1', [
+    ticket,
+  ]);
+  assert.equal(settled.rows[0].outcome, 'device_not_registered');
+  // The runtime role cannot read tickets or call the receipt functions.
+  await db.tx({ userId: ids.a, tenantId: ids.tenantA }, async (c) => {
+    for (const sql of [
+      'SELECT 1 FROM push_receipts',
+      'SELECT * FROM notify_push_receipts_due(10,60)',
+      `SELECT notify_push_receipt_settle('${ticket}','ok',false)`,
+      "SELECT ops_job_failed('rollup')",
+    ]) {
+      await c.query('SAVEPOINT probe');
+      await assert.rejects(c.query(sql), /permission denied/, sql);
+      await c.query('ROLLBACK TO SAVEPOINT probe');
+    }
+  });
+});
+
+test('NT6: a failed job or exhausted deliveries notify operations admins once an hour', async () => {
+  const opsTenant = randomUUID(),
+    admin = randomUUID(),
+    staff = randomUUID();
+  await db.pool.query("INSERT INTO organisations(id,name,kind) VALUES($1,$2,'operations')", [
+    opsTenant,
+    'NT6 test operations',
+  ]);
+  for (const [user, role] of [
+    [admin, 'admin'],
+    [staff, 'staff'],
+  ]) {
+    await db.pool.query(
+      "INSERT INTO users(id,issuer,subject,name) VALUES($1,'local-development',$2,'NT6 test user')",
+      [user, user],
+    );
+    await db.pool.query('INSERT INTO memberships(user_id,tenant_id,role) VALUES($1,$2,$3)', [
+      user,
+      opsTenant,
+      role,
+    ]);
+  }
+  const notices = async (user: string) =>
+    (
+      await db.pool.query<{ kind: string; params: object; case_id: string | null }>(
+        "SELECT kind,params,case_id FROM notifications WHERE user_id=$1 AND kind LIKE 'ops.%' ORDER BY kind",
+        [user],
+      )
+    ).rows;
+  const client = await db.pool.connect();
+  try {
+    assert.equal(await alertOperations(client, 'rollup', 'etravel_gov_job'), true);
+    assert.equal(await alertOperations(client, 'rollup', 'etravel_gov_job'), true);
+    assert.equal(await alertOperations(client, 'delivery', 'etravel_notify_job'), true);
+    // An unknown job name is refused by the function.
+    await client.query('BEGIN');
+    await client.query('SET LOCAL ROLE etravel_notify_job');
+    await assert.rejects(client.query("SELECT ops_job_failed('payroll')"), /OPS_JOB_UNKNOWN/);
+    await client.query('ROLLBACK');
+  } finally {
+    client.release();
+  }
+  assert.deepEqual(
+    (await notices(admin)).map((n) => [n.kind, n.params, n.case_id]),
+    [
+      ['ops.job.failed.delivery', {}, null],
+      ['ops.job.failed.rollup', {}, null],
+    ],
+    'one notice per job per hour, no data in params',
+  );
+  assert.deepEqual(await notices(staff), [], 'admins only');
+
+  // A delivery that runs out of retries raises the delivery notice through the batch.
+  const busy = await notification(ids.a, ids.tenantA);
+  const failing = failingFor(busy, {
+    sms: Array.from(
+      { length: deliveryPolicy.maxAttempts },
+      () => new DeliveryError('timeout', true),
+    ),
+  });
+  for (let i = 0; i < deliveryPolicy.maxAttempts; i++) {
+    await drain(failing);
+    await makeDue(busy);
+  }
+  assert.ok((await notices(admin)).some((n) => n.kind === 'ops.delivery.exhausted'));
+  await db.pool.query('UPDATE memberships SET active=false WHERE tenant_id=$1', [opsTenant]);
 });

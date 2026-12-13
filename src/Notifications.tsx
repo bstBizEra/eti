@@ -7,7 +7,7 @@ import { BottomSheet } from './ui/kit';
 import { api, type Me } from './lib';
 import { getLang, t } from './i18n';
 
-const titles: Record<NotificationItem['titleKey'], string> = {
+export const notificationTitles: Record<NotificationItem['titleKey'], string> = {
   'notifications.application.submitted': 'Application submitted',
   'notifications.quote.offered': 'Demonstration quote ready',
   'notifications.insurer.prereview.queued': 'Sent for demonstration insurer pre-review',
@@ -36,10 +36,18 @@ const titles: Record<NotificationItem['titleKey'], string> = {
   'notifications.approval.setting.pending': 'A settings change is waiting for your approval',
   'notifications.approval.admin.pending': 'An admin role request is waiting for your approval',
   'notifications.setting.contacts.published': 'Another admin published new public contacts',
+  'notifications.ops.job.failed.rollup': 'The nightly government count failed · check the job logs',
+  'notifications.ops.job.failed.delivery':
+    'The message delivery worker failed · check the job logs',
+  'notifications.ops.delivery.exhausted': 'Some messages could not be delivered after all retries',
 };
 /** English source text for a title key; unknown keys get a neutral fallback, never raw data. */
 export const notificationTitle = (key: string) =>
-  t(Object.hasOwn(titles, key) ? titles[key as NotificationItem['titleKey']] : 'Update');
+  t(
+    Object.hasOwn(notificationTitles, key)
+      ? notificationTitles[key as NotificationItem['titleKey']]
+      : 'Update',
+  );
 
 const when = (iso: string) =>
   new Date(iso).toLocaleString(getLang() === 'lo' ? 'lo-LA' : 'en-GB', {

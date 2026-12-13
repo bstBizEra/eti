@@ -108,6 +108,7 @@ ALTER TABLE notifications ADD CONSTRAINT notifications_kind_check CHECK(kind IN 
  'sos.acknowledged','sos.resolved',
  'policy.issued','bind.accepted','bind.declined',
  'approval.setting.pending','approval.admin.pending',
+ 'ops.job.failed.rollup','ops.job.failed.delivery','ops.delivery.exhausted',
  'setting.contacts.published'));
 
 -- Called by the publishing admin in the publish transaction. Only for a contacts version this
