@@ -680,7 +680,7 @@ try {
 } finally {
   eti?.kill();
   await ownerPool.end();
-  await database.pool.end();
+  await database.onModuleDestroy();
   evidence.finishedAt = new Date().toISOString();
   evidence.results = results;
   mkdirSync('.local/identity-proof', { recursive: true });
