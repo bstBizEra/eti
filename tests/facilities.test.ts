@@ -5,6 +5,7 @@ import request from 'supertest';
 import type { INestApplication } from '@nestjs/common';
 import { createApp } from '../server/app.js';
 import { loadConfig } from '../server/config.js';
+import { Auth } from '../server/auth.js';
 import { Database } from '../server/database.js';
 import type { Facility, FacilityDirectory } from '../shared/contracts.js';
 
@@ -302,4 +303,60 @@ test('a case summary carries its destination province for the finder default', a
     destinationProvinceId?: string;
   }[];
   assert.equal(list.find((c) => c.id === created.id)?.destinationProvinceId, '6');
+});
+
+test('S5 (ADR-097): admin or staff of a non-operations organisation is not a directory editor', async () => {
+  // A dedicated agency with its own admin: never the operations organisation.
+  const agency = randomUUID(),
+    agencyAdmin = randomUUID();
+  await db.pool.query(
+    "INSERT INTO organisations(id,name,kind) VALUES($1,'S5 test agency','agency')",
+    [agency],
+  );
+  await db.pool.query(
+    "INSERT INTO users(id,issuer,subject,name) VALUES($1::uuid,'s5-test',$1::text,'S5 Admin')",
+    [agencyAdmin],
+  );
+  await db.pool.query("INSERT INTO memberships(user_id,tenant_id,role) VALUES($1,$2,'admin')", [
+    agencyAdmin,
+    agency,
+  ]);
+  const ctx = { userId: agencyAdmin, tenantId: agency };
+  const editor = await db.tx(
+    ctx,
+    async (c) => (await c.query('SELECT actor_is_directory_editor() AS e')).rows[0].e,
+  );
+  assert.equal(editor, false);
+  await assert.rejects(
+    db.tx(ctx, (c) =>
+      c.query(
+        `INSERT INTO facilities(id,name_en,name_lo,kind,province_id,district_id,catalog_version,source,created_by,updated_by)
+         VALUES($1,'x','x','clinic',1,101,'v','s',$2,$2)`,
+        [randomUUID(), agencyAdmin],
+      ),
+    ),
+    /row-level security/,
+  );
+  // The API refuses before any write: 403 OPERATIONS_ONLY.
+  const cookies: string[] = [];
+  const { csrf } = await app.get(Auth).session(agencyAdmin, {
+    cookie: (name: string, value: string) => cookies.push(`${name}=${value}`),
+  } as never);
+  const res = await request(app.getHttpServer())
+    .post('/api/v1/facilities')
+    .set('Origin', origin)
+    .set('Cookie', cookies)
+    .set('X-CSRF-Token', csrf)
+    .send(sample())
+    .expect(403);
+  assert.equal(res.body.error.code, 'OPERATIONS_ONLY');
+  // The operations admin and staff remain editors.
+  for (const n of [admin, staff]) {
+    const ops = { userId: user(n), tenantId: '00000000-0000-4000-8000-000000002900' };
+    const ok = await db.tx(
+      ops,
+      async (c) => (await c.query('SELECT actor_is_directory_editor() AS e')).rows[0].e,
+    );
+    assert.equal(ok, true);
+  }
 });

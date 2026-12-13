@@ -45,6 +45,7 @@ export const NOTIFICATION_TITLES: Record<string, string> = {
   'notifications.bind.declined': 'The insurer declined this trip (demonstration)',
   'notifications.approval.setting.pending': 'A settings change is waiting for your approval',
   'notifications.approval.admin.pending': 'An admin role request is waiting for your approval',
+  'notifications.setting.contacts.published': 'Another admin published new public contacts',
 };
 
 /** English source text for a title key; an unknown key never shows raw server data. */

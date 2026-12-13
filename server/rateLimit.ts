@@ -1,4 +1,4 @@
-import { createHmac } from 'node:crypto';
+import { createHmac, hkdfSync } from 'node:crypto';
 import type { Database } from './database.js';
 import { log } from './observability.js';
 
@@ -16,6 +16,29 @@ import { log } from './observability.js';
  * the database cannot answer, the limit is kept per instance in memory with the same limit
  * and window, so an outage or a flood never switches limiting off (it was fail-open before).
  */
+const subKeys = new Map<string, Buffer>();
+/**
+ * HMAC key for limit keys, derived from the data key with HKDF (S10, ADR-097) as OTP, storage
+ * and the pilot pseudonyms already do, so the AES data key is never used as an HMAC key too.
+ * Changing it only starts every window afresh.
+ */
+export function rateLimitKey(dataKeyBase64: string) {
+  let key = subKeys.get(dataKeyBase64);
+  if (!key) {
+    key = Buffer.from(
+      hkdfSync(
+        'sha256',
+        Buffer.from(dataKeyBase64, 'base64'),
+        Buffer.alloc(0),
+        'etravel-rate-limit-key-v1',
+        32,
+      ),
+    );
+    subKeys.set(dataKeyBase64, key);
+  }
+  return key;
+}
+
 export class SharedLimiter {
   constructor(
     readonly scope: string,
@@ -33,7 +56,7 @@ export class SharedLimiter {
   /** Clock for the memory fallback; tests may replace it. */
   now = () => Date.now();
   private keyHash(db: Database, key: string) {
-    return createHmac('sha256', db.config.key)
+    return createHmac('sha256', rateLimitKey(db.config.key))
       .update(`etravel-rate-limit-v1\0${this.scope}\0${key}`)
       .digest('hex');
   }

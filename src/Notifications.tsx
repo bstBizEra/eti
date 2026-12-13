@@ -35,6 +35,7 @@ export const notificationTitles: Record<NotificationItem['titleKey'], string> = 
   'notifications.bind.declined': 'The insurer declined this trip (demonstration)',
   'notifications.approval.setting.pending': 'A settings change is waiting for your approval',
   'notifications.approval.admin.pending': 'An admin role request is waiting for your approval',
+  'notifications.setting.contacts.published': 'Another admin published new public contacts',
   'notifications.ops.job.failed.rollup': 'The nightly government count failed · check the job logs',
   'notifications.ops.job.failed.delivery':
     'The message delivery worker failed · check the job logs',

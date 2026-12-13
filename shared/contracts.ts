@@ -443,6 +443,8 @@ export const notificationKinds = [
   'bind.declined',
   'approval.setting.pending',
   'approval.admin.pending',
+  // Contacts were published by one admin alone (ADR-060); the other admins are told (ADR-097).
+  'setting.contacts.published',
   // Operations admins learn that a background job failed (ADR-098, migration 080). Staff only:
   // written by ops_job_failed, never to a traveller, so the native app does not list them.
   'ops.job.failed.rollup',

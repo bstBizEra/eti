@@ -214,6 +214,37 @@ test('admin settings: author drafts and publishes contacts; roles, author-only e
   ).body as SettingVersion;
   assert.equal(published.status, 'approved');
   assert.equal(published.decidedByName, published.createdByName);
+  // S7 (ADR-097): self-publish stays, but every other active admin is told in-app; the
+  // publisher is not, and nobody outside the operations tenant.
+  const told = (
+    await db.pool.query(
+      "SELECT user_id,tenant_id,case_id,params FROM notifications WHERE kind='setting.contacts.published' AND source_id=$1",
+      [draft.id],
+    )
+  ).rows;
+  assert.ok(told.some((n) => n.user_id === user(secondAdmin)));
+  assert.ok(told.every((n) => n.user_id !== user(admin) && n.tenant_id === operations));
+  assert.ok(told.every((n) => n.case_id === null && Object.keys(n.params).length === 0));
+  const admins = (
+    await db.pool.query(
+      "SELECT count(*)::int AS n FROM memberships WHERE tenant_id=$1 AND role='admin' AND active AND user_id<>$2",
+      [operations, user(admin)],
+    )
+  ).rows[0].n;
+  assert.equal(told.length, admins);
+  const inbox = (await get(second, '/notifications').expect(200)).body as {
+    items: { titleKey: string }[];
+  };
+  assert.ok(inbox.items.some((i) => i.titleKey === 'notifications.setting.contacts.published'));
+  // Only the publishing admin of an approved contacts version can raise it, and only once.
+  const again = await db.tx({ userId: user(admin), tenantId: operations }, (c) =>
+    c.query('SELECT notify_contacts_published($1) AS n', [draft.id]),
+  );
+  assert.equal(again.rows[0].n, 0);
+  const notMine = await db.tx({ userId: user(secondAdmin), tenantId: operations }, (c) =>
+    c.query('SELECT notify_contacts_published($1) AS n', [draft.id]),
+  );
+  assert.equal(notMine.rows[0].n, 0);
   await send(a, 'post', `/admin/settings/versions/${draft.id}/publish`).expect(409);
 
   // Signed out: the public contacts carry the published values.
@@ -280,6 +311,7 @@ test('admin settings: author drafts and publishes contacts; roles, author-only e
     'settings.draft_edited',
     'settings.submitted',
     'settings.published',
+    'settings.admins_alerted',
     'settings.retired',
   ])
     assert.ok(actions.includes(action), action);

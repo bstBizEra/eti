@@ -1760,6 +1760,8 @@ export const LO: Record<string, string> = {
   'The insurer declined this trip (demonstration)': 'ບໍລິສັດປະກັນປະຕິເສດການເດີນທາງນີ້ (ສາທິດ)',
   'A settings change is waiting for your approval': 'ມີການປ່ຽນແປງການຕັ້ງຄ່າລໍຖ້າການອະນຸມັດຂອງທ່ານ',
   'An admin role request is waiting for your approval': 'ມີຄຳຂໍສິດຜູ້ດູແລລໍຖ້າການອະນຸມັດຂອງທ່ານ',
+  // ADR-097 (S7). DRAFT Lao, pending native review.
+  'Another admin published new public contacts': 'ຜູ້ດູແລອີກຄົນໄດ້ເຜີຍແຜ່ຂໍ້ມູນຕິດຕໍ່ສາທາລະນະໃໝ່',
   // Operations notices for failed background jobs (ADR-098). DRAFT Lao, pending native review.
   'The nightly government count failed · check the job logs':
     'ການນັບຂໍ້ມູນລັດປະຈຳຄືນລົ້ມເຫຼວ · ກະລຸນາກວດບັນທຶກຂອງວຽກ',

@@ -66,10 +66,14 @@ test('rules: off hides the screen; staff drafts, a second admin approves, versio
     await expect(page.getByText('85 % of the premium (59 days before the start date)')).toHaveCount(
       0,
     );
-    await page.getByLabel('Cancelled on').fill('2027-01-01');
-    await expect(
-      page.getByText('85 % of the premium (59 days before the start date)'),
-    ).toBeVisible();
+    // Saving bumps the version's revision, which remounts the editor (keyed on id, revision and
+    // status) once the reload lands; a value typed before that remount is reset. Retry the fill.
+    await expect(async () => {
+      await page.getByLabel('Cancelled on').fill('2027-01-01');
+      await expect(
+        page.getByText('85 % of the premium (59 days before the start date)'),
+      ).toBeVisible({ timeout: 1000 });
+    }).toPass({ timeout: 10000 });
     expect(await axe(page)).toEqual([]);
     await page.getByRole('button', { name: 'Submit for approval' }).click();
     await expect(

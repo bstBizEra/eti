@@ -316,6 +316,12 @@ export async function publishSettingDraft(db: PoolClient, ctx: Context, id: stri
   await audit(db, ctx, 'submitted', id);
   await approve(db, ctx, await version(db, id));
   await audit(db, ctx, 'published', id);
+  // S7 (ADR-097): one admin may publish contacts alone (ADR-060), so every other active
+  // admin of the tenant is told in-app, and the alert itself is on the console audit trail.
+  const alerted = Number(
+    (await db.query('SELECT notify_contacts_published($1) AS n', [id])).rows[0]?.n ?? 0,
+  );
+  await audit(db, ctx, 'admins_alerted', id, `Other admins alerted: ${alerted}`);
   return version(db, id);
 }
 

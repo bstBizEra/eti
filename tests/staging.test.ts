@@ -48,7 +48,11 @@ test('staging deploy runs only on manual dispatch from main, behind the staging 
   assert.match(workflow, /^\s+environment: staging\s*$/m);
   assert.match(workflow, /github\.ref != 'refs\/heads\/main'/);
   assert.match(workflow, /--build-arg GIT_SHA=/);
-  assert.match(workflow, /\.gitSha == \$sha/);
+  // S11 (ADR-097): the commit is checked on the token-protected metrics endpoint, not on the
+  // public /health/live.
+  assert.match(workflow, /has\("gitSha"\) \| not/);
+  assert.match(workflow, /Authorization: Bearer \$METRICS_TOKEN/);
+  assert.match(workflow, /etravel_build_info\\\{\.\*git_sha=/);
   assert.match(workflow, /\/api\/v1\/health\/ready/);
   // Every other workflow keeps its own triggers; only this one deploys and it is manual.
   for (const file of readdirSync('.github/workflows'))

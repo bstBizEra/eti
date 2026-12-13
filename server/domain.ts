@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes } from 'node:crypto';
 import { parse } from 'csv-parse/sync';
 import {
   applicationSchema,
@@ -22,16 +22,41 @@ export const hash = (value: string) => createHash('sha256').update(value).digest
 export const contentHash = (value: unknown) => hash(canonical(value));
 export const insuredHash = (rows: Traveller[]) =>
   contentHash(rows.map(({ membershipId: _membershipId, ...row }) => canonical(row)).sort());
+/**
+ * Sealed values (AES-256-GCM, AAD bound to tenant and resource). S10 (ADR-097): new writes
+ * carry a key version, `v1:` + base64(iv | tag | body), sealed with an HKDF sub-key of
+ * DATA_ENCRYPTION_KEY (label `etravel-data-aes-v1`), so the data key is no longer the AES key
+ * itself and a later key can be told apart. Values written before have no prefix (base64
+ * never contains ':') and keep opening with the data key directly; they are not re-encrypted.
+ */
+export const sealVersion = 'v1';
+const sealKeys = new Map<string, Buffer>();
+function sealKey(key: string, version: string | null) {
+  const raw = Buffer.from(key, 'base64');
+  if (version === null) return raw;
+  if (version !== sealVersion) throw new Error('Unknown sealed value version.');
+  let derived = sealKeys.get(key);
+  if (!derived) {
+    derived = Buffer.from(hkdfSync('sha256', raw, Buffer.alloc(0), 'etravel-data-aes-v1', 32));
+    sealKeys.set(key, derived);
+  }
+  return derived;
+}
 export function encrypt(value: unknown, aad: string, key: string): string {
   const iv = randomBytes(12);
-  const cipher = createCipheriv('aes-256-gcm', Buffer.from(key, 'base64'), iv);
+  const cipher = createCipheriv('aes-256-gcm', sealKey(key, sealVersion), iv);
   cipher.setAAD(Buffer.from(aad));
   const body = Buffer.concat([cipher.update(JSON.stringify(value), 'utf8'), cipher.final()]);
-  return Buffer.concat([iv, cipher.getAuthTag(), body]).toString('base64');
+  return `${sealVersion}:` + Buffer.concat([iv, cipher.getAuthTag(), body]).toString('base64');
 }
 export function decrypt<T>(value: string, aad: string, key: string): T {
-  const data = Buffer.from(value, 'base64');
-  const cipher = createDecipheriv('aes-256-gcm', Buffer.from(key, 'base64'), data.subarray(0, 12));
+  const versioned = /^(v\d{1,3}):/.exec(value);
+  const data = Buffer.from(versioned ? value.slice(versioned[0].length) : value, 'base64');
+  const cipher = createDecipheriv(
+    'aes-256-gcm',
+    sealKey(key, versioned ? versioned[1] : null),
+    data.subarray(0, 12),
+  );
   cipher.setAuthTag(data.subarray(12, 28));
   cipher.setAAD(Buffer.from(aad));
   return JSON.parse(
