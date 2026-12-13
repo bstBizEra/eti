@@ -26,6 +26,7 @@ import type {
 } from '../../shared/border';
 import { api, ApiError, date, type Me } from '../lib';
 import { Brand } from '../components';
+import { InboxBell } from '../InboxBell';
 import { t } from '../i18n';
 import {
   matchScan,
@@ -289,6 +290,7 @@ export function BorderApp({
       <header className="border-top">
         <Brand />
         <div className="border-top-actions">
+          {me && <InboxBell me={me} className="border-icon-button" caseLinks={false} />}
           <button
             type="button"
             className="language-button"

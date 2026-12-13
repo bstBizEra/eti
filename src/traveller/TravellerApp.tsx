@@ -23,6 +23,7 @@ import { t } from '../i18n';
 import { focusTrip, localDate, tabForRoute, type FocusTrip } from './tripPhase';
 import { PullToRefresh } from './PullToRefresh';
 import { StateMessage } from './StateMessage';
+import { InboxBell } from '../InboxBell';
 import './traveller.css';
 
 /**
@@ -80,6 +81,7 @@ export function TravellerShell({
         <Brand />
         <div className="traveller-top-actions">
           {header}
+          <InboxBell me={me} />
           <button
             type="button"
             className="language-button"
