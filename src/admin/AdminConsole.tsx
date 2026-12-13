@@ -555,6 +555,15 @@ function CaseView({ me, id }: { me: Me; id: string }) {
   );
 }
 
+/** What a REMOVE request leaves the admin with (ADR-091). */
+function removalLabel(to: 'staff' | 'finance' | 'revoked' | null) {
+  return to === 'revoked'
+    ? t('Remove admin and revoke access')
+    : to === 'finance'
+      ? t('Remove admin, keep as finance')
+      : t('Remove admin, keep as staff');
+}
+
 function Users({ me }: { me: Me }) {
   const { data, error, setError, reload } = useApi<AdminUsers>(me, '/admin/users');
   const [name, setName] = useState(''),
@@ -562,6 +571,7 @@ function Users({ me }: { me: Me }) {
     [working, setWorking] = useState(false),
     [requesting, setRequesting] = useState<AdminMember | null>(null),
     [requestReason, setRequestReason] = useState(''),
+    [removeTo, setRemoveTo] = useState<'staff' | 'finance' | 'revoked'>('staff'),
     [notice, setNotice] = useState('');
   async function run(method: string, path: string, body: unknown, done: string) {
     setWorking(true);
@@ -585,12 +595,15 @@ function Users({ me }: { me: Me }) {
   const askForAdmin = async (event: FormEvent) => {
     event.preventDefault();
     if (!requesting) return;
+    const removal = requesting.role === 'admin';
     if (
       await run(
         'POST',
         `/admin/users/${requesting.userId}/admin-requests`,
-        { reason: requestReason },
-        t('Admin request sent for a second admin to decide.'),
+        removal ? { reason: requestReason, removeTo } : { reason: requestReason },
+        removal
+          ? t('Removal request sent for a second admin to decide.')
+          : t('Admin request sent for a second admin to decide.'),
       )
     ) {
       setRequesting(null);
@@ -604,7 +617,7 @@ function Users({ me }: { me: Me }) {
         eyebrow={t('ETRAVEL OPERATIONS')}
         title={t('Users and roles')}
         subtitle={t(
-          'Members of this operations workspace. Making someone an admin needs a second admin to approve.',
+          'Members of this operations workspace. Making someone an admin, or removing an admin, needs a second admin to approve.',
         )}
       />
       <ErrorBox error={error} clear={() => setError(null)} />
@@ -617,11 +630,14 @@ function Users({ me }: { me: Me }) {
           <ul className="admin-requests">
             {pending.map((r) => {
               const own = r.requestedBy === me.userId;
+              const removal = r.action === 'REMOVE';
+              const mine = removal && r.targetUserId === me.userId;
               return (
                 <li key={r.id}>
                   <p>
-                    <strong>{r.targetName}</strong> · {t('requested by')} {r.requestedByName} ·{' '}
-                    <time dateTime={r.createdAt}>{when(r.createdAt)}</time>
+                    <strong>{r.targetName}</strong> ·{' '}
+                    {removal ? removalLabel(r.removeTo) : t('Make admin')} · {t('requested by')}{' '}
+                    {r.requestedByName} · <time dateTime={r.createdAt}>{when(r.createdAt)}</time>
                   </p>
                   <p className="muted">{r.reason}</p>
                   {own ? (
@@ -638,11 +654,15 @@ function Users({ me }: { me: Me }) {
                             'POST',
                             `/admin/admin-requests/${r.id}/decision`,
                             { approve: true },
-                            t('Admin role approved.'),
+                            removal ? t('Admin removal approved.') : t('Admin role approved.'),
                           )
                         }
                       >
-                        {t('Approve admin role for')} {r.targetName}
+                        {mine
+                          ? t('Agree to step down')
+                          : removal
+                            ? `${t('Approve removal for')} ${r.targetName}`
+                            : `${t('Approve admin role for')} ${r.targetName}`}
                       </button>
                       <button
                         className="button secondary"
@@ -741,21 +761,32 @@ function Users({ me }: { me: Me }) {
                                   {t('Request admin')}
                                 </button>
                               )}
-                              <button
-                                className="button secondary"
-                                disabled={working}
-                                onClick={() =>
-                                  void run(
-                                    'POST',
-                                    `/admin/users/${m.userId}/revoke`,
-                                    {},
-                                    t('Access revoked.'),
-                                  )
-                                }
-                                aria-label={`${t('Revoke access for')} ${m.name}`}
-                              >
-                                {t('Revoke')}
-                              </button>
+                              {m.role === 'admin' ? (
+                                <button
+                                  className="button secondary"
+                                  disabled={working}
+                                  onClick={() => setRequesting(m)}
+                                  aria-label={`${t('Request removal of admin role for')} ${m.name}`}
+                                >
+                                  {t('Request removal')}
+                                </button>
+                              ) : (
+                                <button
+                                  className="button secondary"
+                                  disabled={working}
+                                  onClick={() =>
+                                    void run(
+                                      'POST',
+                                      `/admin/users/${m.userId}/revoke`,
+                                      {},
+                                      t('Access revoked.'),
+                                    )
+                                  }
+                                  aria-label={`${t('Revoke access for')} ${m.name}`}
+                                >
+                                  {t('Revoke')}
+                                </button>
+                              )}
                             </div>
                           )
                         )}
@@ -771,9 +802,27 @@ function Users({ me }: { me: Me }) {
       {requesting && (
         <section className="panel" aria-labelledby="request-heading">
           <h2 id="request-heading">
-            {t('Request admin role for')} {requesting.name}
+            {requesting.role === 'admin'
+              ? t('Request removal of admin role for')
+              : t('Request admin role for')}{' '}
+            {requesting.name}
           </h2>
           <form className="admin-form" onSubmit={(e) => void askForAdmin(e)}>
+            {requesting.role === 'admin' && (
+              <label className="field">
+                <span>{t('Afterwards')}</span>
+                <select
+                  value={removeTo}
+                  onChange={(e) => setRemoveTo(e.target.value as typeof removeTo)}
+                >
+                  {(['staff', 'finance', 'revoked'] as const).map((v) => (
+                    <option key={v} value={v}>
+                      {removalLabel(v)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <label className="field">
               <span>{t('Reason')}</span>
               <textarea

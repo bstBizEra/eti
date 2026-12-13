@@ -1435,6 +1435,18 @@ export const LO: Record<string, string> = {
   'Admin request sent for a second admin to decide.': 'ສົ່ງຄຳຮ້ອງໃຫ້ຜູ້ບໍລິຫານຄົນທີສອງຕັດສິນແລ້ວ.',
   'Admin requests awaiting a second admin': 'ຄຳຮ້ອງຜູ້ບໍລິຫານທີ່ລໍຖ້າຜູ້ບໍລິຫານຄົນທີສອງ',
   'Admin role approved.': 'ອະນຸມັດບົດບາດຜູ້ບໍລິຫານແລ້ວ.',
+  'Admin removal approved.': 'ອະນຸມັດການປົດຜູ້ບໍລິຫານແລ້ວ.',
+  Afterwards: 'ຫຼັງຈາກນັ້ນ',
+  'Agree to step down': 'ຍອມຮັບການລາອອກຈາກຜູ້ບໍລິຫານ',
+  'Approve removal for': 'ອະນຸມັດການປົດຜູ້ບໍລິຫານຂອງ',
+  'Make admin': 'ແຕ່ງຕັ້ງເປັນຜູ້ບໍລິຫານ',
+  'Remove admin and revoke access': 'ປົດຜູ້ບໍລິຫານ ແລະ ຖອນສິດເຂົ້າໃຊ້',
+  'Remove admin, keep as finance': 'ປົດຜູ້ບໍລິຫານ, ຍັງເປັນພະນັກງານການເງິນ',
+  'Remove admin, keep as staff': 'ປົດຜູ້ບໍລິຫານ, ຍັງເປັນພະນັກງານ',
+  'Removal request sent for a second admin to decide.':
+    'ສົ່ງຄຳຮ້ອງປົດຜູ້ບໍລິຫານໃຫ້ຜູ້ບໍລິຫານຄົນທີສອງຕັດສິນແລ້ວ.',
+  'Request removal': 'ຂໍປົດຜູ້ບໍລິຫານ',
+  'Request removal of admin role for': 'ຂໍປົດບົດບາດຜູ້ບໍລິຫານຂອງ',
   'All of eTravel (no area)': 'eTravel ທັງໝົດ (ບໍ່ມີພື້ນທີ່)',
   'Approve admin role for': 'ອະນຸມັດບົດບາດຜູ້ບໍລິຫານໃຫ້',
   'Back to exception queue': 'ກັບໄປລາຍການຂໍ້ຍົກເວັ້ນ',
@@ -1463,8 +1475,8 @@ export const LO: Record<string, string> = {
   'Latest payment attempt': 'ຄວາມພະຍາຍາມຊຳລະຫຼ້າສຸດ',
   Masked: 'ຖືກປິດບັງ',
   Members: 'ສະມາຊິກ',
-  'Members of this operations workspace. Making someone an admin needs a second admin to approve.':
-    'ສະມາຊິກຂອງພື້ນທີ່ດຳເນີນງານນີ້. ການແຕ່ງຕັ້ງຜູ້ບໍລິຫານຕ້ອງມີຜູ້ບໍລິຫານຄົນທີສອງອະນຸມັດ.',
+  'Members of this operations workspace. Making someone an admin, or removing an admin, needs a second admin to approve.':
+    'ສະມາຊິກຂອງພື້ນທີ່ດຳເນີນງານນີ້. ການແຕ່ງຕັ້ງ ຫຼື ການປົດຜູ້ບໍລິຫານຕ້ອງມີຜູ້ບໍລິຫານຄົນທີສອງອະນຸມັດ.',
   'Members table': 'ຕາຕະລາງສະມາຊິກ',
   Name: 'ຊື່',
   'Names, birth dates and document numbers show for {minutes} minutes to you only. The reason is recorded in the audit trail.':
