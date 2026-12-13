@@ -3,21 +3,23 @@
 # storage, so the same image and migrations move to a Lao provider unchanged.
 
 locals {
-  tags        = ["eti", "staging", "synthetic-only"]
-  origin      = "https://${var.staging_domain}"
-  ca_path     = "/tmp/do-db-ca.crt"
-  db_host     = digitalocean_database_cluster.main.host
-  db_port     = digitalocean_database_cluster.main.port
-  db_name     = digitalocean_database_db.etravel.name
-  db_tls      = "sslmode=verify-full&sslrootcert=${local.ca_path}"
-  runtime_url = "postgresql://eti_runtime:${urlencode(var.runtime_db_password)}@${local.db_host}:${local.db_port}/${local.db_name}?${local.db_tls}"
-  gov_job_url = "postgresql://eti_gov_job:${urlencode(var.gov_job_db_password)}@${local.db_host}:${local.db_port}/${local.db_name}?${local.db_tls}"
-  migrate_url = "postgresql://eti_migrator:${urlencode(var.migrator_db_password)}@${local.db_host}:${local.db_port}/${local.db_name}?${local.db_tls}"
+  tags           = ["eti", "staging", "synthetic-only"]
+  origin         = "https://${var.staging_domain}"
+  ca_path        = "/tmp/do-db-ca.crt"
+  db_host        = digitalocean_database_cluster.main.host
+  db_port        = digitalocean_database_cluster.main.port
+  db_name        = digitalocean_database_db.etravel.name
+  db_tls         = "sslmode=verify-full&sslrootcert=${local.ca_path}"
+  runtime_url    = "postgresql://eti_runtime:${urlencode(var.runtime_db_password)}@${local.db_host}:${local.db_port}/${local.db_name}?${local.db_tls}"
+  gov_job_url    = "postgresql://eti_gov_job:${urlencode(var.gov_job_db_password)}@${local.db_host}:${local.db_port}/${local.db_name}?${local.db_tls}"
+  notify_job_url = "postgresql://eti_notify_job:${urlencode(var.notify_job_db_password)}@${local.db_host}:${local.db_port}/${local.db_name}?${local.db_tls}"
+  migrate_url    = "postgresql://eti_migrator:${urlencode(var.migrator_db_password)}@${local.db_host}:${local.db_port}/${local.db_name}?${local.db_tls}"
   # The image has no cluster CA; write it from the environment, then exec the process so it
   # receives signals. Single quotes keep the PEM out of App Platform's own command parsing.
-  start   = "sh -c 'printf \"%s\\n\" \"$DATABASE_CA_CERT\" > ${local.ca_path} && exec node dist/server/main.js'"
-  gov_job = "sh -c 'printf \"%s\\n\" \"$DATABASE_CA_CERT\" > ${local.ca_path} && exec node dist/server/govNightly.js'"
-  migrate = "sh -c 'printf \"%s\\n\" \"$DATABASE_CA_CERT\" > ${local.ca_path} && exec node dist/server/migrate.js'"
+  start      = "sh -c 'printf \"%s\\n\" \"$DATABASE_CA_CERT\" > ${local.ca_path} && exec node dist/server/main.js'"
+  gov_job    = "sh -c 'printf \"%s\\n\" \"$DATABASE_CA_CERT\" > ${local.ca_path} && exec node dist/server/govNightly.js'"
+  notify_job = "sh -c 'printf \"%s\\n\" \"$DATABASE_CA_CERT\" > ${local.ca_path} && exec node dist/server/notifyWorker.js'"
+  migrate    = "sh -c 'printf \"%s\\n\" \"$DATABASE_CA_CERT\" > ${local.ca_path} && exec node dist/server/migrate.js'"
   db_firewall_rules = concat(
     [for cidr in var.operator_cidrs : { type = "ip_addr", value = cidr }],
     var.app_enabled ? [{ type = "app", value = digitalocean_app.staging[0].id }] : [],
@@ -54,7 +56,7 @@ resource "digitalocean_database_cluster" "main" {
   node_count           = 1
   private_network_uuid = digitalocean_vpc.staging.id
   project_id           = digitalocean_project.staging.id
-  tags                 = local.tags
+  tags           = local.tags
 
   lifecycle {
     # With no trusted source, a managed cluster accepts connections from any address.
@@ -190,6 +192,42 @@ resource "digitalocean_app" "staging" {
       env {
         key   = "GOV_ROLLUP_HOUR"
         value = tostring(var.gov_rollup_hour)
+        scope = "RUN_TIME"
+      }
+    }
+
+    # Notification delivery worker (ADR-096; owner approval 13 December 2026). Claims queued
+    # email/SMS/push deliveries and settles them. Every channel is off in production until the
+    # Wave 2 provider accounts and reviewed live adapters exist, so on staging it only marks
+    # deliveries SKIPPED. Its login holds only etravel_notify_job (bootstrap-notify-job.sql);
+    # it needs the data key to open sealed destinations.
+    worker {
+      name               = "notify-delivery"
+      instance_count     = 1
+      instance_size_slug = var.app_instance_size
+      run_command        = local.notify_job
+
+      image {
+        registry_type = "DOCR"
+        repository    = var.image_repository
+        tag           = var.image_tag
+      }
+
+      env {
+        key   = "DATABASE_URL"
+        value = local.notify_job_url
+        type  = "SECRET"
+        scope = "RUN_TIME"
+      }
+      env {
+        key   = "DATA_ENCRYPTION_KEY"
+        value = var.data_encryption_key
+        type  = "SECRET"
+        scope = "RUN_TIME"
+      }
+      env {
+        key   = "NODE_ENV"
+        value = "production"
         scope = "RUN_TIME"
       }
     }
