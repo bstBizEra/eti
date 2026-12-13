@@ -15,9 +15,43 @@ import { clearSession, currentToken, saveSession } from './session';
 
 const extra = () => (Constants.expoConfig?.extra ?? {}) as { apiUrl?: unknown; webUrl?: unknown };
 
+/** The configured API base URL, as set at build time (shown on Profile). */
 export function apiBaseUrl(): string {
   const url = extra().apiUrl;
   return typeof url === 'string' && url.length > 0 ? url : 'http://localhost:4180';
+}
+
+/**
+ * A release build talks to the API only over https (S9, 13 Dec 2026 retest): the session
+ * token and the wallet's QR tokens must not cross the network in clear text. Plain http is
+ * allowed only in a development build (`__DEV__`), for the local synthetic API on a laptop.
+ */
+export class InsecureApiUrlError extends Error {
+  constructor() {
+    super('The API URL must use https in a release build.');
+    this.name = 'InsecureApiUrlError';
+  }
+}
+
+/** The base URL when it may be used, else null: https always, http only in development. */
+export function checkApiUrl(url: string, dev: boolean): string | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return null;
+  }
+  if (parsed.username || parsed.password) return null;
+  if (parsed.protocol === 'https:') return url.replace(/\/+$/, '');
+  if (parsed.protocol === 'http:' && dev) return url.replace(/\/+$/, '');
+  return null;
+}
+
+/** The base URL every request uses; throws InsecureApiUrlError for http in a release build. */
+export function requestBaseUrl(dev: boolean = __DEV__): string {
+  const url = checkApiUrl(apiBaseUrl(), dev);
+  if (!url) throw new InsecureApiUrlError();
+  return url;
 }
 
 /** The web app's origin: traveller QR codes carry its public verify link (`/#verify/<token>`). */
@@ -55,11 +89,13 @@ type RequestOptions = {
 
 /** Calls /api/v1`path` with the stored bearer token, if any, and returns the JSON body. */
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  // Checked before the token is read, so a release build never sends it over plain http.
+  const base = requestBaseUrl();
   const token = await currentToken();
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (options.body !== undefined) headers['Content-Type'] = 'application/json';
   if (token) headers.Authorization = `Bearer ${token}`;
-  const response = await fetch(`${apiBaseUrl()}/api/v1${path}`, {
+  const response = await fetch(`${base}/api/v1${path}`, {
     method: options.method ?? 'GET',
     headers,
     body: options.body === undefined ? undefined : JSON.stringify(options.body),

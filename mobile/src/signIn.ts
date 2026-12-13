@@ -1,6 +1,6 @@
 // Sign-in screen state (ADR-080), kept free of React so it can be tested: two steps (where to
 // send the code, then the code), and plain-word messages for every server answer.
-import { ApiError, isNetworkFailure, type Destination } from './api';
+import { ApiError, InsecureApiUrlError, isNetworkFailure, type Destination } from './api';
 
 export type Channel = Destination['channel'];
 
@@ -76,6 +76,8 @@ export const canVerify = (state: SignInState) => !state.busy && /^\d{6}$/.test(s
 export function signInError(error: unknown, channel: Channel): string {
   if (isNetworkFailure(error))
     return 'Cannot reach the eTravel server. Check your connection and try again.';
+  if (error instanceof InsecureApiUrlError)
+    return 'This build is set up without a secure (https) server address, so it cannot connect.';
   if (!(error instanceof ApiError)) return 'That did not work. Try again.';
   if (error.code === 'VALIDATION_ERROR') {
     if (error.fields.some((field) => field.path === 'code')) return 'Enter the 6-digit code.';
