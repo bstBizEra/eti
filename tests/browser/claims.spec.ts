@@ -101,7 +101,9 @@ test('Traveller claim: guided by type, offline draft on the phone, submitted onl
         await expect(page.locator('.claim-required li')).toHaveCount(4);
         await page.getByLabel('Date of the incident').fill(day(-1));
         await page.getByLabel('Town or province').fill('Luang Prabang');
-        await page.getByLabel('Amount claimed (LAK)').fill('25000');
+        // Whole kip with separators is accepted, and the stored figure shows under it (H6).
+        await page.getByLabel('Amount claimed (LAK)').fill('1,500,000');
+        await expect(page.locator('.amount-echo')).toContainText('LAK 1,500,000');
         await page
           .getByLabel('Medical details (optional)')
           .fill('Synthetic sample: sprained ankle');

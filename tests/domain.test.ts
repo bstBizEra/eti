@@ -386,3 +386,22 @@ test('audit cursor round-trips an opaque keyset position and rejects anything el
     assert.equal(decodeCursor(bad), null, bad);
   assert.throws(() => encodeCursor('yesterday', id));
 });
+
+test('H4/H6/M8: typed kip amounts and price band gaps', async () => {
+  const { parseAmount, amountText } = await import('../shared/money.js');
+  const { bandGaps } = await import('../shared/settings.js');
+  assert.equal(parseAmount('69,500', 'LAK'), 6_950_000);
+  assert.equal(parseAmount('1 500 000', 'LAK'), 150_000_000);
+  assert.equal(parseAmount('69500.50', 'LAK'), null);
+  assert.equal(amountText(6_950_000, 'LAK'), '69500');
+  assert.deepEqual(
+    bandGaps([
+      { minDays: 1, maxDays: 3 },
+      { minDays: 8, maxDays: 14 },
+      { minDays: 4, maxDays: 6 },
+    ]),
+    [{ from: 7, to: 7 }],
+  );
+  assert.deepEqual(bandGaps([{ minDays: 2, maxDays: 5 }]), [{ from: 1, to: 1 }]);
+  assert.deepEqual(bandGaps([{ minDays: 1, maxDays: 60 }]), []);
+});

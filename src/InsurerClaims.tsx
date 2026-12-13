@@ -6,6 +6,8 @@ import { api, ApiError, date, money, type Me } from './lib';
 import { t } from './i18n';
 import { ClaimTracks, SyntheticClaimNotice } from './traveller/Claims';
 import { Timeline } from './ui/progress';
+import { AmountEcho } from './ui/Money';
+import { parseAmount } from '../shared/money';
 import './claims.css';
 
 // Insurer claim queue (ADR-041), a lazy chunk inside the insurer workspace. Claims handlers
@@ -219,6 +221,12 @@ function InsurerClaimDetail({
     ['submitted', 'resubmitted'].includes(claim.requestStatus) &&
     claim.decisionStatus === 'pending';
   const first = claim.decisions.find((d) => d.round === 1);
+  // A partial approval: whole kip, at least 1 and below the claim (H6; the server checks too).
+  const approvedMinor = parseAmount(amount, claim.currency),
+    approvedOk =
+      approvedMinor !== null &&
+      approvedMinor >= 100 &&
+      (claim.amountClaimed === null || approvedMinor < claim.amountClaimed);
   const appealByMe = claim.appealOpen && first?.mine === true;
   const approved = ['approved', 'partially_approved'].includes(claim.decisionStatus);
   return (
@@ -338,8 +346,8 @@ function InsurerClaimDetail({
               {
                 outcome,
                 reason: reason.trim(),
-                ...(outcome === 'partially_approved'
-                  ? { approvedAmount: Math.round(Number(amount) * 100) }
+                ...(outcome === 'partially_approved' && approvedMinor !== null
+                  ? { approvedAmount: approvedMinor }
                   : {}),
               },
               t('Decision recorded (demonstration).'),
@@ -366,13 +374,30 @@ function InsurerClaimDetail({
             ))}
           </fieldset>
           {outcome === 'partially_approved' && (
-            <Field label={`${t('Approved amount')} (${claim.currency})`}>
-              <input
-                inputMode="decimal"
-                value={amount}
-                onChange={(e) => setAmount(e.target.value.trim())}
-              />
-            </Field>
+            <>
+              <Field
+                label={`${t('Approved amount')} (${claim.currency})`}
+                hint={
+                  claim.amountClaimed !== null
+                    ? `${t('Less than the amount claimed')}: ${money(claim.amountClaimed, claim.currency)}`
+                    : undefined
+                }
+              >
+                <input
+                  inputMode={claim.currency === 'LAK' ? 'numeric' : 'decimal'}
+                  autoComplete="off"
+                  aria-invalid={(!!amount && !approvedOk) || undefined}
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value.trim())}
+                />
+              </Field>
+              <AmountEcho text={amount} currency={claim.currency} />
+              {approvedMinor !== null && !approvedOk && (
+                <p className="claim-warning" role="alert">
+                  {t('An approval in part must be less than the amount claimed.')}
+                </p>
+              )}
+            </>
           )}
           <Field
             label={t('Reason for the traveller')}
@@ -383,7 +408,12 @@ function InsurerClaimDetail({
           <button
             type="submit"
             className="button primary"
-            disabled={busy || !outcome || reason.trim().length < 5}
+            disabled={
+              busy ||
+              !outcome ||
+              reason.trim().length < 5 ||
+              (outcome === 'partially_approved' && !approvedOk)
+            }
           >
             {t('Record decision')}
           </button>

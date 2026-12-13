@@ -82,3 +82,7 @@ export function parseAmount(text: string, currency: string): number | null {
   if (currency === 'LAK') return /^\d{1,13}$/.test(v) ? Number(v) * 100 : null;
   return /^\d{1,10}(\.\d{1,2})?$/.test(v) ? Math.round(Number(v) * 100) : null;
 }
+
+/** An amount as a form field shows it: whole kip, or two decimals for other currencies. */
+export const amountText = (minor: number, currency: string) =>
+  currency === 'LAK' ? String(Math.round(minor / 100)) : (minor / 100).toFixed(2);

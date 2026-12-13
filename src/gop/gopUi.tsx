@@ -17,6 +17,7 @@ import type {
 } from '../../shared/gop';
 import './gop.css';
 import { formatLak } from '../../shared/money';
+export { amountText } from '../../shared/money';
 
 export const categoryLabels: Record<GopCategory, string> = {
   accident_injury: 'Accident or injury',
@@ -87,9 +88,6 @@ export const gopAmount = (minor: number, currency: string) =>
   currency === 'LAK'
     ? formatLak(minor)
     : new Intl.NumberFormat('en', { style: 'currency', currency }).format(minor / 100);
-/** An amount as the form field shows it: whole kip, or two decimals for other currencies. */
-export const amountText = (minor: number, currency: string) =>
-  currency === 'LAK' ? String(Math.round(minor / 100)) : (minor / 100).toFixed(2);
 /** The field label suffix and example for a currency. */
 export const amountHint = (currency: string) =>
   currency === 'LAK' ? 'For example 15000000 or 15,000,000.' : 'For example 1200 or 1200.50.';
