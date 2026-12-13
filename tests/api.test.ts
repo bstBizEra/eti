@@ -4,6 +4,7 @@ import { createHash, generateKeyPairSync, randomUUID, sign } from 'node:crypto';
 import request from 'supertest';
 import type { INestApplication } from '@nestjs/common';
 import { createApp } from '../server/app.js';
+import { useFixtureClock } from './fixtureClock.js';
 import { Auth } from '../server/auth.js';
 import { loadConfig } from '../server/config.js';
 import { Database } from '../server/database.js';
@@ -30,6 +31,7 @@ before(async () => {
     throw new Error('Tests require an isolated local synthetic database.');
   uploadDir = await mkdtemp(join(tmpdir(), 'etravel-objects-'));
   app = await createApp({ ...config, origin, devLogin: true, uploadDir });
+  useFixtureClock(app);
   db = app.get(Database);
 });
 after(async () => {
@@ -288,6 +290,45 @@ test('QA-10/23 optimistic edits, frozen snapshot and idempotent submission persi
     db.pool.query("UPDATE snapshots SET payload='changed' WHERE id=$1", [first.body.snapshotId]),
     /Immutable/,
   );
+});
+test('H1: insurance cover may start today in Vientiane but never in the past', async () => {
+  // The fixture clock reads 08:00 on 15 Nov 2026 in Vientiane.
+  const a = await actor(1);
+  const past = (
+    await send(a, 'post', '/cases', {
+      ...draft(),
+      startDate: '2026-11-14',
+      endDate: '2026-11-20',
+    }).expect(201)
+  ).body;
+  const shown = (await a.agent.get(`/api/v1/cases/${past.id}`).expect(200)).body;
+  assert.deepEqual(
+    shown.errors.filter((e: { path: string }) => e.path === 'startDate'),
+    [
+      {
+        path: 'startDate',
+        message: 'Cover cannot start in the past. Choose today or a later date.',
+      },
+    ],
+  );
+  const refused = await send(a, 'post', `/cases/${past.id}/submit`, {
+    expectedVersion: past.version,
+    idempotencyKey: randomUUID(),
+    attested: true,
+  }).expect(422);
+  assert.equal(refused.body.error.code, 'SUBMISSION_INVALID');
+  assert.ok(refused.body.error.fields.some((f: { path: string }) => f.path === 'startDate'));
+  // Today is allowed.
+  const today = (
+    await send(a, 'post', '/cases', {
+      ...draft(),
+      startDate: '2026-11-15',
+      endDate: '2026-11-20',
+    }).expect(201)
+  ).body;
+  const submitted = await submit(a, today);
+  assert.equal(submitted.status, 'READY_FOR_QUOTE');
+  assert.deepEqual(submitted.errors, []);
 });
 test('QA-11/13/16/17/18/22 scoped group review and demonstration fulfilment preserve no-coverage', async () => {
   const operator = await actor(2),

@@ -23,6 +23,7 @@ import {
 import { Field, CountrySelect } from '../components';
 import { BorderPicker, PlacePicker, useLaoReferences } from '../references';
 import { t } from '../i18n';
+import { vientianeToday } from '../../shared/tripDates';
 import { isEnabled } from '../flags';
 import { PassportScan } from '../PassportScan';
 import { destinationText, RateCard, sharedDraftPayload } from './shared';
@@ -285,8 +286,15 @@ export function DraftEditor({
           <input
             type="date"
             required
+            min={detail.status === 'DRAFT' ? vientianeToday() : undefined}
             value={p.startDate}
-            onChange={(e) => setP({ ...p, startDate: e.target.value })}
+            onChange={(e) =>
+              setP({
+                ...p,
+                startDate: e.target.value,
+                endDate: e.target.value && p.endDate < e.target.value ? e.target.value : p.endDate,
+              })
+            }
           />
         </Field>
         <Field label={t('Planned exit date / requested cover end')}>

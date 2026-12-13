@@ -391,8 +391,8 @@ test('Lao rendering: agency overview, application detail and review workspace', 
     data: {
       kind: 'group',
       destination: 'Lao gate synthetic trip',
-      startDate: '2026-12-01',
-      endDate: '2026-12-01',
+      startDate: '2027-06-01',
+      endDate: '2027-06-01',
       travellers: [
         {
           name: 'Lao Gate Synthetic Traveller',
@@ -403,16 +403,16 @@ test('Lao rendering: agency overview, application detail and review workspace', 
       ],
       itinerary: [
         {
-          date: '2026-12-01',
+          date: '2027-06-01',
           route: 'Vientiane to Luang Prabang',
           meals: 'Lunch',
           stay: 'Guesthouse',
           shopping: 'None',
         },
       ],
-      companyLicence: { number: 'TEST-COMPANY', expiresOn: '2027-01-01' },
-      guideLicence: { number: 'TEST-GUIDE', expiresOn: '2027-01-01' },
-      vehicleLicence: { number: 'TEST-CAR', expiresOn: '2027-01-01', capacity: 10 },
+      companyLicence: { number: 'TEST-COMPANY', expiresOn: '2028-01-01' },
+      guideLicence: { number: 'TEST-GUIDE', expiresOn: '2028-01-01' },
+      vehicleLicence: { number: 'TEST-CAR', expiresOn: '2028-01-01', capacity: 10 },
     },
   });
   expect(created.ok(), await created.text()).toBe(true);

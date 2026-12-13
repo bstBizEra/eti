@@ -56,8 +56,8 @@ async function paidGroup(page: Page) {
   const created = await post('/cases', {
     kind: 'group',
     destination: 'Synthetic agency workspace trip',
-    startDate: '2026-12-20',
-    endDate: '2026-12-21',
+    startDate: '2027-06-20',
+    endDate: '2027-06-21',
     travellers: [specimen(1), specimen(2)],
     itinerary: [],
     companyLicence: { number: 'TEST-AGENCY-LIC', expiresOn: '2027-06-30' },

@@ -3351,4 +3351,6 @@ export const LO: Record<string, string> = {
   'no Lao line': 'ບໍ່ມີແຖວພາສາລາວ',
   Shown: 'ສະແດງ',
   Hidden: 'ເຊື່ອງໄວ້',
+  'Cover cannot start in the past. Choose today or a later date.':
+    'ການຄຸ້ມຄອງບໍ່ສາມາດເລີ່ມກ່ອນມື້ນີ້ໄດ້. ເລືອກມື້ນີ້ ຫຼື ມື້ຕໍ່ໄປ.',
 };

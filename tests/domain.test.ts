@@ -386,3 +386,15 @@ test('audit cursor round-trips an opaque keyset position and rejects anything el
     assert.equal(decodeCursor(bad), null, bad);
   assert.throws(() => encodeCursor('yesterday', id));
 });
+
+test('H1/L1: trip start dates follow the Vientiane calendar and refuse a past start', async () => {
+  const { addDays, startDateErrors, vientianeToday } = await import('../shared/tripDates.js');
+  // 17:30 UTC on 13 Dec is 00:30 on 14 Dec in Vientiane.
+  assert.equal(vientianeToday(new Date('2026-12-13T17:30:00Z')), '2026-12-14');
+  assert.equal(vientianeToday(new Date('2026-12-13T16:59:00Z')), '2026-12-13');
+  assert.equal(addDays('2026-12-31', 1), '2027-01-01');
+  assert.equal(addDays('2026-03-01', -1), '2026-02-28');
+  assert.deepEqual(startDateErrors('2026-12-14', '2026-12-14'), []);
+  assert.deepEqual(startDateErrors('2026-12-15', '2026-12-14'), []);
+  assert.equal(startDateErrors('2026-12-13', '2026-12-14')[0].path, 'startDate');
+});

@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import type { INestApplication } from '@nestjs/common';
 import { createApp } from '../server/app.js';
+import { useFixtureClock } from './fixtureClock.js';
 import { loadConfig } from '../server/config.js';
 import { Database } from '../server/database.js';
 import type { Application } from '../shared/contracts.js';
@@ -36,6 +37,7 @@ before(async () => {
   )
     throw new Error('Tests require an isolated local synthetic database.');
   app = await createApp({ ...config, origin, devLogin: true });
+  useFixtureClock(app);
   db = app.get(Database);
 });
 after(async () => {

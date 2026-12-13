@@ -11,6 +11,7 @@ import request from 'supertest';
 import type { INestApplication } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import { createApp } from '../server/app.js';
+import { onStartDay } from './fixtureClock.js';
 import { loadConfig } from '../server/config.js';
 import { Database } from '../server/database.js';
 import { vientianeDate } from '../server/support.js';
@@ -169,12 +170,15 @@ async function paidTrip(owner: Actor) {
       itinerary: [],
     }).expect(201)
   ).body;
+  // Bought on the start day: cover cannot start in the past (H1).
   const c = (
-    await send(owner, `/cases/${created.id}/submit`, {
-      expectedVersion: created.version,
-      idempotencyKey: randomUUID(),
-      attested: true,
-    }).expect(201)
+    await onStartDay(app, created.startDate, () =>
+      send(owner, `/cases/${created.id}/submit`, {
+        expectedVersion: created.version,
+        idempotencyKey: randomUUID(),
+        attested: true,
+      }).expect(201),
+    )
   ).body;
   const q = (
     await send(owner, `/cases/${c.id}/quotes`, {

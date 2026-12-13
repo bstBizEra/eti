@@ -13,8 +13,12 @@ const png = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
   'base64',
 );
+// Vientiane calendar day, offset in days. Cover may start today but never in the past (H1),
+// so a trip that is already running starts today and the incident happens today.
 const day = (offset: number) =>
-  new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Vientiane' }).format(
+    new Date(Date.now() + offset * 86_400_000),
+  );
 
 async function axe(page: Page) {
   const result = await new AxeBuilder({ page })
@@ -42,7 +46,7 @@ async function paidTrip(post: (path: string, data: unknown) => Promise<any>) {
   const created = await post('/cases', {
     kind: 'individual',
     destination: 'Luang Prabang',
-    startDate: day(-3),
+    startDate: day(0),
     endDate: day(3),
     travellers: [
       {
@@ -99,7 +103,7 @@ test('Traveller claim: guided by type, offline draft on the phone, submitted onl
         const needed = page.getByRole('heading', { name: 'Documents you need' });
         await expect(needed).toBeVisible();
         await expect(page.locator('.claim-required li')).toHaveCount(4);
-        await page.getByLabel('Date of the incident').fill(day(-1));
+        await page.getByLabel('Date of the incident').fill(day(0));
         await page.getByLabel('Town or province').fill('Luang Prabang');
         await page.getByLabel('Amount claimed (LAK)').fill('25000');
         await page
@@ -180,7 +184,7 @@ test('Insurer claims: medical reviewer decides; claims handler sees no medical d
             caseId: trip.id,
             travellerIndex: 0,
             claimType: 'medical',
-            incidentDate: day(-1),
+            incidentDate: day(0),
             incidentPlace: 'Luang Prabang',
             amountClaimed: 2_500_000,
             payoutBank: 'Sample Bank (synthetic)',
