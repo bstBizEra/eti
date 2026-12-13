@@ -15,6 +15,7 @@ const titles: Record<NotificationItem['titleKey'], string> = {
   'notifications.teletour.returned': 'TeleTour version returned for correction (demo)',
   'notifications.teletour.rejected': 'TeleTour version rejected (demo)',
   'notifications.teletour.approved': 'TeleTour demonstration contract recorded · not a permit',
+  'notifications.insurer.prereview.assigned': 'New demonstration pre-review task',
 };
 /** English source text for a title key; unknown keys get a neutral fallback, never raw data. */
 export const notificationTitle = (key: string) =>
