@@ -20,7 +20,14 @@ const fitsWidth = (page: Page) =>
 async function account(page: Page, label: string) {
   const signOut = page.getByRole('button', { name: 'Sign out' });
   if (await signOut.isVisible()) await signOut.click();
+  // Wait for the sign-in to land: a page.goto() straight after the select can cancel the
+  // POST /auth/dev and leave the previous account (or none) signed in.
+  const signedIn = page.waitForResponse(
+    (r) => r.url().endsWith('/api/v1/auth/dev') && r.request().method() === 'POST',
+  );
   await page.getByLabel('Demonstration account').selectOption({ label });
+  expect((await signedIn).ok()).toBe(true);
+  await expect(signOut).toBeVisible();
 }
 
 test('support: traveller ticket on a phone, desk queue with SLA, internal note stays internal', async ({
