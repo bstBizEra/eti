@@ -8,6 +8,7 @@ import {
   Globe2,
   RotateCcw,
   History,
+  Hospital,
   LifeBuoy,
   LogOut,
   PackageSearch,
@@ -65,6 +66,11 @@ const FinanceScreens = lazy(() =>
 const financeOn = (me: Me) =>
   (me.role === 'finance' || me.role === 'admin') && isEnabled(me, 'finance.console');
 // Support desk (ADR-045): its own lazy chunk while `support.desk` is on, admin and staff only.
+// Hospital directory (Wave 1, 13 Dec plan): its own lazy chunk, admin and staff only, the
+// directory editors that server/facilities.ts and RLS allow.
+const HospitalDirectory = lazy(() =>
+  import('./HospitalDirectory').then((m) => ({ default: m.HospitalDirectory })),
+);
 const SupportDesk = lazy(() =>
   import('../support/SupportDesk').then((m) => ({ default: m.SupportDesk })),
 );
@@ -110,6 +116,7 @@ export function AdminConsole(props: Props) {
     ...(isAdmin ? [{ id: 'users', name: t('Users and roles'), icon: UsersRound }] : []),
     ...(readsAudit ? [{ id: 'audit', name: t('Console audit'), icon: History }] : []),
     { id: 'products', name: t('Product versions'), icon: PackageSearch },
+    ...(readsAudit ? [{ id: 'hospitals', name: t('Hospital directory'), icon: Hospital }] : []),
     ...(rulesOn(me) ? [{ id: 'rules', name: t('Rules'), icon: Scale }] : []),
     ...(refundsOn(me) ? [{ id: 'refunds', name: t('Refunds'), icon: RotateCcw }] : []),
     ...(financeOn(me) ? [{ id: 'finance', name: t('Finance'), icon: Landmark }] : []),
@@ -143,6 +150,12 @@ export function AdminConsole(props: Props) {
       </section>
     );
   else if (route === 'products') screen = <Products />;
+  else if (route === 'hospitals' && readsAudit)
+    screen = (
+      <Suspense fallback={<p role="status">{t('Loading…')}</p>}>
+        <HospitalDirectory me={me} />
+      </Suspense>
+    );
   else if (route === 'rules' && rulesOn(me))
     screen = (
       <Suspense fallback={<p role="status">{t('Loading…')}</p>}>

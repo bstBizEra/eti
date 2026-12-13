@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { router } from 'expo-router';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import {
   emergencyNumbers as bundled,
@@ -6,7 +7,7 @@ import {
   telHref,
 } from '../../../../shared/emergencyNumbers';
 import { loadNumbers, savedNumbers, type NumbersLoad } from '../../emergencyNumbers';
-import { Card, Screen, T } from '../../components';
+import { Button, Card, Screen, T } from '../../components';
 import { useI18n } from '../../i18n';
 import { colors } from '../../theme';
 
@@ -54,6 +55,12 @@ export default function HelpScreen() {
           ) : null}
         </Card>
       ))}
+      <T bold>{t('Hospitals and clinics')}</T>
+      <Button
+        variant="secondary"
+        label={t('Find a hospital or clinic')}
+        onPress={() => router.push('/hospitals')}
+      />
     </Screen>
   );
 }

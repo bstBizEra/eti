@@ -50,6 +50,8 @@ const MOBILE_LO: Record<string, string> = {
   'Last updated {time}': 'ອັບເດດລ່າສຸດ {time}',
   'Showing the copy saved on this phone.': 'ກຳລັງສະແດງສຳເນົາທີ່ບັນທຶກໄວ້ໃນໂທລະສັບນີ້.',
   'Your policies could not be refreshed. Try again.': 'ບໍ່ສາມາດໂຫຼດກົມມະທຳຄືນໃໝ່ໄດ້. ລອງໃໝ່.',
+  // M2: hospitals and clinics.
+  'No hospitals or clinics here yet.': 'ຍັງບໍ່ມີໂຮງໝໍ ຫຼື ຄລີນິກຢູ່ບ່ອນນີ້.',
 };
 
 /** Lao text for an English key, or the English text when there is no draft yet. */

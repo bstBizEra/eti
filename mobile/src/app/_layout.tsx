@@ -17,6 +17,16 @@ function Routes() {
       <Stack.Screen name="sign-in" />
       <Stack.Screen name="saved-wallet" />
       <Stack.Screen
+        name="hospitals"
+        options={{
+          headerShown: true,
+          title: t('Hospitals'),
+          headerBackTitle: t('Help & SOS'),
+          headerTintColor: colors.primary,
+          headerTitleStyle: fontBold ? { fontFamily: fontBold } : undefined,
+        }}
+      />
+      <Stack.Screen
         name="trip/[id]"
         options={{
           headerShown: true,

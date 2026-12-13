@@ -401,3 +401,14 @@
 .settings-pair > .button {
   justify-self: start;
 }
+
+/* Hospital directory: short cells (type, date, status, edit) never break inside a word. */
+.directory-table td:nth-child(2),
+.directory-table td:nth-child(5),
+.directory-table td:nth-child(6),
+.directory-table td:last-child {
+  white-space: nowrap;
+}
+.directory-table td:nth-child(4) {
+  min-width: 14rem;
+}
