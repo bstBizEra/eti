@@ -55,8 +55,8 @@ import { openPermitAssessment } from './refunds.js';
 import { DemoPaymentSimulator, type PaymentProvider } from './payments.js';
 import type { Integrations } from './integrations.js';
 import { loadFlags } from './flags.js';
+import { SharedLimiter } from './rateLimit.js';
 import {
-  WindowLimiter,
   publicVerifyFlag,
   publicView,
   vientianeDate,
@@ -2899,7 +2899,7 @@ export class Platform {
     });
   }
   /** Fixed-window limit per client address for the signed-out verify endpoint (ADR-031). */
-  readonly publicVerifyLimiter = new WindowLimiter(30, 60_000);
+  readonly publicVerifyLimiter = new SharedLimiter('public.verify', 30, 60_000);
   /** Clock for handle expiry; tests may replace it. */
   now = () => new Date();
   /**
@@ -2908,7 +2908,7 @@ export class Platform {
    * statuses; never document numbers, birth dates, nationality, case reference or destination.
    */
   async publicVerify(client: string, token: unknown): Promise<PublicVerification> {
-    if (!this.publicVerifyLimiter.take(client))
+    if (!(await this.publicVerifyLimiter.take(this.db, client)))
       fail(429, 'RATE_LIMIT', 'Too many verification checks. Try again shortly.');
     const notFound = () => fail(404, 'NOT_FOUND', 'Verification reference not found.');
     // Hash something even for a malformed token so both paths do the same lookup work.

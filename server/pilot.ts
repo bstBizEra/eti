@@ -53,31 +53,6 @@ export class Pseudonymiser {
   }
 }
 
-/**
- * Per-actor event budget, in memory per API process: `limit` events per rolling window.
- * One instance keeps a pilot client stuck in a loop from filling the table; the global
- * per-IP request limit (server/app.ts) still applies first.
- */
-export class EventLimiter {
-  private readonly buckets = new Map<string, { count: number; until: number }>();
-  constructor(
-    readonly limit = 60,
-    readonly windowMs = 60_000,
-  ) {}
-  take(key: string, count: number, now = Date.now()) {
-    let bucket = this.buckets.get(key);
-    if (!bucket || bucket.until < now) {
-      bucket = { count: 0, until: now + this.windowMs };
-      this.buckets.set(key, bucket);
-    }
-    if (this.buckets.size > 10_000)
-      for (const [k, v] of this.buckets) if (v.until < now) this.buckets.delete(k);
-    if (bucket.count + count > this.limit) return false;
-    bucket.count += count;
-    return true;
-  }
-}
-
 /** Appends events in the actor's tenant. RLS allows INSERT only; no row is read back. */
 export async function recordPilotEvents(
   db: PoolClient,
