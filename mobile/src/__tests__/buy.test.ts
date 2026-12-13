@@ -3,7 +3,9 @@ import { products } from '../../../shared/products';
 import {
   acceptQuote,
   buyStep,
+  cleanTraveller,
   createTrip,
+  documentNumberInput,
   defaultPick,
   estimate,
   money,
@@ -125,7 +127,7 @@ describe('buy journey state', () => {
         '2026-12-13',
       ),
     ).toEqual([
-      'Enter the destination (at least 2 characters).',
+      'Choose the province and district you are travelling to.',
       'The trip cannot end before it starts.',
     ]);
     expect(
@@ -133,7 +135,7 @@ describe('buy journey state', () => {
         { destination: 'Vang Vieng', startDate: '2026-02-30', endDate: '2026-03-01' },
         '2026-01-01',
       ),
-    ).toEqual(['Enter dates as YYYY-MM-DD.']);
+    ).toEqual(['Choose the trip dates.']);
     expect(
       tripProblems(
         { destination: 'Pakse', startDate: '2026-12-12', endDate: '2026-12-14' },
@@ -151,6 +153,29 @@ describe('buy journey state', () => {
         '2026-12-13',
       ),
     ).toEqual({});
+    // L2/L3: birth dates before 1900 are refused; document numbers are capitals without spaces.
+    expect(
+      travellerProblems(
+        { name: 'Old Person', nationality: 'LA', birthDate: '1899-12-31', documentNumber: 'abc' },
+        '2026-12-13',
+      ),
+    ).toEqual({ birthDate: 'Check the date of birth.' });
+    expect(documentNumberInput('ab 12 cd')).toBe('AB12CD');
+    expect(
+      cleanTraveller({
+        name: ' Gina ',
+        nationality: 'la',
+        birthDate: '1990-01-01',
+        documentNumber: 'x 1',
+        gender: 'F',
+      }),
+    ).toEqual({
+      name: 'Gina',
+      nationality: 'LA',
+      birthDate: '1990-01-01',
+      documentNumber: 'X1',
+      gender: 'F',
+    });
     expect(
       Object.keys(
         travellerProblems(
@@ -162,9 +187,13 @@ describe('buy journey state', () => {
     expect(
       travellerFieldErrors([
         { path: 'payload.travellers.1.documentNumber', message: 'Too short' },
+        { path: 'payload.travellers.0.gender', message: 'Invalid option' },
         { path: 'destination', message: 'x' },
       ]),
-    ).toEqual([{ index: 1, field: 'documentNumber' }]);
+    ).toEqual([
+      { index: 1, field: 'documentNumber' },
+      { index: 0, field: 'gender' },
+    ]);
   });
 
   it('prices from the catalogue and preselects the suggested package', () => {

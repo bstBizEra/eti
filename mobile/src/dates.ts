@@ -63,3 +63,33 @@ export function formatDateTime(iso: string, lang: Lang): string {
     d.getUTCHours(),
   )}:${pad(d.getUTCMinutes())}`;
 }
+
+/** Month names for a date picker, in the current language. */
+export const monthNames = (lang: Lang) => (lang === 'lo' ? LO_SHORT : EN_SHORT);
+
+/** Days in a month (`month` 1–12), leap years included. */
+export const daysInMonth = (year: number, month: number) =>
+  new Date(Date.UTC(year, month, 0)).getUTCDate();
+
+/** "YYYY-MM-DD" from parts, with the day pulled back into the month (31 Feb → 28/29 Feb). */
+export function composeDate(year: number, month: number, day: number): string {
+  const d = Math.min(Math.max(1, day), daysInMonth(year, month));
+  return `${year}-${pad(month)}-${pad(d)}`;
+}
+
+/** A calendar date as numbers, or null when it is not "YYYY-MM-DD". */
+export function dateParts(value: string): { year: number; month: number; day: number } | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return null;
+  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  if (month < 1 || month > 12 || day < 1 || day > daysInMonth(year, month)) return null;
+  return { year, month, day };
+}
+
+/** The date kept between `min` and `max` (both "YYYY-MM-DD", either may be omitted). */
+export const clampDate = (value: string, min?: string, max?: string) =>
+  min && value < min ? min : max && value > max ? max : value;
+
+/** `n` days after a calendar date (negative for before). */
+export const addDays = (day: string, n: number) =>
+  new Date(Date.parse(day + 'T00:00:00Z') + n * 86_400_000).toISOString().slice(0, 10);
