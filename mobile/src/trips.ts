@@ -131,7 +131,18 @@ let lastTrips: Trip[] = [];
 export const rememberTrips = (trips: Trip[]) => {
   lastTrips = trips;
 };
+/** Every trip of the last list loaded (memory only), for SOS's current-trip note. */
+export const rememberedTrips = (): readonly Trip[] => lastTrips;
 export const rememberedTrip = (id: string) => lastTrips.find((trip) => trip.id === id) ?? null;
 export const forgetTrips = () => {
   lastTrips = [];
 };
+
+/**
+ * An individual trip not yet paid can be continued in the app's buy flow (ADR-099): a draft,
+ * or a submitted version waiting for a quote, acceptance or the demonstration payment.
+ */
+export const canContinueBuying = (trip: Pick<TripSummary, 'kind' | 'status' | 'insuranceStage'>) =>
+  trip.kind === 'individual' &&
+  (trip.status === 'DRAFT' || trip.status === 'READY_FOR_QUOTE') &&
+  (trip.insuranceStage === 'NOT_STARTED' || trip.insuranceStage === 'QUOTE_ACCEPTED');

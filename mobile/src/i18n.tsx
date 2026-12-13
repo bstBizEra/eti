@@ -78,6 +78,54 @@ const MOBILE_LO: Record<string, string> = {
     'ບໍ່ສາມາດເປີດການແຈ້ງເຕືອນໃນໂທລະສັບໄດ້. ລອງໃໝ່.',
   'Turn on phone notifications': 'ເປີດການແຈ້ງເຕືອນໃນໂທລະສັບ',
   'Turn off phone notifications': 'ປິດການແຈ້ງເຕືອນໃນໂທລະສັບ',
+  // M2 Help, SOS and buy cover (ADR-099), and the https guard (S9). DRAFT, pending review.
+  'Open SOS': 'ເປີດ SOS',
+  'Emergency numbers and sharing your location by text message':
+    'ເບີໂທສຸກເສີນ ແລະ ການແບ່ງປັນທີ່ຢູ່ຂອງທ່ານທາງຂໍ້ຄວາມ',
+  'Contact eTravel': 'ຕິດຕໍ່ eTravel',
+  'Calls this number': 'ໂທຫາເບີນີ້',
+  'Opens your email app': 'ເປີດແອັບອີເມວຂອງທ່ານ',
+  'Opens the website': 'ເປີດເວັບໄຊ',
+  'This is not an emergency line. In an emergency, call the numbers above.':
+    'ນີ້ບໍ່ແມ່ນສາຍດ່ວນສຸກເສີນ. ໃນກໍລະນີສຸກເສີນ, ໃຫ້ໂທຫາເບີຂ້າງເທິງ.',
+  'Support contact details are not published yet.': 'ຍັງບໍ່ທັນເຜີຍແຜ່ຂໍ້ມູນຕິດຕໍ່ຝ່າຍຊ່ວຍເຫຼືອ.',
+  'Questions and answers': 'ຄຳຖາມ ແລະ ຄຳຕອບ',
+  'Opens the help centre': 'ເປີດສູນຊ່ວຍເຫຼືອ',
+  'Try fewer or different words.': 'ລອງໃຊ້ຄຳໜ້ອຍລົງ ຫຼື ຄຳອື່ນ.',
+  'Shows the answer': 'ສະແດງຄຳຕອບ',
+  'Hides the answer': 'ເຊື່ອງຄຳຕອບ',
+  'Starts a demonstration quote and payment': 'ເລີ່ມໃບສະເໜີລາຄາ ແລະ ການຈ່າຍເງິນສາທິດ',
+  'Trips you insure in the app or on the eTravel website appear here.':
+    'ການເດີນທາງທີ່ທ່ານຊື້ປະກັນໄພໃນແອັບ ຫຼື ຢູ່ເວັບໄຊ eTravel ຈະສະແດງຢູ່ນີ້.',
+  'Continues insuring this trip': 'ສືບຕໍ່ປະກັນການເດີນທາງນີ້',
+  'During the pilot every step is a demonstration. No insurance policy is issued and nothing is charged.':
+    'ໃນໄລຍະທົດລອງ ທຸກຂັ້ນຕອນແມ່ນການສາທິດ. ບໍ່ມີກົມທຳປະກັນໄພອອກໃຫ້ ແລະ ບໍ່ມີການເກັບເງິນ.',
+  'During the pilot, enter synthetic or specimen details only, never your real passport.':
+    'ໃນໄລຍະທົດລອງ, ໃຫ້ໃສ່ຂໍ້ມູນຈຳລອງ ຫຼື ຕົວຢ່າງເທົ່ານັ້ນ, ບໍ່ແມ່ນໜັງສືຜ່ານແດນແທ້ຂອງທ່ານ.',
+  'Traveller {n}': 'ຜູ້ເດີນທາງ {n}',
+  'Remove traveller {n}': 'ລຶບຜູ້ເດີນທາງ {n}',
+  'Full name as on the document': 'ຊື່ ແລະ ນາມສະກຸນຕາມເອກະສານ',
+  'Nationality (two-letter code)': 'ສັນຊາດ (ລະຫັດສອງຕົວອັກສອນ)',
+  'Check this detail.': 'ກວດເບິ່ງຂໍ້ມູນນີ້.',
+  'Open wallet': 'ເປີດກະເປົາ',
+  'No insurer is pre-selected. A–E are placeholders with the same proposed price and benefits; no insurer offer or logo is approved.':
+    'ບໍ່ມີບໍລິສັດປະກັນໄພໃດຖືກເລືອກໄວ້ລ່ວງໜ້າ. A–E ແມ່ນຕົວແທນທີ່ມີລາຄາ ແລະ ຜົນປະໂຫຍດທີ່ສະເໜີຄືກັນ; ຍັງບໍ່ມີຂໍ້ສະເໜີ ຫຼື ໂລໂກ້ຂອງບໍລິສັດປະກັນໄພໃດໄດ້ຮັບການອະນຸມັດ.',
+  'Draft changed or was submitted. Refresh and retry.':
+    'ສະບັບຮ່າງມີການປ່ຽນແປງ ຫຼື ຖືກສົ່ງແລ້ວ. ໂຫຼດຄືນ ແລ້ວລອງໃໝ່.',
+  'Resolve the application checks.': 'ແກ້ໄຂການກວດສອບຄຳຮ້ອງ.',
+  'Check the highlighted details and try again.': 'ກວດເບິ່ງຂໍ້ມູນທີ່ໝາຍໄວ້ ແລ້ວລອງໃໝ່.',
+  'This proposed plan is unavailable for these travel dates.':
+    'ແຜນທີ່ສະເໜີນີ້ບໍ່ມີໃຫ້ສຳລັບວັນທີເດີນທາງເຫຼົ່ານີ້.',
+  'Enter the destination (at least 2 characters).': 'ໃສ່ຈຸດໝາຍປາຍທາງ (ຢ່າງໜ້ອຍ 2 ຕົວອັກສອນ).',
+  'Enter dates as YYYY-MM-DD.': 'ໃສ່ວັນທີເປັນ ປປປປ-ດດ-ວວ (YYYY-MM-DD).',
+  'The trip cannot start in the past.': 'ການເດີນທາງບໍ່ສາມາດເລີ່ມໃນອະດີດໄດ້.',
+  'The trip cannot end before it starts.': 'ການເດີນທາງບໍ່ສາມາດສິ້ນສຸດກ່ອນມັນເລີ່ມໄດ້.',
+  'Enter the full name as on the document.': 'ໃສ່ຊື່ ແລະ ນາມສະກຸນຕາມເອກະສານ.',
+  'Use a two-letter nationality code': 'ໃຊ້ລະຫັດສັນຊາດສອງຕົວອັກສອນ',
+  'The date of birth cannot be in the future.': 'ວັນເດືອນປີເກີດບໍ່ສາມາດເປັນອະນາຄົດໄດ້.',
+  'Enter the document number (3 to 40 characters).': 'ໃສ່ເລກເອກະສານ (3 ຫາ 40 ຕົວອັກສອນ).',
+  'This build is set up without a secure (https) server address, so it cannot connect.':
+    'ເວີຊັນນີ້ຕັ້ງຄ່າທີ່ຢູ່ເຊີບເວີທີ່ບໍ່ປອດໄພ (ບໍ່ແມ່ນ https), ຈຶ່ງບໍ່ສາມາດເຊື່ອມຕໍ່ໄດ້.',
 };
 
 /** Lao text for an English key, or the English text when there is no draft yet. */
