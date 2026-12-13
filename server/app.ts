@@ -38,7 +38,7 @@ import { groupCheckoutFlag } from '../shared/groupCheckout.js';
 import { Pseudonymiser, pilotAnalyticsFlag, pilotEventBatch, recordPilotEvents } from './pilot.js';
 import { listNotifications, markAllRead, markRead, unreadCount } from './notifications.js';
 import { registerPushDevice, removePushDevice } from './pushDevices.js';
-import { createFacility, listFacilities, updateFacility } from './facilities.js';
+import { createFacility, directoryEditors, listFacilities, updateFacility } from './facilities.js';
 import {
   decide as insurerDecide,
   insurerWorkspaceFlag,
@@ -285,6 +285,9 @@ import {
   metricsEndpoint,
   requestObserver,
 } from './observability.js';
+
+/** Loopback socket addresses the development sign-in accepts (S3, ADR-097). */
+const devLoginAddresses = ['127.0.0.1', '::1', '::ffff:127.0.0.1'];
 
 @Catch()
 class Errors implements ExceptionFilter {
@@ -1142,8 +1145,9 @@ class Api {
       status: 'ok',
       mode: this.db.config.production ? 'live' : 'demonstration',
       noCoverage: true,
+      // The commit is not shown without sign-in (S11, ADR-097): read it from the
+      // token-protected metrics endpoint (etravel_build_info) instead.
       version: build.version,
-      gitSha: build.gitSha,
     };
   }
   /** Database round trip at the runtime role. A failure answers 503 with no internal detail. */
@@ -1222,9 +1226,12 @@ class Api {
     @Res({ passthrough: true }) res: Response,
     @Body() body: unknown,
   ) {
+    // The socket's own address, never req.ip: with Express `trust proxy` req.ip comes from
+    // X-Forwarded-For (S3, ADR-097). Config also refuses DEV_LOGIN with a trusted proxy hop.
     if (
       !this.db.config.devLogin ||
-      !['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.ip ?? '')
+      this.db.config.trustProxyHops > 0 ||
+      !devLoginAddresses.includes(req.socket.remoteAddress ?? '')
     )
       fail(404, 'NOT_FOUND', 'Not found.');
     this.auth.checkOrigin(req);
@@ -1403,7 +1410,13 @@ class Api {
   }
   @Post('facilities') async addFacility(@Req() req: Request, @Body() body: unknown) {
     const ctx = await this.auth.context(req, true);
-    return this.db.tx(ctx, (db) => createFacility(db, ctx, body));
+    return this.db.tx(ctx, async (db) => {
+      // An editor role must also be in the operations organisation (S5, ADR-097); RLS
+      // repeats it. Other roles keep their FORBIDDEN answer from createFacility.
+      if ((directoryEditors as readonly string[]).includes(ctx.role))
+        await assertOperationsTenant(db);
+      return createFacility(db, ctx, body);
+    });
   }
   @Put('facilities/:id') async changeFacility(
     @Req() req: Request,
@@ -1411,7 +1424,11 @@ class Api {
     @Body() body: unknown,
   ) {
     const ctx = await this.auth.context(req, true);
-    return this.db.tx(ctx, (db) => updateFacility(db, ctx, id, body));
+    return this.db.tx(ctx, async (db) => {
+      if ((directoryEditors as readonly string[]).includes(ctx.role))
+        await assertOperationsTenant(db);
+      return updateFacility(db, ctx, id, body);
+    });
   }
   // Pilot funnel events (ADR-032). Answers 204 and stores nothing while `pilot.analytics`
   // is off for the actor. Otherwise each event must be allow-listed with allow-listed

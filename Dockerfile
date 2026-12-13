@@ -10,7 +10,7 @@ COPY src ./src
 RUN npm run build && npm prune --omit=dev
 
 FROM node:24-alpine
-# Optional commit for /health/live and etravel_build_info (ADR-048): --build-arg GIT_SHA=$(git rev-parse HEAD)
+# Optional commit for etravel_build_info on /api/v1/metrics (ADR-048, ADR-097): --build-arg GIT_SHA=$(git rev-parse HEAD)
 ARG GIT_SHA=unknown
 ENV NODE_ENV=production PORT=4180 DEV_LOGIN=false GIT_SHA=${GIT_SHA}
 WORKDIR /app

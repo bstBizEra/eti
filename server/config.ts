@@ -75,6 +75,11 @@ export function loadConfig(): Config {
     if (new URL(databaseUrl).searchParams.get('sslmode') !== 'verify-full')
       throw new Error('Production DATABASE_URL requires sslmode=verify-full.');
   }
+  // S3 (13 Dec 2026 retest, ADR-097): the development sign-in trusts only a loopback socket.
+  // Behind a reverse proxy every visitor would arrive from the proxy's (often loopback)
+  // address, so DEV_LOGIN and a trusted proxy hop never run together.
+  if (devLogin && trustProxyHops(process.env.TRUST_PROXY_HOPS) > 0)
+    throw new Error('DEV_LOGIN=true refuses TRUST_PROXY_HOPS above 0.');
   // Refuses live mode without a signed contract reference and a live adapter (ADR-047).
   const integrations = loadIntegrationSettings(process.env);
   const port = Number(process.env.PORT ?? 4180);

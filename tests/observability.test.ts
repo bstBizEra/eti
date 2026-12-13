@@ -195,7 +195,9 @@ test('ADR-048: health endpoints report build and readiness without internal deta
   assert.equal(live.body.status, 'ok');
   assert.equal(live.body.noCoverage, true);
   assert.equal(live.body.version, '0.1.0');
-  assert.equal(typeof live.body.gitSha, 'string');
+  // S11 (ADR-097): the public probe does not name the commit; metrics (token) still do.
+  assert.equal(live.body.gitSha, undefined);
+  assert.deepEqual(Object.keys(live.body).sort(), ['mode', 'noCoverage', 'status', 'version']);
   const ready = await request(server).get('/api/v1/health/ready').expect(200);
   assert.deepEqual(ready.body, { status: 'ok' });
 });
@@ -234,6 +236,8 @@ test('ADR-048: metrics are 404 without a token, 401 with a wrong one, 200 with t
     text,
     /^http_requests_total\{method="GET",route="unmatched",status_class="4xx"\} \d+$/m,
   );
+  // The deployed commit is read here, behind the token (S11, ADR-097).
+  assert.match(text, /^etravel_build_info\{version="0\.1\.0",git_sha="[^"]+"\} 1$/m);
   assert.ok(!text.includes(id), 'raw ids never become labels');
   assert.ok(!text.includes('no-such-route'));
   assert.ok(!text.includes(secrets.passport));

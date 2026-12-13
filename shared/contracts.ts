@@ -443,6 +443,8 @@ export const notificationKinds = [
   'bind.declined',
   'approval.setting.pending',
   'approval.admin.pending',
+  // Contacts were published by one admin alone (ADR-060); the other admins are told (ADR-097).
+  'setting.contacts.published',
 ] as const;
 export type NotificationKind = (typeof notificationKinds)[number];
 export type NotificationItem = {

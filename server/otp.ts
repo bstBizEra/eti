@@ -6,8 +6,10 @@ import type { Auth } from './auth.js';
 import { fail, refuseBrowser } from './auth.js';
 import type { Config } from './config.js';
 import type { Database } from './database.js';
+import { clientAddress } from './clientAddress.js';
 import { encrypt } from './domain.js';
 import { metrics } from './observability.js';
+import { SharedLimiter } from './rateLimit.js';
 
 /**
  * Traveller one-time-code sign-in and self-registration (ADR-025).
@@ -26,6 +28,11 @@ export const otpPolicy = {
   /** Code requests allowed per destination in one window. */
   maxPerWindow: 3,
   windowSeconds: 900,
+  /**
+   * Code checks allowed per client address in one window, across every destination (S11,
+   * ADR-097), so one client cannot spread guesses over many destinations.
+   */
+  maxVerifiesPerAddress: 30,
 } as const;
 
 export type OtpChannel = 'email' | 'sms';
@@ -93,6 +100,16 @@ const invalid = () =>
 export class Otp {
   private readonly destinationKey: Buffer;
   private readonly codeKey: Buffer;
+  /**
+   * Shared across API instances (Postgres store, ADR-088). Test processes share one address
+   * and one database, so, as for the global per-address limit, the test limit is out of reach
+   * (a test sets `limit` itself to trip it).
+   */
+  readonly verifyPerAddress = new SharedLimiter(
+    'otp.verify-address',
+    process.env.NODE_ENV === 'test' ? 1_000_000 : otpPolicy.maxVerifiesPerAddress,
+    otpPolicy.windowSeconds * 1000,
+  );
   constructor(
     private readonly db: Database,
     private readonly auth: Auth,
@@ -229,6 +246,12 @@ export class Otp {
     ]);
     return true;
   }
+  /** Counts one code check against the client's address; 429 past the limit (S11). */
+  private async limitAddress(req: Request) {
+    const address = clientAddress(req, this.db.config.clientIpHeader);
+    if (!(await this.verifyPerAddress.take(this.db, address)))
+      fail(429, 'OTP_RATE_LIMIT', 'Too many code checks. Wait 15 minutes and try again.');
+  }
   /** Whether the one-time code can be offered at all here (environment, sender, flag). */
   async available() {
     return (await this.methods()).otp;
@@ -243,6 +266,7 @@ export class Otp {
   async link(req: Request, actor: { userId: string; tenantId: string }, body: unknown) {
     await this.guard(req);
     const { channel, destination, code } = verifySchema.parse(body);
+    await this.limitAddress(req);
     const destinationHash = this.destinationHash(channel, destination);
     return this.db.tx(actor, async (db) => {
       await db.query("SELECT set_config('app.otp_destination',$1,true)", [destinationHash]);
@@ -262,6 +286,8 @@ export class Otp {
    */
   async verify(req: Request, res: Response, body: unknown) {
     await this.guard(req);
+    verifySchema.parse(body);
+    await this.limitAddress(req);
     const outcome = await this.signIn(body);
     const { csrf } = await this.auth.session(outcome.userId, res);
     return { status: 'SIGNED_IN', csrf, created: outcome.created };
@@ -272,6 +298,8 @@ export class Otp {
    */
   async verifyNative(req: Request, body: unknown) {
     await this.guard(req, true);
+    verifySchema.parse(body);
+    await this.limitAddress(req);
     const outcome = await this.signIn(body);
     const { token, expiresAt } = await this.auth.nativeSession(outcome.userId);
     return { status: 'SIGNED_IN', token, expiresAt, created: outcome.created };

@@ -1760,6 +1760,8 @@ export const LO: Record<string, string> = {
   'The insurer declined this trip (demonstration)': 'ບໍລິສັດປະກັນປະຕິເສດການເດີນທາງນີ້ (ສາທິດ)',
   'A settings change is waiting for your approval': 'ມີການປ່ຽນແປງການຕັ້ງຄ່າລໍຖ້າການອະນຸມັດຂອງທ່ານ',
   'An admin role request is waiting for your approval': 'ມີຄຳຂໍສິດຜູ້ດູແລລໍຖ້າການອະນຸມັດຂອງທ່ານ',
+  // ADR-097 (S7). DRAFT Lao, pending native review.
+  'Another admin published new public contacts': 'ຜູ້ດູແລອີກຄົນໄດ້ເຜີຍແຜ່ຂໍ້ມູນຕິດຕໍ່ສາທາລະນະໃໝ່',
   // Phase 2 step 6: hospital/clinic portal v1 (ADR-038). DRAFT Lao, pending native review.
   'The camera could not be opened. Type or paste the QR reference.':
     'ບໍ່ສາມາດເປີດກ້ອງໄດ້. ພິມ ຫຼື ວາງເລກອ້າງອີງ QR.',

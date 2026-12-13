@@ -184,6 +184,45 @@ test('code requests are rate limited per destination, not globally', async () =>
   await start(asEmail()).expect(202);
 });
 
+test('S11 (ADR-097): code checks are also limited per client address, across destinations', async () => {
+  const otp = app.get(Otp);
+  const saved = otp.verifyPerAddress.limit;
+  // A documentation address of its own, so no other test shares the window.
+  const ip = `198.51.100.${randomInt(1, 255)}`;
+  const req = (headers: Record<string, string>) => ({ ip, headers }) as never;
+  const reject = async (call: () => Promise<unknown>, code: string) =>
+    assert.rejects(call, (error: unknown) => {
+      assert.ok(error instanceof HttpException);
+      assert.equal((error.getResponse() as { code: string }).code, code);
+      return true;
+    });
+  const fresh = asEmail();
+  const freshCode = await codeFor(fresh);
+  try {
+    otp.verifyPerAddress.limit = 3;
+    // Three wrong guesses, each at a different destination: each is checked and refused.
+    for (let i = 0; i < 3; i++) {
+      const dest = asEmail();
+      const code = await codeFor(dest);
+      await reject(
+        () => otp.verify(req({ origin }), {} as never, { ...dest, code: wrong(code) }),
+        'OTP_INVALID',
+      );
+    }
+    // The fourth check from the same address is refused before the code is looked at, even
+    // with the right code for a fresh destination, on the web and the native route.
+    await reject(
+      () => otp.verify(req({ origin }), {} as never, { ...fresh, code: freshCode }),
+      'OTP_RATE_LIMIT',
+    );
+    await reject(() => otp.verifyNative(req({}), { ...fresh, code: freshCode }), 'OTP_RATE_LIMIT');
+  } finally {
+    otp.verifyPerAddress.limit = saved;
+  }
+  // The refused checks did not use the code up: from another address it still signs in.
+  await verify(fresh, freshCode).expect(201);
+});
+
 test('no account enumeration: start and failed verify look the same for known and unknown', async () => {
   const known = asEmail();
   await signIn(known);

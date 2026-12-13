@@ -12,7 +12,9 @@ let db: Database;
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 const tenant = randomUUID();
 const alice = randomUUID(),
-  bob = randomUUID();
+  bob = randomUUID(),
+  carol = randomUUID(),
+  carolTenant = randomUUID();
 const aliceToken = randomBytes(32).toString('base64url'),
   bobToken = randomBytes(32).toString('base64url');
 
@@ -23,8 +25,16 @@ before(async () => {
     [alice, bob],
   );
   await db.pool.query(
-    "INSERT INTO organisations(id,name,kind) VALUES($1,'RLS test agency','agency')",
-    [tenant],
+    "INSERT INTO organisations(id,name,kind) VALUES($1,'RLS test agency','agency'),($2,'Personal travel workspace','individual')",
+    [tenant, carolTenant],
+  );
+  await db.pool.query(
+    "INSERT INTO users(id,issuer,subject,name) VALUES($1::uuid,'rls-test',$1::text,'Carol RLS')",
+    [carol],
+  );
+  await db.pool.query(
+    "INSERT INTO memberships(user_id,tenant_id,role) VALUES($1,$3,'preparer'),($2,$3,'preparer'),($4,$5,'customer')",
+    [alice, bob, tenant, carol, carolTenant],
   );
   await db.pool.query(
     "INSERT INTO sessions(token_hash,user_id,csrf,expires_at,authenticated_at) VALUES($1,$2,'csrf-a',now()+interval '1 hour',now()),($3,$4,'csrf-b',now()+interval '1 hour',now()),($5,$2,'old',now()-interval '1 hour',now()-interval '2 hours')",
@@ -34,12 +44,18 @@ before(async () => {
 
 after(async () => {
   await db.pool.query('DELETE FROM sessions WHERE user_id=ANY($1::uuid[])', [[alice, bob]]);
-  await db.pool.query('DELETE FROM organisations WHERE id=$1', [tenant]);
-  await db.pool.query('DELETE FROM users WHERE id=ANY($1::uuid[])', [[alice, bob]]);
+  await db.pool.query('DELETE FROM memberships WHERE user_id=ANY($1::uuid[])', [
+    [alice, bob, carol],
+  ]);
+  await db.pool.query('DELETE FROM organisations WHERE id=ANY($1::uuid[])', [
+    [tenant, carolTenant],
+  ]);
+  await db.pool.query('DELETE FROM users WHERE id=ANY($1::uuid[])', [[alice, bob, carol]]);
   await db.onModuleDestroy();
 });
 
 const asAlice = { userId: alice, tenantId: '' };
+const inTenant = { userId: alice, tenantId: tenant };
 
 test('ADR-087 the runtime role reads and changes only its own sessions', async () => {
   const seen = await db.tx(asAlice, (c) =>
@@ -112,8 +128,8 @@ test('ADR-087 users and organisations are readable only in a signed-in context, 
     c.query('SELECT id FROM organisations WHERE id=$1', [tenant]),
   );
   assert.equal(anonymousOrgs.rowCount, 0);
-  // Signed in, actor names still resolve (audit trails, support threads, approvals).
-  const names = await db.tx(asAlice, (c) =>
+  // Signed in, a colleague's name resolves in the shared tenant (member lists, approvals).
+  const names = await db.tx(inTenant, (c) =>
     c.query<{ name: string }>('SELECT name FROM users WHERE id=$1', [bob]),
   );
   assert.equal(names.rows[0].name, 'Bob RLS');
@@ -129,6 +145,47 @@ test('ADR-087 users and organisations are readable only in a signed-in context, 
     db.tx(asAlice, (c) => c.query("UPDATE users SET name='Changed' WHERE id=$1", [alice])),
     /permission denied/,
   );
+});
+
+test('S4 (ADR-097): no cross-tenant name, issuer or sign-in times for the runtime role', async () => {
+  // Carol shares no tenant and no record with Alice: her row is invisible, also by name.
+  const cross = await db.tx(inTenant, (c) =>
+    c.query('SELECT id FROM users WHERE id=ANY($1::uuid[])', [[carol]]),
+  );
+  assert.equal(cross.rowCount, 0);
+  const all = await db.tx(inTenant, (c) =>
+    c.query<{ id: string }>('SELECT id FROM users WHERE id=ANY($1::uuid[])', [[alice, bob, carol]]),
+  );
+  assert.deepEqual(all.rows.map((r) => r.id).sort(), [alice, bob].sort());
+  // Outside the shared tenant Bob is not visible either; Alice still sees herself.
+  const outside = await db.tx(asAlice, (c) =>
+    c.query<{ id: string }>('SELECT id FROM users WHERE id=ANY($1::uuid[])', [[alice, bob]]),
+  );
+  assert.deepEqual(
+    outside.rows.map((r) => r.id),
+    [alice],
+  );
+  // Carol sees nobody of Alice's tenant.
+  const fromCarol = await db.tx({ userId: carol, tenantId: carolTenant }, (c) =>
+    c.query('SELECT id FROM users WHERE id=ANY($1::uuid[])', [[alice, bob]]),
+  );
+  assert.equal(fromCarol.rowCount, 0);
+  // Issuer and sign-in times are not readable at all, even for one's own row.
+  for (const column of ['issuer', 'first_signin_at', 'last_signin_at'])
+    await assert.rejects(
+      db.tx(inTenant, (c) => c.query(`SELECT ${column} FROM users WHERE id=$1`, [alice])),
+      /permission denied/,
+      column,
+    );
+  // A personal traveller workspace is visible to its member only; business ones stay listed.
+  const personal = await db.tx(inTenant, (c) =>
+    c.query('SELECT id FROM organisations WHERE id=$1', [carolTenant]),
+  );
+  assert.equal(personal.rowCount, 0);
+  const own = await db.tx({ userId: carol, tenantId: carolTenant }, (c) =>
+    c.query('SELECT id FROM organisations WHERE id=$1', [carolTenant]),
+  );
+  assert.equal(own.rowCount, 1);
 });
 
 test('ADR-087 the runtime role inserts only admin invites; broker sign-in goes through a definer', async () => {

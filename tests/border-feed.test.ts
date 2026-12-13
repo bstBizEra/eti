@@ -417,3 +417,67 @@ test('only the case owner or its agency can feed the list; others are refused', 
   );
   assert.equal((none as { rows: { n: number }[] }).rows[0].n, 0);
 });
+
+test('S8 (ADR-097): border_feed_sync derives coverage and permit itself; forged values are ignored', async () => {
+  const created = (await call(customer, 'post', '/cases', individual()).expect(201))
+    .body as CaseDetail;
+  await submitInsurance(customer, created);
+  await pay(customer, created.id);
+  const stored = (
+    await db.pool.query<{
+      checkpoint_code: string;
+      direction: string;
+      expected_date: string;
+      traveller_key: string;
+      masked_name: string;
+      qr_ref: string;
+      qr_hash: string;
+    }>(
+      `SELECT checkpoint_code,direction,to_char(expected_date,'YYYY-MM-DD') AS expected_date,
+        traveller_key,masked_name,qr_ref,qr_hash FROM border_arrivals
+       WHERE source_case_id=$1 AND authority_tenant_id=$2 ORDER BY qr_ref`,
+      [created.id, ids.authority],
+    )
+  ).rows;
+  assert.equal(stored.length, 2);
+  const rowsWith = (coverage: string, permit: string) =>
+    JSON.stringify(
+      stored.map((r) => ({
+        checkpoint: r.checkpoint_code,
+        direction: r.direction,
+        date: r.expected_date,
+        traveller: r.traveller_key,
+        masked_name: r.masked_name,
+        qr_ref: r.qr_ref,
+        qr_hash: r.qr_hash,
+        coverage,
+        permit,
+      })),
+    );
+  const sync = (rows: string) =>
+    runtime(customer, (c) => c.query('SELECT border_feed_sync($1,$2::jsonb)', [created.id, rows]));
+  // The caller claims the insurer confirmed and TeleTour approved: the database keeps what
+  // the payment, bind and (missing) insurer review say.
+  await sync(rowsWith('DEMO_CONFIRMED', 'DEMO_APPROVED'));
+  for (const row of await fed(created.id)) {
+    assert.equal(row.coverage_status, 'DELEGATED_REVIEW_PENDING');
+    assert.equal(row.permit_status, 'NOT_APPLICABLE');
+  }
+  // A caller may only lower a row to "Cannot confirm" (a traveller not on this version).
+  await sync(rowsWith('CANNOT_CONFIRM', 'CANNOT_CONFIRM'));
+  for (const row of await fed(created.id)) {
+    assert.equal(row.coverage_status, 'CANNOT_CONFIRM');
+    assert.equal(row.permit_status, 'CANNOT_CONFIRM');
+  }
+  // Garbage is not stored either.
+  await sync(rowsWith('COVERED', 'PERMITTED'));
+  for (const row of await fed(created.id)) {
+    assert.equal(row.coverage_status, 'DELEGATED_REVIEW_PENDING');
+    assert.equal(row.permit_status, 'NOT_APPLICABLE');
+  }
+  // The status function itself is not callable by the runtime role.
+  await assert.rejects(
+    runtime(customer, (c) => c.query('SELECT * FROM border_feed_status($1)', [created.id])),
+    /permission denied/,
+  );
+});

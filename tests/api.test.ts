@@ -4140,7 +4140,39 @@ test('audit 2026-12-10: TRUST_PROXY_HOPS sets Express trust proxy; bad values re
   });
   try {
     assert.equal(proxied.getHttpAdapter().getInstance().get('trust proxy'), 1);
+    // S3 (ADR-097): behind a trusted proxy the development sign-in never answers, even from
+    // a loopback socket with a loopback X-Forwarded-For.
+    await request(proxied.getHttpServer())
+      .post('/api/v1/auth/dev')
+      .set('Origin', origin)
+      .set('X-Forwarded-For', '127.0.0.1')
+      .send({ userId: '00000000-0000-4000-8000-000000002901' })
+      .expect(404);
   } finally {
     await proxied.close();
   }
+  // Startup refuses DEV_LOGIN with a trusted proxy hop.
+  const saved = { dev: process.env.DEV_LOGIN, hops: process.env.TRUST_PROXY_HOPS };
+  try {
+    process.env.DEV_LOGIN = 'true';
+    process.env.TRUST_PROXY_HOPS = '1';
+    assert.throws(() => loadConfig(), /DEV_LOGIN=true refuses TRUST_PROXY_HOPS/);
+    process.env.DEV_LOGIN = 'false';
+    assert.equal(loadConfig().trustProxyHops, 1);
+  } finally {
+    if (saved.dev === undefined) delete process.env.DEV_LOGIN;
+    else process.env.DEV_LOGIN = saved.dev;
+    if (saved.hops === undefined) delete process.env.TRUST_PROXY_HOPS;
+    else process.env.TRUST_PROXY_HOPS = saved.hops;
+  }
+});
+
+test('S3 (ADR-097): the development sign-in reads the socket address, not X-Forwarded-For', async () => {
+  // With trust proxy 0 a forged header changes nothing: the loopback socket still decides.
+  await request(app.getHttpServer())
+    .post('/api/v1/auth/dev')
+    .set('Origin', origin)
+    .set('X-Forwarded-For', '203.0.113.9')
+    .send({ userId: '00000000-0000-4000-8000-000000002901' })
+    .expect(201);
 });

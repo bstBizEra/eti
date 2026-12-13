@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createCipheriv } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { rateLimitKey } from '../server/rateLimit.js';
 import { eligibleProducts, priceFor } from '../shared/products.js';
 import { insuranceStage } from '../shared/insuranceStage.js';
 import {
@@ -216,6 +218,32 @@ test('QA-25 encryption is bound to tenant and resource', () => {
   assert.deepEqual(decrypt(sealed, 'tenant-a:case-a', key), { name: 'Synthetic' });
   assert.throws(() => decrypt(sealed, 'tenant-b:case-a', key));
   assert.ok(!sealed.includes('Synthetic'));
+});
+test('S10 (ADR-097): new sealed values carry v1 and a sub-key; old unprefixed values still open', () => {
+  const key = Buffer.alloc(32, 9).toString('base64');
+  const sealed = encrypt({ name: 'Synthetic' }, 'tenant-a:case-a', key);
+  assert.match(sealed, /^v1:[A-Za-z0-9+/]+=*$/);
+  assert.deepEqual(decrypt(sealed, 'tenant-a:case-a', key), { name: 'Synthetic' });
+  // v1 is not sealed with the data key itself: opening it as an old value fails.
+  assert.throws(() => decrypt(sealed.slice(3), 'tenant-a:case-a', key));
+  // A value written before ADR-097: AES-256-GCM with the data key, no prefix.
+  const iv = Buffer.alloc(12, 1);
+  const cipher = createCipheriv('aes-256-gcm', Buffer.from(key, 'base64'), iv);
+  cipher.setAAD(Buffer.from('tenant-a:case-a'));
+  const body = Buffer.concat([
+    cipher.update(JSON.stringify({ legacy: true }), 'utf8'),
+    cipher.final(),
+  ]);
+  const legacy = Buffer.concat([iv, cipher.getAuthTag(), body]).toString('base64');
+  assert.deepEqual(decrypt(legacy, 'tenant-a:case-a', key), { legacy: true });
+  assert.throws(() => decrypt(legacy, 'tenant-b:case-a', key));
+  // An unknown version is refused, never guessed.
+  assert.throws(() => decrypt('v2:' + sealed.slice(3), 'tenant-a:case-a', key), /version/);
+  // The rate-limit HMAC key is an HKDF sub-key, not the data key.
+  const limitKey = rateLimitKey(key);
+  assert.equal(limitKey.length, 32);
+  assert.notDeepEqual(limitKey, Buffer.from(key, 'base64'));
+  assert.deepEqual(rateLimitKey(key), limitKey);
 });
 test('Lao place and Border of Access references keep exact catalog hierarchy and labels', () => {
   const places = JSON.parse(readFileSync('public/reference/lao-places.json', 'utf8'));

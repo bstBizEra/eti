@@ -259,7 +259,7 @@ export async function listUsers(db: PoolClient): Promise<AdminUsers> {
   // selected tenant only.
   const members = (
     await db.query(
-      `SELECT m.user_id AS "userId",u.name,m.role,m.active,u.issuer='etravel-invite' AS invited,
+      `SELECT m.user_id AS "userId",u.name,m.role,m.active,operations_member_invited(m.user_id) AS invited,
         coalesce((SELECT json_agg(json_build_object('scope',j.scope,'code',j.code,'label',j.label) ORDER BY j.scope,j.label)
           FROM jurisdiction_assignments j WHERE j.user_id=m.user_id AND j.tenant_id=m.tenant_id AND j.active),'[]') AS jurisdictions
        FROM memberships m JOIN users u ON u.id=m.user_id

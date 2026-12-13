@@ -148,8 +148,9 @@ test('saved people: CRUD, sealed storage, masked responses and version checks', 
     .rows[0].payload as string;
   // The payload is base64 AES-GCM output, which can contain any 4-letter run such as "Anna" by
   // chance; check the sealed bytes instead, where a chance match is about 1 in 4 billion.
-  assert.match(stored, /^[A-Za-z0-9+/]+=*$/);
-  const sealed = Buffer.from(stored, 'base64');
+  // Key version prefix (S10, ADR-097), then base64.
+  assert.match(stored, /^v1:[A-Za-z0-9+/]+=*$/);
+  const sealed = Buffer.from(stored.slice(3), 'base64');
   assert.ok(!sealed.includes(Buffer.from(doc)) && !sealed.includes(Buffer.from('Anna')));
   assert.ok(!stored.includes(doc));
 
