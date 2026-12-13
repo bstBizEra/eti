@@ -742,16 +742,25 @@ test('ADR-080 only travellers get native sessions; staff and development users n
     [staffToken, staff.id],
   );
   await assert.rejects(
-    db.tx(undefined, (c) =>
+    db.tx({ userId: staff.id, tenantId: '' }, (c) =>
       c.query("UPDATE sessions SET kind='native' WHERE token_hash=$1", [staffToken]),
     ),
     /SESSION_IMMUTABLE/,
   );
   await assert.rejects(
-    db.tx(undefined, (c) =>
+    db.tx({ userId: me.userId, tenantId: '' }, (c) =>
       c.query('UPDATE sessions SET user_id=$1 WHERE token_hash=$2', [staff.id, hash(token)]),
     ),
     /SESSION_IMMUTABLE/,
+  );
+  // ADR-087: outside its owner's context the runtime role cannot see or change a session.
+  assert.equal(
+    (
+      await db.tx(undefined, (c) =>
+        c.query("UPDATE sessions SET kind='native' WHERE token_hash=$1", [staffToken]),
+      )
+    ).rowCount,
+    0,
   );
   // A traveller who later also holds a staff role: the open native session stops working and
   // no new one is issued (403 NOT_TRAVELLER), while the web sign-in is unaffected.
