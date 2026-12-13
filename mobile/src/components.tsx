@@ -124,8 +124,9 @@ export function Button({
 export function Field({
   label,
   hint,
+  error,
   ...input
-}: TextInputProps & { label: string; hint?: string }) {
+}: TextInputProps & { label: string; hint?: string; error?: string }) {
   const { font } = useI18n();
   return (
     <View style={styles.field}>
@@ -134,10 +135,15 @@ export function Field({
       <TextInput
         {...input}
         accessibilityLabel={label}
-        accessibilityHint={hint}
+        accessibilityHint={[error, hint].filter(Boolean).join('. ') || undefined}
         placeholderTextColor={colors.muted}
-        style={[styles.input, font ? { fontFamily: font } : null]}
+        style={[styles.input, font ? { fontFamily: font } : null, error ? styles.inputError : null]}
       />
+      {error ? (
+        <T style={styles.error} accessibilityLiveRegion="polite">
+          {error}
+        </T>
+      ) : null}
     </View>
   );
 }
@@ -225,6 +231,8 @@ const styles = StyleSheet.create({
     color: colors.ink,
     backgroundColor: colors.surface,
   },
+  inputError: { borderColor: colors.danger, borderWidth: 2 },
+  error: { color: colors.danger, fontSize: 14, lineHeight: 20 },
   notice: {
     backgroundColor: colors.noticeBackground,
     borderColor: colors.noticeBorder,

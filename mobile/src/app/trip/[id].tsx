@@ -1,12 +1,13 @@
-import { Redirect, useLocalSearchParams } from 'expo-router';
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { listTrips } from '../../api';
 import { useAuth } from '../../auth';
-import { Card, Loading, Notice, Screen, T } from '../../components';
+import { Button, Card, Loading, Notice, Screen, T } from '../../components';
 import { formatDate } from '../../dates';
 import { useI18n } from '../../i18n';
 import {
+  canContinueBuying,
   rememberTrips,
   rememberedTrip,
   statusWord,
@@ -38,6 +39,7 @@ export default function TripScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { t, lang } = useI18n();
   const { status } = useAuth();
+  const router = useRouter();
   const [trip, setTrip] = useState<Trip | null | undefined>(
     () => rememberedTrip(String(id)) ?? undefined,
   );
@@ -125,6 +127,13 @@ export default function TripScreen() {
           </View>
         ))}
       </Card>
+      {canContinueBuying(trip) ? (
+        <Button
+          label={t('Continue')}
+          accessibilityHint={t('Continues insuring this trip')}
+          onPress={() => router.push({ pathname: '/buy', params: { id: trip.id } })}
+        />
+      ) : null}
       <Notice>
         {t(
           'Payment, review, and insurer confirmation each have their own status. Coverage begins only after authoritative insurer confirmation.',

@@ -1,5 +1,5 @@
-import { useRouter } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useRef, useState } from 'react';
 import { Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { ApiError, isNetworkFailure, listTrips } from '../../api';
 import { listInbox } from '../../notifications';
@@ -11,8 +11,8 @@ import { colors, space } from '../../theme';
 
 type Load = { trips: Trip[] | null; error: 'offline' | 'failed' | null };
 
-// My trips (M1, read-only): the signed-in traveller's cases from GET /api/v1/cases, the list
-// the web traveller app shows. Buying and paying stay on the web until a later milestone.
+// My trips: the signed-in traveller's cases from GET /api/v1/cases, the list the web traveller
+// app shows. "Insure a trip" opens the buy flow (ADR-099, synthetic payment only).
 export default function TripsScreen() {
   const { t, lang } = useI18n();
   const router = useRouter();
@@ -44,10 +44,13 @@ export default function TripsScreen() {
     }
   }, []);
 
-  useEffect(() => {
-    void refresh();
-    return () => abort.current?.abort();
-  }, [refresh]);
+  // On every visit, so a trip bought in the app shows when the traveller comes back.
+  useFocusEffect(
+    useCallback(() => {
+      void refresh();
+      return () => abort.current?.abort();
+    }, [refresh]),
+  );
 
   const onPull = async () => {
     setRefreshing(true);
@@ -71,6 +74,11 @@ export default function TripsScreen() {
         />
       }
     >
+      <Button
+        label={t('Insure a trip')}
+        accessibilityHint={t('Starts a demonstration quote and payment')}
+        onPress={() => router.push('/buy')}
+      />
       <Button
         variant="secondary"
         label={
@@ -96,7 +104,7 @@ export default function TripsScreen() {
         <Card>
           <T bold>{t('No trips yet')}</T>
           <T style={{ color: colors.muted }}>
-            {t('Trips you insure on the eTravel website appear here.')}
+            {t('Trips you insure in the app or on the eTravel website appear here.')}
           </T>
         </Card>
       ) : null}

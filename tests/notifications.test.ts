@@ -84,10 +84,5 @@ test('the native app names every web notification title with the same English te
   const web = pairs('src/Notifications.tsx');
   const mobile = pairs('mobile/src/notifications.ts');
   assert.ok(web.size >= 7);
-  // Operations-console kinds the traveller app never receives. The native line for
-  // 'setting.contacts.published' (ADR-097) is left to the mobile PR: this PR does not touch
-  // mobile/ (PENDING there).
-  const consoleOnly = new Set(['notifications.setting.contacts.published']);
-  for (const [key, text] of web)
-    if (!consoleOnly.has(key)) assert.equal(mobile.get(key), text, key);
+  for (const [key, text] of web) assert.equal(mobile.get(key), text, key);
 });
