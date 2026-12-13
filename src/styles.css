@@ -2215,7 +2215,7 @@ main#main-content {
     font-size: 12px;
   }
   /* U2 (13 Dec retest): staff chrome took about half of a phone's first screen. Brand, tabs,
-     one row of desk controls and a one-line demo strip; the tab row fades at its edges so
+     one row of desk controls and a compact demo strip; the tab row fades at its edges so
      clipped labels read as scrollable. */
   .sidebar {
     padding-top: var(--space-md);
@@ -2254,20 +2254,13 @@ main#main-content {
     flex: 0 1 auto;
     max-width: 150px;
   }
+  /* The demo notice wraps rather than truncating: it is the synthetic-data disclaimer. */
   .demo-strip {
-    flex-wrap: nowrap;
-    min-width: 0;
-  }
-  .demo-strip strong {
-    flex: none;
+    flex-wrap: wrap;
   }
   .demo-strip > span:last-child {
     width: auto;
-    min-width: 0;
     margin-left: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .page-heading {
     margin-bottom: var(--space-xl);

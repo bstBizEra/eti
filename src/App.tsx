@@ -1287,9 +1287,7 @@ export function App() {
             <div className="demo-strip">
               <span className="demo-dot" />
               <strong>{t('Demonstration workspace')}</strong>
-              <span
-                title={t('Synthetic data only · No real coverage, official approvals, or payments')}
-              >
+              <span>
                 {t('Synthetic data only · No real coverage, official approvals, or payments')}
               </span>
             </div>
