@@ -70,6 +70,12 @@ variable "gov_job_db_password" {
   sensitive   = true
 }
 
+variable "notify_job_db_password" {
+  description = "Password of eti_notify_job (notification delivery worker, ADR-096), chosen in bootstrap-notify-job.sql (openssl rand -hex 32)."
+  type        = string
+  sensitive   = true
+}
+
 variable "gov_rollup_hour" {
   description = "Hour of the day in Vientiane (UTC+7) the government count job runs; owner decision 7 December 2026: nightly."
   type        = number
