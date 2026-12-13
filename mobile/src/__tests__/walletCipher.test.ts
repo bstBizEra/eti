@@ -9,13 +9,7 @@ import {
   setCacheStore,
   type WalletCache,
 } from '../walletCache';
-import {
-  encryptedStore,
-  utf8Decode,
-  utf8Encode,
-  type Aes,
-  type KeyStore,
-} from '../walletCipher';
+import { encryptedStore, utf8Decode, utf8Encode, type Aes, type KeyStore } from '../walletCipher';
 import type { WalletPayload } from '../api';
 
 // S9 (13 Dec 2026 retest): the offline wallet is AES-256-GCM ciphertext under a key kept
@@ -120,9 +114,7 @@ describe('encrypted wallet file', () => {
     expect(bytes.includes(Buffer.from('ETI-0042'))).toBe(false);
     expect(file.peek()).not.toContain('"cards"');
     const read = await readWalletCache();
-    expect(read?.cards[0].travellers[0]).toEqual(
-      expect.objectContaining({ name, token }),
-    );
+    expect(read?.cards[0].travellers[0]).toEqual(expect.objectContaining({ name, token }));
   });
 
   it('uses a fresh IV on every save', async () => {

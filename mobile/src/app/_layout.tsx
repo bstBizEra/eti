@@ -52,6 +52,36 @@ function Routes() {
         }}
       />
       <Stack.Screen
+        name="sos"
+        options={{
+          headerShown: true,
+          title: 'SOS',
+          headerBackTitle: t('Help & SOS'),
+          headerTintColor: colors.primary,
+          headerTitleStyle: fontBold ? { fontFamily: fontBold } : undefined,
+        }}
+      />
+      <Stack.Screen
+        name="help-centre"
+        options={{
+          headerShown: true,
+          title: t('Help'),
+          headerBackTitle: t('Help & SOS'),
+          headerTintColor: colors.primary,
+          headerTitleStyle: fontBold ? { fontFamily: fontBold } : undefined,
+        }}
+      />
+      <Stack.Screen
+        name="buy"
+        options={{
+          headerShown: true,
+          title: t('Insure a trip'),
+          headerBackTitle: t('Trips'),
+          headerTintColor: colors.primary,
+          headerTitleStyle: fontBold ? { fontFamily: fontBold } : undefined,
+        }}
+      />
+      <Stack.Screen
         name="inbox"
         options={{
           headerShown: true,

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
 import { RefreshControl, StyleSheet } from 'react-native';
 import { ApiError } from '../../api';
 import { PolicyCard } from '../../PolicyCard';
@@ -25,15 +26,20 @@ export default function WalletScreen() {
 
   useEffect(() => {
     let active = true;
-    // Show the saved copy at once, then refresh it from the server.
+    // Show the saved copy at once; the focus effect below refreshes it from the server.
     void readWalletCache().then((cache) => {
       if (active && cache) setState((now) => now ?? { cache, offline: false, error: null });
     });
-    void refresh();
     return () => {
       active = false;
     };
-  }, [refresh]);
+  }, []);
+  // On every visit, so a trip just paid in the app appears without a pull to refresh.
+  useFocusEffect(
+    useCallback(() => {
+      void refresh();
+    }, [refresh]),
+  );
 
   const onPull = async () => {
     setRefreshing(true);

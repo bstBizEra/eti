@@ -48,8 +48,8 @@ export function checkApiUrl(url: string, dev: boolean): string | null {
 }
 
 /** The base URL every request uses; throws InsecureApiUrlError for http in a release build. */
-export function requestBaseUrl(dev: boolean = __DEV__): string {
-  const url = checkApiUrl(apiBaseUrl(), dev);
+export function requestBaseUrl(dev: boolean = __DEV__, configured: string = apiBaseUrl()): string {
+  const url = checkApiUrl(configured, dev);
   if (!url) throw new InsecureApiUrlError();
   return url;
 }

@@ -46,6 +46,20 @@ const config: ExpoConfig = {
     ['expo-secure-store', { faceIDPermission: false, configureAndroidBackup: true }],
     // Phone notifications (ADR-096): permission is asked only when the traveller turns them on.
     'expo-notifications',
+    // SOS location share (ADR-030, as on the web): asked only when the traveller holds or
+    // confirms "Share my location by SMS"; one foreground read, never in the background.
+    [
+      'expo-location',
+      {
+        locationWhenInUsePermission:
+          'Your location is read once, only when you ask SOS to write a text message with it. eTravel does not receive it.',
+        locationAlwaysAndWhenInUsePermission: false,
+        locationAlwaysPermission: false,
+        isIosBackgroundLocationEnabled: false,
+        isAndroidBackgroundLocationEnabled: false,
+        isAndroidForegroundServiceEnabled: false,
+      },
+    ],
   ],
   experiments: { typedRoutes: true },
   extra: {

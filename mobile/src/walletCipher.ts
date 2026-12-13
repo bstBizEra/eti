@@ -63,7 +63,7 @@ export function utf8Encode(text: string): Uint8Array {
 
 export function utf8Decode(bytes: Uint8Array): string {
   let out = '';
-  for (let i = 0; i < bytes.length; ) {
+  for (let i = 0; i < bytes.length;) {
     const b = bytes[i];
     const need = b < 0x80 ? 0 : b >= 0xf0 ? 3 : b >= 0xe0 ? 2 : b >= 0xc0 ? 1 : -1;
     if (need < 0 || i + need > bytes.length - 1) throw new Error('Bad UTF-8');
@@ -121,7 +121,9 @@ const isSealed = (value: unknown): value is Sealed =>
   (value as Sealed).alg === 'A256GCM' &&
   typeof (value as Sealed).data === 'string';
 const isLegacyPlaintext = (value: unknown) =>
-  !!value && (value as { v?: unknown }).v === 1 && Array.isArray((value as { cards?: unknown }).cards);
+  !!value &&
+  (value as { v?: unknown }).v === 1 &&
+  Array.isArray((value as { cards?: unknown }).cards);
 
 /**
  * Wraps the raw file store: `write` seals the wallet JSON, `read` opens it (migrating an

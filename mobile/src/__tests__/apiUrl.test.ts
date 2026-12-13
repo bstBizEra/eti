@@ -1,8 +1,5 @@
 import { checkApiUrl, InsecureApiUrlError, requestBaseUrl } from '../api';
 
-const mockExtra: Record<string, unknown> = { apiUrl: 'http://localhost:4180' };
-jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { extra: mockExtra } } }));
-
 // S9 (13 Dec 2026 retest): a release build refuses a non-https API URL; plain http is for
 // development builds (__DEV__) and the local synthetic API only.
 describe('API URL guard', () => {
@@ -24,16 +21,9 @@ describe('API URL guard', () => {
     expect(checkApiUrl('', true)).toBeNull();
   });
 
-  it('requests throw before any network call or token read in a release build', () => {
-    const before = mockExtra.apiUrl;
-    try {
-      mockExtra.apiUrl = 'http://api.example.test';
-      expect(() => requestBaseUrl(false)).toThrow(InsecureApiUrlError);
-      expect(requestBaseUrl(true)).toBe('http://api.example.test');
-      mockExtra.apiUrl = 'https://api.example.test';
-      expect(requestBaseUrl(false)).toBe('https://api.example.test');
-    } finally {
-      mockExtra.apiUrl = before;
-    }
+  it('requests use the configured URL only when the guard allows it', () => {
+    expect(() => requestBaseUrl(false, 'http://api.example.test')).toThrow(InsecureApiUrlError);
+    expect(requestBaseUrl(true, 'http://api.example.test')).toBe('http://api.example.test');
+    expect(requestBaseUrl(false, 'https://api.example.test/')).toBe('https://api.example.test');
   });
 });
