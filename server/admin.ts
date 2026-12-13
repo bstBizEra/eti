@@ -31,7 +31,9 @@ const inviteBody = z
   .strict();
 const roleBody = z.object({ role: z.enum(assignableRoles) }).strict();
 const grantBody = roleBody;
-const requestBody = z.object({ reason: reasonText }).strict();
+const requestBody = z
+  .object({ reason: reasonText, removeTo: z.enum(['staff', 'finance', 'revoked']).optional() })
+  .strict();
 const decisionBody = z.object({ approve: z.boolean() }).strict();
 const auditQuery = z
   .object({
@@ -267,7 +269,8 @@ export async function listUsers(db: PoolClient): Promise<AdminUsers> {
   const requests = (
     await db.query(
       `SELECT r.id,r.target_user_id AS "targetUserId",t.name AS "targetName",r.requested_by AS "requestedBy",
-        q.name AS "requestedByName",r.reason,r.status,r.created_at AS "createdAt",d.name AS "decidedByName"
+        q.name AS "requestedByName",r.reason,r.status,r.created_at AS "createdAt",d.name AS "decidedByName",
+        r.action,r.remove_to AS "removeTo"
        FROM admin_role_requests r JOIN users t ON t.id=r.target_user_id JOIN users q ON q.id=r.requested_by
        LEFT JOIN users d ON d.id=r.decided_by
        ORDER BY (r.status='PENDING') DESC,r.created_at DESC LIMIT 50`,
@@ -324,6 +327,7 @@ export async function assignRole(db: PoolClient, ctx: Context, userId: string, i
   const target = await member(db, userId);
   if (!target.active) fail(409, 'MEMBER_INACTIVE', 'Restore this member before changing roles.');
   if (target.role === role) return;
+  refuseAdminRemoval(target);
   await setMember(db, userId, role, true);
   await audit(db, ctx, `member.role_${role}`, { targetUserId: userId });
 }
@@ -332,23 +336,64 @@ export async function revoke(db: PoolClient, ctx: Context, userId: string) {
   notSelf(ctx, userId);
   const target = await member(db, userId);
   if (!target.active) return;
+  refuseAdminRemoval(target);
   await setMember(db, userId, target.role, false);
   await audit(db, ctx, 'member.revoked', { targetUserId: userId });
 }
 
-/** First half of four-eyes: one admin asks for another member to become admin. */
+/**
+ * An active admin loses the role or access only through a REMOVE request a second admin (or
+ * the admin themself, stepping down) approves (ADR-091, migration 075 repeats this).
+ */
+function refuseAdminRemoval(target: { role: string; active: boolean }) {
+  if (target.role === 'admin' && target.active)
+    fail(
+      409,
+      'FOUR_EYES_REQUIRED',
+      'Removing an admin needs a second admin: send a removal request instead.',
+    );
+}
+
+/**
+ * First half of four-eyes: one admin asks for another member to become admin, or (with
+ * `removeTo`) for another admin to become staff or finance, or to lose access.
+ */
 export async function requestAdmin(db: PoolClient, ctx: Context, userId: string, input: unknown) {
-  const { reason } = requestBody.parse(input);
+  const { reason, removeTo } = requestBody.parse(input);
   notSelf(ctx, userId);
   const target = await member(db, userId);
-  if (!target.active || target.role === 'admin')
+  if (removeTo) {
+    if (!target.active || target.role !== 'admin')
+      fail(409, 'NOT_ELIGIBLE', 'Only an active admin can be removed from the admin role.');
+  } else if (!target.active || target.role === 'admin')
     fail(409, 'NOT_ELIGIBLE', 'Only an active staff or finance member can be made admin.');
+  if (
+    (
+      await db.query(
+        "SELECT 1 FROM admin_role_requests WHERE target_user_id=$1 AND tenant_id=$2 AND status='PENDING'",
+        [userId, ctx.tenantId],
+      )
+    ).rowCount
+  )
+    fail(409, 'ALREADY_PENDING', 'A request for this member is already waiting for a decision.');
   const id = randomUUID();
   await db.query(
-    'INSERT INTO admin_role_requests(id,tenant_id,target_user_id,requested_by,reason,status) VALUES($1,$2,$3,$4,$5,$6)',
-    [id, ctx.tenantId, userId, ctx.userId, reason, 'PENDING'],
+    'INSERT INTO admin_role_requests(id,tenant_id,target_user_id,requested_by,reason,status,action,remove_to) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',
+    [
+      id,
+      ctx.tenantId,
+      userId,
+      ctx.userId,
+      reason,
+      'PENDING',
+      removeTo ? 'REMOVE' : 'GRANT',
+      removeTo ?? null,
+    ],
   );
-  await audit(db, ctx, 'role.admin_requested', { targetUserId: userId, reason });
+  await audit(db, ctx, removeTo ? 'role.admin_removal_requested' : 'role.admin_requested', {
+    targetUserId: userId,
+    reason,
+  });
   return { id };
 }
 
@@ -360,21 +405,45 @@ export async function decideAdmin(db: PoolClient, ctx: Context, id: string, inpu
     .rows[0];
   if (!request) fail(404, 'NOT_FOUND', 'Request was not found.');
   if (request.status !== 'PENDING') fail(409, 'ALREADY_DECIDED', 'This request was decided.');
-  if (request.requested_by === ctx.userId || request.target_user_id === ctx.userId)
+  const removal = request.action === 'REMOVE';
+  // The target may agree to their own removal (stepping down); never to their own grant.
+  if (request.requested_by === ctx.userId || (!removal && request.target_user_id === ctx.userId))
     fail(403, 'FOUR_EYES_REQUIRED', 'A second admin must decide this request.');
   await db.query('UPDATE admin_role_requests SET status=$2,decided_by=$3 WHERE id=$1', [
     id,
     approve ? 'APPROVED' : 'REJECTED',
     ctx.userId,
   ]);
+  // Audit first: a step-down ends the actor's own admin role, after which the audit insert
+  // (RLS: operations members only) would be refused.
+  await audit(
+    db,
+    ctx,
+    removal
+      ? approve
+        ? 'role.admin_removal_approved'
+        : 'role.admin_removal_rejected'
+      : approve
+        ? 'role.admin_approved'
+        : 'role.admin_rejected',
+    { targetUserId: request.target_user_id },
+  );
   if (approve) {
     const target = await member(db, request.target_user_id);
     if (!target.active) fail(409, 'MEMBER_INACTIVE', 'This member is no longer active.');
-    await setMember(db, request.target_user_id, 'admin', true);
+    if (removal) {
+      if (target.role !== 'admin') fail(409, 'NOT_ELIGIBLE', 'This member is no longer an admin.');
+      const others = (
+        await db.query(
+          "SELECT count(*)::int AS n FROM memberships WHERE tenant_id=$1 AND user_id<>$2 AND role='admin' AND active",
+          [ctx.tenantId, request.target_user_id],
+        )
+      ).rows[0].n as number;
+      if (!others) fail(409, 'LAST_ADMIN', 'The last active admin cannot be removed.');
+      const revoked = request.remove_to === 'revoked';
+      await setMember(db, request.target_user_id, revoked ? 'admin' : request.remove_to, !revoked);
+    } else await setMember(db, request.target_user_id, 'admin', true);
   }
-  await audit(db, ctx, approve ? 'role.admin_approved' : 'role.admin_rejected', {
-    targetUserId: request.target_user_id,
-  });
 }
 
 /**
