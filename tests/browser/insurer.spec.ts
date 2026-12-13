@@ -39,8 +39,8 @@ async function paidCase(page: Page, kind: 'group' | 'individual') {
   const created = await post('/cases', {
     kind,
     destination: 'Synthetic insurer workspace trip',
-    startDate: '2026-12-20',
-    endDate: '2026-12-21',
+    startDate: '2027-06-20',
+    endDate: '2027-06-21',
     travellers: [specimen(1)],
     itinerary: [],
   });

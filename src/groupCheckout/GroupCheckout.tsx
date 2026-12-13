@@ -30,6 +30,7 @@ import { PlacePicker, useLaoReferences } from '../references';
 import { CoverChoice } from '../applications/CoverChoice';
 import { destinationText } from '../applications/shared';
 import { t } from '../i18n';
+import { addDays, vientianeToday } from '../../shared/tripDates';
 import { Stepper, showToast, stepAnnouncement, useAnnounce } from '../ui/a11y';
 import './group-checkout.css';
 import { FxHint, Money } from '../ui/Money';
@@ -52,10 +53,10 @@ type Step = 0 | 1 | 2 | 3 | 4;
 export function GroupCheckout({ me, busy, act, caseId }: ActionProps & { caseId?: string }) {
   const [detail, setDetail] = useState<CaseDetail | null>(null);
   const [loadError, setLoadError] = useState('');
-  const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+  const tomorrow = addDays(vientianeToday(), 1);
   const [trip, setTrip] = useState<Trip>({
     startDate: tomorrow,
-    endDate: new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 10),
+    endDate: addDays(tomorrow, 4),
     destination: '',
   });
   const [roster, setRoster] = useState<Traveller[]>([emptyTraveller()]);
@@ -420,8 +421,16 @@ function TripStep({
           <input
             type="date"
             required
+            min={editable ? vientianeToday() : undefined}
             value={trip.startDate}
-            onChange={(e) => onChange({ ...trip, startDate: e.target.value })}
+            onChange={(e) =>
+              onChange({
+                ...trip,
+                startDate: e.target.value,
+                endDate:
+                  e.target.value && trip.endDate < e.target.value ? e.target.value : trip.endDate,
+              })
+            }
           />
         </Field>
         <Field label={t('End date')}>

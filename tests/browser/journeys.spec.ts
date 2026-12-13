@@ -371,8 +371,8 @@ test('traveller editor pages a roster and saves a later traveller without losing
     data: {
       kind: 'individual',
       destination: 'Synthetic roster trip',
-      startDate: '2026-12-01',
-      endDate: '2026-12-02',
+      startDate: '2027-06-01',
+      endDate: '2027-06-02',
       travellers,
       itinerary: [],
     },
@@ -427,8 +427,8 @@ test('TeleTour chooser pages group cases and finds an older reference', async ({
       data: {
         kind: 'group',
         destination: `Synthetic pagination trip ${index}`,
-        startDate: '2026-12-01',
-        endDate: '2026-12-01',
+        startDate: '2027-06-01',
+        endDate: '2027-06-01',
         travellers: [],
         itinerary: [],
       },
@@ -458,8 +458,8 @@ test('TeleTour distributes vehicle assignments and pages preview without losing 
     data: {
       kind: 'group',
       destination: 'Paged vehicle assignment',
-      startDate: '2026-12-01',
-      endDate: '2026-12-01',
+      startDate: '2027-06-01',
+      endDate: '2027-06-01',
       travellers: Array.from({ length: 21 }, (_, i) => ({
         name: `Synthetic Traveller ${i + 1}`,
         nationality: 'LA',
@@ -468,16 +468,16 @@ test('TeleTour distributes vehicle assignments and pages preview without losing 
       })),
       itinerary: [
         {
-          date: '2026-12-01',
+          date: '2027-06-01',
           route: 'Route',
           meals: 'Lunch',
           stay: 'Guesthouse',
           shopping: 'None',
         },
       ],
-      companyLicence: { number: 'TEST-COMPANY', expiresOn: '2027-01-01' },
-      guideLicence: { number: 'TEST-GUIDE', expiresOn: '2027-01-01' },
-      vehicleLicence: { number: 'TEST-CAR-A', expiresOn: '2027-01-01', capacity: 21 },
+      companyLicence: { number: 'TEST-COMPANY', expiresOn: '2028-01-01' },
+      guideLicence: { number: 'TEST-GUIDE', expiresOn: '2028-01-01' },
+      vehicleLicence: { number: 'TEST-CAR-A', expiresOn: '2028-01-01', capacity: 21 },
     },
   });
   expect(created.ok(), await created.text()).toBe(true);
@@ -488,7 +488,7 @@ test('TeleTour distributes vehicle assignments and pages preview without losing 
   const firstVehicle = tour.locator('fieldset.licence-form').filter({ hasText: 'Vehicle 1' });
   const secondVehicle = tour.locator('fieldset.licence-form').filter({ hasText: 'Vehicle 2' });
   await secondVehicle.getByLabel('Licence reference').fill('TEST-CAR-B');
-  await secondVehicle.getByLabel('Valid until').fill('2027-01-01');
+  await secondVehicle.getByLabel('Valid until').fill('2028-01-01');
   await secondVehicle.getByLabel('Passenger capacity').fill('1');
   const distribute = tour.getByRole('button', {
     name: 'Redistribute roster and remove unused vehicles',
@@ -514,7 +514,7 @@ test('TeleTour distributes vehicle assignments and pages preview without losing 
   await expect(tour.getByLabel('Vehicle for traveller 21')).toHaveValue('0');
   await tour.getByRole('button', { name: 'Add vehicle' }).click();
   await secondVehicle.getByLabel('Licence reference').fill('TEST-CAR-B');
-  await secondVehicle.getByLabel('Valid until').fill('2027-01-01');
+  await secondVehicle.getByLabel('Valid until').fill('2028-01-01');
   await secondVehicle.getByLabel('Passenger capacity').fill('1');
   await firstVehicle.getByLabel('Passenger capacity').fill('20');
   await distribute.click();
@@ -576,8 +576,8 @@ test('a full-size group renders only the selected QR page in both workflows', as
     data: {
       kind: 'group',
       destination: 'Full-size QR paging',
-      startDate: '2026-12-01',
-      endDate: '2026-12-01',
+      startDate: '2027-06-01',
+      endDate: '2027-06-01',
       travellers: Array.from({ length: 1000 }, (_, index) => ({
         name: `Synthetic Traveller ${index + 1}`,
         nationality: 'LA',
@@ -586,15 +586,15 @@ test('a full-size group renders only the selected QR page in both workflows', as
       })),
       itinerary: [
         {
-          date: '2026-12-01',
+          date: '2027-06-01',
           route: 'Route',
           meals: 'Lunch',
           stay: 'Guesthouse',
           shopping: 'None',
         },
       ],
-      companyLicence: { number: 'TEST-COMPANY', expiresOn: '2027-01-01' },
-      guideLicence: { number: 'TEST-GUIDE', expiresOn: '2027-01-01' },
+      companyLicence: { number: 'TEST-COMPANY', expiresOn: '2028-01-01' },
+      guideLicence: { number: 'TEST-GUIDE', expiresOn: '2028-01-01' },
     },
   });
   expect(created.ok(), await created.text()).toBe(true);
@@ -605,10 +605,10 @@ test('a full-size group renders only the selected QR page in both workflows', as
   const firstVehicle = tour.locator('fieldset.licence-form').filter({ hasText: 'Vehicle 1' });
   const secondVehicle = tour.locator('fieldset.licence-form').filter({ hasText: 'Vehicle 2' });
   await firstVehicle.getByLabel('Licence reference').fill('TEST-CAR-1');
-  await firstVehicle.getByLabel('Valid until').fill('2027-01-01');
+  await firstVehicle.getByLabel('Valid until').fill('2028-01-01');
   await firstVehicle.getByLabel('Passenger capacity').fill('500');
   await secondVehicle.getByLabel('Licence reference').fill('TEST-CAR-2');
-  await secondVehicle.getByLabel('Valid until').fill('2027-01-01');
+  await secondVehicle.getByLabel('Valid until').fill('2028-01-01');
   await secondVehicle.getByLabel('Passenger capacity').fill('500');
   await tour
     .getByRole('button', { name: 'Redistribute roster and remove unused vehicles' })
@@ -662,8 +662,8 @@ test('group operator can submit and amend TeleTour on desktop and phone', async 
     data: {
       kind: 'group',
       destination: 'TeleTour-first browser journey',
-      startDate: '2026-12-01',
-      endDate: '2026-12-01',
+      startDate: '2027-06-01',
+      endDate: '2027-06-01',
       travellers: [
         {
           name: 'Synthetic Group Traveller',
@@ -680,16 +680,16 @@ test('group operator can submit and amend TeleTour on desktop and phone', async 
       ],
       itinerary: [
         {
-          date: '2026-12-01',
+          date: '2027-06-01',
           route: 'Vientiane to Luang Prabang',
           meals: 'Lunch',
           stay: 'Guesthouse',
           shopping: 'None',
         },
       ],
-      companyLicence: { number: 'TEST-COMPANY', expiresOn: '2027-01-01' },
-      guideLicence: { number: 'TEST-GUIDE', expiresOn: '2027-01-01' },
-      vehicleLicence: { number: 'TEST-CAR', expiresOn: '2027-01-01', capacity: 10 },
+      companyLicence: { number: 'TEST-COMPANY', expiresOn: '2028-01-01' },
+      guideLicence: { number: 'TEST-GUIDE', expiresOn: '2028-01-01' },
+      vehicleLicence: { number: 'TEST-CAR', expiresOn: '2028-01-01', capacity: 10 },
     },
   });
   expect(created.ok(), await created.text()).toBe(true);
@@ -700,7 +700,7 @@ test('group operator can submit and amend TeleTour on desktop and phone', async 
   await tour.getByRole('button', { name: 'Add vehicle' }).click();
   const secondVehicle = tour.locator('fieldset.licence-form').filter({ hasText: 'Vehicle 2' });
   await secondVehicle.getByLabel('Licence reference').fill('TEST-CAR-B');
-  await secondVehicle.getByLabel('Valid until').fill('2027-01-01');
+  await secondVehicle.getByLabel('Valid until').fill('2028-01-01');
   await secondVehicle.getByLabel('Passenger capacity').fill('1');
   await tour.getByLabel('Vehicle for traveller 2').selectOption('1');
   await expect(secondVehicle.getByText('1 assigned')).toBeVisible();
@@ -731,7 +731,7 @@ test('group operator can submit and amend TeleTour on desktop and phone', async 
   );
   await tour.getByRole('button', { name: 'Review TeleTour version' }).click();
   await expect(
-    tour.getByText('TEST-CAR-B · valid until 2027-01-01 · 1 seats · 1 assigned'),
+    tour.getByText('TEST-CAR-B · valid until 2028-01-01 · 1 seats · 1 assigned'),
   ).toBeVisible();
   await expect(
     tour.getByText(
@@ -825,8 +825,8 @@ test('checkout and TeleTour show the frozen insurance entry after a returned Tou
     data: {
       kind: 'group',
       destination: 'Frozen entry browser check',
-      startDate: '2026-12-01',
-      endDate: '2026-12-01',
+      startDate: '2027-06-01',
+      endDate: '2027-06-01',
       entryPoint: 'Wattay airport',
       travellers: [
         {
@@ -838,16 +838,16 @@ test('checkout and TeleTour show the frozen insurance entry after a returned Tou
       ],
       itinerary: [
         {
-          date: '2026-12-01',
+          date: '2027-06-01',
           route: 'Vientiane to Luang Prabang',
           meals: 'Lunch',
           stay: 'Guesthouse',
           shopping: 'None',
         },
       ],
-      companyLicence: { number: 'TEST-COMPANY', expiresOn: '2027-01-01' },
-      guideLicence: { number: 'TEST-GUIDE', expiresOn: '2027-01-01' },
-      vehicleLicence: { number: 'TEST-CAR', expiresOn: '2027-01-01', capacity: 10 },
+      companyLicence: { number: 'TEST-COMPANY', expiresOn: '2028-01-01' },
+      guideLicence: { number: 'TEST-GUIDE', expiresOn: '2028-01-01' },
+      vehicleLicence: { number: 'TEST-CAR', expiresOn: '2028-01-01', capacity: 10 },
     },
   });
   expect(created.ok(), await created.text()).toBe(true);
@@ -923,8 +923,8 @@ test('insurer portal shows only its assigned synthetic pre-review summaries', as
     data: {
       kind: 'group',
       destination: 'Synthetic insurer queue trip',
-      startDate: '2026-12-01',
-      endDate: '2026-12-01',
+      startDate: '2027-06-01',
+      endDate: '2027-06-01',
       travellers: [
         {
           name: 'Synthetic Insurer Traveller',
@@ -1057,8 +1057,8 @@ test('switching tenant never renders the previous paged application list', async
     data: {
       kind: 'individual',
       destination: 'Synthetic tenant isolation trip',
-      startDate: '2026-12-01',
-      endDate: '2026-12-02',
+      startDate: '2027-06-01',
+      endDate: '2027-06-02',
       travellers: [],
       itinerary: [],
     },
@@ -1209,8 +1209,8 @@ test('assigned officer returns a snapshot without exposing raw identity fields',
     data: {
       kind: 'group',
       destination: 'Officer browser journey ' + Date.now(),
-      startDate: '2026-12-01',
-      endDate: '2026-12-01',
+      startDate: '2027-06-01',
+      endDate: '2027-06-01',
       travellers: [
         {
           name: 'Synthetic Group Traveller',
@@ -1221,16 +1221,16 @@ test('assigned officer returns a snapshot without exposing raw identity fields',
       ],
       itinerary: [
         {
-          date: '2026-12-01',
+          date: '2027-06-01',
           route: 'Vientiane to Luang Prabang',
           meals: 'Lunch',
           stay: 'Guesthouse',
           shopping: 'None',
         },
       ],
-      companyLicence: { number: 'TEST-COMPANY', expiresOn: '2027-01-01' },
-      guideLicence: { number: 'TEST-GUIDE', expiresOn: '2027-01-01' },
-      vehicleLicence: { number: 'TEST-CAR', expiresOn: '2027-01-01', capacity: 10 },
+      companyLicence: { number: 'TEST-COMPANY', expiresOn: '2028-01-01' },
+      guideLicence: { number: 'TEST-GUIDE', expiresOn: '2028-01-01' },
+      vehicleLicence: { number: 'TEST-CAR', expiresOn: '2028-01-01', capacity: 10 },
     },
   });
   expect(created.ok()).toBe(true);
@@ -1687,8 +1687,8 @@ test('case audit trail filters, loads older events and reflows at 320px', async 
   const payload = {
     kind: 'individual',
     destination: 'Synthetic audit trip',
-    startDate: '2026-12-01',
-    endDate: '2026-12-02',
+    startDate: '2027-06-01',
+    endDate: '2027-06-02',
     travellers: [
       {
         name: 'Synthetic Audit Traveller',

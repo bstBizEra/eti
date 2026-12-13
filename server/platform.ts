@@ -1,4 +1,5 @@
 import { priceFor } from '../shared/products.js';
+import { startDateErrors, vientianeToday } from '../shared/tripDates.js';
 import { productCatalog, quotableProduct, serviceTimes } from './catalog.js';
 import { assertQuotable, insurerDirectory, insurerName } from './insurerDirectory.js';
 import { insuranceStage, type InsuranceStage } from '../shared/insuranceStage.js';
@@ -1184,7 +1185,13 @@ export class Platform {
         tourNeedsResubmission: await this.tourSuperseded(db, row, tourRow),
         audit: audit.items,
         auditNextCursor: audit.nextCursor,
-        errors: validateInsuranceSubmission(p),
+        errors: [
+          ...validateInsuranceSubmission(p),
+          // A draft cannot be submitted once its start date has passed (H1).
+          ...(row.status === 'DRAFT'
+            ? startDateErrors(p.startDate, vientianeToday(this.now()))
+            : []),
+        ],
         imports: importPage.items,
         importsNextCursor: importPage.nextCursor,
       };
@@ -1380,7 +1387,10 @@ export class Platform {
         if ((row.kind === 'individual') !== (ctx.role === 'customer'))
           fail(403, 'ROLE_DENIED', 'This workspace cannot submit this application type.');
         const p = this.payload(row),
-          errors = validateInsuranceSubmission(p);
+          errors = [
+            ...validateInsuranceSubmission(p),
+            ...startDateErrors(p.startDate, vientianeToday(this.now())),
+          ];
         if (errors.length)
           throw new (await import('@nestjs/common')).HttpException(
             {

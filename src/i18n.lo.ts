@@ -3351,6 +3351,8 @@ export const LO: Record<string, string> = {
   'no Lao line': 'ບໍ່ມີແຖວພາສາລາວ',
   Shown: 'ສະແດງ',
   Hidden: 'ເຊື່ອງໄວ້',
+  'Cover cannot start in the past. Choose today or a later date.':
+    'ການຄຸ້ມຄອງບໍ່ສາມາດເລີ່ມກ່ອນມື້ນີ້ໄດ້. ເລືອກມື້ນີ້ ຫຼື ມື້ຕໍ່ໄປ.',
   'Use whole kip, for example 1500000 or 1,500,000.': 'ໃຊ້ກີບເຕັມ, ຕົວຢ່າງ 1500000 ຫຼື 1,500,000.',
   'Use digits with up to two decimals, for example 1200.50.':
     'ໃຊ້ຕົວເລກທີ່ມີທົດສະນິຍົມບໍ່ເກີນສອງຕຳແໜ່ງ, ຕົວຢ່າງ 1200.50.',

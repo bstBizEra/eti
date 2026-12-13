@@ -5,6 +5,7 @@ import { api, type ActionProps } from '../lib';
 import { Field, PageHeading } from '../components';
 import { BorderPicker, PlacePicker, useLaoReferences } from '../references';
 import { t } from '../i18n';
+import { addDays, vientianeToday } from '../../shared/tripDates';
 import { destinationText, RateCard, JourneyStep } from './shared';
 export function NewApplication({
   me,
@@ -12,7 +13,9 @@ export function NewApplication({
   act,
   next = 'insurance',
 }: ActionProps & { next?: 'insurance' | 'tour' }) {
-  const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+  // Vientiane dates (L1): cover may start today, never earlier (H1).
+  const today = vientianeToday(),
+    tomorrow = addDays(today, 1);
   const [startDate, setStartDate] = useState(tomorrow);
   const [endDate, setEndDate] = useState(tomorrow);
   const [destination, setDestination] = useState('');
@@ -155,8 +158,13 @@ export function NewApplication({
                   <input
                     name="startDate"
                     type="date"
+                    min={today}
                     value={startDate}
-                    onChange={(e) => setStartDate(e.target.value)}
+                    onChange={(e) => {
+                      setStartDate(e.target.value);
+                      // Keep the end date on or after a start date moved past it.
+                      if (e.target.value && endDate < e.target.value) setEndDate(e.target.value);
+                    }}
                     required
                   />
                 </Field>

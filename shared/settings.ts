@@ -4,6 +4,7 @@
 // lifecycle. Screens that only need a type import it with `import type`, so zod stays out
 // of their bundle.
 import { z } from 'zod';
+import { vientianeToday } from './tripDates.js';
 import { diffRuleBodies, type RuleChange } from './rules.js';
 import { products as defaultProducts, type Product } from './products.js';
 import { govDataSources } from './govDashboard.js';
@@ -696,8 +697,7 @@ export const rateMaxAgeDays: Record<RateCadence, number | null> = {
   manual: null,
 };
 /** Today's date in Vientiane (UTC+7), as YYYY-MM-DD. */
-export const vientianeToday = (now = new Date()) =>
-  new Date(now.getTime() + 7 * 3600_000).toISOString().slice(0, 10);
+export { vientianeToday };
 /** True when published rates are older than their cadence allows; false with no rates. */
 export function exchangeRatesStale(
   body: { effectiveOn: string | null; cadence?: RateCadence; rates: LakRates },
