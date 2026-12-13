@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { apiBaseUrl } from '../../api';
+import { apiBaseUrl, isNetworkFailure } from '../../api';
+import { disablePush, enablePush, pushState, type PushState } from '../../push';
 import { useAuth } from '../../auth';
 import { Button, Card, Screen, T } from '../../components';
 import { useI18n, type Lang } from '../../i18n';
@@ -15,8 +16,55 @@ export default function ProfileScreen() {
   const { t, lang, setLang } = useI18n();
   const { signOut } = useAuth();
   const [busy, setBusy] = useState(false);
+  const [push, setPush] = useState<PushState | null>(null);
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushError, setPushError] = useState<string | null>(null);
+  useEffect(() => {
+    void pushState().then(setPush);
+  }, []);
+  const togglePush = async () => {
+    setPushBusy(true);
+    setPushError(null);
+    try {
+      setPush(push === 'on' ? await disablePush() : await enablePush());
+    } catch (error) {
+      setPushError(
+        isNetworkFailure(error)
+          ? t('Cannot reach the eTravel server. Check your connection and try again.')
+          : t('Phone notifications could not be turned on. Try again.'),
+      );
+    } finally {
+      setPushBusy(false);
+    }
+  };
+  const pushNote: Partial<Record<PushState, string>> = {
+    on: t('On. This phone shows a short notice when a trip has an update.'),
+    off: t('Off. Updates still appear in Notifications in the app.'),
+    denied: t('Notifications are blocked for eTravel in your phone settings.'),
+    unavailable: t('Phone notifications are not available on this build yet.'),
+  };
   return (
     <Screen title={t('Profile')}>
+      <Card>
+        <T bold>{t('Phone notifications')}</T>
+        {push ? <T style={{ color: colors.muted }}>{pushNote[push]}</T> : null}
+        <T style={{ color: colors.muted, fontSize: 14 }}>
+          {t(
+            'A notice only says that there is an update and its trip reference. Details stay in the app.',
+          )}
+        </T>
+        {pushError ? <T style={{ color: colors.danger }}>{pushError}</T> : null}
+        {push === 'unavailable' ? null : (
+          <Button
+            variant="secondary"
+            label={
+              push === 'on' ? t('Turn off phone notifications') : t('Turn on phone notifications')
+            }
+            busy={pushBusy || push === null}
+            onPress={() => void togglePush()}
+          />
+        )}
+      </Card>
       <Card>
         <T bold>{t('Language')}</T>
         <View style={styles.toggle} accessibilityRole="radiogroup">
