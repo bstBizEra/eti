@@ -33,10 +33,13 @@ export function NotificationsPanel({
   me,
   onClose,
   onUnread,
+  caseLinks = true,
 }: {
   me: Pick<Me, 'csrf' | 'tenantId'>;
   onClose: () => void;
   onUnread: (count: number) => void;
+  /** Shells without an application screen (hospital, border) list the rows without links. */
+  caseLinks?: boolean;
 }) {
   const [items, setItems] = useState<NotificationItem[]>([]),
     [nextCursor, setNextCursor] = useState<string | null>(null),
@@ -182,7 +185,7 @@ export function NotificationsPanel({
                     <time dateTime={n.createdAt}>{when(n.createdAt)}</time>
                   </span>
                   <div className="notification-actions">
-                    {n.caseId && (
+                    {caseLinks && n.caseId && (
                       <a
                         className="text-link"
                         href={'#case/' + n.caseId}

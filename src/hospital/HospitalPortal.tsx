@@ -18,6 +18,7 @@ import { api, ApiError, date, type Me } from '../lib';
 import { Brand, ErrorBox, Field } from '../components';
 import { t } from '../i18n';
 import { isEnabled } from '../flags';
+import { InboxBell } from '../InboxBell';
 import type { GopRequest } from '../../shared/gop';
 import { StateMessage } from '../traveller/StateMessage';
 import {
@@ -372,6 +373,7 @@ export function HospitalPortal({
       <header className="traveller-top">
         <Brand />
         <div className="traveller-top-actions">
+          <InboxBell me={me} caseLinks={false} />
           <button
             type="button"
             className="language-button"
