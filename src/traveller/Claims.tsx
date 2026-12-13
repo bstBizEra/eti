@@ -29,6 +29,8 @@ import {
 } from './claimDrafts';
 import { StateMessage } from './StateMessage';
 import { Timeline } from '../ui/progress';
+import { AmountEcho } from '../ui/Money';
+import { parseAmount } from '../../shared/money';
 import '../claims.css';
 
 // Traveller claims (ADR-041), a lazy chunk inside the traveller app. Routes: #claims (list),
@@ -336,6 +338,16 @@ function NewClaim({ me, draftId }: { me: Me; draftId: string | null }) {
       return;
     }
     if (!policy || !type) return;
+    // Whole kip with or without separators (H6): the same rule as GOP amounts.
+    const amountClaimed = parseAmount(draft.amount, policy.currency);
+    if (amountClaimed === null || amountClaimed < 1) {
+      setError(
+        new ApiError(422, t('Use whole kip, for example 1500000 or 1,500,000.'), [
+          { path: 'amountClaimed', message: 'Use whole kip.' },
+        ]),
+      );
+      return;
+    }
     setBusy(true);
     let current = draft;
     try {
@@ -348,7 +360,7 @@ function NewClaim({ me, draftId }: { me: Me; draftId: string | null }) {
           claimType: current.claimType,
           incidentDate: current.incidentDate,
           incidentPlace: current.incidentPlace,
-          amountClaimed: Math.round(Number(current.amount) * 100),
+          amountClaimed,
           payoutBank: current.payoutBank,
           payoutLast4: current.payoutLast4,
           ...(type.medical && current.medicalSummary.trim()
@@ -525,12 +537,13 @@ function NewClaim({ me, draftId }: { me: Me; draftId: string | null }) {
             <Field label={`${t('Amount claimed')} (${policy?.currency ?? 'LAK'})`}>
               <input
                 required
-                inputMode="decimal"
-                pattern="[0-9]+([.][0-9]{1,2})?"
+                inputMode={policy?.currency && policy.currency !== 'LAK' ? 'decimal' : 'numeric'}
+                autoComplete="off"
                 value={draft.amount}
                 onChange={(e) => set('amount', e.target.value.trim())}
               />
             </Field>
+            <AmountEcho text={draft.amount} currency={policy?.currency ?? 'LAK'} />
             {type.medical && (
               <Field
                 label={t('Medical details (optional)')}

@@ -3351,4 +3351,13 @@ export const LO: Record<string, string> = {
   'no Lao line': 'ບໍ່ມີແຖວພາສາລາວ',
   Shown: 'ສະແດງ',
   Hidden: 'ເຊື່ອງໄວ້',
+  'Use whole kip, for example 1500000 or 1,500,000.': 'ໃຊ້ກີບເຕັມ, ຕົວຢ່າງ 1500000 ຫຼື 1,500,000.',
+  'Use digits with up to two decimals, for example 1200.50.':
+    'ໃຊ້ຕົວເລກທີ່ມີທົດສະນິຍົມບໍ່ເກີນສອງຕຳແໜ່ງ, ຕົວຢ່າງ 1200.50.',
+  'No price for trips of': 'ບໍ່ມີລາຄາສຳລັບການເດີນທາງ',
+  'days: travellers see this package as not offered for those lengths.':
+    'ມື້: ຜູ້ເດີນທາງຈະເຫັນວ່າແພັກເກດນີ້ບໍ່ມີໃຫ້ສຳລັບໄລຍະເວລາເຫຼົ່ານັ້ນ.',
+  'Less than the amount claimed': 'ໜ້ອຍກວ່າຈຳນວນເງິນທີ່ຮຽກຮ້ອງ',
+  'An approval in part must be less than the amount claimed.':
+    'ການອະນຸມັດບາງສ່ວນຕ້ອງໜ້ອຍກວ່າຈຳນວນເງິນທີ່ຮຽກຮ້ອງ.',
 };
