@@ -198,7 +198,7 @@ test('broker Lao script is injected by Caddy and keeps to reviewed, pinned strin
     assert.ok(caddy.includes(`header ${header}`), header);
   assert.match(
     infra('branding/i18n/flow-page.html'),
-    /httpInclude \.OriginalReq\.RequestURI \| replace "<\/head>" "<script src=\\"\/eti-brand\/i18n\/lo\.js\\" defer><\/script><\/head>"/,
+    /httpInclude \.OriginalReq\.RequestURI \| replace "<\/head>" "<script src=\\"\/eti-brand\/i18n\/lo\.js(\?v=\d+)?\\" defer><\/script><\/head>"/,
   );
   // The script reads only same-origin files and never builds HTML or code from text.
   const script = infra('branding/i18n/lo.js');
