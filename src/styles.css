@@ -1902,7 +1902,11 @@ main#main-content {
   box-shadow: 0 15px 50px #263d2910;
   max-width: 440px;
 }
-.sign-in-card .small-icon {
+.sign-in-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-sm);
   margin-bottom: 25px;
 }
 .sign-in-card h2 {

@@ -671,9 +671,21 @@ export function App() {
             </div>
           </section>
           <section className="sign-in-card">
-            <span className="small-icon">
-              <Compass />
-            </span>
+            <div className="sign-in-card-top">
+              <span className="small-icon">
+                <Compass />
+              </span>
+              <button
+                className="language-button"
+                aria-label={`Switch language: ${lao ? 'English' : 'ພາສາລາວ'}`}
+                aria-pressed={lao}
+                title="Lao wording is a draft pending review by a Lao speaker"
+                onClick={() => setLao(!lao)}
+              >
+                <Globe2 size={16} />
+                <span lang={lao ? 'en' : 'lo'}>{lao ? 'English' : 'ພາສາລາວ'}</span>
+              </button>
+            </div>
             {route === 'traveller-consent' ? (
               <Suspense
                 fallback={
