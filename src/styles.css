@@ -1844,7 +1844,7 @@ main#main-content {
     url('/login-background.webp') center bottom / cover no-repeat,
     #f5f7f1;
   min-height: 100vh;
-  padding: 35px 6vw;
+  padding: 24px 6vw;
   display: flex;
   flex-direction: column;
 }
@@ -1864,7 +1864,7 @@ main#main-content {
   gap: 9vw;
   align-items: center;
   margin: auto 0;
-  padding: 70px 0;
+  padding: 8px 0;
   max-width: 1300px;
   width: 100%;
   align-self: center;
@@ -1900,7 +1900,7 @@ main#main-content {
 }
 .sign-in-card {
   background: white;
-  padding: 35px;
+  padding: 28px 32px;
   border: 1px solid #e1e8d9;
   border-radius: 14px;
   box-shadow: 0 15px 50px #263d2910;
@@ -1911,7 +1911,7 @@ main#main-content {
   justify-content: space-between;
   align-items: flex-start;
   gap: var(--space-sm);
-  margin-bottom: 25px;
+  margin-bottom: 16px;
 }
 .sign-in-card h2 {
   font-size: 25px;
@@ -3056,7 +3056,7 @@ main#main-content {
   border: 0;
 }
 .otp-sign-in {
-  margin-top: var(--space-20);
+  margin-top: var(--space-md);
 }
 /* Traveller broker sign-in (ADR-054): one full-width button per provider, then consent. */
 .social-sign-in ul {
@@ -3068,6 +3068,12 @@ main#main-content {
 }
 .social-sign-in .button {
   justify-content: center;
+}
+/* Two columns of provider buttons keep the welcome card within one desktop screen. */
+@media (min-width: 681px) {
+  .social-sign-in ul {
+    grid-template-columns: 1fr 1fr;
+  }
 }
 .social-sign-in .social-inactive,
 .otp-sign-in [disabled] {
@@ -3136,7 +3142,7 @@ main#main-content {
   align-items: center;
   gap: var(--space-sm);
   font-size: 17px;
-  margin: 0 0 var(--space-md);
+  margin: 0 0 var(--space-sm);
 }
 .otp-sign-in .error-copy,
 .otp-sent {
@@ -3192,7 +3198,7 @@ main#main-content {
   display: flex;
   align-items: center;
   gap: var(--space-md);
-  margin: var(--space-20) 0 0;
+  margin: var(--space-md) 0 0;
   font-size: 13px;
   color: var(--muted);
 }

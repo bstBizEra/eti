@@ -42,8 +42,9 @@ export function SocialProviders({ providers }: { providers: string[] }) {
               <a
                 className="button secondary full"
                 href={`/api/v1/auth/traveller/login?provider=${provider}`}
+                aria-label={t(continueWith[provider])}
               >
-                <LogIn size={18} aria-hidden="true" /> {t(continueWith[provider])}
+                <LogIn size={18} aria-hidden="true" /> {providerName[provider]}
               </a>
             ) : (
               <button
@@ -51,8 +52,9 @@ export function SocialProviders({ providers }: { providers: string[] }) {
                 className="button secondary full social-inactive"
                 disabled
                 aria-describedby="social-inactive-note"
+                aria-label={t(continueWith[provider])}
               >
-                <LogIn size={18} aria-hidden="true" /> {t(continueWith[provider])}
+                <LogIn size={18} aria-hidden="true" /> {providerName[provider]}
               </button>
             )}
           </li>
