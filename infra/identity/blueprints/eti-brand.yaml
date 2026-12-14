@@ -103,7 +103,7 @@ entries:
           --eti-focus: #7ad5ba;
           --eti-on-brand: #0b2826;
         }
-        /* "The Journey of Laos, Your Destination" (generated with Codex, no people or marks). */
+        /* "The Journey of Laos, Your Destination" (generated with Codex; no text or marks). */
         html:root body,
         html:root ak-drawer {
           background: linear-gradient(rgb(7 40 33 / 18%), rgb(7 40 33 / 18%)),
@@ -146,13 +146,11 @@ entries:
           color: var(--eti-muted) !important;
           text-shadow: none !important;
         }
-        /* The footer credit sits on the photo, so it gets a light backing. */
-        ak-brand-links {
-          display: table !important;
-          margin: 0 auto;
-          background: rgb(255 255 255 / 85%);
-          border-radius: 999px;
-          padding: 4px 12px;
+        /* The footer credit stays small and quiet on the photo, with no backing. */
+        ak-brand-links,
+        ak-brand-links * {
+          color: rgb(255 255 255 / 70%) !important;
+          font-size: 12px !important;
         }
         .pf-c-login__main,
         [part~='main'] {

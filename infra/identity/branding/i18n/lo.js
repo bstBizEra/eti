@@ -62,9 +62,8 @@
     if (![...select.options].some((o) => o.value === 'lo')) {
       const option = new Option('ລາວ', 'lo');
       option.lang = 'lo';
-      // Right after English, not at the end of authentik's long list.
-      const en = [...select.options].findIndex((o) => o.value === 'en');
-      select.add(option, en + 1);
+      // First in the list, not at the end of authentik's long list.
+      select.add(option, 0);
     }
     if (lao) select.value = 'lo';
     select.addEventListener(
