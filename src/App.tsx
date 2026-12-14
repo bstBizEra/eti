@@ -644,6 +644,7 @@ export function App() {
   if (!me)
     return (
       <div className="welcome">
+        <WelcomeMotion />
         <div className="welcome-top">
           <Brand />
           <span className="eyebrow">{t('TRAVEL WITH CLARITY')}</span>
@@ -1568,5 +1569,49 @@ export function App() {
         </div>
       </div>
     </LanguageContext.Provider>
+  );
+}
+
+/**
+ * The river scene's motion loop (rendered with Remotion from motion/, see its README).
+ * The still background stays the page's first paint; the loop fades in over it only
+ * on wider screens, when the visitor allows motion and is not saving data.
+ */
+function WelcomeMotion() {
+  const [show, setShow] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  useEffect(() => {
+    const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection
+      ?.saveData;
+    const query = matchMedia('(min-width: 681px) and (prefers-reduced-motion: no-preference)');
+    const update = () => setShow(query.matches && !saveData);
+    // After load, so the loop never competes with the sign-in card for bandwidth.
+    const start = () => {
+      update();
+      query.addEventListener('change', update);
+    };
+    if (document.readyState === 'complete') start();
+    else addEventListener('load', start, { once: true });
+    return () => {
+      removeEventListener('load', start);
+      query.removeEventListener('change', update);
+    };
+  }, []);
+  if (!show) return null;
+  return (
+    <video
+      className={playing ? 'welcome-motion playing' : 'welcome-motion'}
+      autoPlay
+      muted
+      loop
+      playsInline
+      preload="auto"
+      aria-hidden="true"
+      tabIndex={-1}
+      onPlaying={() => setPlaying(true)}
+    >
+      <source src="/login-motion.webm" type="video/webm" />
+      <source src="/login-motion.mp4" type="video/mp4" />
+    </video>
   );
 }

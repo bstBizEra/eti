@@ -172,6 +172,19 @@ entries:
           border: 1px solid var(--eti-line);
           border-radius: 12px;
         }
+        /* The card settles in once, like the eTravel welcome card; none when motion is reduced. */
+        @media (prefers-reduced-motion: no-preference) {
+          .pf-c-login__main,
+          [part~='main'] {
+            animation: eti-card-arrive 700ms cubic-bezier(0.16, 1, 0.3, 1) both;
+          }
+        }
+        @keyframes eti-card-arrive {
+          from {
+            opacity: 0.4;
+            transform: translateY(14px);
+          }
+        }
         .pf-c-button.pf-m-primary {
           background: var(--eti-brand);
           color: var(--eti-on-brand);

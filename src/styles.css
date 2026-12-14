@@ -1838,15 +1838,46 @@ main#main-content {
   min-height: 100vh;
 }
 .welcome {
-  /* A pale wash keeps the dark headline legible over the landscape. */
-  background:
-    linear-gradient(90deg, #f5f7f1a6 0%, #f5f7f140 45%, #f5f7f100 70%),
-    url('/login-background.webp') center bottom / cover no-repeat,
-    #f5f7f1;
+  position: relative;
+  isolation: isolate;
+  background: url('/login-background.webp') center bottom / cover no-repeat #f5f7f1;
   min-height: 100vh;
   padding: 24px 6vw;
   display: flex;
   flex-direction: column;
+}
+/* A pale wash keeps the dark headline legible over the landscape and its motion loop. */
+.welcome::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(90deg, #f5f7f1a6 0%, #f5f7f140 45%, #f5f7f100 70%);
+  pointer-events: none;
+}
+.welcome-motion {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center bottom;
+  opacity: 0;
+  transition: opacity 1.6s var(--ease-out);
+  pointer-events: none;
+}
+.welcome-motion.playing {
+  opacity: 1;
+}
+.sign-in-card {
+  animation: card-arrive 700ms var(--ease-out) both;
+}
+@keyframes card-arrive {
+  from {
+    opacity: 0.4;
+    transform: translateY(14px);
+  }
 }
 .welcome-top {
   display: flex;
@@ -2554,10 +2585,7 @@ main#main-content {
   }
   .welcome {
     padding: 24px;
-    background:
-      linear-gradient(90deg, #f5f7f1a6 0%, #f5f7f140 45%, #f5f7f100 70%),
-      url('/login-background-small.webp') center bottom / cover no-repeat,
-      #f5f7f1;
+    background: url('/login-background-small.webp') center bottom / cover no-repeat #f5f7f1;
   }
   .welcome-top > .eyebrow {
     display: none;
@@ -2846,6 +2874,9 @@ main#main-content {
   }
   .button:active:not(:disabled) {
     transform: none;
+  }
+  .sign-in-card {
+    animation: none;
   }
   .status-board .status-row {
     animation-delay: 0ms !important;
