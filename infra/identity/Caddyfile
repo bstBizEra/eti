@@ -18,12 +18,13 @@ https://localhost:9443 {
 		header Cache-Control no-cache
 		file_server
 	}
-	# Lao for the four eTI flow pages (branding/i18n/README.md). authentik has no Lao, so Caddy
-	# adds one same-origin script to the page. The inner request carries Caddy's
+	# Lao for every flow page (branding/i18n/README.md), the eTI flows and authentik's own
+	# default ones a browser can still reach. authentik has no Lao, so Caddy adds one
+	# same-origin script to the page. The inner request carries Caddy's
 	# Caddy-Templates-Include header, so it goes straight to authentik.
 	@eti_flow_page {
 		method GET
-		path_regexp ^/if/flow/eti-(authentication|enrollment|recovery|invalidation)/$
+		path_regexp ^/if/flow/[a-z0-9-]+/$
 		not header Caddy-Templates-Include *
 	}
 	handle @eti_flow_page {
