@@ -722,7 +722,14 @@ export function App() {
                     {t('Sign out')}
                   </button>
                 )}
-                {actors.length ? (
+                <a
+                  className="button primary full"
+                  href={`/api/v1/auth/login?lang=${lao ? 'lo' : 'en'}`}
+                >
+                  {t('Continue with secure sign-in')} <ArrowUpRight size={18} />
+                </a>
+                {/* Local demonstration only: the picker sits under the real sign-in, never instead of it. */}
+                {actors.length > 0 && (
                   <>
                     <div className="notice">
                       <strong>{t('Local demonstration')}</strong>
@@ -751,13 +758,6 @@ export function App() {
                       </select>
                     </label>
                   </>
-                ) : (
-                  <a
-                    className="button primary full"
-                    href={`/api/v1/auth/login?lang=${lao ? 'lo' : 'en'}`}
-                  >
-                    {t('Continue with secure sign-in')} <ArrowUpRight size={18} />
-                  </a>
                 )}
                 <p className="sign-in-divider">
                   <span>{t('New to eTravel?')}</span>
