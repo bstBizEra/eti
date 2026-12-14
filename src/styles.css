@@ -1838,7 +1838,11 @@ main#main-content {
   min-height: 100vh;
 }
 .welcome {
-  background: #f5f7f1;
+  /* A pale wash keeps the dark headline legible over the landscape. */
+  background:
+    linear-gradient(90deg, #f5f7f1cc 0%, #f5f7f180 40%, #f5f7f100 75%),
+    url('/login-background.webp') center bottom / cover no-repeat,
+    #f5f7f1;
   min-height: 100vh;
   padding: 35px 6vw;
   display: flex;
