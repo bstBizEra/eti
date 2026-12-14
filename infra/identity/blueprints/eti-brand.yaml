@@ -103,11 +103,34 @@ entries:
           --eti-focus: #7ad5ba;
           --eti-on-brand: #0b2826;
         }
+        /* "The Journey of Laos, Your Destination" (generated with Codex, no people or marks). */
         html:root body,
         html:root ak-drawer {
-          background: radial-gradient(circle at 15% 0%, color-mix(in srgb, var(--eti-brand) 14%, transparent), transparent 55%),
+          background: linear-gradient(rgb(7 40 33 / 18%), rgb(7 40 33 / 18%)),
+            url('/eti-brand/journey-of-laos.webp') center / cover no-repeat fixed,
             var(--eti-canvas);
           color: var(--eti-ink);
+        }
+        /* The language menu sits at the top right of the sign-in card (same grid cell). */
+        [part~='locale-select'] {
+          grid-area: main !important;
+          justify-self: end;
+          align-self: start;
+          position: relative !important;
+          inset: auto !important;
+          width: max-content !important;
+          min-width: 0 !important;
+          margin: 16px;
+          z-index: 2;
+        }
+        /* Inside the menu: size the list to its text so it stays in the card's corner. */
+        [part='select'] {
+          width: auto !important;
+          field-sizing: content !important;
+        }
+        /* PatternFly paints a white sheet behind phone layouts; let the photo show. */
+        .pf-c-login::before {
+          background: transparent !important;
         }
         /* authentik sets these on the elements themselves, so the root variables are not enough. */
         .pf-c-login__footer,
@@ -122,6 +145,14 @@ entries:
         ak-brand-links * {
           color: var(--eti-muted) !important;
           text-shadow: none !important;
+        }
+        /* The footer credit sits on the photo, so it gets a light backing. */
+        ak-brand-links {
+          display: table !important;
+          margin: 0 auto;
+          background: rgb(255 255 255 / 85%);
+          border-radius: 999px;
+          padding: 4px 12px;
         }
         .pf-c-login__main,
         [part~='main'] {
