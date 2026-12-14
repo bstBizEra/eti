@@ -20,6 +20,7 @@ import {
   Settings,
   CircleHelp,
   LifeBuoy,
+  ChevronDown,
 } from 'lucide-react';
 import type { CaseDetail, CaseSummary, InsurerTask, WalletPayload } from '../shared/contracts';
 import { api, ApiError, type Me, type Actor, type ReviewPage, type CasePage } from './lib';
@@ -193,6 +194,7 @@ export function App() {
     [me, setMe] = useState<Me | null>(null),
     [actors, setActors] = useState<Actor[]>([]),
     [otpOffered, setOtpOffered] = useState(false),
+    [moreOptions, setMoreOptions] = useState(false),
     [otpChannels, setOtpChannels] = useState<('email' | 'sms')[]>(['email', 'sms']),
     [socialProviders, setSocialProviders] = useState<string[]>([]),
     [socialRefused, setSocialRefused] = useState(false),
@@ -775,12 +777,24 @@ export function App() {
                     <RegistrationInactive />
                   </Suspense>
                 )}
-                <p className="sign-in-divider">
-                  <span>{t('Or continue with')}</span>
-                </p>
-                <Suspense fallback={null}>
-                  <SocialProviders providers={socialProviders} />
-                </Suspense>
+                <button
+                  type="button"
+                  className="text-link options-toggle"
+                  aria-expanded={moreOptions}
+                  aria-controls="more-sign-in-options"
+                  onClick={() => setMoreOptions((open) => !open)}
+                >
+                  {moreOptions ? t('Hide other sign-in options') : t('Show other sign-in options')}
+                  <ChevronDown size={16} aria-hidden="true" />
+                </button>
+                <div id="more-sign-in-options" className="more-sign-in" hidden={!moreOptions}>
+                  <p className="sign-in-divider">
+                    <span>{t('Or continue with')}</span>
+                  </p>
+                  <Suspense fallback={null}>
+                    <SocialProviders providers={socialProviders} />
+                  </Suspense>
+                </div>
                 <p className="fineprint">
                   <LockKeyhole size={14} />{' '}
                   {t('Your account permissions control access to each workspace.')}

@@ -13,8 +13,16 @@ async function axe(page: Page) {
 }
 const fitsWidth = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
-const providersNav = (page: Page) =>
-  page.getByRole('navigation', { name: 'Sign in with a social account' });
+// The providers sit behind "Show other sign-in options"; open it first.
+async function providersNav(page: Page) {
+  const toggle = page.getByRole('button', { name: 'Show other sign-in options' });
+  await toggle.click();
+  await expect(page.getByRole('button', { name: 'Hide other sign-in options' })).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
+  return page.getByRole('navigation', { name: 'Sign in with a social account' });
+}
 
 async function stubProviders(page: Page, providers: string[]) {
   await page.route('**/api/v1/auth/methods', async (route) => {
@@ -30,7 +38,7 @@ test('without a broker or provider flags, the planned providers show but stay in
   await page.goto('/');
   expect((await (await methods).json()).providers).toEqual([]);
   await expect(page.getByRole('heading', { name: 'Welcome to eTravel' })).toBeVisible();
-  const nav = providersNav(page);
+  const nav = await providersNav(page);
   await expect(
     page.getByRole('link', { name: /^Continue with (Google|Facebook|LINE|WeChat)/ }),
   ).toHaveCount(0);
@@ -45,7 +53,7 @@ test('one button per enabled provider, each a link to the traveller login', asyn
 }, info) => {
   await stubProviders(page, ['google', 'line', 'unknown']);
   await page.goto('/');
-  const nav = providersNav(page);
+  const nav = await providersNav(page);
   await expect(nav).toBeVisible();
   const links = nav.getByRole('link');
   await expect(links).toHaveCount(2);
@@ -138,6 +146,7 @@ test('consent screen and provider buttons in Lao (draft wording)', async ({ page
     route.fulfill({ json: { provider: 'wechat', name: 'Synthetic Traveller', expiresAt: '' } }),
   );
   await page.goto('/');
+  await page.getByRole('button', { name: 'ສະແດງວິທີເຂົ້າສູ່ລະບົບອື່ນ' }).click();
   await expect(page.getByRole('link', { name: 'ສືບຕໍ່ດ້ວຍ WeChat' })).toBeVisible();
   await page.goto('/#traveller-consent');
   const consent = page.getByRole('region', { name: 'ສ້າງບັນຊີ eTravel ຂອງທ່ານ' });

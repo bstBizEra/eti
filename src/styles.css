@@ -3155,9 +3155,30 @@ main#main-content {
   min-height: 44px;
 }
 /* While a code is being entered, the other ways in step aside so the card stays one screen. */
-.otp-code-step ~ .sign-in-divider,
-.otp-code-step ~ .social-sign-in {
+.otp-code-step ~ .options-toggle,
+.otp-code-step ~ .more-sign-in {
   display: none;
+}
+.otp-timer {
+  font-size: 13px;
+  color: #3e5d4c;
+  margin: 2px 0 0;
+}
+.otp-timer time {
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+.otp-timer.expired {
+  color: #a33a2b;
+}
+.options-toggle {
+  margin-top: 6px;
+}
+.options-toggle svg {
+  transition: transform 0.2s ease;
+}
+.options-toggle[aria-expanded='true'] svg {
+  transform: rotate(180deg);
 }
 .otp-code-step .otp-sent {
   font-size: 14px;

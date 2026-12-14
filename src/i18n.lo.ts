@@ -887,6 +887,11 @@ export const LO: Record<string, string> = {
     'ຕົວເລືອກທີ່ເປັນສີເທົາຈະເປີດໃຊ້ໄດ້ເມື່ອຜູ້ບໍລິຫານລະບົບຕັ້ງຄ່າໃນການຕັ້ງຄ່າ.',
   'Create a traveller account': 'ສ້າງບັນຊີນັກທ່ອງທ່ຽວ',
   'New to eTravel?': 'ໃໝ່ກັບ eTravel ບໍ?',
+  'Code expires in': 'ລະຫັດໝົດອາຍຸໃນ',
+  min: 'ນາທີ',
+  'This code has expired. Send a new code.': 'ລະຫັດນີ້ໝົດອາຍຸແລ້ວ. ສົ່ງລະຫັດໃໝ່.',
+  'Show other sign-in options': 'ສະແດງວິທີເຂົ້າສູ່ລະບົບອື່ນ',
+  'Hide other sign-in options': 'ເຊື່ອງວິທີເຂົ້າສູ່ລະບົບອື່ນ',
   'Registration opens once an administrator turns it on in Settings.':
     'ການລົງທະບຽນຈະເປີດເມື່ອຜູ້ບໍລິຫານລະບົບເປີດໃຊ້ໃນການຕັ້ງຄ່າ.',
   'Create your eTravel account': 'ສ້າງບັນຊີ eTravel ຂອງທ່ານ',

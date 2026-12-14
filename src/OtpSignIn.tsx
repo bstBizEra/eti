@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { KeyRound } from 'lucide-react';
 import { api, ApiError } from './lib';
 import { Field } from './components';
@@ -29,7 +29,17 @@ export function OtpSignIn({
     [code, setCode] = useState(''),
     [started, setStarted] = useState<Started | null>(null),
     [busy, setBusy] = useState(false),
+    [deadline, setDeadline] = useState(0),
+    [now, setNow] = useState(() => Date.now()),
     [error, setError] = useState<string | null>(null);
+  // Countdown to the code's expiry; ticks only while a code is out.
+  useEffect(() => {
+    if (!started) return;
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [started]);
+  const left = Math.max(0, Math.ceil((deadline - now) / 1000));
+  const expired = !!started && left === 0;
   async function run(fn: () => Promise<void>) {
     if (busy) return;
     setBusy(true);
@@ -54,13 +64,14 @@ export function OtpSignIn({
   const send = (event?: FormEvent) => {
     event?.preventDefault();
     void run(async () => {
-      setStarted(
-        await api<Started>('/auth/otp/start', null, 'POST', {
-          channel,
-          destination,
-          lang: getLang(),
-        }),
-      );
+      const answer = await api<Started>('/auth/otp/start', null, 'POST', {
+        channel,
+        destination,
+        lang: getLang(),
+      });
+      setDeadline(Date.now() + answer.expiresInSeconds * 1000);
+      setNow(Date.now());
+      setStarted(answer);
       setCode('');
     });
   };
@@ -137,6 +148,19 @@ export function OtpSignIn({
               'If this can receive messages, a 6-digit code is on its way. It works for 10 minutes.',
             )}
           </p>
+          {expired ? (
+            <p className="otp-timer expired" role="alert">
+              {t('This code has expired. Send a new code.')}
+            </p>
+          ) : (
+            <p className="otp-timer">
+              {t('Code expires in')}{' '}
+              <time dateTime={`PT${left}S`}>
+                {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}
+              </time>{' '}
+              {t('min')}
+            </p>
+          )}
           {started.development && (
             <p className="notice otp-dev">
               <strong>{t('Development code (synthetic, not sent)')}</strong>
@@ -155,7 +179,7 @@ export function OtpSignIn({
                 onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
               />
             </Field>
-            <button className="button primary" disabled={busy || code.length !== 6}>
+            <button className="button primary" disabled={busy || expired || code.length !== 6}>
               {t('Sign in')}
             </button>
           </div>

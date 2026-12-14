@@ -53,6 +53,8 @@ test('one-time-code sign-in registers a traveller and passport lines pre-fill th
         .fill(`browser-${randomUUID().slice(0, 8)}@example.test`);
       await otp.getByRole('button', { name: 'Send code' }).click();
       await expect(otp.getByText('Development code (synthetic, not sent)')).toBeVisible();
+      // The 10-minute countdown starts at about 10:00.
+      await expect(otp.getByText(/Code expires in (10:00|9:5\d) min/)).toBeVisible();
       const code = (await otp.getByTestId('otp-dev-code').textContent())!.trim();
       expect(code).toMatch(/^\d{6}$/);
       expect(await axe(page)).toEqual([]);
