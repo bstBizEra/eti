@@ -1854,14 +1854,14 @@ main#main-content {
   justify-content: space-between;
 }
 .welcome-top > .eyebrow {
-  font-size: 10px;
+  font-size: 12px;
   color: var(--muted);
   margin: 0;
 }
 .welcome-grid {
   display: grid;
-  grid-template-columns: 1.2fr 1fr;
-  gap: 9vw;
+  grid-template-columns: 1.2fr minmax(360px, 1fr);
+  gap: min(9vw, 160px);
   align-items: center;
   margin: auto 0;
   padding: 8px 0;
@@ -1878,16 +1878,17 @@ main#main-content {
   color: #123e34;
 }
 .welcome-grid > section:first-child > p {
-  font-size: 14px;
-  max-width: 450px;
-  line-height: 1.9;
+  font-size: 15px;
+  max-width: 460px;
+  line-height: 1.75;
+  color: #2f4a42;
 }
 .welcome-points {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  font-size: 12px;
-  color: #527158;
+  font-size: 13px;
+  color: #3e5d4c;
   margin-top: 35px;
 }
 .welcome-points > span {
@@ -1917,7 +1918,20 @@ main#main-content {
   font-size: 25px;
 }
 .sign-in-card > p {
-  font-size: 13px;
+  font-size: 14px;
+}
+/* 2K and 4K screens at 100% scaling: grow the whole page, not just the gaps. */
+@media (min-width: 2400px) and (min-height: 1250px) {
+  .welcome {
+    zoom: 1.33;
+    min-height: calc(100vh / 1.33); /* zoom scales vh too */
+  }
+}
+@media (min-width: 3400px) and (min-height: 1900px) {
+  .welcome {
+    zoom: 2;
+    min-height: calc(100vh / 2); /* zoom scales vh too */
+  }
 }
 .sign-in-card .notice {
   margin: 23px 0;
@@ -2552,14 +2566,14 @@ main#main-content {
     display: flex;
     flex-direction: column;
     gap: 35px;
-    padding: 48px 0;
+    padding: 32px 0;
   }
   .welcome-grid > section:first-child h1 {
-    font-size: 42px;
-    letter-spacing: -1.8px;
+    font-size: clamp(32px, 9.5vw, 42px);
+    letter-spacing: -1.5px;
   }
   .welcome-grid > section:first-child > p {
-    font-size: 13px;
+    font-size: 15px;
   }
   .welcome-grid > section {
     width: 100%;
@@ -2568,7 +2582,7 @@ main#main-content {
   .welcome-points {
     gap: 12px;
     margin-top: 26px;
-    font-size: 11px;
+    font-size: 13px;
   }
   .sign-in-card {
     padding: 26px;
@@ -3078,6 +3092,15 @@ main#main-content {
 .social-sign-in .social-inactive,
 .otp-sign-in [disabled] {
   cursor: not-allowed;
+}
+/* Inactive sign-in options stay readable (no fade): grey fill, 5:1+ text. */
+.sign-in-card button:disabled,
+.sign-in-card .button:disabled {
+  opacity: 1;
+  color: #4d5f59;
+  background: #e6ebe8;
+  border-color: #d3dbd7;
+  box-shadow: none;
 }
 .otp-sign-in input:disabled {
   background: var(--canvas, #f5f7f1);

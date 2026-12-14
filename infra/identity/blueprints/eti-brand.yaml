@@ -152,6 +152,19 @@ entries:
           color: rgb(255 255 255 / 70%) !important;
           font-size: 12px !important;
         }
+        /* 2K and 4K screens at 100% scaling: grow the card and text, not only the photo. */
+        @media (min-width: 2400px) and (min-height: 1250px) {
+          .pf-c-login {
+            zoom: 1.33;
+            min-height: calc(100vh / 1.33) !important; /* zoom scales vh too */
+          }
+        }
+        @media (min-width: 3400px) and (min-height: 1900px) {
+          .pf-c-login {
+            zoom: 2;
+            min-height: calc(100vh / 2) !important;
+          }
+        }
         .pf-c-login__main,
         [part~='main'] {
           background: var(--eti-surface);
