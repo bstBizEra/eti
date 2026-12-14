@@ -3154,6 +3154,15 @@ main#main-content {
 .register-row .button {
   min-height: 44px;
 }
+/* While a code is being entered, the other ways in step aside so the card stays one screen. */
+.otp-code-step ~ .sign-in-divider,
+.otp-code-step ~ .social-sign-in {
+  display: none;
+}
+.otp-code-step .otp-sent {
+  font-size: 14px;
+  margin: 4px 0 0;
+}
 /* Small phones: the address gets the full width, the button goes under it. */
 @media (max-width: 400px) {
   .register-row {

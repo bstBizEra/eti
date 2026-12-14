@@ -72,7 +72,10 @@ export function OtpSignIn({
     });
   };
   return (
-    <section className="otp-sign-in" aria-labelledby="otp-title">
+    <section
+      className={started ? 'otp-sign-in otp-code-step' : 'otp-sign-in'}
+      aria-labelledby="otp-title"
+    >
       <h3 id="otp-title">
         <KeyRound size={18} aria-hidden="true" /> {t('Sign in with a one-time code')}
       </h3>
@@ -140,20 +143,22 @@ export function OtpSignIn({
               <code data-testid="otp-dev-code">{started.development.code}</code>
             </p>
           )}
-          <Field label={t('6-digit code')}>
-            <input
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              pattern="[0-9]{6}"
-              required
-              maxLength={6}
-              value={code}
-              onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
-            />
-          </Field>
-          <button className="button primary full" disabled={busy || code.length !== 6}>
-            {t('Sign in')}
-          </button>
+          <div className="register-row">
+            <Field label={t('6-digit code')}>
+              <input
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                pattern="[0-9]{6}"
+                required
+                maxLength={6}
+                value={code}
+                onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+              />
+            </Field>
+            <button className="button primary" disabled={busy || code.length !== 6}>
+              {t('Sign in')}
+            </button>
+          </div>
           <div className="otp-actions">
             <button type="button" className="text-link" disabled={busy} onClick={() => send()}>
               {t('Send a new code')}
@@ -172,11 +177,13 @@ export function OtpSignIn({
           </div>
         </form>
       )}
-      <p className="fineprint">
-        {t(
-          'New here? The same code creates your traveller account. Use it again to recover access.',
-        )}
-      </p>
+      {!started && (
+        <p className="fineprint">
+          {t(
+            'New here? The same code creates your traveller account. Use it again to recover access.',
+          )}
+        </p>
+      )}
     </section>
   );
 }
