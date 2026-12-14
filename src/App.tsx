@@ -1580,6 +1580,7 @@ export function App() {
 function WelcomeMotion() {
   const [show, setShow] = useState(false);
   const [playing, setPlaying] = useState(false);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection
       ?.saveData;
@@ -1597,7 +1598,7 @@ function WelcomeMotion() {
       query.removeEventListener('change', update);
     };
   }, []);
-  if (!show) return null;
+  if (!show || failed) return null;
   return (
     <video
       className={playing ? 'welcome-motion playing' : 'welcome-motion'}
@@ -1609,9 +1610,12 @@ function WelcomeMotion() {
       aria-hidden="true"
       tabIndex={-1}
       onPlaying={() => setPlaying(true)}
+      // A decode failure would leave a frozen first frame; fall back to the still.
+      onError={() => setFailed(true)}
     >
-      <source src="/login-motion.webm" type="video/webm" />
+      {/* H.264 first: hardware-decoded almost everywhere; some GPUs fail this VP9 file. */}
       <source src="/login-motion.mp4" type="video/mp4" />
+      <source src="/login-motion.webm" type="video/webm" />
     </video>
   );
 }
