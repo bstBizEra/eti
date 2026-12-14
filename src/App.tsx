@@ -99,6 +99,9 @@ const TravellerTrips = lazy(() => traveller().then((m) => ({ default: m.Travelle
 const TravellerNotice = lazy(() => traveller().then((m) => ({ default: m.TravellerNotice })));
 // One-time-code sign-in (ADR-025) loads only when the server offers it.
 const OtpSignIn = lazy(() => import('./OtpSignIn').then((m) => ({ default: m.OtpSignIn })));
+const RegistrationInactive = lazy(() =>
+  import('./OtpSignIn').then((m) => ({ default: m.RegistrationInactive })),
+);
 // Traveller broker sign-in (ADR-054): provider buttons and the consent screen, own chunk.
 const SocialProviders = lazy(() =>
   import('./SocialSignIn').then((m) => ({ default: m.SocialProviders })),
@@ -718,34 +721,6 @@ export function App() {
                     {t('Sign out')}
                   </button>
                 )}
-                {otpOffered && (
-                  <Suspense
-                    fallback={
-                      <p role="status" className="otp-loading">
-                        {t('Loading…')}
-                      </p>
-                    }
-                  >
-                    <OtpSignIn onSignedIn={enterSession} />
-                  </Suspense>
-                )}
-                {socialProviders.length > 0 && (
-                  <>
-                    {otpOffered && (
-                      <p className="sign-in-divider">
-                        <span>{t('Or continue with')}</span>
-                      </p>
-                    )}
-                    <Suspense fallback={null}>
-                      <SocialProviders providers={socialProviders} />
-                    </Suspense>
-                  </>
-                )}
-                {(otpOffered || socialProviders.length > 0) && actors.length > 0 && (
-                  <p className="sign-in-divider">
-                    <span>{t('Or use a demonstration account')}</span>
-                  </p>
-                )}
                 {actors.length ? (
                   <>
                     <div className="notice">
@@ -775,7 +750,7 @@ export function App() {
                       </select>
                     </label>
                   </>
-                ) : otpOffered || socialProviders.length > 0 ? null : (
+                ) : (
                   <a
                     className="button primary full"
                     href={`/api/v1/auth/login?lang=${lao ? 'lo' : 'en'}`}
@@ -783,6 +758,31 @@ export function App() {
                     {t('Continue with secure sign-in')} <ArrowUpRight size={18} />
                   </a>
                 )}
+                <p className="sign-in-divider">
+                  <span>{t('New to eTravel?')}</span>
+                </p>
+                {otpOffered && (
+                  <Suspense
+                    fallback={
+                      <p role="status" className="otp-loading">
+                        {t('Loading…')}
+                      </p>
+                    }
+                  >
+                    <OtpSignIn onSignedIn={enterSession} />
+                  </Suspense>
+                )}
+                {!otpOffered && (
+                  <Suspense fallback={null}>
+                    <RegistrationInactive />
+                  </Suspense>
+                )}
+                <p className="sign-in-divider">
+                  <span>{t('Or continue with')}</span>
+                </p>
+                <Suspense fallback={null}>
+                  <SocialProviders providers={socialProviders} />
+                </Suspense>
                 <p className="fineprint">
                   <LockKeyhole size={14} />{' '}
                   {t('Your account permissions control access to each workspace.')}

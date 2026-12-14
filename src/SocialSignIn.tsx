@@ -26,23 +26,43 @@ const continueWith: Record<SocialProvider, string> = {
 };
 const known = (value: string): value is SocialProvider => value in providerName;
 
+// Shown on the welcome screen even before an administrator sets them up in Settings
+// (ADR-061); until then each is an inactive button that says so.
+const planned: SocialProvider[] = ['google', 'facebook', 'line', 'wechat'];
+
 export function SocialProviders({ providers }: { providers: string[] }) {
-  const shown = providers.filter(known);
-  if (!shown.length) return null;
+  const enabled = providers.filter(known);
+  const shown = [...enabled, ...planned.filter((p) => !enabled.includes(p))];
   return (
     <nav className="social-sign-in" aria-label={t('Sign in with a social account')}>
       <ul>
         {shown.map((provider) => (
           <li key={provider}>
-            <a
-              className="button secondary full"
-              href={`/api/v1/auth/traveller/login?provider=${provider}`}
-            >
-              <LogIn size={18} aria-hidden="true" /> {t(continueWith[provider])}
-            </a>
+            {enabled.includes(provider) ? (
+              <a
+                className="button secondary full"
+                href={`/api/v1/auth/traveller/login?provider=${provider}`}
+              >
+                <LogIn size={18} aria-hidden="true" /> {t(continueWith[provider])}
+              </a>
+            ) : (
+              <button
+                type="button"
+                className="button secondary full social-inactive"
+                disabled
+                aria-describedby="social-inactive-note"
+              >
+                <LogIn size={18} aria-hidden="true" /> {t(continueWith[provider])}
+              </button>
+            )}
           </li>
         ))}
       </ul>
+      {shown.length > enabled.length && (
+        <p id="social-inactive-note" className="fineprint">
+          {t('Greyed-out options open once an administrator sets them up in Settings.')}
+        </p>
+      )}
     </nav>
   );
 }

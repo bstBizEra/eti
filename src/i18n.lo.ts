@@ -883,6 +883,12 @@ export const LO: Record<string, string> = {
   'Continue with Facebook': 'ສືບຕໍ່ດ້ວຍ Facebook',
   'Continue with LINE': 'ສືບຕໍ່ດ້ວຍ LINE',
   'Continue with WeChat': 'ສືບຕໍ່ດ້ວຍ WeChat',
+  'Greyed-out options open once an administrator sets them up in Settings.':
+    'ຕົວເລືອກທີ່ເປັນສີເທົາຈະເປີດໃຊ້ໄດ້ເມື່ອຜູ້ບໍລິຫານລະບົບຕັ້ງຄ່າໃນການຕັ້ງຄ່າ.',
+  'Create a traveller account': 'ສ້າງບັນຊີນັກທ່ອງທ່ຽວ',
+  'New to eTravel?': 'ໃໝ່ກັບ eTravel ບໍ?',
+  'Registration opens once an administrator turns it on in Settings.':
+    'ການລົງທະບຽນຈະເປີດເມື່ອຜູ້ບໍລິຫານລະບົບເປີດໃຊ້ໃນການຕັ້ງຄ່າ.',
   'Create your eTravel account': 'ສ້າງບັນຊີ eTravel ຂອງທ່ານ',
   'Checking your sign-in…': 'ກຳລັງກວດສອບການເຂົ້າສູ່ລະບົບຂອງທ່ານ…',
   'You signed in with {provider} as {name}.': 'ທ່ານເຂົ້າສູ່ລະບົບດ້ວຍ {provider} ໃນນາມ {name}.',

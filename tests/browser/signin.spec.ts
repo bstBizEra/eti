@@ -39,9 +39,11 @@ test('one-time-code sign-in registers a traveller and passport lines pre-fill th
       await page.goto('/');
       const otp = page.getByRole('region', { name: 'Sign in with a one-time code' });
       await expect(otp).toBeVisible();
-      // The demo picker stays for local demonstrations, below the code sign-in.
+      // The demo picker stays for local demonstrations, above the traveller sign-up.
       await expect(page.getByLabel('Demonstration account')).toBeVisible();
-      await expect(page.getByText('Or use a demonstration account')).toBeVisible();
+      await expect(page.getByText('New to eTravel?')).toBeVisible();
+      // With the flag on, the inactive registration form gives way to the real one.
+      await expect(page.getByRole('region', { name: 'Create a traveller account' })).toHaveCount(0);
       expect(await axe(page)).toEqual([]);
       expect(await fitsWidth(page)).toBe(true);
       await page.screenshot({ path: info.outputPath('signin-welcome.png'), fullPage: true });
@@ -139,4 +141,8 @@ test('without the flag the welcome screen keeps only the demonstration picker', 
   await page.goto('/');
   await expect(page.getByLabel('Demonstration account')).toBeVisible();
   await expect(page.getByRole('region', { name: 'Sign in with a one-time code' })).toHaveCount(0);
+  // The registration form still shows, inactive, until the flag is turned on in Settings.
+  const register = page.getByRole('region', { name: 'Create a traveller account' });
+  await expect(register.getByLabel('Email address')).toBeDisabled();
+  await expect(register.getByRole('button', { name: 'Send code' })).toBeDisabled();
 });

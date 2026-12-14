@@ -3069,6 +3069,16 @@ main#main-content {
 .social-sign-in .button {
   justify-content: center;
 }
+.social-sign-in .social-inactive,
+.otp-sign-in [disabled] {
+  cursor: not-allowed;
+}
+.otp-sign-in input:disabled {
+  background: var(--canvas, #f5f7f1);
+}
+.social-sign-in .fineprint {
+  margin-top: var(--space-sm);
+}
 .traveller-consent p {
   font-size: 15px;
   line-height: 1.6;

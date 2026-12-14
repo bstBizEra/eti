@@ -23,13 +23,21 @@ async function stubProviders(page: Page, providers: string[]) {
   });
 }
 
-test('no provider buttons without a broker or with every provider flag off', async ({ page }) => {
+test('without a broker or provider flags, the planned providers show but stay inactive', async ({
+  page,
+}) => {
   const methods = page.waitForResponse('**/api/v1/auth/methods');
   await page.goto('/');
   expect((await (await methods).json()).providers).toEqual([]);
   await expect(page.getByRole('heading', { name: 'Welcome to eTravel' })).toBeVisible();
-  await expect(providersNav(page)).toHaveCount(0);
-  await expect(page.getByRole('link', { name: /^Continue with / })).toHaveCount(0);
+  const nav = providersNav(page);
+  await expect(
+    page.getByRole('link', { name: /^Continue with (Google|Facebook|LINE|WeChat)/ }),
+  ).toHaveCount(0);
+  for (const name of ['Google', 'Facebook', 'LINE', 'WeChat'])
+    await expect(nav.getByRole('button', { name: `Continue with ${name}` })).toBeDisabled();
+  await expect(nav.getByText('open once an administrator sets them up in Settings')).toBeVisible();
+  expect(await axe(page)).toEqual([]);
 });
 
 test('one button per enabled provider, each a link to the traveller login', async ({
@@ -50,6 +58,7 @@ test('one button per enabled provider, each a link to the traveller login', asyn
     '/api/v1/auth/traveller/login?provider=line',
   );
   await expect(nav.getByRole('link', { name: 'Continue with Facebook' })).toHaveCount(0);
+  await expect(nav.getByRole('button', { name: 'Continue with Facebook' })).toBeDisabled();
   // Buttons are reachable by keyboard.
   await nav.getByRole('link', { name: 'Continue with Google' }).focus();
   await page.keyboard.press('Tab');

@@ -169,3 +169,26 @@ export function OtpSignIn({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
     </section>
   );
 }
+
+/**
+ * The registration form before one-time-code sign-in is turned on (`traveller.signin`,
+ * ADR-025): the same fields, inactive, so travellers see where accounts will be created.
+ */
+export function RegistrationInactive() {
+  return (
+    <section className="otp-sign-in" aria-labelledby="register-title">
+      <h3 id="register-title">
+        <KeyRound size={18} aria-hidden="true" /> {t('Create a traveller account')}
+      </h3>
+      <p className="fineprint" id="register-inactive-note">
+        {t('Registration opens once an administrator turns it on in Settings.')}
+      </p>
+      <Field label={t('Email address')}>
+        <input type="email" disabled aria-describedby="register-inactive-note" />
+      </Field>
+      <button className="button primary full" disabled aria-describedby="register-inactive-note">
+        {t('Send code')}
+      </button>
+    </section>
+  );
+}
