@@ -1840,7 +1840,7 @@ main#main-content {
 .welcome {
   /* A pale wash keeps the dark headline legible over the landscape. */
   background:
-    linear-gradient(90deg, #f5f7f1cc 0%, #f5f7f180 40%, #f5f7f100 75%),
+    linear-gradient(90deg, #f5f7f1a6 0%, #f5f7f140 45%, #f5f7f100 70%),
     url('/login-background.webp') center bottom / cover no-repeat,
     #f5f7f1;
   min-height: 100vh;
@@ -2541,7 +2541,7 @@ main#main-content {
   .welcome {
     padding: 24px;
     background:
-      linear-gradient(90deg, #f5f7f1cc 0%, #f5f7f180 40%, #f5f7f100 75%),
+      linear-gradient(90deg, #f5f7f1a6 0%, #f5f7f140 45%, #f5f7f100 70%),
       url('/login-background-small.webp') center bottom / cover no-repeat,
       #f5f7f1;
   }
