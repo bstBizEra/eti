@@ -3154,6 +3154,12 @@ main#main-content {
 .register-row .button {
   min-height: 44px;
 }
+/* Small phones: the address gets the full width, the button goes under it. */
+@media (max-width: 400px) {
+  .register-row {
+    grid-template-columns: 1fr;
+  }
+}
 /* Laptop-height windows (about 650 px of page): shorter provider buttons. */
 @media (min-width: 681px) and (max-height: 700px) {
   .sign-in-card .social-sign-in .button {

@@ -16,8 +16,15 @@ type Started = {
  * traveller, recover an account, or create one the first time; the server answers the same
  * way whether or not an account exists. Delivery is development-only until ADR-016.
  */
-export function OtpSignIn({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
-  const [channel, setChannel] = useState<Channel>('email'),
+export function OtpSignIn({
+  onSignedIn,
+  channels = ['email', 'sms'],
+}: {
+  onSignedIn: () => Promise<void>;
+  /** Channels the server can deliver to now; the choice shows only when there are two. */
+  channels?: Channel[];
+}) {
+  const [channel, setChannel] = useState<Channel>(channels[0] ?? 'email'),
     [destination, setDestination] = useState(''),
     [code, setCode] = useState(''),
     [started, setStarted] = useState<Started | null>(null),
@@ -76,45 +83,49 @@ export function OtpSignIn({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
       )}
       {!started ? (
         <form onSubmit={send}>
-          <fieldset className="otp-channel">
-            <legend>{t('Send the code by')}</legend>
-            {(['email', 'sms'] as const).map((value) => (
-              <label key={value}>
-                <input
-                  type="radio"
-                  name="otp-channel"
-                  value={value}
-                  checked={channel === value}
-                  onChange={() => {
-                    setChannel(value);
-                    setDestination('');
-                  }}
-                />
-                {value === 'email' ? t('Email') : t('Phone (SMS)')}
-              </label>
-            ))}
-          </fieldset>
-          <Field
-            label={channel === 'email' ? t('Email address') : t('Phone number')}
-            hint={
-              channel === 'sms'
-                ? t('Start with + and the country code, for example +856.')
-                : undefined
-            }
-          >
-            <input
-              type={channel === 'email' ? 'email' : 'tel'}
-              autoComplete={channel === 'email' ? 'email' : 'tel'}
-              inputMode={channel === 'email' ? 'email' : 'tel'}
-              required
-              maxLength={channel === 'email' ? 254 : 40}
-              value={destination}
-              onChange={(e) => setDestination(e.target.value)}
-            />
-          </Field>
-          <button className="button primary full" disabled={busy}>
-            {t('Send code')}
-          </button>
+          {channels.length > 1 && (
+            <fieldset className="otp-channel">
+              <legend>{t('Send the code by')}</legend>
+              {(['email', 'sms'] as const).map((value) => (
+                <label key={value}>
+                  <input
+                    type="radio"
+                    name="otp-channel"
+                    value={value}
+                    checked={channel === value}
+                    onChange={() => {
+                      setChannel(value);
+                      setDestination('');
+                    }}
+                  />
+                  {value === 'email' ? t('Email') : t('Phone (SMS)')}
+                </label>
+              ))}
+            </fieldset>
+          )}
+          <div className="register-row">
+            <Field
+              label={channel === 'email' ? t('Email address') : t('Phone number')}
+              hint={
+                channel === 'sms'
+                  ? t('Start with + and the country code, for example +856.')
+                  : undefined
+              }
+            >
+              <input
+                type={channel === 'email' ? 'email' : 'tel'}
+                autoComplete={channel === 'email' ? 'email' : 'tel'}
+                inputMode={channel === 'email' ? 'email' : 'tel'}
+                required
+                maxLength={channel === 'email' ? 254 : 40}
+                value={destination}
+                onChange={(e) => setDestination(e.target.value)}
+              />
+            </Field>
+            <button className="button primary" disabled={busy}>
+              {t('Send code')}
+            </button>
+          </div>
         </form>
       ) : (
         <form onSubmit={verify}>

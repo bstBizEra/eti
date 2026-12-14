@@ -193,6 +193,7 @@ export function App() {
     [me, setMe] = useState<Me | null>(null),
     [actors, setActors] = useState<Actor[]>([]),
     [otpOffered, setOtpOffered] = useState(false),
+    [otpChannels, setOtpChannels] = useState<('email' | 'sms')[]>(['email', 'sms']),
     [socialProviders, setSocialProviders] = useState<string[]>([]),
     [socialRefused, setSocialRefused] = useState(false),
     [loading, setLoading] = useState(true),
@@ -330,7 +331,7 @@ export function App() {
     const abort = new AbortController();
     // `traveller.signin` (ADR-025) and `traveller.signin.<provider>` (ADR-054) global
     // defaults: read before any session exists.
-    api<{ otp: boolean; providers?: string[] }>(
+    api<{ otp: boolean; providers?: string[]; channels?: string[] }>(
       '/auth/methods',
       null,
       'GET',
@@ -339,6 +340,10 @@ export function App() {
     )
       .then((methods) => {
         setOtpOffered(methods.otp === true);
+        if (Array.isArray(methods.channels) && methods.channels.length)
+          setOtpChannels(
+            methods.channels.filter((c): c is 'email' | 'sms' => c === 'email' || c === 'sms'),
+          );
         setSocialProviders(Array.isArray(methods.providers) ? methods.providers : []);
       })
       .catch(() => {});
@@ -762,7 +767,7 @@ export function App() {
                       </p>
                     }
                   >
-                    <OtpSignIn onSignedIn={enterSession} />
+                    <OtpSignIn onSignedIn={enterSession} channels={otpChannels} />
                   </Suspense>
                 )}
                 {!otpOffered && (
