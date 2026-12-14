@@ -731,14 +731,6 @@ export function App() {
                 {/* Local demonstration only: the picker sits under the real sign-in, never instead of it. */}
                 {actors.length > 0 && (
                   <>
-                    <div className="notice">
-                      <strong>{t('Local demonstration')}</strong>
-                      <span>
-                        {t(
-                          'Use synthetic data only. No payments, official approvals, or insurance coverage are created.',
-                        )}
-                      </span>
-                    </div>
                     <label className="field">
                       <span>{t('Choose a demonstration account')}</span>
                       <select
