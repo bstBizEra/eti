@@ -1838,7 +1838,11 @@ main#main-content {
   min-height: 100vh;
 }
 .welcome {
-  background: #f5f7f1;
+  /* A pale wash keeps the dark headline legible over the landscape. */
+  background:
+    linear-gradient(90deg, #f5f7f1cc 0%, #f5f7f180 40%, #f5f7f100 75%),
+    url('/login-background.webp') center bottom / cover no-repeat,
+    #f5f7f1;
   min-height: 100vh;
   padding: 35px 6vw;
   display: flex;
@@ -1902,7 +1906,11 @@ main#main-content {
   box-shadow: 0 15px 50px #263d2910;
   max-width: 440px;
 }
-.sign-in-card .small-icon {
+.sign-in-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-sm);
   margin-bottom: 25px;
 }
 .sign-in-card h2 {
@@ -2532,6 +2540,10 @@ main#main-content {
   }
   .welcome {
     padding: 24px;
+    background:
+      linear-gradient(90deg, #f5f7f1cc 0%, #f5f7f180 40%, #f5f7f100 75%),
+      url('/login-background-small.webp') center bottom / cover no-repeat,
+      #f5f7f1;
   }
   .welcome-top > .eyebrow {
     display: none;
