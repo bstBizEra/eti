@@ -183,12 +183,14 @@ export function RegistrationInactive() {
       <p className="fineprint" id="register-inactive-note">
         {t('Registration opens once an administrator turns it on in Settings.')}
       </p>
-      <Field label={t('Email address')}>
-        <input type="email" disabled aria-describedby="register-inactive-note" />
-      </Field>
-      <button className="button primary full" disabled aria-describedby="register-inactive-note">
-        {t('Send code')}
-      </button>
+      <div className="register-row">
+        <Field label={t('Email address')}>
+          <input type="email" disabled aria-describedby="register-inactive-note" />
+        </Field>
+        <button className="button primary" disabled aria-describedby="register-inactive-note">
+          {t('Send code')}
+        </button>
+      </div>
     </section>
   );
 }
