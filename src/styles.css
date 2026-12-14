@@ -2540,6 +2540,10 @@ main#main-content {
   }
   .welcome {
     padding: 24px;
+    background:
+      linear-gradient(90deg, #f5f7f1cc 0%, #f5f7f180 40%, #f5f7f100 75%),
+      url('/login-background-small.webp') center bottom / cover no-repeat,
+      #f5f7f1;
   }
   .welcome-top > .eyebrow {
     display: none;
