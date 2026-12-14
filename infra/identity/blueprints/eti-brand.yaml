@@ -26,6 +26,9 @@ entries:
       # authentik only takes uploaded files or full URLs; Caddy serves these (see header).
       branding_logo: !Format ['%s/logo-%%(theme)s.svg', !Context assets]
       branding_favicon: !Format ['%s/favicon.svg', !Context assets]
+      # Opening the broker directly (https://localhost:9443/) uses the eTI sign-in flow too,
+      # so it gets the Lao option and the same TOTP rule as sign-in from the app.
+      flow_authentication: !Find [authentik_flows.flow, [slug, eti-authentication]]
       # Sign-out from authentik's own pages also returns to the eTravel welcome page.
       flow_invalidation: !Find [authentik_flows.flow, [slug, eti-invalidation]]
       flow_recovery: !Find [authentik_flows.flow, [slug, eti-recovery]]
