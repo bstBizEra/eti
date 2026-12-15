@@ -20,6 +20,7 @@ import {
   Settings,
   CircleHelp,
   LifeBuoy,
+  ChevronDown,
 } from 'lucide-react';
 import type { CaseDetail, CaseSummary, InsurerTask, WalletPayload } from '../shared/contracts';
 import { api, ApiError, type Me, type Actor, type ReviewPage, type CasePage } from './lib';
@@ -99,6 +100,9 @@ const TravellerTrips = lazy(() => traveller().then((m) => ({ default: m.Travelle
 const TravellerNotice = lazy(() => traveller().then((m) => ({ default: m.TravellerNotice })));
 // One-time-code sign-in (ADR-025) loads only when the server offers it.
 const OtpSignIn = lazy(() => import('./OtpSignIn').then((m) => ({ default: m.OtpSignIn })));
+const RegistrationInactive = lazy(() =>
+  import('./OtpSignIn').then((m) => ({ default: m.RegistrationInactive })),
+);
 // Traveller broker sign-in (ADR-054): provider buttons and the consent screen, own chunk.
 const SocialProviders = lazy(() =>
   import('./SocialSignIn').then((m) => ({ default: m.SocialProviders })),
@@ -190,6 +194,8 @@ export function App() {
     [me, setMe] = useState<Me | null>(null),
     [actors, setActors] = useState<Actor[]>([]),
     [otpOffered, setOtpOffered] = useState(false),
+    [moreOptions, setMoreOptions] = useState(false),
+    [otpChannels, setOtpChannels] = useState<('email' | 'sms')[]>(['email', 'sms']),
     [socialProviders, setSocialProviders] = useState<string[]>([]),
     [socialRefused, setSocialRefused] = useState(false),
     [loading, setLoading] = useState(true),
@@ -327,7 +333,7 @@ export function App() {
     const abort = new AbortController();
     // `traveller.signin` (ADR-025) and `traveller.signin.<provider>` (ADR-054) global
     // defaults: read before any session exists.
-    api<{ otp: boolean; providers?: string[] }>(
+    api<{ otp: boolean; providers?: string[]; channels?: string[] }>(
       '/auth/methods',
       null,
       'GET',
@@ -336,6 +342,10 @@ export function App() {
     )
       .then((methods) => {
         setOtpOffered(methods.otp === true);
+        if (Array.isArray(methods.channels) && methods.channels.length)
+          setOtpChannels(
+            methods.channels.filter((c): c is 'email' | 'sms' => c === 'email' || c === 'sms'),
+          );
         setSocialProviders(Array.isArray(methods.providers) ? methods.providers : []);
       })
       .catch(() => {});
@@ -641,6 +651,7 @@ export function App() {
   if (!me)
     return (
       <div className="welcome">
+        <WelcomeMotion />
         <div className="welcome-top">
           <Brand />
           <span className="eyebrow">{t('TRAVEL WITH CLARITY')}</span>
@@ -705,6 +716,9 @@ export function App() {
               <>
                 <h2>{t('Welcome to eTravel')}</h2>
                 <p>{t('Sign in to your travel workspace.')}</p>
+                {/* Same text whether or not sign-up is open: the sign-up section below says
+                    which, and fixed text keeps the card from jumping when methods load. */}
+                <p className="sign-in-help">{t('Have an eTravel account? Use secure sign-in.')}</p>
                 <ErrorBox error={error} clear={() => setError(null)} />
                 {socialRefused && (
                   <p className="error-copy" role="alert">
@@ -718,44 +732,15 @@ export function App() {
                     {t('Sign out')}
                   </button>
                 )}
-                {otpOffered && (
-                  <Suspense
-                    fallback={
-                      <p role="status" className="otp-loading">
-                        {t('Loading…')}
-                      </p>
-                    }
-                  >
-                    <OtpSignIn onSignedIn={enterSession} />
-                  </Suspense>
-                )}
-                {socialProviders.length > 0 && (
+                <a
+                  className="button primary full"
+                  href={`/api/v1/auth/login?lang=${lao ? 'lo' : 'en'}`}
+                >
+                  {t('Continue with secure sign-in')} <ArrowUpRight size={18} />
+                </a>
+                {/* Local demonstration only: the picker sits under the real sign-in, never instead of it. */}
+                {actors.length > 0 && (
                   <>
-                    {otpOffered && (
-                      <p className="sign-in-divider">
-                        <span>{t('Or continue with')}</span>
-                      </p>
-                    )}
-                    <Suspense fallback={null}>
-                      <SocialProviders providers={socialProviders} />
-                    </Suspense>
-                  </>
-                )}
-                {(otpOffered || socialProviders.length > 0) && actors.length > 0 && (
-                  <p className="sign-in-divider">
-                    <span>{t('Or use a demonstration account')}</span>
-                  </p>
-                )}
-                {actors.length ? (
-                  <>
-                    <div className="notice">
-                      <strong>{t('Local demonstration')}</strong>
-                      <span>
-                        {t(
-                          'Use synthetic data only. No payments, official approvals, or insurance coverage are created.',
-                        )}
-                      </span>
-                    </div>
                     <label className="field">
                       <span>{t('Choose a demonstration account')}</span>
                       <select
@@ -775,14 +760,46 @@ export function App() {
                       </select>
                     </label>
                   </>
-                ) : otpOffered || socialProviders.length > 0 ? null : (
-                  <a
-                    className="button primary full"
-                    href={`/api/v1/auth/login?lang=${lao ? 'lo' : 'en'}`}
-                  >
-                    {t('Continue with secure sign-in')} <ArrowUpRight size={18} />
-                  </a>
                 )}
+                <p className="sign-in-divider">
+                  <span>{t('New to eTravel?')}</span>
+                </p>
+                {/* The sign-up section loads lazily; its fallback keeps the section's height so
+                    the page does not jump when it arrives (Lighthouse layout-shift budget). */}
+                {otpOffered && (
+                  <Suspense
+                    fallback={
+                      <p role="status" className="otp-loading otp-reserve">
+                        {t('Loading…')}
+                      </p>
+                    }
+                  >
+                    <OtpSignIn onSignedIn={enterSession} channels={otpChannels} />
+                  </Suspense>
+                )}
+                {!otpOffered && (
+                  <Suspense fallback={<div className="otp-reserve" aria-hidden="true" />}>
+                    <RegistrationInactive />
+                  </Suspense>
+                )}
+                <button
+                  type="button"
+                  className="text-link options-toggle"
+                  aria-expanded={moreOptions}
+                  aria-controls="more-sign-in-options"
+                  onClick={() => setMoreOptions((open) => !open)}
+                >
+                  {moreOptions ? t('Hide sign-in options') : t('Sign-in options')}
+                  <ChevronDown size={16} aria-hidden="true" />
+                </button>
+                <div id="more-sign-in-options" className="more-sign-in" hidden={!moreOptions}>
+                  <p className="sign-in-divider">
+                    <span>{t('Or continue with')}</span>
+                  </p>
+                  <Suspense fallback={null}>
+                    <SocialProviders providers={socialProviders} />
+                  </Suspense>
+                </div>
                 <p className="fineprint">
                   <LockKeyhole size={14} />{' '}
                   {t('Your account permissions control access to each workspace.')}
@@ -1071,10 +1088,8 @@ export function App() {
   const nav = insurer
     ? [{ id: 'overview', name: t('Insurer queue'), icon: BriefcaseBusiness }]
     : reviewer
-      ? [
-          { id: 'overview', name: t('Overview'), icon: LayoutDashboard },
-          { id: 'reviews', name: t('Review queue'), icon: ListChecks },
-        ]
+      ? // One review desk: an Overview tab showed the same queue (test finding N6).
+        [{ id: 'overview', name: t('Review queue'), icon: ListChecks }]
       : [
           {
             id: 'overview',
@@ -1568,5 +1583,53 @@ export function App() {
         </div>
       </div>
     </LanguageContext.Provider>
+  );
+}
+
+/**
+ * The river scene's motion loop (rendered with Remotion from motion/, see its README).
+ * The still background stays the page's first paint; the loop fades in over it only
+ * on wider screens, when the visitor allows motion and is not saving data.
+ */
+function WelcomeMotion() {
+  const [show, setShow] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection
+      ?.saveData;
+    const query = matchMedia('(min-width: 681px) and (prefers-reduced-motion: no-preference)');
+    const update = () => setShow(query.matches && !saveData);
+    // After load, so the loop never competes with the sign-in card for bandwidth.
+    const start = () => {
+      update();
+      query.addEventListener('change', update);
+    };
+    if (document.readyState === 'complete') start();
+    else addEventListener('load', start, { once: true });
+    return () => {
+      removeEventListener('load', start);
+      query.removeEventListener('change', update);
+    };
+  }, []);
+  if (!show || failed) return null;
+  return (
+    <video
+      className={playing ? 'welcome-motion playing' : 'welcome-motion'}
+      autoPlay
+      muted
+      loop
+      playsInline
+      preload="auto"
+      aria-hidden="true"
+      tabIndex={-1}
+      onPlaying={() => setPlaying(true)}
+      // A decode failure would leave a frozen first frame; fall back to the still.
+      onError={() => setFailed(true)}
+    >
+      {/* H.264 first: hardware-decoded almost everywhere; some GPUs fail this VP9 file. */}
+      <source src="/login-motion.mp4" type="video/mp4" />
+      <source src="/login-motion.webm" type="video/webm" />
+    </video>
   );
 }

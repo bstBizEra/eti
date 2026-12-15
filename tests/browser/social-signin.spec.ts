@@ -13,8 +13,16 @@ async function axe(page: Page) {
 }
 const fitsWidth = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
-const providersNav = (page: Page) =>
-  page.getByRole('navigation', { name: 'Sign in with a social account' });
+// The providers sit behind "Sign-in options"; open it first.
+async function providersNav(page: Page) {
+  const toggle = page.getByRole('button', { name: 'Sign-in options' });
+  await toggle.click();
+  await expect(page.getByRole('button', { name: 'Hide sign-in options' })).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
+  return page.getByRole('navigation', { name: 'Sign in with a social account' });
+}
 
 async function stubProviders(page: Page, providers: string[]) {
   await page.route('**/api/v1/auth/methods', async (route) => {
@@ -23,13 +31,21 @@ async function stubProviders(page: Page, providers: string[]) {
   });
 }
 
-test('no provider buttons without a broker or with every provider flag off', async ({ page }) => {
+test('without a broker or provider flags, the planned providers show but stay inactive', async ({
+  page,
+}) => {
   const methods = page.waitForResponse('**/api/v1/auth/methods');
   await page.goto('/');
   expect((await (await methods).json()).providers).toEqual([]);
   await expect(page.getByRole('heading', { name: 'Welcome to eTravel' })).toBeVisible();
-  await expect(providersNav(page)).toHaveCount(0);
-  await expect(page.getByRole('link', { name: /^Continue with / })).toHaveCount(0);
+  const nav = await providersNav(page);
+  await expect(
+    page.getByRole('link', { name: /^Continue with (Google|Facebook|LINE|WeChat)/ }),
+  ).toHaveCount(0);
+  for (const name of ['Google', 'Facebook', 'LINE', 'WeChat'])
+    await expect(nav.getByRole('button', { name: `Continue with ${name}` })).toBeDisabled();
+  await expect(nav.getByText('open once an administrator sets them up in Settings')).toBeVisible();
+  expect(await axe(page)).toEqual([]);
 });
 
 test('one button per enabled provider, each a link to the traveller login', async ({
@@ -37,7 +53,7 @@ test('one button per enabled provider, each a link to the traveller login', asyn
 }, info) => {
   await stubProviders(page, ['google', 'line', 'unknown']);
   await page.goto('/');
-  const nav = providersNav(page);
+  const nav = await providersNav(page);
   await expect(nav).toBeVisible();
   const links = nav.getByRole('link');
   await expect(links).toHaveCount(2);
@@ -50,6 +66,7 @@ test('one button per enabled provider, each a link to the traveller login', asyn
     '/api/v1/auth/traveller/login?provider=line',
   );
   await expect(nav.getByRole('link', { name: 'Continue with Facebook' })).toHaveCount(0);
+  await expect(nav.getByRole('button', { name: 'Continue with Facebook' })).toBeDisabled();
   // Buttons are reachable by keyboard.
   await nav.getByRole('link', { name: 'Continue with Google' }).focus();
   await page.keyboard.press('Tab');
@@ -129,6 +146,7 @@ test('consent screen and provider buttons in Lao (draft wording)', async ({ page
     route.fulfill({ json: { provider: 'wechat', name: 'Synthetic Traveller', expiresAt: '' } }),
   );
   await page.goto('/');
+  await page.getByRole('button', { name: 'ທາງເລືອກການເຂົ້າສູ່ລະບົບ' }).click();
   await expect(page.getByRole('link', { name: 'ສືບຕໍ່ດ້ວຍ WeChat' })).toBeVisible();
   await page.goto('/#traveller-consent');
   const consent = page.getByRole('region', { name: 'ສ້າງບັນຊີ eTravel ຂອງທ່ານ' });
@@ -164,4 +182,25 @@ test('after the broker logout lands on /, the one-use cookie opens consent or a 
   );
   await expect(page.getByRole('region', { name: 'Create your eTravel account' })).toHaveCount(0);
   expect(await remaining()).toEqual([]);
+});
+
+// Test finding N1 (15 Dec 2026): with sign-up off, the card neither invites sign-up nor points
+// to a Settings switch that does not exist; with it on, the invitation and form are back.
+test('sign-up text follows the traveller sign-in switch', async ({ page }) => {
+  for (const otp of [false, true]) {
+    await page.unroute('**/api/v1/auth/methods');
+    await page.route('**/api/v1/auth/methods', async (route) => {
+      const real = await route.fetch();
+      await route.fulfill({ response: real, json: { ...(await real.json()), otp } });
+    });
+    await page.goto('/');
+    await expect(page.getByRole('heading', { name: 'Welcome to eTravel' })).toBeVisible();
+    await expect(
+      page.getByText('Traveller sign-up is not open yet.', { exact: false }),
+    ).toHaveCount(otp ? 0 : 1);
+    await expect(page.getByRole('textbox', { name: 'Email address' })).toBeEnabled({
+      enabled: otp,
+    });
+    await expect(page.getByText(/turns it on in Settings/)).toHaveCount(0);
+  }
 });

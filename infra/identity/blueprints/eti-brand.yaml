@@ -26,6 +26,9 @@ entries:
       # authentik only takes uploaded files or full URLs; Caddy serves these (see header).
       branding_logo: !Format ['%s/logo-%%(theme)s.svg', !Context assets]
       branding_favicon: !Format ['%s/favicon.svg', !Context assets]
+      # Opening the broker directly (https://localhost:9443/) uses the eTI sign-in flow too,
+      # so it gets the Lao option and the same TOTP rule as sign-in from the app.
+      flow_authentication: !Find [authentik_flows.flow, [slug, eti-authentication]]
       # Sign-out from authentik's own pages also returns to the eTravel welcome page.
       flow_invalidation: !Find [authentik_flows.flow, [slug, eti-invalidation]]
       flow_recovery: !Find [authentik_flows.flow, [slug, eti-recovery]]
@@ -103,11 +106,34 @@ entries:
           --eti-focus: #7ad5ba;
           --eti-on-brand: #0b2826;
         }
+        /* "The Journey of Laos, Your Destination" (generated with Codex; no text or marks). */
         html:root body,
         html:root ak-drawer {
-          background: radial-gradient(circle at 15% 0%, color-mix(in srgb, var(--eti-brand) 14%, transparent), transparent 55%),
+          background: linear-gradient(rgb(7 40 33 / 18%), rgb(7 40 33 / 18%)),
+            url('/eti-brand/journey-of-laos.webp') center / cover no-repeat fixed,
             var(--eti-canvas);
           color: var(--eti-ink);
+        }
+        /* The language menu sits at the top right of the sign-in card (same grid cell). */
+        [part~='locale-select'] {
+          grid-area: main !important;
+          justify-self: end;
+          align-self: start;
+          position: relative !important;
+          inset: auto !important;
+          width: max-content !important;
+          min-width: 0 !important;
+          margin: 16px;
+          z-index: 2;
+        }
+        /* Inside the menu: size the list to its text so it stays in the card's corner. */
+        [part='select'] {
+          width: auto !important;
+          field-sizing: content !important;
+        }
+        /* PatternFly paints a white sheet behind phone layouts; let the photo show. */
+        .pf-c-login::before {
+          background: transparent !important;
         }
         /* authentik sets these on the elements themselves, so the root variables are not enough. */
         .pf-c-login__footer,
@@ -123,12 +149,44 @@ entries:
           color: var(--eti-muted) !important;
           text-shadow: none !important;
         }
+        /* The footer credit stays small and quiet on the photo, with no backing. */
+        ak-brand-links,
+        ak-brand-links * {
+          color: rgb(255 255 255 / 70%) !important;
+          font-size: 12px !important;
+        }
+        /* 2K and 4K screens at 100% scaling: grow the card and text, not only the photo. */
+        @media (min-width: 2400px) and (min-height: 1250px) {
+          .pf-c-login {
+            zoom: 1.33;
+            min-height: calc(100vh / 1.33) !important; /* zoom scales vh too */
+          }
+        }
+        @media (min-width: 3400px) and (min-height: 1900px) {
+          .pf-c-login {
+            zoom: 2;
+            min-height: calc(100vh / 2) !important;
+          }
+        }
         .pf-c-login__main,
         [part~='main'] {
           background: var(--eti-surface);
           color: var(--eti-ink);
           border: 1px solid var(--eti-line);
           border-radius: 12px;
+        }
+        /* The card settles in once, like the eTravel welcome card; none when motion is reduced. */
+        @media (prefers-reduced-motion: no-preference) {
+          .pf-c-login__main,
+          [part~='main'] {
+            animation: eti-card-arrive 700ms cubic-bezier(0.16, 1, 0.3, 1) both;
+          }
+        }
+        @keyframes eti-card-arrive {
+          from {
+            opacity: 0.4;
+            transform: translateY(14px);
+          }
         }
         .pf-c-button.pf-m-primary {
           background: var(--eti-brand);

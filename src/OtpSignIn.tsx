@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { KeyRound } from 'lucide-react';
 import { api, ApiError } from './lib';
 import { Field } from './components';
@@ -16,13 +16,30 @@ type Started = {
  * traveller, recover an account, or create one the first time; the server answers the same
  * way whether or not an account exists. Delivery is development-only until ADR-016.
  */
-export function OtpSignIn({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
-  const [channel, setChannel] = useState<Channel>('email'),
+export function OtpSignIn({
+  onSignedIn,
+  channels = ['email', 'sms'],
+}: {
+  onSignedIn: () => Promise<void>;
+  /** Channels the server can deliver to now; the choice shows only when there are two. */
+  channels?: Channel[];
+}) {
+  const [channel, setChannel] = useState<Channel>(channels[0] ?? 'email'),
     [destination, setDestination] = useState(''),
     [code, setCode] = useState(''),
     [started, setStarted] = useState<Started | null>(null),
     [busy, setBusy] = useState(false),
+    [deadline, setDeadline] = useState(0),
+    [now, setNow] = useState(() => Date.now()),
     [error, setError] = useState<string | null>(null);
+  // Countdown to the code's expiry; ticks only while a code is out.
+  useEffect(() => {
+    if (!started) return;
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [started]);
+  const left = Math.max(0, Math.ceil((deadline - now) / 1000));
+  const expired = !!started && left === 0;
   async function run(fn: () => Promise<void>) {
     if (busy) return;
     setBusy(true);
@@ -47,13 +64,14 @@ export function OtpSignIn({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
   const send = (event?: FormEvent) => {
     event?.preventDefault();
     void run(async () => {
-      setStarted(
-        await api<Started>('/auth/otp/start', null, 'POST', {
-          channel,
-          destination,
-          lang: getLang(),
-        }),
-      );
+      const answer = await api<Started>('/auth/otp/start', null, 'POST', {
+        channel,
+        destination,
+        lang: getLang(),
+      });
+      setDeadline(Date.now() + answer.expiresInSeconds * 1000);
+      setNow(Date.now());
+      setStarted(answer);
       setCode('');
     });
   };
@@ -65,7 +83,10 @@ export function OtpSignIn({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
     });
   };
   return (
-    <section className="otp-sign-in" aria-labelledby="otp-title">
+    <section
+      className={started ? 'otp-sign-in otp-code-step' : 'otp-sign-in'}
+      aria-labelledby="otp-title"
+    >
       <h3 id="otp-title">
         <KeyRound size={18} aria-hidden="true" /> {t('Sign in with a one-time code')}
       </h3>
@@ -76,45 +97,49 @@ export function OtpSignIn({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
       )}
       {!started ? (
         <form onSubmit={send}>
-          <fieldset className="otp-channel">
-            <legend>{t('Send the code by')}</legend>
-            {(['email', 'sms'] as const).map((value) => (
-              <label key={value}>
-                <input
-                  type="radio"
-                  name="otp-channel"
-                  value={value}
-                  checked={channel === value}
-                  onChange={() => {
-                    setChannel(value);
-                    setDestination('');
-                  }}
-                />
-                {value === 'email' ? t('Email') : t('Phone (SMS)')}
-              </label>
-            ))}
-          </fieldset>
-          <Field
-            label={channel === 'email' ? t('Email address') : t('Phone number')}
-            hint={
-              channel === 'sms'
-                ? t('Start with + and the country code, for example +856.')
-                : undefined
-            }
-          >
-            <input
-              type={channel === 'email' ? 'email' : 'tel'}
-              autoComplete={channel === 'email' ? 'email' : 'tel'}
-              inputMode={channel === 'email' ? 'email' : 'tel'}
-              required
-              maxLength={channel === 'email' ? 254 : 40}
-              value={destination}
-              onChange={(e) => setDestination(e.target.value)}
-            />
-          </Field>
-          <button className="button primary full" disabled={busy}>
-            {t('Send code')}
-          </button>
+          {channels.length > 1 && (
+            <fieldset className="otp-channel">
+              <legend>{t('Send the code by')}</legend>
+              {(['email', 'sms'] as const).map((value) => (
+                <label key={value}>
+                  <input
+                    type="radio"
+                    name="otp-channel"
+                    value={value}
+                    checked={channel === value}
+                    onChange={() => {
+                      setChannel(value);
+                      setDestination('');
+                    }}
+                  />
+                  {value === 'email' ? t('Email') : t('Phone (SMS)')}
+                </label>
+              ))}
+            </fieldset>
+          )}
+          <div className="register-row">
+            <Field
+              label={channel === 'email' ? t('Email address') : t('Phone number')}
+              hint={
+                channel === 'sms'
+                  ? t('Start with + and the country code, for example +856.')
+                  : undefined
+              }
+            >
+              <input
+                type={channel === 'email' ? 'email' : 'tel'}
+                autoComplete={channel === 'email' ? 'email' : 'tel'}
+                inputMode={channel === 'email' ? 'email' : 'tel'}
+                required
+                maxLength={channel === 'email' ? 254 : 40}
+                value={destination}
+                onChange={(e) => setDestination(e.target.value)}
+              />
+            </Field>
+            <button className="button primary" disabled={busy}>
+              {t('Send code')}
+            </button>
+          </div>
         </form>
       ) : (
         <form onSubmit={verify}>
@@ -123,26 +148,41 @@ export function OtpSignIn({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
               'If this can receive messages, a 6-digit code is on its way. It works for 10 minutes.',
             )}
           </p>
+          {expired ? (
+            <p className="otp-timer expired" role="alert">
+              {t('This code has expired. Send a new code.')}
+            </p>
+          ) : (
+            <p className="otp-timer">
+              {t('Code expires in')}{' '}
+              <time dateTime={`PT${left}S`}>
+                {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}
+              </time>{' '}
+              {t('min')}
+            </p>
+          )}
           {started.development && (
             <p className="notice otp-dev">
               <strong>{t('Development code (synthetic, not sent)')}</strong>
               <code data-testid="otp-dev-code">{started.development.code}</code>
             </p>
           )}
-          <Field label={t('6-digit code')}>
-            <input
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              pattern="[0-9]{6}"
-              required
-              maxLength={6}
-              value={code}
-              onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
-            />
-          </Field>
-          <button className="button primary full" disabled={busy || code.length !== 6}>
-            {t('Sign in')}
-          </button>
+          <div className="register-row">
+            <Field label={t('6-digit code')}>
+              <input
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                pattern="[0-9]{6}"
+                required
+                maxLength={6}
+                value={code}
+                onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+              />
+            </Field>
+            <button className="button primary" disabled={busy || expired || code.length !== 6}>
+              {t('Sign in')}
+            </button>
+          </div>
           <div className="otp-actions">
             <button type="button" className="text-link" disabled={busy} onClick={() => send()}>
               {t('Send a new code')}
@@ -161,11 +201,38 @@ export function OtpSignIn({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
           </div>
         </form>
       )}
-      <p className="fineprint">
-        {t(
-          'New here? The same code creates your traveller account. Use it again to recover access.',
-        )}
+      {!started && (
+        <p className="fineprint">
+          {t(
+            'New here? The same code creates your traveller account. Use it again to recover access.',
+          )}
+        </p>
+      )}
+    </section>
+  );
+}
+
+/**
+ * The registration form before one-time-code sign-in is turned on (`traveller.signin`,
+ * ADR-025): the same fields, inactive, so travellers see where accounts will be created.
+ */
+export function RegistrationInactive() {
+  return (
+    <section className="otp-sign-in" aria-labelledby="register-title">
+      <h3 id="register-title">
+        <KeyRound size={18} aria-hidden="true" /> {t('Create a traveller account')}
+      </h3>
+      <p className="fineprint" id="register-inactive-note">
+        {t('Traveller sign-up is not open yet. Please check again later.')}
       </p>
+      <div className="register-row">
+        <Field label={t('Email address')}>
+          <input type="email" disabled aria-describedby="register-inactive-note" />
+        </Field>
+        <button className="button primary" disabled aria-describedby="register-inactive-note">
+          {t('Send code')}
+        </button>
+      </div>
     </section>
   );
 }

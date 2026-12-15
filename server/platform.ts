@@ -120,6 +120,7 @@ const auditQuery = z
 const expected = z.number().int().positive();
 type CaseRow = {
   id: string;
+  cover_choice: { insurerId: string; productId: string } | null;
   tenant_id: string;
   owner_id: string;
   reference: string;
@@ -1177,6 +1178,7 @@ export class Platform {
         verification,
         quotes,
         payments,
+        coverChoice: row.cover_choice ?? null,
         bind: bind
           ? { ...bind, review: delegatedReview(bind, taskState?.decision?.outcome) }
           : null,
@@ -1957,6 +1959,28 @@ export class Platform {
       quotableProduct(await productCatalog(db), productId);
       assertQuotable(await insurerDirectory(db), insurerId);
     });
+  }
+  /** The traveller's insurer and package pick before the quote (test finding 4). */
+  async saveCoverChoice(ctx: Context, id: string, input: unknown) {
+    roles(ctx, ['customer', 'submitter']);
+    const choice = z
+      .object({
+        insurerId: z
+          .string()
+          .max(64)
+          .regex(/^[A-Za-z0-9_-]*$/),
+        productId: z
+          .string()
+          .max(64)
+          .regex(/^[A-Za-z0-9_.-]*$/),
+      })
+      .strict()
+      .parse(input);
+    await this.db.tx(ctx, async (db) => {
+      const row = await this.row(db, id, true);
+      await db.query('UPDATE cases SET cover_choice=$1 WHERE id=$2', [choice, row.id]);
+    });
+    return { coverChoice: choice };
   }
   async quote(ctx: Context, id: string, input: unknown) {
     roles(ctx, ['customer', 'submitter']);

@@ -4217,3 +4217,25 @@ test('S3 (ADR-097): the development sign-in reads the socket address, not X-Forw
     .send({ userId: '00000000-0000-4000-8000-000000002901' })
     .expect(201);
 });
+
+// Test finding 4 (15 Dec 2026): the insurer and package pick is kept on the case, so a new
+// session (another browser) sees it; another tenant cannot read or set it.
+test('cover choice is saved on the case and scoped to its tenant', async () => {
+  const a = await actor(1),
+    b = await actor(6),
+    c = await create(a);
+  assert.equal((await a.agent.get(`/api/v1/cases/${c.id}`).expect(200)).body.coverChoice, null);
+  const choice = { insurerId: 'demo-c', productId: 'gold-demo' };
+  await send(a, 'put', `/cases/${c.id}/cover-choice`, choice).expect(200);
+  const again = await actor(1);
+  assert.deepEqual(
+    (await again.agent.get(`/api/v1/cases/${c.id}`).expect(200)).body.coverChoice,
+    choice,
+  );
+  await send(b, 'put', `/cases/${c.id}/cover-choice`, choice).expect(404);
+  await send(a, 'put', `/cases/${c.id}/cover-choice`, { ...choice, extra: 1 }).expect(400);
+  await send(a, 'put', `/cases/${c.id}/cover-choice`, {
+    insurerId: 'x'.repeat(65),
+    productId: '',
+  }).expect(400);
+});

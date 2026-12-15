@@ -207,6 +207,13 @@ function RequestCard({
         </p>
       )}
       <EstimateSummary item={item} />
+      {item.request === 'draft' && item.estimateMinor === 0 && (
+        <p className="notice" role="note">
+          {t(
+            'This estimate is LAK 0: the rules give no refund for this date and reason. You can still send it if you want the insurer to look again.',
+          )}
+        </p>
+      )}
       <div className="refund-actions">
         {item.request === 'draft' && (
           <button

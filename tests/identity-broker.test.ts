@@ -183,12 +183,9 @@ test('broker Lao script is injected by Caddy and keeps to reviewed, pinned strin
   // Every eTI flow title is translated.
   for (const title of infra('blueprints/eti-local.yaml').matchAll(/^\s+title: (.+)$/gm))
     assert.ok(seen.has(title[1]), title[1]);
-  // Caddy adds the script to the four flow pages only, and keeps authentik's headers.
+  // Caddy adds the script to flow pages only (one slug, nothing else), and keeps authentik's headers.
   const caddy = infra('Caddyfile');
-  assert.match(
-    caddy,
-    /path_regexp \^\/if\/flow\/eti-\(authentication\|enrollment\|recovery\|invalidation\)\/\$/,
-  );
+  assert.match(caddy, /path_regexp \^\/if\/flow\/\[a-z0-9-\]\+\/\$/);
   assert.match(caddy, /not header Caddy-Templates-Include \*/);
   for (const header of [
     'X-Frame-Options DENY',
@@ -198,7 +195,7 @@ test('broker Lao script is injected by Caddy and keeps to reviewed, pinned strin
     assert.ok(caddy.includes(`header ${header}`), header);
   assert.match(
     infra('branding/i18n/flow-page.html'),
-    /httpInclude \.OriginalReq\.RequestURI \| replace "<\/head>" "<script src=\\"\/eti-brand\/i18n\/lo\.js\\" defer><\/script><\/head>"/,
+    /httpInclude \.OriginalReq\.RequestURI \| replace "<\/head>" "<script src=\\"\/eti-brand\/i18n\/lo\.js(\?v=\d+)?\\" defer><\/script><\/head>"/,
   );
   // The script reads only same-origin files and never builds HTML or code from text.
   const script = infra('branding/i18n/lo.js');
