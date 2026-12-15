@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type MutableRefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { bandFor, defaultProductId } from '../../shared/products';
 import { useCatalog } from '../catalog';
@@ -42,6 +42,8 @@ export function DraftEditor({
   onProductChange,
   traveller = false,
   tripSlot,
+  saveRef,
+  onDirtyChange,
 }: ActionProps & {
   detail: CaseDetail;
   workflow?: 'insurance' | 'tour';
@@ -53,6 +55,12 @@ export function DraftEditor({
   traveller?: boolean;
   /** When set, trip fields render in this element (step 1) with their own save button. */
   tripSlot?: HTMLElement | null;
+  /**
+   * Test finding 5: Submit saves typed, unsaved changes first. The editor puts its save here
+   * (resolves to the saved case, or null when nothing changed) and reports when it has changes.
+   */
+  saveRef?: MutableRefObject<(() => Promise<CaseDetail | null>) | null>;
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const { catalog, error: referenceError } = useLaoReferences();
   const products = useCatalog();
@@ -307,39 +315,53 @@ export function DraftEditor({
       )}
     </>
   );
+  const payload = () =>
+    individual ? { ...p, travellers: p.travellers.filter((row) => !blankRow(row)) } : p;
+  const dirty =
+    importBatchId !== null ||
+    JSON.stringify(payload()) !==
+      JSON.stringify(
+        individual
+          ? {
+              ...editorPayload(detail),
+              travellers: editorPayload(detail).travellers.filter((row) => !blankRow(row)),
+            }
+          : editorPayload(detail),
+      );
+  useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange]);
+  const persist = async () => {
+    try {
+      return await api<CaseDetail>(`/cases/${detail.id}`, me, 'PUT', {
+        expectedVersion: detail.version,
+        payload: payload(),
+        ...(importBatchId ? { importBatchId } : {}),
+        ...(importSelection ? { importSelection } : {}),
+      });
+    } catch (error) {
+      if (error instanceof ApiError) {
+        for (const field of error.fields) {
+          const match =
+            /^payload\.travellers\.(\d+)\.(name|nationality|birthDate|documentNumber)$/.exec(
+              field.path,
+            );
+          if (!match) continue;
+          const index = Number(match[1]);
+          setInvalidTraveller({
+            index,
+            field: match[2] as 'name' | 'nationality' | 'birthDate' | 'documentNumber',
+            message: field.message,
+          });
+          setTravellerPage(Math.floor(index / travellerPageSize));
+          break;
+        }
+      }
+      throw error;
+    }
+  };
+  if (saveRef) saveRef.current = () => (dirty ? persist() : Promise.resolve(null));
   const save = (e: FormEvent) => {
     e.preventDefault();
-    void act(async () => {
-      try {
-        await api(`/cases/${detail.id}`, me, 'PUT', {
-          expectedVersion: detail.version,
-          payload: individual
-            ? { ...p, travellers: p.travellers.filter((row) => !blankRow(row)) }
-            : p,
-          ...(importBatchId ? { importBatchId } : {}),
-          ...(importSelection ? { importSelection } : {}),
-        });
-      } catch (error) {
-        if (error instanceof ApiError) {
-          for (const field of error.fields) {
-            const match =
-              /^payload\.travellers\.(\d+)\.(name|nationality|birthDate|documentNumber)$/.exec(
-                field.path,
-              );
-            if (!match) continue;
-            const index = Number(match[1]);
-            setInvalidTraveller({
-              index,
-              field: match[2] as 'name' | 'nationality' | 'birthDate' | 'documentNumber',
-              message: field.message,
-            });
-            setTravellerPage(Math.floor(index / travellerPageSize));
-            break;
-          }
-        }
-        throw error;
-      }
-    });
+    void act(persist);
   };
   const tripInStepOne = workflow === 'insurance' && tripSlot !== undefined;
   return (

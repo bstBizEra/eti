@@ -28,6 +28,7 @@ import {
 import { fail } from './auth.js';
 import { decrypt, encrypt } from './domain.js';
 import { insurerDirectory, insurerName } from './insurerDirectory.js';
+import { vientianeDate } from './support.js';
 
 // Claims (ADR-041, migration 035). Every function runs in a runtime-role transaction for the
 // actor; RLS and the `claim_guard` / `claim_decision_guard` triggers repeat the role, owner,
@@ -385,7 +386,10 @@ export async function createClaim(db: PoolClient, ctx: Context, key: string, inp
   if (!type) fail(422, 'CLAIM_TYPE_UNKNOWN', 'Choose a claim type from the current list.');
   if (body.incidentDate < policy.app.startDate || body.incidentDate > policy.app.endDate)
     fail(422, 'INCIDENT_OUTSIDE_TRIP', 'The incident date must fall within the trip dates.');
-  const today = new Date().toISOString().slice(0, 10);
+  const today = vientianeDate(new Date());
+  // Test finding 10 (15 Dec 2026): an incident cannot have happened yet.
+  if (body.incidentDate > today)
+    fail(422, 'INCIDENT_IN_FUTURE', 'The incident date cannot be after today.');
   const since = Math.floor((Date.parse(today) - Date.parse(body.incidentDate)) / 86_400_000);
   if (since > type!.maxDaysToFile)
     fail(

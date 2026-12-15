@@ -2371,6 +2371,9 @@ export const LO: Record<string, string> = {
   'Visa or entry refused': 'ວີຊາ ຫຼື ການເຂົ້າເມືອງຖືກປະຕິເສດ',
   'Waits for an insurer approval': 'ລໍຖ້າການອະນຸມັດຈາກບໍລິສັດປະກັນໄພ',
   'Nothing to refund': 'ບໍ່ມີເງິນທີ່ຕ້ອງຄືນ',
+  'No trip has started yet': 'ຍັງບໍ່ມີການເດີນທາງໃດເລີ່ມຕົ້ນ',
+  'You can start a claim once your trip begins.':
+    'ທ່ານສາມາດເລີ່ມການຮຽກຮ້ອງໄດ້ເມື່ອການເດີນທາງຂອງທ່ານເລີ່ມຕົ້ນ.',
   'This estimate is LAK 0: the rules give no refund for this date and reason. You can still send it if you want the insurer to look again.':
     'ການປະມານນີ້ແມ່ນ 0 ກີບ: ກົດລະບຽບບໍ່ໃຫ້ຄືນເງິນສຳລັບວັນທີ ແລະ ເຫດຜົນນີ້. ທ່ານຍັງສາມາດສົ່ງໄດ້ ຖ້າຕ້ອງການໃຫ້ບໍລິສັດປະກັນໄພພິຈາລະນາອີກຄັ້ງ.',
   'What do you want to cancel?': 'ທ່ານຕ້ອງການຍົກເລີກຫຍັງ?',

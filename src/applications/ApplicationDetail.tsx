@@ -45,6 +45,9 @@ export function ApplicationDetail({
   // shortcut: draft plan choice is local until quoted; persist it when approved product terms exist.
   const insurers = useInsurers();
   const products = useCatalog();
+  // Test finding 5: the step 1 editor's unsaved changes, saved by Submit before it submits.
+  const editorSave = useRef<(() => Promise<CaseDetail | null>) | null>(null);
+  const [editorDirty, setEditorDirty] = useState(false);
   const [attested, setAttested] = useState(false),
     [accepted, setAccepted] = useState(false),
     [paymentMethod, setPaymentMethod] = useState<'card' | 'lao_qr'>('lao_qr'),
@@ -307,6 +310,8 @@ export function ApplicationDetail({
                     onProductChange={setProductId}
                     tripSlot={tripSlot}
                     traveller={traveller}
+                    saveRef={editorSave}
+                    onDirtyChange={setEditorDirty}
                   />
                 )}
                 <div className="journey-checks">
@@ -344,15 +349,18 @@ export function ApplicationDetail({
                       {primary(
                         <button
                           className="button primary"
-                          disabled={busy || !attested || d.errors.length > 0}
+                          disabled={busy || !attested || (d.errors.length > 0 && !editorDirty)}
                           onClick={() =>
-                            void act(() =>
-                              api(`/cases/${d.id}/submit`, me, 'POST', {
-                                expectedVersion: d.version,
+                            void act(async () => {
+                              const saved = (await editorSave.current?.()) ?? null;
+                              // A save that leaves check errors stops here; the list shows them.
+                              if (saved && saved.errors.length) return;
+                              return api(`/cases/${d.id}/submit`, me, 'POST', {
+                                expectedVersion: saved?.version ?? d.version,
                                 idempotencyKey: crypto.randomUUID(),
                                 attested: true,
-                              }),
-                            )
+                              });
+                            })
                           }
                         >
                           {d.kind === 'individual'

@@ -382,6 +382,26 @@ export async function createGop(
       'NO_INSURER_ROUTE',
       'No insurer accepts guarantee requests for this trip in the demonstration.',
     );
+  // One live guarantee per traveller and admission date (test finding 6, 15 Dec 2026). The
+  // transaction lock makes two concurrent requests for the same admission queue, not both pass.
+  await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
+    `gop:${check.membership_id}:${body.admissionDate}`,
+  ]);
+  const open = (
+    await db.query<{ reference: string }>(
+      `SELECT reference FROM gop_requests
+        WHERE membership_id=$1 AND admission_date=$2
+          AND request_status NOT IN ('closed','withdrawn') AND decision_status<>'declined'
+        LIMIT 1`,
+      [check.membership_id, body.admissionDate],
+    )
+  ).rows[0];
+  if (open)
+    fail(
+      409,
+      'GOP_ALREADY_OPEN',
+      `${open.reference} is already open for this traveller and admission date. Add to that request instead.`,
+    );
   const id = randomUUID();
   await db.query(
     `INSERT INTO gop_requests(id,reference,tenant_id,facility_id,created_by,check_id,case_id,

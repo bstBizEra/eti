@@ -705,10 +705,19 @@ test('GOP: withdrawn requests refuse decisions; forged rows refused by RLS and t
       await send(
         keo,
         '/hospital/gop',
-        gopBody(await check(keo, trip.token), { urgency: 'emergency' }),
+        gopBody(await check(keo, trip.token), { urgency: 'emergency', admissionDate: day(-1) }),
       ).expect(201)
     ).body as GopRequest;
     assert.equal(third.sla.hours, 4);
+    // Test finding 6 (15 Dec 2026): a second live request for the same traveller and admission
+    // date is refused and names the open one; a withdrawn request does not count.
+    const dup = await send(
+      keo,
+      '/hospital/gop',
+      gopBody(await check(keo, trip.token), { admissionDate: day(-1) }),
+    ).expect(409);
+    assert.equal(dup.body.error.code, 'GOP_ALREADY_OPEN');
+    assert.match(dup.body.error.message, new RegExp(third.reference));
   } finally {
     await flagsOff();
   }

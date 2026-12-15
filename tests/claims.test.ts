@@ -225,6 +225,10 @@ test('ADR-041: full claim journey with field, role, tenant and transition negati
   await post(b, '/claims', claimBody(trip.id)).expect(404);
   await post(a, '/claims', claimBody(trip.id, { claimType: 'unknown_type' })).expect(422);
   await post(a, '/claims', claimBody(trip.id, { incidentDate: iso(-30) })).expect(422);
+  // Test finding 10 (15 Dec 2026): inside the trip but after today.
+  await post(a, '/claims', claimBody(trip.id, { incidentDate: iso(2) }))
+    .expect(422)
+    .expect(({ body }) => assert.equal(body.error.code, 'INCIDENT_IN_FUTURE'));
   await post(a, '/claims', claimBody(trip.id, { incidentPlace: 'Passport P1234567' })).expect(422);
   await post(a, '/claims', claimBody(trip.id, { payoutLast4: '12345678' })).expect(400);
 

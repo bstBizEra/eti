@@ -76,3 +76,35 @@ test('individual on a phone: one-person form with gender, no manifest tools, ver
     await page.screenshot({ path: info.outputPath('individual-submitted.png'), fullPage: true });
   });
 });
+
+// Test finding 5 (15 Dec 2026): two typed, unsaved people submit in one click; Submit saves
+// the typed rows first instead of staying disabled on the stale "add a traveller" check.
+test('individual: Submit saves typed, unsaved travellers first', async ({ page }) => {
+  await withTenantFlag('traveller.app', travellerTenant, async () => {
+    await page.goto('/');
+    await page
+      .getByLabel('Demonstration account')
+      .selectOption({ label: 'Dao · unrelated traveller' });
+    await expect(page.getByRole('navigation', { name: 'Traveller navigation' })).toBeVisible();
+    await page.goto('/app#new');
+    const places = await (await page.request.get('/reference/lao-places.json')).json();
+    const province = places.provinces[0];
+    const district = places.districts.find((row: { pid: number }) => row.pid === province.pid);
+    const picker = page.locator('.new-form .place-picker');
+    await picker.getByLabel('Province').selectOption(String(province.pid));
+    await picker.getByLabel('District').selectOption(String(district.did));
+    await page.getByRole('button', { name: 'Continue to cover & travellers' }).click();
+    await expect(page).toHaveURL(/#case\/[0-9a-f-]+$/);
+
+    await page.getByRole('button', { name: 'Add traveller' }).click();
+    const rows = page.locator('fieldset.traveller-form');
+    for (const [i, row] of [rows.nth(0), rows.nth(1)].entries()) {
+      await row.getByLabel('Full name', { exact: true }).fill(`Synthetic Unsaved Person ${i + 1}`);
+      await row.getByLabel('Date of birth', { exact: true }).fill('1990-01-01');
+      await row.getByLabel('Travel document number').fill(`TEST-UNSAVED-${i + 1}`);
+    }
+    await page.getByLabel('I have checked the traveller details').check();
+    await page.getByRole('button', { name: 'Submit application' }).click();
+    await expect(page.getByText('Submitted version 1 · 2 travellers')).toBeVisible();
+  });
+});

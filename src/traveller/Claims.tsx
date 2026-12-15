@@ -32,6 +32,8 @@ import { Timeline } from '../ui/progress';
 import { AmountEcho } from '../ui/Money';
 import { parseAmount } from '../../shared/money';
 import '../claims.css';
+// The browser's own calendar day, as YYYY-MM-DD; the API refuses incidents after today.
+const today = () => new Date().toLocaleDateString('en-CA');
 
 // Traveller claims (ADR-041), a lazy chunk inside the traveller app. Routes: #claims (list),
 // #claims/new (guided claim; works offline as a draft on this phone), #claims/<id> (status
@@ -417,15 +419,25 @@ function NewClaim({ me, draftId }: { me: Me; draftId: string | null }) {
         {t('Loading…')}
       </div>
     );
-  if (!options.policies.length)
+  // Test finding 10: a claim is for something that already happened, so only started trips.
+  const started = options.policies.filter((p) => p.startDate <= today());
+  if (!started.length)
     return (
       <div className="claims">
         <h1>{t('Start a claim')}</h1>
         <SyntheticClaimNotice />
         <StateMessage
           icon={<FileWarning size={28} />}
-          title={t('No paid trip to claim on')}
-          body={<p>{t('A claim needs a trip with a successful (demonstration) payment.')}</p>}
+          title={
+            options.policies.length ? t('No trip has started yet') : t('No paid trip to claim on')
+          }
+          body={
+            <p>
+              {options.policies.length
+                ? t('You can start a claim once your trip begins.')
+                : t('A claim needs a trip with a successful (demonstration) payment.')}
+            </p>
+          }
           action={{ label: t('Trips'), href: '#trips' }}
         />
       </div>
@@ -453,7 +465,7 @@ function NewClaim({ me, draftId }: { me: Me; draftId: string | null }) {
             onChange={(e) => setDraft((d) => ({ ...d, caseId: e.target.value, travellerIndex: 0 }))}
           >
             <option value="">{t('Choose a trip')}</option>
-            {options.policies.map((p) => (
+            {started.map((p) => (
               <option key={p.caseId} value={p.caseId}>
                 {p.reference} · {p.destination} · {date(p.startDate)}
               </option>
@@ -518,7 +530,7 @@ function NewClaim({ me, draftId }: { me: Me; draftId: string | null }) {
                 type="date"
                 required
                 min={policy?.startDate}
-                max={policy?.endDate}
+                max={policy && policy.endDate > today() ? today() : policy?.endDate}
                 value={draft.incidentDate}
                 onChange={(e) => set('incidentDate', e.target.value)}
               />
