@@ -8,6 +8,7 @@ import {
   CalendarClock,
   CalendarX2,
   CircleCheck,
+  CircleX,
   Globe2,
   LogOut,
   QrCode,
@@ -71,6 +72,11 @@ const validityCopy = {
     icon: <CalendarX2 size={28} />,
     title: 'Trip has ended',
     body: 'This QR belongs to a trip whose last day has passed.',
+  },
+  CANCELLED: {
+    icon: <CircleX size={28} />,
+    title: 'Cancelled',
+    body: 'This QR belongs to a trip, or a traveller, cancelled by an approved refund. Do not request a guarantee of payment.',
   },
   CANNOT_CONFIRM: {
     icon: <ShieldQuestion size={28} />,

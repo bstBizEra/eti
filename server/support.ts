@@ -46,15 +46,18 @@ export function publicView(
     traveller: Traveller | null;
     trip: { startDate: string; endDate: string } | null;
     issue?: { by: string; onBehalfOf: string } | null;
+    cancelled?: boolean;
   },
   today: string,
 ): PublicVerification {
   const validity =
     !result.traveller || !result.trip
       ? 'CANNOT_CONFIRM'
-      : result.trip.endDate < today
-        ? 'EXPIRED'
-        : 'VALID';
+      : result.cancelled
+        ? 'CANCELLED'
+        : result.trip.endDate < today
+          ? 'EXPIRED'
+          : 'VALID';
   const confirmed = validity !== 'CANNOT_CONFIRM';
   return {
     validity,

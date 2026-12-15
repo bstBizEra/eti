@@ -176,6 +176,7 @@ export function SettingsScreen({ me, rulesOn }: { me: Me; rulesOn: boolean }) {
               Fields={ContactsFields}
             />
           )}
+          {tab === 'signin_providers' && <SignupNow />}
           {tab === 'signin_providers' && (
             <VersionedSection
               key="signin_providers"
@@ -747,6 +748,27 @@ function ContactsFields({ body: raw, setBody, issues }: FieldsProps) {
 
 const secretOf = (version: SettingVersion, p: SigninProviderId) =>
   version.secrets.find((s) => s.name === `${p}.client_secret`);
+
+/**
+ * Whether new travellers can register right now (the `traveller.signin` default the sign-in
+ * page reads), so the state shows even before any providers version is approved (retest R2).
+ */
+function SignupNow() {
+  const [open, setOpen] = useState<boolean | null>(null);
+  useEffect(() => {
+    const abort = new AbortController();
+    api<{ otp: boolean }>('/auth/methods', null, 'GET', undefined, abort.signal)
+      .then((methods) => setOpen(methods.otp === true))
+      .catch(() => {});
+    return () => abort.abort();
+  }, []);
+  if (open === null) return null;
+  return (
+    <p>
+      {t('Traveller sign-up now')}: <strong>{open ? t('Open') : t('Closed')}</strong>
+    </p>
+  );
+}
 
 function ProvidersView({ version }: { version: SettingVersion }) {
   const body = version.body as SigninProviders;

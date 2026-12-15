@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import type { INestApplication } from '@nestjs/common';
 import { createApp } from '../server/app.js';
+import { identityUnavailable } from '../server/auth.js';
 import { loadConfig } from '../server/config.js';
 import { Database } from '../server/database.js';
 import {
@@ -70,6 +71,24 @@ async function newTraveller() {
   ]);
   return id;
 }
+
+test('an unreachable sign-in broker logs why, and still answers 503 (retest R4)', () => {
+  const captured: string[] = [];
+  const back = configureLogging({ level: 'debug', write: (l) => captured.push(l) });
+  const tls = Object.assign(new Error('self-signed'), { code: 'SELF_SIGNED_CERT_IN_CHAIN' });
+  try {
+    assert.throws(
+      () => identityUnavailable(new TypeError('fetch failed', { cause: tls })),
+      (e: unknown) => (e as { getStatus(): number }).getStatus() === 503,
+    );
+  } finally {
+    back();
+  }
+  const line = JSON.parse(captured[0]);
+  assert.equal(line.event, 'identity.discovery_failed');
+  assert.equal(line.code, 'SELF_SIGNED_CERT_IN_CHAIN');
+  assert.match(line.reason, /^untrusted_certificate/);
+});
 
 test('ADR-048: log fields are allow-listed and string values are scrubbed', () => {
   const captured: string[] = [];

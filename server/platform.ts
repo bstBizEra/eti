@@ -52,7 +52,7 @@ import {
 } from './domain.js';
 import { notify, notifyEvent } from './notifications.js';
 import { metrics } from './observability.js';
-import { openPermitAssessment } from './refunds.js';
+import { legacyPersonId, openPermitAssessment } from './refunds.js';
 import { DemoPaymentSimulator, type PaymentProvider } from './payments.js';
 import type { Integrations } from './integrations.js';
 import { loadFlags } from './flags.js';
@@ -518,7 +518,8 @@ export class Platform {
       const travellers: Record<string, unknown>[] = [];
       for (const handle of handles) {
         const check = await this.verificationFor(db, row.tenant_id, handle.token_hash);
-        if (!check?.traveller || !/^[0-9a-f]{64}$/.test(handle.token_hash)) continue;
+        if (!check?.traveller || check.cancelled || !/^[0-9a-f]{64}$/.test(handle.token_hash))
+          continue;
         const masked = maskName(check.traveller.name).split(' ').slice(0, 6).join(' ');
         if (!borderMasked.test(masked)) continue;
         travellers.push({
@@ -868,20 +869,30 @@ export class Platform {
             [row.id],
           )
         ).rows;
-        const tokenFor = (traveller: Traveller, index: number) => {
-          const handle = handles.find((h) =>
+        // An approved refund cancels the whole trip or the people it names (retest R1).
+        const refunds = (
+          await db.query(
+            `SELECT scope,selected_people FROM refund_requests WHERE case_id=$1
+               AND decision_status IN ('approved','partially_approved')`,
+            [row.id],
+          )
+        ).rows as { scope: string; selected_people: string[] }[];
+        const tripCancelled = refunds.some((r) => r.scope === 'trip');
+        const cancelledPeople = new Set(refunds.flatMap((r) => r.selected_people));
+        const handleFor = (traveller: Traveller, index: number) =>
+          handles.find((h) =>
             h.source === 'case'
               ? h.membership_id === traveller.membershipId
               : h.legacy_anchor_id === row.current_snapshot && Number(h.traveller_index) === index,
           );
-          return handle
+        const tokenFor = (handle: (typeof handles)[number] | undefined) =>
+          handle
             ? decrypt<string>(
                 handle.token_cipher,
                 `${ctx.tenantId}:${handle.id}`,
                 this.db.config.key,
               )
             : null;
-        };
         cards.push({
           caseId: row.id,
           reference: row.reference,
@@ -889,10 +900,19 @@ export class Platform {
           destination: p.destination,
           startDate: p.startDate,
           endDate: p.endDate,
-          travellers: p.travellers.map((traveller, index) => ({
-            name: traveller.name,
-            verificationToken: tokenFor(traveller, index),
-          })),
+          travellers: p.travellers.map((traveller, index) => {
+            const handle = handleFor(traveller, index);
+            const cancelled =
+              tripCancelled ||
+              cancelledPeople.has(legacyPersonId(String(row.current_snapshot), index)) ||
+              Boolean(handle && cancelledPeople.has(String(handle.membership_id)));
+            return {
+              name: traveller.name,
+              verificationToken: cancelled ? null : tokenFor(handle),
+              cancelled,
+            };
+          }),
+          cancelled: tripCancelled,
           packageName: money.product_name ?? null,
           insurerName: brand?.name.en ?? null,
           paymentStatus: money.payment ?? null,
@@ -2852,6 +2872,26 @@ export class Platform {
       Number(source.roster_version ?? 1) === Number(row.roster_version) &&
       (handle.source !== 'legacy_qr' || source.insured_hash === handle.insured_hash);
     const matching = currentSource(snapshot) && memberMatches(snapshot);
+    // An approved refund of the whole trip, or of this traveller, cancels the QR (retest R1,
+    // 16 Dec 2026): checks say so instead of showing the earlier issue.
+    const cancelled = Boolean(
+      matching &&
+      (
+        await db.query(
+          `SELECT 1 FROM refund_requests WHERE case_id=$1
+             AND decision_status IN ('approved','partially_approved')
+             AND (scope='trip' OR selected_people && $2::uuid[]) LIMIT 1`,
+          [
+            row.id,
+            // A traveller without a membership id was refunded under its legacy row id.
+            [
+              handle.membership_id,
+              legacyPersonId(String(row.current_snapshot), Number(handle.traveller_index)),
+            ],
+          ],
+        )
+      ).rowCount,
+    );
     // The traveller and trip this QR belongs to, from the version it currently matches.
     const tourMatches = Boolean(currentSource(tourRow) && memberMatches(tourRow));
     const matchedSource = matching ? snapshot : tourMatches ? tourRow : null;
@@ -2880,23 +2920,26 @@ export class Platform {
             : 'CANNOT_CONFIRM'
           : !matching
             ? 'CANNOT_CONFIRM'
-            : bind?.status === 'SIMULATED_CONFIRMED'
-              ? review === 'PENDING'
-                ? DELEGATED_REVIEW_PENDING
-                : review === 'DECLINED'
-                  ? DELEGATED_DECLINED
-                  : 'DEMO_CONFIRMED'
-              : bind?.status === 'SIMULATED_DECLINED'
-                ? 'DEMO_DECLINED'
-                : bind?.status === 'SIMULATED_UNKNOWN'
-                  ? 'BIND_UNKNOWN'
-                  : payment?.status === 'SIMULATED_FAILED'
-                    ? 'PAYMENT_FAILED'
-                    : payment?.status === 'SIMULATED_SUCCEEDED'
-                      ? tourRow && ['RETURNED', 'REJECTED'].includes(this.tourStatus(tourDecisions))
-                        ? 'ISSUANCE_BLOCKED_PERMIT'
-                        : 'ISSUANCE_PENDING'
-                      : 'PAYMENT_PENDING',
+            : cancelled
+              ? 'CANCELLED'
+              : bind?.status === 'SIMULATED_CONFIRMED'
+                ? review === 'PENDING'
+                  ? DELEGATED_REVIEW_PENDING
+                  : review === 'DECLINED'
+                    ? DELEGATED_DECLINED
+                    : 'DEMO_CONFIRMED'
+                : bind?.status === 'SIMULATED_DECLINED'
+                  ? 'DEMO_DECLINED'
+                  : bind?.status === 'SIMULATED_UNKNOWN'
+                    ? 'BIND_UNKNOWN'
+                    : payment?.status === 'SIMULATED_FAILED'
+                      ? 'PAYMENT_FAILED'
+                      : payment?.status === 'SIMULATED_SUCCEEDED'
+                        ? tourRow &&
+                          ['RETURNED', 'REJECTED'].includes(this.tourStatus(tourDecisions))
+                          ? 'ISSUANCE_BLOCKED_PERMIT'
+                          : 'ISSUANCE_PENDING'
+                        : 'PAYMENT_PENDING',
         source: 'local synthetic insurance',
         lastCheckedAt,
       },
@@ -2919,7 +2962,7 @@ export class Platform {
     // same thing as the insurer and agency views (ADR-031/038 amendment, 7 Dec).
     // A declined delegated issue is cancelled (refund under review): no "issued by" line.
     const issue =
-      matching && review && review !== 'DECLINED'
+      matching && !cancelled && review && review !== 'DECLINED'
         ? await this.issueParties(db, row, String(bind.insurer_id))
         : null;
     return {
@@ -2930,6 +2973,7 @@ export class Platform {
       kind: row.kind as string,
       // Raw synthetic outcomes, kept apart for views that show them separately (ADR-038).
       matching: Boolean(matching),
+      cancelled,
       paymentStatus: (payment?.status as string | undefined) ?? null,
       bindStatus: (bind?.status as string | undefined) ?? null,
       bindAuthority: (bind?.authority as string | undefined) ?? null,

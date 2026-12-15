@@ -46,7 +46,10 @@ const card = (reference: string): WalletCard => ({
   destination: 'Luang Prabang',
   startDate: '2026-12-10',
   endDate: '2026-12-12',
-  travellers: [{ name: 'Synthetic Traveller', verificationToken: 'x'.repeat(43) }],
+  travellers: [
+    { name: 'Synthetic Traveller', verificationToken: 'x'.repeat(43), cancelled: false },
+  ],
+  cancelled: false,
   packageName: 'Gold',
   insurerName: 'Placeholder insurer B',
   paymentStatus: 'SIMULATED_SUCCEEDED',
@@ -83,8 +86,9 @@ test('snapshot builder keeps names and references and strips sensitive fields', 
   for (const forbidden of ['TEST-DOC-123', '1990-01-01', 'documentNumber', 'birthDate', 'secret'])
     assert.ok(!text.includes(forbidden), `snapshot must not contain ${forbidden}`);
   assert.deepEqual(snapshot.cards[0].travellers, [
-    { name: 'Synthetic Traveller', verificationToken: 'y'.repeat(43) },
+    { name: 'Synthetic Traveller', verificationToken: 'y'.repeat(43), cancelled: false },
   ]);
+  assert.equal(snapshot.cards[0].cancelled, false);
   assert.equal(snapshot.cards[0].reference, 'ETI-1');
   assert.equal(snapshot.cards[0].synthetic, true, 'a card can never claim to be non-synthetic');
   assert.equal(snapshot.cards[0].ePolicyStatus, 'NOT_ISSUED');

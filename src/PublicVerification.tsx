@@ -1,5 +1,13 @@
 import { useEffect, useState } from 'react';
-import { Globe2, ShieldAlert, ShieldQuestion, CircleCheck, CalendarX2, Clock } from 'lucide-react';
+import {
+  CalendarX2,
+  CircleCheck,
+  CircleX,
+  Clock,
+  Globe2,
+  ShieldAlert,
+  ShieldQuestion,
+} from 'lucide-react';
 import { api, ApiError, date, dateTime } from './lib';
 import { Badge, Brand } from './components';
 import { issueLine } from './status';
@@ -18,6 +26,11 @@ const validityCopy = {
     icon: <CalendarX2 size={28} />,
     title: 'Trip has ended',
     body: 'This code belongs to a trip whose last day has passed.',
+  },
+  CANCELLED: {
+    icon: <CircleX size={28} />,
+    title: 'Cancelled',
+    body: 'This code belongs to a trip, or a traveller, cancelled by an approved refund.',
   },
   CANNOT_CONFIRM: {
     icon: <ShieldQuestion size={28} />,

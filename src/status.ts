@@ -60,6 +60,8 @@ const STATUS: Record<string, Entry> = {
   EPOLICY_ISSUED_DEMO: ['Issued (demo)', 'demo'],
   EPOLICY_CANCELLED_DEMO: ['Cancelled · refund under review', 'blocked'],
   NOT_RECORDED: ['Not recorded (older version)', 'idle'],
+  // An approved refund cancelled the trip or this traveller (retest R1, 16 Dec 2026).
+  CANCELLED: ['Cancelled (demo)', 'blocked'],
   CANNOT_CONFIRM: ['Cannot confirm', 'blocked'],
 };
 

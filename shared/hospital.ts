@@ -80,19 +80,27 @@ export type CoverStatus =
   | 'EPOLICY_NOT_ISSUED'
   | 'EPOLICY_ISSUED_DEMO'
   | 'EPOLICY_CANCELLED_DEMO'
+  | 'CANCELLED'
   | 'CANNOT_CONFIRM';
 
 /** The only traveller data a hospital sees: a masked name and trip dates. */
 export type CoverCard = {
-  /** NOT_STARTED: the trip's first day (Vientiane calendar) is still ahead, so no cover yet. */
-  validity: 'VALID' | 'NOT_STARTED' | 'EXPIRED' | 'CANNOT_CONFIRM';
+  /**
+   * NOT_STARTED: the trip's first day (Vientiane calendar) is still ahead, so no cover yet.
+   * CANCELLED: an approved refund cancelled the whole trip or this traveller.
+   */
+  validity: 'VALID' | 'NOT_STARTED' | 'EXPIRED' | 'CANCELLED' | 'CANNOT_CONFIRM';
   maskedName: string | null;
   trip: { startDate: string; endDate: string } | null;
   insurer: { status: CoverStatus };
   payment: { status: CoverStatus };
   ePolicy: {
     status:
-      'EPOLICY_NOT_ISSUED' | 'EPOLICY_ISSUED_DEMO' | 'EPOLICY_CANCELLED_DEMO' | 'CANNOT_CONFIRM';
+      | 'EPOLICY_NOT_ISSUED'
+      | 'EPOLICY_ISSUED_DEMO'
+      | 'EPOLICY_CANCELLED_DEMO'
+      | 'CANCELLED'
+      | 'CANNOT_CONFIRM';
   };
   /**
    * Present only for a demo ePolicy issued under delegated insurer authority: the publisher

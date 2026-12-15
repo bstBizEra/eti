@@ -3893,7 +3893,10 @@ test('offline wallet (ADR-028): paid trips only, minimal fields, own tenant only
   assert.equal(card.synthetic, true);
   assert.equal(card.packageName, 'Gold');
   assert.equal(card.insurerName, 'Placeholder insurer B');
-  assert.deepEqual(card.travellers, [{ name: 'Synthetic Traveller', verificationToken: null }]);
+  assert.deepEqual(card.travellers, [
+    { name: 'Synthetic Traveller', verificationToken: null, cancelled: false },
+  ]);
+  assert.equal(card.cancelled, false);
   await send(a, 'post', `/cases/${c.id}/simulate-bind`, {
     quoteId: q.id,
     idempotencyKey: randomUUID(),

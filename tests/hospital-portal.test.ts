@@ -171,6 +171,23 @@ test('cover card: not started before the first trip day, valid through the last,
   assert.equal(coverCard(v, '2026-12-13').validity, 'EXPIRED');
 });
 
+test('cover card: a refunded trip or traveller reads cancelled, never issued (retest R1)', () => {
+  const v = {
+    traveller: { name: 'Specimen Traveller' },
+    trip: { startDate: '2026-12-09', endDate: '2026-12-12' },
+    matching: true,
+    cancelled: true,
+    statuses: { insurance: { status: 'CANCELLED' } },
+    paymentStatus: 'SIMULATED_SUCCEEDED',
+    bindStatus: 'SIMULATED_CONFIRMED',
+    issue: null,
+  };
+  const card = coverCard(v, '2026-12-10');
+  assert.equal(card.validity, 'CANCELLED');
+  assert.equal(card.ePolicy.status, 'CANCELLED');
+  assert.equal(card.issue, undefined);
+});
+
 test('guarantee admission dates stay inside the checked trip and the last 30 days', () => {
   const today = '2026-12-10',
     earliest = '2026-11-10';

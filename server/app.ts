@@ -1791,7 +1791,8 @@ class Api {
             input.facilityId,
           )
         : null;
-    if (verification?.trip)
+    // A cancelled traveller records no trip, so no guarantee can follow this check (R1).
+    if (verification?.trip && !verification.cancelled)
       await this.db.tx(ctx, (db) =>
         recordCheckTrip(db, lookup.check_id, verification.trip!, facts),
       );
