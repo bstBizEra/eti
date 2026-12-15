@@ -716,6 +716,11 @@ export function App() {
               <>
                 <h2>{t('Welcome to eTravel')}</h2>
                 <p>{t('Sign in to your travel workspace.')}</p>
+                <p className="sign-in-help">
+                  {t(
+                    'Have an eTravel account? Use secure sign-in. New travellers can create an account below with an email code.',
+                  )}
+                </p>
                 <ErrorBox error={error} clear={() => setError(null)} />
                 {socialRefused && (
                   <p className="error-copy" role="alert">

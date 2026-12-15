@@ -1964,6 +1964,18 @@ main#main-content {
     min-height: calc(100vh / 2); /* zoom scales vh too */
   }
 }
+/* Short help line under the card title. */
+.sign-in-card > p.sign-in-help {
+  font-size: 13px;
+  color: var(--muted);
+  margin-top: 6px;
+}
+/* Compact "Continue with" buttons on the sign-in card. */
+.sign-in-card .button.full,
+.sign-in-card .social-sign-in .button {
+  min-height: 36px;
+  padding: 6px 14px;
+}
 .sign-in-card .notice {
   margin: 23px 0;
 }
@@ -3192,9 +3204,6 @@ main#main-content {
 }
 /* Laptop-height windows (about 650 px of page): shorter provider buttons. */
 @media (min-width: 681px) and (max-height: 700px) {
-  .sign-in-card .social-sign-in .button {
-    min-height: 40px;
-  }
   .sign-in-card .social-sign-in ul {
     gap: 6px;
   }
