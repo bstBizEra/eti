@@ -70,15 +70,7 @@ function ProviderLogo({ provider }: { provider: SocialProvider }) {
             fill="#fff"
             d="M12 4.6c-4.6 0-8.3 3-8.3 6.7 0 3.3 2.9 6.1 6.9 6.6.3.1.6.2.7.4.1.2.1.5 0 .7l-.1.7c0 .2-.2.8.7.4.9-.4 4.8-2.8 6.5-4.8 1.2-1.3 1.8-2.6 1.8-4 0-3.7-3.7-6.7-8.2-6.7z"
           />
-          <text
-            x="12"
-            y="12.9"
-            textAnchor="middle"
-            fontSize="4.3"
-            fontWeight="800"
-            fill="#06C755"
-            fontFamily="Arial, sans-serif"
-          >
+          <text x="12" y="12.9" textAnchor="middle" fontSize="4.3" fontWeight="800" fill="#06C755">
             LINE
           </text>
         </svg>
