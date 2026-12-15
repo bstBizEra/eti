@@ -3131,6 +3131,11 @@ main#main-content {
 .otp-sign-in {
   margin-top: var(--space-md);
 }
+/* Space held for the lazily loaded sign-up section, about its rendered height. */
+.otp-reserve {
+  margin-top: var(--space-md);
+  min-height: 10.25rem;
+}
 /* Traveller broker sign-in (ADR-054): one full-width button per provider, then consent. */
 .social-sign-in ul {
   list-style: none;

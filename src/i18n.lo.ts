@@ -15,8 +15,6 @@ export const LO: Record<string, string> = {
   'Made for journeys across Laos': 'ສ້າງຂຶ້ນສຳລັບການເດີນທາງທົ່ວລາວ',
   'Welcome to eTravel': 'ຍິນດີຕ້ອນຮັບສູ່ eTravel',
   'Sign in to your travel workspace.': 'ເຂົ້າສູ່ລະບົບພື້ນທີ່ການເດີນທາງຂອງທ່ານ.',
-  'Have an eTravel account? Use secure sign-in. New travellers can create an account below with an email code.':
-    'ມີບັນຊີ eTravel ແລ້ວບໍ? ໃຊ້ການເຂົ້າສູ່ລະບົບທີ່ປອດໄພ. ນັກທ່ອງທ່ຽວໃໝ່ສາມາດສ້າງບັນຊີຢູ່ຂ້າງລຸ່ມນີ້ດ້ວຍລະຫັດທາງອີເມວ.',
   'Sign out': 'ອອກຈາກລະບົບ',
   'Local demonstration': 'ການສາທິດໃນເຄື່ອງ',
   'Use synthetic data only. No payments, official approvals, or insurance coverage are created.':

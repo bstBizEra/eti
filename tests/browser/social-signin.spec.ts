@@ -198,9 +198,9 @@ test('sign-up text follows the traveller sign-in switch', async ({ page }) => {
     await expect(
       page.getByText('Traveller sign-up is not open yet.', { exact: false }),
     ).toHaveCount(otp ? 0 : 1);
-    await expect(page.getByText(/New travellers can create an account below/)).toHaveCount(
-      otp ? 1 : 0,
-    );
+    await expect(page.getByRole('textbox', { name: 'Email address' })).toBeEnabled({
+      enabled: otp,
+    });
     await expect(page.getByText(/turns it on in Settings/)).toHaveCount(0);
   }
 });

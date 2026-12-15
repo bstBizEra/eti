@@ -716,13 +716,9 @@ export function App() {
               <>
                 <h2>{t('Welcome to eTravel')}</h2>
                 <p>{t('Sign in to your travel workspace.')}</p>
-                <p className="sign-in-help">
-                  {otpOffered
-                    ? t(
-                        'Have an eTravel account? Use secure sign-in. New travellers can create an account below with an email code.',
-                      )
-                    : t('Have an eTravel account? Use secure sign-in.')}
-                </p>
+                {/* Same text whether or not sign-up is open: the sign-up section below says
+                    which, and fixed text keeps the card from jumping when methods load. */}
+                <p className="sign-in-help">{t('Have an eTravel account? Use secure sign-in.')}</p>
                 <ErrorBox error={error} clear={() => setError(null)} />
                 {socialRefused && (
                   <p className="error-copy" role="alert">
@@ -768,10 +764,12 @@ export function App() {
                 <p className="sign-in-divider">
                   <span>{t('New to eTravel?')}</span>
                 </p>
+                {/* The sign-up section loads lazily; its fallback keeps the section's height so
+                    the page does not jump when it arrives (Lighthouse layout-shift budget). */}
                 {otpOffered && (
                   <Suspense
                     fallback={
-                      <p role="status" className="otp-loading">
+                      <p role="status" className="otp-loading otp-reserve">
                         {t('Loading…')}
                       </p>
                     }
@@ -780,7 +778,7 @@ export function App() {
                   </Suspense>
                 )}
                 {!otpOffered && (
-                  <Suspense fallback={null}>
+                  <Suspense fallback={<div className="otp-reserve" aria-hidden="true" />}>
                     <RegistrationInactive />
                   </Suspense>
                 )}
