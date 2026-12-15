@@ -1118,3 +1118,47 @@ test('TeleTour review policy: bounds, four-eyes approval writes the policy row (
     ),
   );
 });
+
+// Decision D-B (15 Dec 2026, test finding N1): traveller sign-up is switched in Settings and
+// applies only when a second person approves; the version records both people.
+test('traveller sign-up switch: second approver applies it to the traveller.signin flag', async () => {
+  await flagOn(operations);
+  const a = await actor(admin),
+    f = await actor(finance);
+  const flag = async () =>
+    (await db.pool.query("SELECT default_enabled FROM feature_flags WHERE key='traveller.signin'"))
+      .rows[0].default_enabled as boolean;
+  const before = await flag();
+  const version = async (on: boolean) => {
+    const draft = (
+      await send(a, 'post', '/admin/settings/versions', { section: 'signin_providers' }).expect(201)
+    ).body as SettingVersion;
+    await send(a, 'put', `/admin/settings/versions/${draft.id}`, {
+      body: { ...providers, travellerSignup: on },
+      expectedRevision: draft.revision,
+    }).expect(200);
+    await send(a, 'post', `/admin/settings/versions/${draft.id}/submit`).expect(201);
+    return draft.id;
+  };
+  try {
+    const id = await version(!before);
+    // Submitting alone changes nothing; the author cannot approve their own version.
+    assert.equal(await flag(), before);
+    await send(a, 'post', `/admin/settings/versions/${id}/decision`, { approve: true }).expect(403);
+    assert.equal(await flag(), before);
+    await send(f, 'post', `/admin/settings/versions/${id}/decision`, { approve: true }).expect(201);
+    assert.equal(await flag(), !before);
+    const row = (
+      await db.pool.query('SELECT created_by,decided_by,body FROM setting_versions WHERE id=$1', [
+        id,
+      ])
+    ).rows[0];
+    assert.equal(row.body.travellerSignup, !before);
+    assert.notEqual(row.created_by, row.decided_by);
+  } finally {
+    await db.pool.query(
+      "UPDATE feature_flags SET default_enabled=$1 WHERE key='traveller.signin'",
+      [before],
+    );
+  }
+});

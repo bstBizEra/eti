@@ -751,45 +751,51 @@ const secretOf = (version: SettingVersion, p: SigninProviderId) =>
 function ProvidersView({ version }: { version: SettingVersion }) {
   const body = version.body as SigninProviders;
   return (
-    <div className="table-scroll" tabIndex={0} role="region" aria-label={t('Sign-in providers')}>
-      <table className="admin-table">
-        <thead>
-          <tr>
-            <th scope="col">{t('Provider')}</th>
-            <th scope="col">{t('Client ID')}</th>
-            <th scope="col">{t('Client secret')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {signinProviderIds.map((p) => {
-            const secret = secretOf(version, p);
-            return (
-              <tr key={p}>
-                <th scope="row">{signinProviderNames[p]}</th>
-                <td className="settings-mono">
-                  {body.providers[p].clientId ?? <span className="muted">{t('Not set')}</span>}
-                  {p === 'microsoft' && (
-                    <div className="muted">
-                      {t('Audience')}: {body.providers.microsoft.audience}
-                    </div>
-                  )}
-                </td>
-                <td>
-                  {secret ? (
-                    <span className="badge success">
-                      <span />
-                      {t('Set')} {when(secret.setAt)} · {secret.setByName}
-                    </span>
-                  ) : (
-                    <span className="muted">{t('Not set')}</span>
-                  )}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+    <>
+      <p>
+        {t('Traveller sign-up')}:{' '}
+        <strong>{body.travellerSignup === true ? t('Open') : t('Closed')}</strong>
+      </p>
+      <div className="table-scroll" tabIndex={0} role="region" aria-label={t('Sign-in providers')}>
+        <table className="admin-table">
+          <thead>
+            <tr>
+              <th scope="col">{t('Provider')}</th>
+              <th scope="col">{t('Client ID')}</th>
+              <th scope="col">{t('Client secret')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {signinProviderIds.map((p) => {
+              const secret = secretOf(version, p);
+              return (
+                <tr key={p}>
+                  <th scope="row">{signinProviderNames[p]}</th>
+                  <td className="settings-mono">
+                    {body.providers[p].clientId ?? <span className="muted">{t('Not set')}</span>}
+                    {p === 'microsoft' && (
+                      <div className="muted">
+                        {t('Audience')}: {body.providers.microsoft.audience}
+                      </div>
+                    )}
+                  </td>
+                  <td>
+                    {secret ? (
+                      <span className="badge success">
+                        <span />
+                        {t('Set')} {when(secret.setAt)} · {secret.setByName}
+                      </span>
+                    ) : (
+                      <span className="muted">{t('Not set')}</span>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 }
 
@@ -805,10 +811,29 @@ function ProvidersFields({
   const id = useId();
   const setProvider = (p: SigninProviderId, patch: Record<string, string>) =>
     setBody({
+      ...body,
       providers: { ...body.providers, [p]: { ...body.providers[p], ...patch } },
     } as SigninProviders);
   return (
     <>
+      <fieldset className="settings-provider">
+        <legend>{t('Traveller sign-up')}</legend>
+        <label className="check-label">
+          <input
+            type="checkbox"
+            checked={body.travellerSignup === true}
+            onChange={(e) =>
+              setBody({ ...body, travellerSignup: e.target.checked } as SigninProviders)
+            }
+          />
+          {t('New travellers can create an account with an email code')}
+        </label>
+        <p className="fineprint">
+          {t(
+            'Takes effect when a second administrator approves this version. Codes are sent by the email service configured for this environment.',
+          )}
+        </p>
+      </fieldset>
       {signinProviderIds.map((p) => {
         const name = `${p}.client_secret`;
         const stored = secretOf(version, p);

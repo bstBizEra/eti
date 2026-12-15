@@ -150,3 +150,11 @@ Decision records should include owner, date, alternatives, rationale, evidence, 
 ## D-C ministry review desk (15 December 2026)
 
 **DECIDED as recommended.** The tourism and security reviewer desk keeps one "Review queue" tab; the duplicate Overview tab was removed (test finding N6).
+
+## D-B traveller sign-up switch (15 December 2026)
+
+**DECIDED as recommended.** Owner: Vily ("Next phase 1" on the recommended answers, 15 December 2026). Traveller self-registration (`traveller.signin`, ADR-025) is switched in Settings › Social sign-in providers (`travellerSignup`). A second administrator or finance member approves the version, and approval applies it to the flag (migration 084). The version keeps who proposed and who approved it. Evidence: `tests/settings.test.ts`.
+
+## DEMO_WORKFLOWS (15 December 2026)
+
+**Local implementation, Phase 3 of the 15 December test plan.** `DEV_LOGIN` now covers only the demonstration account picker and development sign-in. `DEMO_WORKFLOWS` covers the simulated workflows: submission, payment, claims, refunds, guarantees, and insurer and agency decisions. When `DEMO_WORKFLOWS` is unset it follows `DEV_LOGIN`, and production keeps it off. Running `DEV_LOGIN=false` with `DEMO_WORKFLOWS=true` gives real sign-in with the synthetic workflows and no demo account list (findings 1, 2 and N8). Nothing here creates coverage (ADR-011). Evidence: `tests/api.test.ts`.

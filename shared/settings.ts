@@ -193,6 +193,12 @@ const clientId = z
 const providerSchema = z.object({ clientId }).strict();
 export const signinProvidersSchema = z
   .object({
+    /**
+     * Traveller self-registration with an email code (feature flag `traveller.signin`). Decision
+     * D-B (15 Dec 2026): switched here with a second admin's approval, which applies it
+     * (migration 084). Missing in versions from before that decision: read as off.
+     */
+    travellerSignup: z.boolean().default(false),
     providers: z
       .object({
         google: providerSchema,
@@ -211,6 +217,7 @@ export const signinProvidersSchema = z
   .strict();
 export type SigninProviders = z.infer<typeof signinProvidersSchema>;
 export const emptySigninProviders: SigninProviders = {
+  travellerSignup: false,
   providers: {
     google: { clientId: null },
     microsoft: { clientId: null, audience: 'consumers' },
