@@ -741,8 +741,10 @@ export function App() {
                 {/* Local demonstration only: the picker sits under the real sign-in, never instead of it. */}
                 {actors.length > 0 && (
                   <>
-                    <label className="field">
-                      <span>{t('Choose a demonstration account')}</span>
+                    {/* Compact: a visible label here pushed the card past 1280×720 when the
+                        sign-in options were open (test finding N7). */}
+                    <label className="field demo-picker">
+                      <span className="visually-hidden">{t('Choose a demonstration account')}</span>
                       <select
                         aria-label={t('Demonstration account')}
                         defaultValue=""
@@ -750,7 +752,7 @@ export function App() {
                         disabled={busy}
                       >
                         <option value="" disabled>
-                          {t('Select a workspace')}
+                          {t('Choose a demonstration account')}
                         </option>
                         {actors.map((a) => (
                           <option key={a.id} value={a.id}>

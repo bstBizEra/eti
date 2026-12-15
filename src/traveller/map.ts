@@ -1,7 +1,7 @@
 import { createElement, type ReactNode } from 'react';
 import { MapPinOff } from 'lucide-react';
 import { t } from '../i18n';
-import type { Position } from './hospitals';
+import type { Position } from './hospitalList';
 
 // Map boundary for the hospital finder (ADR-029). The map provider is not chosen yet
 // (self-hosted MapLibre is only a recommendation), so screens talk to this interface and

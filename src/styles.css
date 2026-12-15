@@ -1994,6 +1994,14 @@ main#main-content {
 .sign-in-card .field {
   margin-top: 23px;
 }
+.sign-in-card .field.demo-picker {
+  margin: 8px 0 0;
+}
+.sign-in-card .field.demo-picker select {
+  min-height: 36px;
+  height: 36px;
+  padding-block: 4px;
+}
 .welcome-footer {
   display: flex;
   justify-content: space-between;

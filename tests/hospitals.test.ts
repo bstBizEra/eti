@@ -12,7 +12,7 @@ import {
   savedDirectory,
   sortFacilities,
   telHref,
-} from '../src/traveller/hospitals.js';
+} from '../src/traveller/hospitalList.js';
 import { NoMapProvider, mapProvider } from '../src/traveller/map.js';
 import { setLang } from '../src/i18n.js';
 

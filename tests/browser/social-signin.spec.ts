@@ -204,3 +204,24 @@ test('sign-up text follows the traveller sign-in switch', async ({ page }) => {
     await expect(page.getByText(/turns it on in Settings/)).toHaveCount(0);
   }
 });
+
+// Test finding N7: with the demo picker and the options open, the card still fits common
+// laptop screens without a vertical scroll.
+test('open sign-in options fit 1440×900 and 1280×720 with the demo picker', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name === 'mobile', 'laptop screen sizes');
+  for (const viewport of [
+    { width: 1440, height: 900 },
+    { width: 1280, height: 720 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.goto('/');
+    await expect(page.getByLabel('Demonstration account')).toBeVisible();
+    await providersNav(page);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight),
+      `${viewport.width}×${viewport.height}`,
+    ).toBe(true);
+  }
+});

@@ -14,7 +14,7 @@ import {
   telHref,
   type Position,
   openingHours,
-} from './hospitals';
+} from './hospitalList';
 import { mapProvider, type MapProvider } from './map';
 import { placeRefEn } from '../../shared/placeNames';
 

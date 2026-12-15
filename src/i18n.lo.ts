@@ -21,7 +21,6 @@ export const LO: Record<string, string> = {
     'ໃຊ້ຂໍ້ມູນຈຳລອງເທົ່ານັ້ນ. ບໍ່ມີການຊຳລະເງິນ, ການອະນຸມັດຢ່າງເປັນທາງການ ຫຼື ຄວາມຄຸ້ມຄອງປະກັນໄພເກີດຂຶ້ນ.',
   'Choose a demonstration account': 'ເລືອກບັນຊີສາທິດ',
   'Demonstration account': 'ບັນຊີສາທິດ',
-  'Select a workspace': 'ເລືອກພື້ນທີ່ເຮັດວຽກ',
   'Continue with secure sign-in': 'ສືບຕໍ່ດ້ວຍການເຂົ້າລະບົບທີ່ປອດໄພ',
   'Your account permissions control access to each workspace.':
     'ສິດຂອງບັນຊີທ່ານກຳນົດການເຂົ້າເຖິງແຕ່ລະພື້ນທີ່ເຮັດວຽກ.',
