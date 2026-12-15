@@ -1975,15 +1975,38 @@ main#main-content {
   min-height: 36px;
   padding: 6px 14px;
 }
-/* Social provider buttons: smaller than the main sign-in so it stays first. */
-.sign-in-card .social-sign-in .button {
-  min-height: 30px;
-  padding: 4px 10px;
-  font-size: 12px;
+/* Social providers as a row of round icon buttons; names live in the label and tooltip. */
+.sign-in-card .social-sign-in ul {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
 }
-.sign-in-card .social-sign-in .button svg {
-  width: 14px;
-  height: 14px;
+.sign-in-card .social-sign-in .social-icon {
+  width: 40px;
+  min-height: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 50%;
+}
+.social-mark {
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1;
+}
+.social-icon:not(:disabled) .social-google {
+  color: #4285f4;
+}
+.social-icon:not(:disabled) .social-microsoft {
+  color: #5e5e5e;
+}
+.social-icon:not(:disabled) .social-facebook {
+  color: #1877f2;
+}
+.social-icon:not(:disabled) .social-line {
+  color: #06c755;
+}
+.social-icon:not(:disabled) .social-wechat {
+  color: #07c160;
 }
 .sign-in-card .notice {
   margin: 23px 0;

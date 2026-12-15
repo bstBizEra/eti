@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { LogIn } from 'lucide-react';
 import { api, ApiError } from './lib';
 import { t } from './i18n';
 
@@ -24,6 +23,14 @@ const continueWith: Record<SocialProvider, string> = {
   line: 'Continue with LINE',
   wechat: 'Continue with WeChat',
 };
+// One-letter marks in each provider's colour; the full name stays in the label and tooltip.
+const mark: Record<SocialProvider, string> = {
+  google: 'G',
+  microsoft: 'M',
+  facebook: 'f',
+  line: 'L',
+  wechat: 'W',
+};
 const known = (value: string): value is SocialProvider => value in providerName;
 
 // Shown on the welcome screen even before an administrator sets them up in Settings
@@ -40,21 +47,27 @@ export function SocialProviders({ providers }: { providers: string[] }) {
           <li key={provider}>
             {enabled.includes(provider) ? (
               <a
-                className="button secondary full"
+                className="button secondary social-icon"
+                title={providerName[provider]}
                 href={`/api/v1/auth/traveller/login?provider=${provider}`}
                 aria-label={t(continueWith[provider])}
               >
-                <LogIn size={18} aria-hidden="true" /> {providerName[provider]}
+                <span className={`social-mark social-${provider}`} aria-hidden="true">
+                  {mark[provider]}
+                </span>
               </a>
             ) : (
               <button
                 type="button"
-                className="button secondary full social-inactive"
+                className="button secondary social-icon social-inactive"
+                title={providerName[provider]}
                 disabled
                 aria-describedby="social-inactive-note"
                 aria-label={t(continueWith[provider])}
               >
-                <LogIn size={18} aria-hidden="true" /> {providerName[provider]}
+                <span className={`social-mark social-${provider}`} aria-hidden="true">
+                  {mark[provider]}
+                </span>
               </button>
             )}
           </li>
