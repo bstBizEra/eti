@@ -360,6 +360,8 @@ export type InsurerWorkItem = {
   /** Trip facts copied when the task was queued; null for tasks queued before migration 047. */
   trip: InsurerTripFacts | null;
   /** TeleTour review state of the case's latest TeleTour version (counts and words only). */
+  /** An individual trip has no TeleTour; its review is decidable on arrival (migration 084). */
+  tripKind: 'group' | 'individual';
   teletour: { state: InsurerTeletourState; version: number | null; approvedAt: string | null };
   /**
    * True for a bind whose demo ePolicy was already issued under delegated insurer authority

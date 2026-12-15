@@ -2932,6 +2932,7 @@ export const LO: Record<string, string> = {
   // Insurer trip facts (UX test finding 4). DRAFT Lao, native review PENDING.
   'Starts when TeleTour approves the trip': 'ເລີ່ມນັບເມື່ອ TeleTour ອະນຸມັດການເດີນທາງ',
   'Not submitted yet': 'ຍັງບໍ່ທັນຍື່ນ',
+  'Not needed: individual trip': 'ບໍ່ຈຳເປັນ: ການເດີນທາງສ່ວນບຸກຄົນ',
   'In ministry review': 'ກຳລັງພິຈາລະນາໂດຍກະຊວງ',
   'Returned to the agency': 'ສົ່ງຄືນໃຫ້ບໍລິສັດທ່ອງທ່ຽວ',
   'under 18': 'ອາຍຸຕ່ຳກວ່າ 18',

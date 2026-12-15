@@ -70,11 +70,12 @@ export async function workspace(
       `SELECT * FROM (
         SELECT t.id AS item_id,t.id AS task_id,1 AS set_version,t.insured_hash,t.traveller_count,
           NULL::integer AS previous_count,t.created_at AS received_at,t.case_reference,t.insurer_id,
-          t.product_name,t.amount_minor,t.currency
+          t.product_name,t.amount_minor,t.currency,t.case_kind
          FROM insurer_tasks t WHERE t.insurer_tenant_id=$1
         UNION ALL
         SELECT e.id,t.id,e.set_version,e.insured_hash,e.traveller_count,e.previous_count,
-          e.created_at,t.case_reference,t.insurer_id,t.product_name,t.amount_minor,t.currency
+          e.created_at,t.case_reference,t.insurer_id,t.product_name,t.amount_minor,t.currency,
+          t.case_kind
          FROM insurer_endorsements e JOIN insurer_tasks t ON t.id=e.task_id
          WHERE e.insurer_tenant_id=$1
        ) item ORDER BY received_at DESC, item_id LIMIT 200`,
@@ -145,10 +146,12 @@ export async function workspace(
       version: null,
       approvedAt: null,
     };
-    // A bind is decidable once TeleTour approved the trip: the clock starts at the later of
-    // arrival and approval. An endorsement follows an accepted bind, so it starts on arrival.
+    const tripKind = row.case_kind === 'individual' ? 'individual' : 'group';
+    // A group bind is decidable once TeleTour approved the trip: the clock starts at the later
+    // of arrival and approval. An endorsement follows an accepted bind, and an individual trip
+    // has no TeleTour (migration 084), so both start on arrival.
     const clockStartsAt =
-      setVersion !== 1
+      setVersion !== 1 || tripKind === 'individual'
         ? receivedAt
         : teletour.approvedAt
           ? teletour.approvedAt > receivedAt
@@ -159,6 +162,7 @@ export async function workspace(
       id: String(row.item_id),
       taskId,
       kind: setVersion === 1 ? 'bind' : 'endorse',
+      tripKind,
       caseReference: String(row.case_reference),
       insurerId: String(row.insurer_id),
       productName: String(row.product_name),

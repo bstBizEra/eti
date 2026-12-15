@@ -453,6 +453,17 @@ export class Platform {
     // Shown as eTravel acting, with its trigger, never as the signed-in person (UX test N3).
     await this.audit(db, ctx, row, delegatedIssueAction, snapshot.id);
     await notifyEvent(db, 'policy.issued', row.id, bindId);
+    // The chosen insurer reviews an individual trip after issue; a group's task was queued
+    // at payment (owner decision, 15 Dec 2026).
+    if (row.kind !== 'group') {
+      const paid = (
+        await db.query(
+          "SELECT p.*,q.snapshot_id,q.insurer_id,q.product_name FROM payments p JOIN quotes q ON q.id=p.quote_id WHERE q.id=$1 AND p.status='SIMULATED_SUCCEEDED'",
+          [quote.id],
+        )
+      ).rows[0];
+      if (paid) await this.queueInsurerReview(db, ctx, row, paid);
+    }
     return true;
   }
   /**
@@ -2141,8 +2152,79 @@ export class Platform {
     });
   }
   /**
+   * Queues the demonstration insurer review of a paid case for the insurer chosen on the
+   * quote: a group at payment, an individual trip once its demo ePolicy is issued under
+   * delegated authority (owner decision, 15 Dec 2026; migration 084). Synthetic only.
+   */
+  private async queueInsurerReview(
+    db: PoolClient,
+    ctx: Context,
+    current: CaseRow,
+    p: Record<string, any>,
+  ) {
+    const group = current.kind === 'group';
+    const insurerTenant = (await insurerDirectory(db)).tenants[p.insurer_id];
+    if (!insurerTenant) return;
+    const taskId = randomUUID();
+    await db.query(
+      // The insured-set hash of the paid quote travels with the task (ADR-034), because
+      // the insurer cannot read the agency's quotes or snapshots.
+      "INSERT INTO insurer_tasks(id,case_id,tenant_id,insurer_tenant_id,snapshot_id,quote_id,payment_id,insurer_id,case_reference,product_name,traveller_count,amount_minor,currency,status,insured_hash,case_kind) SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'PRE_REVIEW_DEMO',q.insured_hash,$14 FROM quotes q WHERE q.id=$6",
+      [
+        taskId,
+        current.id,
+        ctx.tenantId,
+        insurerTenant,
+        p.snapshot_id,
+        p.quote_id,
+        p.id,
+        p.insurer_id,
+        current.reference,
+        p.product_name,
+        this.payload(current).travellers.length,
+        p.amount_minor,
+        p.currency,
+        group ? 'group' : 'individual',
+      ],
+    );
+    // Trip facts the insurer needs to decide (migration 047): dates, destination and
+    // counts by age band only, never names, birth dates or document numbers.
+    const payload = this.payload(current);
+    await db.query(
+      // Catalog place ids only, for the government dashboard counts (migration 060). An
+      // individual trip is already counted from individual_policy_trips (migration 063), so
+      // its task row carries no place ids and the rollup skips it.
+      'INSERT INTO insurer_task_trips(task_id,start_date,end_date,destination,age_bands,province_id,district_id) VALUES($1,$2,$3,$4,$5,$6,$7)',
+      [
+        taskId,
+        payload.startDate,
+        payload.endDate,
+        payload.destination.trim().slice(0, 120),
+        JSON.stringify(ageBandsOn(payload.travellers, payload.startDate)),
+        group ? (destinationIds(payload.destinationPlace)?.provinceId ?? null) : null,
+        group ? (destinationIds(payload.destinationPlace)?.districtId ?? null) : null,
+      ],
+    );
+    await db.query(
+      "INSERT INTO notification_records(id,case_id,tenant_id,task_id,channel,status) VALUES($1,$2,$3,$4,'LOCAL_QUEUE','QUEUED_DEMO')",
+      [randomUUID(), current.id, ctx.tenantId, taskId],
+    );
+    await this.outbox(db, current, 'insurer.pre_review.queued.demo', taskId);
+    await this.audit(db, ctx, current, 'insurer.pre_review.queued.demo', p.snapshot_id);
+    await notify(db, ctx, {
+      recipients: [current.owner_id, ctx.userId],
+      caseId: current.id,
+      kind: 'insurer.prereview.queued',
+      sourceId: taskId,
+      reference: current.reference,
+    });
+    // The insurer who has to act is told too (ADR-092, NT4): definer fan-out, since
+    // its members are in another tenant.
+    await db.query('SELECT insurer_prereview_fanout($1)', [taskId]);
+  }
+  /**
    * Records a simulated payment outcome on a PENDING intent and, for a group, queues the
-   * demonstration insurer pre-review. Shared by the desk simulator and the attempt flow
+   * demonstration insurer pre-review (an individual trip's is queued at its delegated issue). Shared by the desk simulator and the attempt flow
    * (ADR-027). The caller holds the case and payment locks.
    */
   private async settlePayment(
@@ -2165,62 +2247,7 @@ export class Platform {
         "INSERT INTO provisional_confirmations(id,case_id,tenant_id,snapshot_id,payment_id,status) VALUES($1,$2,$3,$4,$5,'DEMO_PAYMENT_RECEIVED')",
         [randomUUID(), current.id, ctx.tenantId, p.snapshot_id, p.id],
       );
-      const insurerTenant = (await insurerDirectory(db)).tenants[p.insurer_id];
-      if (insurerTenant) {
-        const taskId = randomUUID();
-        await db.query(
-          // The insured-set hash of the paid quote travels with the task (ADR-034), because
-          // the insurer cannot read the agency's quotes or snapshots.
-          "INSERT INTO insurer_tasks(id,case_id,tenant_id,insurer_tenant_id,snapshot_id,quote_id,payment_id,insurer_id,case_reference,product_name,traveller_count,amount_minor,currency,status,insured_hash) SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'PRE_REVIEW_DEMO',q.insured_hash FROM quotes q WHERE q.id=$6",
-          [
-            taskId,
-            current.id,
-            ctx.tenantId,
-            insurerTenant,
-            p.snapshot_id,
-            p.quote_id,
-            p.id,
-            p.insurer_id,
-            current.reference,
-            p.product_name,
-            this.payload(current).travellers.length,
-            p.amount_minor,
-            p.currency,
-          ],
-        );
-        // Trip facts the insurer needs to decide (migration 047): dates, destination and
-        // counts by age band only, never names, birth dates or document numbers.
-        const payload = this.payload(current);
-        await db.query(
-          // Catalog place ids only, for the government dashboard counts (migration 060).
-          'INSERT INTO insurer_task_trips(task_id,start_date,end_date,destination,age_bands,province_id,district_id) VALUES($1,$2,$3,$4,$5,$6,$7)',
-          [
-            taskId,
-            payload.startDate,
-            payload.endDate,
-            payload.destination.trim().slice(0, 120),
-            JSON.stringify(ageBandsOn(payload.travellers, payload.startDate)),
-            destinationIds(payload.destinationPlace)?.provinceId ?? null,
-            destinationIds(payload.destinationPlace)?.districtId ?? null,
-          ],
-        );
-        await db.query(
-          "INSERT INTO notification_records(id,case_id,tenant_id,task_id,channel,status) VALUES($1,$2,$3,$4,'LOCAL_QUEUE','QUEUED_DEMO')",
-          [randomUUID(), current.id, ctx.tenantId, taskId],
-        );
-        await this.outbox(db, current, 'insurer.pre_review.queued.demo', taskId);
-        await this.audit(db, ctx, current, 'insurer.pre_review.queued.demo', p.snapshot_id);
-        await notify(db, ctx, {
-          recipients: [current.owner_id, ctx.userId],
-          caseId: current.id,
-          kind: 'insurer.prereview.queued',
-          sourceId: taskId,
-          reference: current.reference,
-        });
-        // The insurer who has to act is told too (ADR-092, NT4): definer fan-out, since
-        // its members are in another tenant.
-        await db.query('SELECT insurer_prereview_fanout($1)', [taskId]);
-      }
+      await this.queueInsurerReview(db, ctx, current, p);
     }
     // Issue after payment (ADR-034 amendment): with `bind.delegated` on, a successful
     // payment issues the demo ePolicy at once; a group waits for its TeleTour approval.

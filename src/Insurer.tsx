@@ -694,18 +694,24 @@ function CaseDetail({
         <div>
           <dt>{t('TeleTour')}</dt>
           <dd>
-            <span className={`badge ${teletourTone(item.teletour.state)}`}>
-              <span />
-              {teletourLabel(item.teletour.state)}
-            </span>
-            {item.teletour.version !== null && (
-              <span className="muted">
-                {' '}
-                · {t('version')} {item.teletour.version}
-              </span>
-            )}
-            {item.teletour.approvedAt && (
-              <span className="muted"> · {stamp(item.teletour.approvedAt)}</span>
+            {item.tripKind === 'individual' ? (
+              t('Not needed: individual trip')
+            ) : (
+              <>
+                <span className={`badge ${teletourTone(item.teletour.state)}`}>
+                  <span />
+                  {teletourLabel(item.teletour.state)}
+                </span>
+                {item.teletour.version !== null && (
+                  <span className="muted">
+                    {' '}
+                    · {t('version')} {item.teletour.version}
+                  </span>
+                )}
+                {item.teletour.approvedAt && (
+                  <span className="muted"> · {stamp(item.teletour.approvedAt)}</span>
+                )}
+              </>
             )}
           </dd>
         </div>
