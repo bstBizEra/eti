@@ -1975,7 +1975,7 @@ main#main-content {
   min-height: 36px;
   padding: 6px 14px;
 }
-/* Social providers as a row of round icon buttons; names live in the label and tooltip. */
+/* Social providers as a row of rounded-square icon buttons; names live in the label and tooltip. */
 .sign-in-card .social-sign-in ul {
   display: flex;
   justify-content: center;
@@ -1986,27 +1986,7 @@ main#main-content {
   min-height: 40px;
   height: 40px;
   padding: 0;
-  border-radius: 50%;
-}
-.social-mark {
-  font-size: 17px;
-  font-weight: 700;
-  line-height: 1;
-}
-.social-icon:not(:disabled) .social-google {
-  color: #4285f4;
-}
-.social-icon:not(:disabled) .social-microsoft {
-  color: #5e5e5e;
-}
-.social-icon:not(:disabled) .social-facebook {
-  color: #1877f2;
-}
-.social-icon:not(:disabled) .social-line {
-  color: #06c755;
-}
-.social-icon:not(:disabled) .social-wechat {
-  color: #07c160;
+  border-radius: 10px;
 }
 .sign-in-card .notice {
   margin: 23px 0;
