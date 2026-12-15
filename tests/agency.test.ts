@@ -781,7 +781,6 @@ test('issue after payment: delegated demo bind at payment, groups at TeleTour ap
     await pay(customer, solo.id);
     const soloDone = await detail(customer, solo.id);
     // D1 (12 Dec 2026): issued, but never "insurer confirmed" before the insurer reviews it.
-    // An individual trip has no insurer task, so its review stays pending.
     assert.deepEqual(soloDone.bind, {
       status: 'SIMULATED_CONFIRMED',
       authority: 'delegated_demo',
@@ -806,6 +805,26 @@ test('issue after payment: delegated demo bind at payment, groups at TeleTour ap
     assert.equal(soloCard.insurerReview, 'PENDING');
     assert.equal(soloCard.ePolicyStatus, 'EPOLICY_ISSUED_DEMO');
     assert.equal(soloCard.synthetic, true);
+    // Owner decision 15 Dec 2026 (migration 084): the chosen insurer reviews it after issue,
+    // on arrival, with no TeleTour to wait for. Only that insurer's tenant holds the task.
+    const soloItem = (await insurerQueue()).items.find((i) => i.caseReference === solo.reference);
+    assert.equal(soloItem?.tripKind, 'individual');
+    assert.equal(soloItem?.delegatedIssue, true);
+    assert.equal(soloItem?.clockStartsAt, soloItem?.receivedAt, 'decidable on arrival');
+    const soloTask = (
+      await db.pool.query(
+        'SELECT t.insurer_tenant_id::text AS tenant,tt.province_id FROM insurer_tasks t JOIN insurer_task_trips tt ON tt.task_id=t.id WHERE t.case_id=$1',
+        [solo.id],
+      )
+    ).rows;
+    assert.equal(soloTask.length, 1, 'one review task');
+    assert.equal(soloTask[0].tenant, insurer.tenant, 'routed to the quoted insurer');
+    // Already counted from individual_policy_trips (migration 063); no second count.
+    assert.equal(soloTask[0].province_id, null);
+    await insurerDecides(solo.reference, 'accept');
+    const soloReviewed = await detail(customer, solo.id);
+    assert.equal(soloReviewed.bind?.review, 'ACCEPTED');
+    assert.equal(soloReviewed.insuranceStage, 'INSURER_CONFIRMED_DEMO');
 
     // A group paid before its TeleTour approval waits; the last approval issues it.
     const created = (await call(otherAgency, 'post', '/cases', groupDraft()).expect(201))
