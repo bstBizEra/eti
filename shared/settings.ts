@@ -193,6 +193,13 @@ const clientId = z
 const providerSchema = z.object({ clientId }).strict();
 export const signinProvidersSchema = z
   .object({
+    /**
+     * Traveller self-registration with an email code (feature flag `traveller.signin`). Decision
+     * D-B (15 Dec 2026): switched here with a second admin's approval, which applies it
+     * (migration 083). Left out, approval leaves the flag as it is: `tests/signin.test.ts`
+     * owns that flag while test files run in parallel.
+     */
+    travellerSignup: z.boolean().optional(),
     providers: z
       .object({
         google: providerSchema,

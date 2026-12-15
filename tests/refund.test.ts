@@ -358,14 +358,19 @@ test('traveller: estimate before confirm records the rule version, then three se
 test('traveller sees only own policy; cross-tenant reads and writes are refused', async () => {
   const paid = await paidCase(customer, individual());
   const insured = (await view(customer, paid.id)).policy!.travellers;
-  const mine = await submitted(customer, paid.id, {
+  // Decision D-A (test finding N3): an individual trip is cancelled as a whole; dropping one
+  // person is refused, because nothing would remove them from the insured set.
+  await estimate(customer, paid.id, {
     scope: 'people',
     people: [insured[0].membershipId],
+  })
+    .expect(422)
+    .expect(({ body }) => assert.equal(body.error.code, 'WHOLE_TRIP_ONLY'));
+  const mine = await submitted(customer, paid.id, {
     reason: 'illness_or_injury',
     proofKind: 'medical_certificate',
   });
-  assert.equal(mine.selectedCount, 1);
-  assert.ok(mine.basisMinor < mine.premiumMinor);
+  assert.equal(mine.selectedCount, insured.length);
   await call(otherCustomer, 'get', `/refunds/cases/${paid.id}`).expect(404);
   await estimate(otherCustomer, paid.id).expect(404);
   await call(otherCustomer, 'post', `/refunds/${mine.id}/withdraw`).expect(404);

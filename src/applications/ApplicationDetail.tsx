@@ -334,6 +334,13 @@ export function ApplicationDetail({
                   <p className="fineprint">
                     {t('Checks apply to the saved draft. Save your changes before submitting.')}
                   </p>
+                  {me.demoWorkflows === false && (
+                    <p className="notice" role="note">
+                      {t(
+                        'Submitting, payment and cover are not available here yet: no partner contract is live. You can prepare and save a draft, but you cannot submit or pay for it.',
+                      )}
+                    </p>
+                  )}
                   {canSubmit && (
                     <>
                       <label className="check-label">

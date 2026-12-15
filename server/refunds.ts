@@ -273,6 +273,14 @@ export async function createRefund(
   if (body.scope === 'trip' && selected.length)
     fail(422, 'PEOPLE_NOT_ALLOWED', 'A whole-trip request names no people.');
   if (body.scope === 'people') {
+    // Decision D-A (Vily, 15 Dec 2026, option A; test finding N3): an individual trip has no
+    // insurer roster to endorse, so a removed person would stay insured. Cancel the whole trip.
+    if (c.kind !== 'group')
+      fail(
+        422,
+        'WHOLE_TRIP_ONLY',
+        'An individual trip is cancelled as a whole. Cancel the whole trip instead.',
+      );
     if (!selected.length) fail(422, 'PEOPLE_REQUIRED', 'Choose at least one insured person.');
     if (selected.some((id) => !roster.some((p) => p.membershipId === id)))
       fail(422, 'PERSON_NOT_INSURED', 'Choose people insured on this policy.');

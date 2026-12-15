@@ -609,7 +609,7 @@ class Api {
     if (!flags[claimsFlag]) fail(404, 'NOT_FOUND', 'Not found.');
     if (side === 'traveller') assertClaimTraveller(ctx);
     else assertClaimInsurer(ctx);
-    if (this.db.config.production || !this.db.config.devLogin)
+    if (this.db.config.production || !this.db.config.demoWorkflows)
       fail(
         503,
         'PARTNER_CONTRACT_REQUIRED',
@@ -1034,7 +1034,7 @@ class Api {
     });
   }
   private financeDemoOnly() {
-    if (this.db.config.production || !this.db.config.devLogin)
+    if (this.db.config.production || !this.db.config.demoWorkflows)
       fail(
         503,
         'PARTNER_CONTRACT_REQUIRED',
@@ -1373,6 +1373,7 @@ class Api {
       medicalReviewer,
       signInMethods,
       mode: this.db.config.production ? 'live' : 'demonstration',
+      demoWorkflows: this.db.config.demoWorkflows,
     };
   }
   // In-app inbox (ADR-022). Served whatever `ui.notifications` says: flags are UI
@@ -1584,7 +1585,7 @@ class Api {
     const flags = await this.db.tx(ctx, (db) => loadFlags(db, ctx));
     if (!flags[gopFlag]) fail(404, 'NOT_FOUND', 'Not found.');
     assertGopInsurer(ctx);
-    if (this.db.config.production || !this.db.config.devLogin)
+    if (this.db.config.production || !this.db.config.demoWorkflows)
       fail(
         503,
         'PARTNER_CONTRACT_REQUIRED',
@@ -1660,7 +1661,7 @@ class Api {
     if (!flags[hospitalPortalFlag] || !flags[gopFlag] || !flags[claimsFlag])
       fail(404, 'NOT_FOUND', 'Not found.');
     assertHospital(ctx);
-    if (this.db.config.production || !this.db.config.devLogin)
+    if (this.db.config.production || !this.db.config.demoWorkflows)
       fail(
         503,
         'PARTNER_CONTRACT_REQUIRED',
@@ -1858,7 +1859,7 @@ class Api {
     const flags = await this.db.tx(ctx, (db) => loadFlags(db, ctx));
     if (!flags[insurerWorkspaceFlag]) fail(404, 'NOT_FOUND', 'Not found.');
     // Synthetic decisions exist only in the isolated demonstration (ADR-011 guard).
-    if (this.db.config.production || !this.db.config.devLogin)
+    if (this.db.config.production || !this.db.config.demoWorkflows)
       fail(
         503,
         'PARTNER_CONTRACT_REQUIRED',
@@ -1913,7 +1914,7 @@ class Api {
     const ctx = await this.auth.context(req, write);
     const flags = await this.db.tx(ctx, (db) => loadFlags(db, ctx));
     if (!flags[agencyWorkspaceFlag]) fail(404, 'NOT_FOUND', 'Not found.');
-    if (this.db.config.production || !this.db.config.devLogin)
+    if (this.db.config.production || !this.db.config.demoWorkflows)
       fail(
         503,
         'PARTNER_CONTRACT_REQUIRED',

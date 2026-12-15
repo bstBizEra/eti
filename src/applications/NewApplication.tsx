@@ -64,6 +64,14 @@ export function NewApplication({
               )
         }
       />
+      {me.demoWorkflows === false && (
+        // Test finding 1: say before the form, not at Pay, that payment cannot run here.
+        <p className="notice" role="note">
+          {t(
+            'Submitting, payment and cover are not available here yet: no partner contract is live. You can prepare and save a draft, but you cannot submit or pay for it.',
+          )}
+        </p>
+      )}
       {wrapJourney(
         <form
           className={next === 'tour' ? 'panel new-form' : 'new-form'}
