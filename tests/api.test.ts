@@ -4239,3 +4239,55 @@ test('cover choice is saved on the case and scoped to its tenant', async () => {
     productId: '',
   }).expect(400);
 });
+
+// Phase 3 (test findings 1, 2 and N8): DEMO_WORKFLOWS runs the simulated workflows apart from
+// DEV_LOGIN's account picker, so real sign-in can still use the demonstration workflows.
+test('DEMO_WORKFLOWS is separate from DEV_LOGIN; off, the browser is told and payment refuses', async () => {
+  const saved = { dev: process.env.DEV_LOGIN, demo: process.env.DEMO_WORKFLOWS };
+  try {
+    process.env.DEV_LOGIN = 'false';
+    process.env.DEMO_WORKFLOWS = 'true';
+    let c = loadConfig();
+    assert.deepEqual([c.devLogin, c.demoWorkflows], [false, true]);
+    delete process.env.DEMO_WORKFLOWS;
+    assert.equal(loadConfig().demoWorkflows, false);
+    process.env.DEV_LOGIN = 'true';
+    assert.equal(loadConfig().demoWorkflows, true);
+    process.env.DEMO_WORKFLOWS = 'false';
+    c = loadConfig();
+    assert.deepEqual([c.devLogin, c.demoWorkflows], [true, false]);
+  } finally {
+    for (const [name, value] of [
+      ['DEV_LOGIN', saved.dev],
+      ['DEMO_WORKFLOWS', saved.demo],
+    ] as const)
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+  }
+  const real = await createApp({ ...loadConfig(), origin, devLogin: true, demoWorkflows: false });
+  try {
+    const agent = request.agent(real.getHttpServer());
+    await agent
+      .post('/api/v1/auth/dev')
+      .set('Origin', origin)
+      .send({ userId: user(1) })
+      .expect(201);
+    const me = (await agent.get('/api/v1/me').expect(200)).body;
+    assert.equal(me.demoWorkflows, false);
+    const a = { agent, csrf: me.csrf, tenant: me.tenantId };
+    // A draft still saves; submitting (and so paying) needs the demonstration workflows.
+    const draft = await create(a);
+    const refused = await send(a, 'post', `/cases/${draft.id}/submit`, {
+      expectedVersion: draft.version,
+      idempotencyKey: randomUUID(),
+      attested: true,
+    }).expect(503);
+    assert.equal(refused.body.error.code, 'PARTNER_CONTRACT_REQUIRED');
+  } finally {
+    await real.close();
+  }
+  assert.equal(
+    (await (await actor(1)).agent.get('/api/v1/me').expect(200)).body.demoWorkflows,
+    true,
+  );
+});

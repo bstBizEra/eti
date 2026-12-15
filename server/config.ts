@@ -6,7 +6,13 @@ export type Config = {
   key: string;
   origin: string;
   production: boolean;
+  /** The demonstration account picker and development sign-in (DEV_LOGIN). */
   devLogin: boolean;
+  /**
+   * Simulated payment, claims, refunds, guarantees and insurer and agency decisions
+   * (DEMO_WORKFLOWS, test findings 1, 2 and N8). Unset, it follows DEV_LOGIN; never in production.
+   */
+  demoWorkflows: boolean;
   port: number;
   /** Local object storage directory (ADR-023); development and tests only. */
   uploadDir: string;
@@ -89,6 +95,9 @@ export function loadConfig(): Config {
     origin,
     production,
     devLogin: devLogin && !production,
+    demoWorkflows:
+      !production &&
+      (process.env.DEMO_WORKFLOWS === undefined ? devLogin : process.env.DEMO_WORKFLOWS === 'true'),
     port,
     uploadDir: process.env.UPLOAD_DIR ?? '.local/objects',
     insurerSlaMinutes: slaMinutes(process.env.INSURER_SLA_MINUTES),

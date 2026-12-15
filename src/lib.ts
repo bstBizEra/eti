@@ -20,6 +20,11 @@ export type Me = {
   name: string;
   csrf: string;
   mode: string;
+  /**
+   * Simulated payment, claims, refunds and partner decisions run here (DEMO_WORKFLOWS). When
+   * false, those steps answer PARTNER_CONTRACT_REQUIRED, so screens say so up front (finding 1).
+   */
+  demoWorkflows?: boolean;
   memberships: { id: string; name: string; role: string }[];
   jurisdictions: Jurisdiction[];
   flags: FeatureFlags;

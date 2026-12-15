@@ -2369,6 +2369,8 @@ export const LO: Record<string, string> = {
   'Visa or entry refused': 'ວີຊາ ຫຼື ການເຂົ້າເມືອງຖືກປະຕິເສດ',
   'Waits for an insurer approval': 'ລໍຖ້າການອະນຸມັດຈາກບໍລິສັດປະກັນໄພ',
   'Nothing to refund': 'ບໍ່ມີເງິນທີ່ຕ້ອງຄືນ',
+  'Submitting, payment and cover are not available here yet: no partner contract is live. You can prepare and save a draft, but you cannot submit or pay for it.':
+    'ການສົ່ງໃບສະໝັກ, ການຊຳລະເງິນ ແລະ ຄວາມຄຸ້ມຄອງຍັງບໍ່ພ້ອມໃຫ້ບໍລິການຢູ່ທີ່ນີ້: ຍັງບໍ່ມີສັນຍາກັບຄູ່ຮ່ວມງານທີ່ມີຜົນບັງຄັບໃຊ້. ທ່ານສາມາດກະກຽມ ແລະ ບັນທຶກສະບັບຮ່າງໄດ້, ແຕ່ບໍ່ສາມາດສົ່ງ ຫຼື ຊຳລະເງິນໄດ້.',
   'No trip has started yet': 'ຍັງບໍ່ມີການເດີນທາງໃດເລີ່ມຕົ້ນ',
   'You can start a claim once your trip begins.':
     'ທ່ານສາມາດເລີ່ມການຮຽກຮ້ອງໄດ້ເມື່ອການເດີນທາງຂອງທ່ານເລີ່ມຕົ້ນ.',

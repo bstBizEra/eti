@@ -317,7 +317,7 @@ export class Platform {
       .digest('hex');
   }
   private demo() {
-    if (this.db.config.production || !this.db.config.devLogin)
+    if (this.db.config.production || !this.db.config.demoWorkflows)
       fail(
         503,
         'PARTNER_CONTRACT_REQUIRED',
