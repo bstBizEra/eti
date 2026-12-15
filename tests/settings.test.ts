@@ -1120,45 +1120,52 @@ test('TeleTour review policy: bounds, four-eyes approval writes the policy row (
 });
 
 // Decision D-B (15 Dec 2026, test finding N1): traveller sign-up is switched in Settings and
-// applies only when a second person approves; the version records both people.
+// applies only when a second person approves. The flag is global and tests/signin.test.ts
+// relies on it in parallel, so the applying approval runs in a transaction that is rolled back.
 test('traveller sign-up switch: second approver applies it to the traveller.signin flag', async () => {
   await flagOn(operations);
   const a = await actor(admin),
     f = await actor(finance);
-  const flag = async () =>
-    (await db.pool.query("SELECT default_enabled FROM feature_flags WHERE key='traveller.signin'"))
-      .rows[0].default_enabled as boolean;
-  const before = await flag();
-  const version = async (on: boolean) => {
-    const draft = (
-      await send(a, 'post', '/admin/settings/versions', { section: 'signin_providers' }).expect(201)
-    ).body as SettingVersion;
-    await send(a, 'put', `/admin/settings/versions/${draft.id}`, {
-      body: { ...providers, travellerSignup: on },
-      expectedRevision: draft.revision,
-    }).expect(200);
-    await send(a, 'post', `/admin/settings/versions/${draft.id}/submit`).expect(201);
-    return draft.id;
-  };
+  const flagSql = "SELECT default_enabled FROM feature_flags WHERE key='traveller.signin'";
+  const before = (await db.pool.query(flagSql)).rows[0].default_enabled as boolean;
+  const draft = (
+    await send(a, 'post', '/admin/settings/versions', { section: 'signin_providers' }).expect(201)
+  ).body as SettingVersion;
+  await send(a, 'put', `/admin/settings/versions/${draft.id}`, {
+    body: { ...providers, travellerSignup: !before },
+    expectedRevision: draft.revision,
+  }).expect(200);
+  await send(a, 'post', `/admin/settings/versions/${draft.id}/submit`).expect(201);
+  // Submitting changes nothing; the author cannot approve their own version.
+  await send(a, 'post', `/admin/settings/versions/${draft.id}/decision`, { approve: true }).expect(
+    403,
+  );
+  assert.equal((await db.pool.query(flagSql)).rows[0].default_enabled, before);
+  // A second person's approval applies the switch (seen inside the transaction only).
+  const c = await db.pool.connect();
   try {
-    const id = await version(!before);
-    // Submitting alone changes nothing; the author cannot approve their own version.
-    assert.equal(await flag(), before);
-    await send(a, 'post', `/admin/settings/versions/${id}/decision`, { approve: true }).expect(403);
-    assert.equal(await flag(), before);
-    await send(f, 'post', `/admin/settings/versions/${id}/decision`, { approve: true }).expect(201);
-    assert.equal(await flag(), !before);
-    const row = (
-      await db.pool.query('SELECT created_by,decided_by,body FROM setting_versions WHERE id=$1', [
-        id,
-      ])
-    ).rows[0];
-    assert.equal(row.body.travellerSignup, !before);
-    assert.notEqual(row.created_by, row.decided_by);
-  } finally {
-    await db.pool.query(
-      "UPDATE feature_flags SET default_enabled=$1 WHERE key='traveller.signin'",
-      [before],
+    await c.query('BEGIN');
+    // The setting guard reads who decides from the session settings, as for the runtime role.
+    await c.query("SELECT set_config('app.user_id',$1,true), set_config('app.tenant_id',$2,true)", [
+      user(finance),
+      operations,
+    ]);
+    await c.query(
+      "UPDATE setting_versions SET status='retired' WHERE section='signin_providers' AND status='approved' AND tenant_id=$1",
+      [operations],
     );
+    await c.query("UPDATE setting_versions SET status='approved',decided_by=$2 WHERE id=$1", [
+      draft.id,
+      user(finance),
+    ]);
+    assert.equal((await c.query(flagSql)).rows[0].default_enabled, !before);
+  } finally {
+    await c.query('ROLLBACK');
+    c.release();
   }
+  assert.equal((await db.pool.query(flagSql)).rows[0].default_enabled, before);
+  await send(f, 'post', `/admin/settings/versions/${draft.id}/decision`, {
+    approve: false,
+    reason: 'Synthetic test: switch checked, not applied.',
+  }).expect(201);
 });

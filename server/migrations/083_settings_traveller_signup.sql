@@ -10,7 +10,7 @@ BEGIN
  IF NOT EXISTS(SELECT 1 FROM public.rules_publisher p WHERE p.tenant_id=NEW.tenant_id) THEN
   RETURN NULL;
  END IF;
- IF jsonb_typeof(NEW.body->'travellerSignup') <> 'boolean' THEN
+ IF jsonb_typeof(NEW.body->'travellerSignup') IS DISTINCT FROM 'boolean' THEN
   RETURN NULL;
  END IF;
  UPDATE public.feature_flags
