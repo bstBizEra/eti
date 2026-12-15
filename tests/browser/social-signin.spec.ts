@@ -17,7 +17,7 @@ const fitsWidth = (page: Page) =>
 async function providersNav(page: Page) {
   const toggle = page.getByRole('button', { name: 'Sign-in options' });
   await toggle.click();
-  await expect(page.getByRole('button', { name: 'Hide other sign-in options' })).toHaveAttribute(
+  await expect(page.getByRole('button', { name: 'Hide sign-in options' })).toHaveAttribute(
     'aria-expanded',
     'true',
   );
@@ -146,7 +146,7 @@ test('consent screen and provider buttons in Lao (draft wording)', async ({ page
     route.fulfill({ json: { provider: 'wechat', name: 'Synthetic Traveller', expiresAt: '' } }),
   );
   await page.goto('/');
-  await page.getByRole('button', { name: 'ສະແດງວິທີເຂົ້າສູ່ລະບົບອື່ນ' }).click();
+  await page.getByRole('button', { name: 'ທາງເລືອກການເຂົ້າສູ່ລະບົບ' }).click();
   await expect(page.getByRole('link', { name: 'ສືບຕໍ່ດ້ວຍ WeChat' })).toBeVisible();
   await page.goto('/#traveller-consent');
   const consent = page.getByRole('region', { name: 'ສ້າງບັນຊີ eTravel ຂອງທ່ານ' });
@@ -182,4 +182,25 @@ test('after the broker logout lands on /, the one-use cookie opens consent or a 
   );
   await expect(page.getByRole('region', { name: 'Create your eTravel account' })).toHaveCount(0);
   expect(await remaining()).toEqual([]);
+});
+
+// Test finding N1 (15 Dec 2026): with sign-up off, the card neither invites sign-up nor points
+// to a Settings switch that does not exist; with it on, the invitation and form are back.
+test('sign-up text follows the traveller sign-in switch', async ({ page }) => {
+  for (const otp of [false, true]) {
+    await page.unroute('**/api/v1/auth/methods');
+    await page.route('**/api/v1/auth/methods', async (route) => {
+      const real = await route.fetch();
+      await route.fulfill({ response: real, json: { ...(await real.json()), otp } });
+    });
+    await page.goto('/');
+    await expect(page.getByRole('heading', { name: 'Welcome to eTravel' })).toBeVisible();
+    await expect(
+      page.getByText('Traveller sign-up is not open yet.', { exact: false }),
+    ).toHaveCount(otp ? 0 : 1);
+    await expect(page.getByText(/New travellers can create an account below/)).toHaveCount(
+      otp ? 1 : 0,
+    );
+    await expect(page.getByText(/turns it on in Settings/)).toHaveCount(0);
+  }
 });

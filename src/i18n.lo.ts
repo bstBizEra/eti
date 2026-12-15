@@ -893,9 +893,11 @@ export const LO: Record<string, string> = {
   min: 'ນາທີ',
   'This code has expired. Send a new code.': 'ລະຫັດນີ້ໝົດອາຍຸແລ້ວ. ສົ່ງລະຫັດໃໝ່.',
   'Sign-in options': 'ທາງເລືອກການເຂົ້າສູ່ລະບົບ',
-  'Hide other sign-in options': 'ເຊື່ອງວິທີເຂົ້າສູ່ລະບົບອື່ນ',
-  'Registration opens once an administrator turns it on in Settings.':
-    'ການລົງທະບຽນຈະເປີດເມື່ອຜູ້ບໍລິຫານລະບົບເປີດໃຊ້ໃນການຕັ້ງຄ່າ.',
+  'Hide sign-in options': 'ເຊື່ອງທາງເລືອກການເຂົ້າສູ່ລະບົບ',
+  'Traveller sign-up is not open yet. Please check again later.':
+    'ການລົງທະບຽນນັກທ່ອງທ່ຽວຍັງບໍ່ເປີດເທື່ອ. ກະລຸນາກວດເບິ່ງອີກຄັ້ງພາຍຫຼັງ.',
+  'Have an eTravel account? Use secure sign-in.':
+    'ມີບັນຊີ eTravel ແລ້ວບໍ? ໃຊ້ການເຂົ້າສູ່ລະບົບທີ່ປອດໄພ.',
   'Create your eTravel account': 'ສ້າງບັນຊີ eTravel ຂອງທ່ານ',
   'Checking your sign-in…': 'ກຳລັງກວດສອບການເຂົ້າສູ່ລະບົບຂອງທ່ານ…',
   'You signed in with {provider} as {name}.': 'ທ່ານເຂົ້າສູ່ລະບົບດ້ວຍ {provider} ໃນນາມ {name}.',
@@ -2368,6 +2370,9 @@ export const LO: Record<string, string> = {
   'Uploading…': 'ກຳລັງອັບໂຫຼດ…',
   'Visa or entry refused': 'ວີຊາ ຫຼື ການເຂົ້າເມືອງຖືກປະຕິເສດ',
   'Waits for an insurer approval': 'ລໍຖ້າການອະນຸມັດຈາກບໍລິສັດປະກັນໄພ',
+  'Nothing to refund': 'ບໍ່ມີເງິນທີ່ຕ້ອງຄືນ',
+  'This estimate is LAK 0: the rules give no refund for this date and reason. You can still send it if you want the insurer to look again.':
+    'ການປະມານນີ້ແມ່ນ 0 ກີບ: ກົດລະບຽບບໍ່ໃຫ້ຄືນເງິນສຳລັບວັນທີ ແລະ ເຫດຜົນນີ້. ທ່ານຍັງສາມາດສົ່ງໄດ້ ຖ້າຕ້ອງການໃຫ້ບໍລິສັດປະກັນໄພພິຈາລະນາອີກຄັ້ງ.',
   'What do you want to cancel?': 'ທ່ານຕ້ອງການຍົກເລີກຫຍັງ?',
   'Who is not travelling?': 'ໃຜບໍ່ໄດ້ເດີນທາງ?',
   'Whole trip': 'ທັງການເດີນທາງ',

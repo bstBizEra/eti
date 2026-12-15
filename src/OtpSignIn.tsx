@@ -223,7 +223,7 @@ export function RegistrationInactive() {
         <KeyRound size={18} aria-hidden="true" /> {t('Create a traveller account')}
       </h3>
       <p className="fineprint" id="register-inactive-note">
-        {t('Registration opens once an administrator turns it on in Settings.')}
+        {t('Traveller sign-up is not open yet. Please check again later.')}
       </p>
       <div className="register-row">
         <Field label={t('Email address')}>

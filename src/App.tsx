@@ -717,9 +717,11 @@ export function App() {
                 <h2>{t('Welcome to eTravel')}</h2>
                 <p>{t('Sign in to your travel workspace.')}</p>
                 <p className="sign-in-help">
-                  {t(
-                    'Have an eTravel account? Use secure sign-in. New travellers can create an account below with an email code.',
-                  )}
+                  {otpOffered
+                    ? t(
+                        'Have an eTravel account? Use secure sign-in. New travellers can create an account below with an email code.',
+                      )
+                    : t('Have an eTravel account? Use secure sign-in.')}
                 </p>
                 <ErrorBox error={error} clear={() => setError(null)} />
                 {socialRefused && (
@@ -789,7 +791,7 @@ export function App() {
                   aria-controls="more-sign-in-options"
                   onClick={() => setMoreOptions((open) => !open)}
                 >
-                  {moreOptions ? t('Hide other sign-in options') : t('Sign-in options')}
+                  {moreOptions ? t('Hide sign-in options') : t('Sign-in options')}
                   <ChevronDown size={16} aria-hidden="true" />
                 </button>
                 <div id="more-sign-in-options" className="more-sign-in" hidden={!moreOptions}>
@@ -1088,10 +1090,8 @@ export function App() {
   const nav = insurer
     ? [{ id: 'overview', name: t('Insurer queue'), icon: BriefcaseBusiness }]
     : reviewer
-      ? [
-          { id: 'overview', name: t('Overview'), icon: LayoutDashboard },
-          { id: 'reviews', name: t('Review queue'), icon: ListChecks },
-        ]
+      ? // One review desk: an Overview tab showed the same queue (test finding N6).
+        [{ id: 'overview', name: t('Review queue'), icon: ListChecks }]
       : [
           {
             id: 'overview',

@@ -95,7 +95,9 @@ export function RefundMoney({ me }: { me: Me }) {
                       <span className="muted">
                         {item.money === 'refunded_synthetic'
                           ? t('Done (simulator)')
-                          : t('Waits for an insurer approval')}
+                          : item.decision === 'pending'
+                            ? t('Waits for an insurer approval')
+                            : t('Nothing to refund')}
                       </span>
                     ) : !runs ? (
                       <span className="muted">{t('Finance or staff run the simulator')}</span>

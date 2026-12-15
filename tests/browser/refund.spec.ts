@@ -197,3 +197,46 @@ test('insurer decides from the refund queue; finance runs the money simulator', 
     await expect(chips).toContainText('Refunded (simulator)');
   });
 });
+
+// Test finding N4 (15 Dec 2026): a decided refund with nothing to pay no longer tells finance
+// it waits for an insurer approval.
+test('finance: a declined refund reads Nothing to refund', async ({ page, browser }, info) => {
+  test.skip(info.project.name !== 'desktop', 'Desk journey.');
+  await flags(async () => {
+    await signIn(page, 'Dao · unrelated traveller');
+    const trip = await paidTrip(page);
+    const me = await (await page.request.get('/api/v1/me')).json();
+    const headers = { Origin: origin, 'X-CSRF-Token': me.csrf, 'X-Tenant-ID': me.tenantId };
+    const draft = await (
+      await page.request.post(`/api/v1/refunds/cases/${trip.id}`, {
+        headers,
+        data: { scope: 'trip', reason: 'traveller_cancel', idempotencyKey: randomUUID() },
+      })
+    ).json();
+    expect((await page.request.post(`/api/v1/refunds/${draft.id}/submit`, { headers })).ok()).toBe(
+      true,
+    );
+
+    const insurerContext = await browser.newContext({ baseURL: origin });
+    const insurer = await insurerContext.newPage();
+    await signIn(insurer, 'Insurer A · demo portal');
+    await insurer.getByRole('button', { name: 'Refunds' }).click();
+    const item = insurer.getByRole('listitem').filter({ hasText: draft.reference });
+    await item.getByLabel('Decline').check();
+    await item.getByLabel('Reason (shown to the requester)').fill('Synthetic test decline');
+    await item.getByRole('button', { name: 'Record decision' }).click();
+    await expect(
+      insurer.getByText('Decision recorded (demonstration). No money moves.'),
+    ).toBeVisible();
+    await insurerContext.close();
+
+    const financeContext = await browser.newContext({ baseURL: origin });
+    const finance = await financeContext.newPage();
+    await signIn(finance, 'Vanh · eTravel finance');
+    await finance.getByRole('link', { name: 'Refunds' }).click();
+    const row = finance.getByRole('row').filter({ hasText: draft.reference });
+    await expect(row).toContainText('Nothing to refund');
+    await expect(row).not.toContainText('Waits for an insurer approval');
+    await financeContext.close();
+  });
+});
