@@ -670,8 +670,13 @@ export type WalletCard = {
   destination: string;
   startDate: string;
   endDate: string;
-  /** Traveller names with their verification QR token (existing verification handle), if prepared. */
-  travellers: { name: string; verificationToken: string | null }[];
+  /**
+   * Traveller names with their verification QR token (existing verification handle), if
+   * prepared. A traveller an approved refund removed is `cancelled` and has no token.
+   */
+  travellers: { name: string; verificationToken: string | null; cancelled: boolean }[];
+  /** An approved refund cancelled the whole trip: no QR is shown (retest R1, 16 Dec 2026). */
+  cancelled: boolean;
   packageName: string | null;
   insurerName: string | null;
   /** Payment status as recorded (e.g. SIMULATED_SUCCEEDED), or null when none. */

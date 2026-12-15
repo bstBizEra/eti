@@ -175,6 +175,7 @@ type Verification = {
   traveller: { name: string } | null;
   trip: { startDate: string; endDate: string } | null;
   matching: boolean;
+  cancelled?: boolean;
   statuses: { insurance: { status: string } };
   paymentStatus: string | null;
   bindStatus: string | null;
@@ -218,8 +219,13 @@ export function coverCard(v: Verification | null, today: string): CoverCard {
   const issue = insured ? (v.issue ?? null) : null;
   return {
     // A trip that has not started is not "found" for care: the desk says when cover starts.
-    validity:
-      v.trip.endDate < today ? 'EXPIRED' : v.trip.startDate > today ? 'NOT_STARTED' : 'VALID',
+    validity: v.cancelled
+      ? 'CANCELLED'
+      : v.trip.endDate < today
+        ? 'EXPIRED'
+        : v.trip.startDate > today
+          ? 'NOT_STARTED'
+          : 'VALID',
     maskedName: maskName(v.traveller.name),
     trip: { startDate: v.trip.startDate, endDate: v.trip.endDate },
     insurer: { status: insured ? insurerStatus(v) : 'NOT_STARTED' },
@@ -227,11 +233,13 @@ export function coverCard(v: Verification | null, today: string): CoverCard {
     // Only the delegated demo issue (ADR-034 amendment) publishes a demo ePolicy; it is
     // still synthetic and never coverage (ADR-011).
     ePolicy: {
-      status: issue
-        ? 'EPOLICY_ISSUED_DEMO'
-        : insured && v.review === 'DECLINED'
-          ? 'EPOLICY_CANCELLED_DEMO'
-          : 'EPOLICY_NOT_ISSUED',
+      status: v.cancelled
+        ? 'CANCELLED'
+        : issue
+          ? 'EPOLICY_ISSUED_DEMO'
+          : insured && v.review === 'DECLINED'
+            ? 'EPOLICY_CANCELLED_DEMO'
+            : 'EPOLICY_NOT_ISSUED',
     },
     ...(issue ? { issue: { by: issue.by, onBehalfOf: issue.onBehalfOf } } : {}),
   };

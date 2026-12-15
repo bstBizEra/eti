@@ -4,7 +4,7 @@ import type { PoolClient } from 'pg';
 import * as oidc from 'openid-client';
 import { z } from 'zod';
 import type { Auth } from './auth.js';
-import { fail, same } from './auth.js';
+import { fail, same, identityUnavailable } from './auth.js';
 import type { TravellerOidc } from './config.js';
 import type { Database } from './database.js';
 import { decrypt, encrypt, hash } from './domain.js';
@@ -100,9 +100,9 @@ export class TravellerSignin {
       .discovery(new URL(broker.issuer), broker.clientId, broker.clientSecret, undefined, {
         execute: [oidc.enableNonRepudiationChecks],
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         this.oidcConfig = undefined;
-        return fail(503, 'IDENTITY_UNAVAILABLE', 'Sign-in is temporarily unavailable. Try again.');
+        return identityUnavailable(error);
       }));
   }
   private async flagDefaults() {

@@ -1356,6 +1356,16 @@ export const LO: Record<string, string> = {
   'This code belongs to a trip whose last day has passed.':
     'ລະຫັດນີ້ເປັນຂອງການເດີນທາງທີ່ມື້ສຸດທ້າຍຜ່ານໄປແລ້ວ.',
   'Cannot confirm this QR': 'ບໍ່ສາມາດຢືນຢັນ QR ນີ້',
+  Cancelled: 'ຍົກເລີກແລ້ວ',
+  'Cancelled (demo)': 'ຍົກເລີກແລ້ວ (ສາທິດ)',
+  'Traveller sign-up now': 'ການລົງທະບຽນນັກທ່ອງທ່ຽວຕອນນີ້',
+  cancelled: 'ຍົກເລີກແລ້ວ',
+  'Cancelled by an approved refund. This traveller has no QR any more.':
+    'ຖືກຍົກເລີກໂດຍການຄືນເງິນທີ່ອະນຸມັດແລ້ວ. ນັກທ່ອງທ່ຽວຄົນນີ້ບໍ່ມີ QR ອີກຕໍ່ໄປ.',
+  'This QR belongs to a trip, or a traveller, cancelled by an approved refund. Do not request a guarantee of payment.':
+    'QR ນີ້ເປັນຂອງການເດີນທາງ ຫຼື ນັກທ່ອງທ່ຽວ ທີ່ຖືກຍົກເລີກໂດຍການຄືນເງິນທີ່ອະນຸມັດແລ້ວ. ຢ່າຮ້ອງຂໍການຄ້ຳປະກັນການຈ່າຍເງິນ.',
+  'This code belongs to a trip, or a traveller, cancelled by an approved refund.':
+    'ລະຫັດນີ້ເປັນຂອງການເດີນທາງ ຫຼື ນັກທ່ອງທ່ຽວ ທີ່ຖືກຍົກເລີກໂດຍການຄືນເງິນທີ່ອະນຸມັດແລ້ວ.',
   'This code no longer matches the current trip, for example after the traveller list changed.':
     'ລະຫັດນີ້ບໍ່ກົງກັບການເດີນທາງປັດຈຸບັນອີກແລ້ວ, ເຊັ່ນ ຫຼັງຈາກລາຍຊື່ຜູ້ເດີນທາງປ່ຽນ.',
   // Phase 2 step 2: insurer workspace (ADR-034). DRAFT pending Lao review.

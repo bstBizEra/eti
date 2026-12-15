@@ -7,7 +7,7 @@ import { createApp } from '../server/app.js';
 import { loadConfig } from '../server/config.js';
 import { Database } from '../server/database.js';
 import { estimateFor } from '../server/refunds.js';
-import type { Application, CaseDetail, InsurerWorkspace } from '../shared/contracts.js';
+import type { Application, CaseDetail, InsurerWorkspace, WalletCard } from '../shared/contracts.js';
 import type { RefundCaseView, RefundItem, RefundList } from '../shared/refunds.js';
 import { syntheticRuleDefaults, type RefundTable } from '../shared/rules.js';
 
@@ -353,6 +353,37 @@ test('traveller: estimate before confirm records the rule version, then three se
     assert.equal(rows[0].case_id, paid.id);
   }
   assert.ok(!notes.some((n) => n.user_id === otherCustomer.userId));
+});
+
+test('an approved whole-trip refund cancels the wallet QR and every check (retest R1)', async () => {
+  const paid = await paidCase(customer, individual());
+  // The QR exists once the (simulated) insurer bind is recorded.
+  await call(customer, 'post', `/cases/${paid.id}/simulate-bind`, {
+    quoteId: paid.quote.id,
+    idempotencyKey: randomUUID(),
+    outcome: 'confirm',
+  }).expect(201);
+  const card = async () =>
+    (
+      (await call(customer, 'get', '/wallet').expect(200)).body as { cards: WalletCard[] }
+    ).cards.find((c) => c.caseId === paid.id)!;
+  const before = await card();
+  assert.equal(before.cancelled, false);
+  const token = before.travellers[0].verificationToken!;
+  assert.ok(token, 'the paid trip has a QR before the refund');
+  const check = async () =>
+    (await call(customer, 'post', '/verification/check', { token }).expect(201)).body as {
+      insurance: { status: string };
+    };
+  assert.notEqual((await check()).insurance.status, 'CANCELLED');
+  const sent = await submitted(customer, paid.id);
+  // A refund that is only requested cancels nothing yet.
+  assert.equal((await card()).cancelled, false);
+  await decide(insurerA, sent.id, { outcome: 'approve' }).expect(201);
+  const after = await card();
+  assert.equal(after.cancelled, true);
+  assert.ok(after.travellers.every((t) => t.cancelled && t.verificationToken === null));
+  assert.equal((await check()).insurance.status, 'CANCELLED');
 });
 
 test('traveller sees only own policy; cross-tenant reads and writes are refused', async () => {

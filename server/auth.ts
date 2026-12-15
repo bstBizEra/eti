@@ -4,7 +4,7 @@ import type { Request, Response } from 'express';
 import * as oidc from 'openid-client';
 import { Database } from './database.js';
 import { hash } from './domain.js';
-import { noteActor } from './observability.js';
+import { errorClass, errorCode, log, noteActor } from './observability.js';
 import type { Context } from '../shared/contracts.js';
 
 export const fail = (status: number, code: string, message: string): never => {
@@ -33,6 +33,25 @@ export const refuseBrowser = (req: Request) => {
   )
     fail(403, 'BROWSER_DENIED', 'Bearer tokens are for the traveller app, not the browser.');
 };
+/**
+ * Logs why the sign-in broker could not be reached, then refuses with 503 (retest R4): an
+ * untrusted local certificate otherwise looks the same as a broker that is down.
+ */
+export const identityUnavailable = (error: unknown): never => {
+  let cause: unknown = error;
+  while ((cause as { cause?: unknown })?.cause) cause = (cause as { cause: unknown }).cause;
+  const code = errorCode(cause);
+  log('error', 'identity.discovery_failed', {
+    errorClass: errorClass(cause),
+    code,
+    reason: /CERT|SELF_SIGNED|UNABLE_TO_VERIFY/.test(code)
+      ? 'untrusted_certificate: set NODE_EXTRA_CA_CERTS to the broker CA'
+      : /ECONNREFUSED|ENOTFOUND|ETIMEDOUT|EAI_AGAIN/.test(code)
+        ? 'broker_unreachable'
+        : 'discovery_failed',
+  });
+  return fail(503, 'IDENTITY_UNAVAILABLE', 'Sign-in is temporarily unavailable. Try again.');
+};
 export class Auth {
   private oidcConfig?: Promise<oidc.Configuration>;
   constructor(readonly db: Database) {}
@@ -47,9 +66,9 @@ export class Auth {
         undefined,
         { execute: [oidc.enableNonRepudiationChecks] },
       )
-      .catch(() => {
+      .catch((error: unknown) => {
         this.oidcConfig = undefined;
-        return fail(503, 'IDENTITY_UNAVAILABLE', 'Sign-in is temporarily unavailable. Try again.');
+        return identityUnavailable(error);
       }));
   }
   checkOrigin(req: Request) {

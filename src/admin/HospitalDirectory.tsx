@@ -378,8 +378,19 @@ export function HospitalDirectory({ me }: { me: Me }) {
                       {place(f.district)}, {place(f.province)}
                     </td>
                     <td>
-                      {f.openingHours || '—'}
-                      {f.openingHoursLo ? (
+                      {/* In Lao the Lao line leads; the English one stays for review (R3). */}
+                      {lo && f.openingHoursLo ? (
+                        <>
+                          <span lang="lo">{f.openingHoursLo}</span>
+                          <span lang="en" className="muted">
+                            {' '}
+                            · {f.openingHours || '—'}
+                          </span>
+                        </>
+                      ) : (
+                        f.openingHours || '—'
+                      )}
+                      {lo && f.openingHoursLo ? null : f.openingHoursLo ? (
                         <span lang="lo" className="muted">
                           {' '}
                           · {f.openingHoursLo}

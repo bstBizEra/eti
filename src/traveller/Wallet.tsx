@@ -135,7 +135,10 @@ function WalletCardView({ card }: { card: WalletCard }) {
             '{count}',
             String(card.travellers.length),
           )}
-          : {card.travellers.map((row) => row.name).join(', ')}
+          :{' '}
+          {card.travellers
+            .map((row) => (row.cancelled ? `${row.name} (${t('cancelled')})` : row.name))
+            .join(', ')}
         </p>
         <dl className="wallet-statuses">
           <div>
@@ -160,7 +163,7 @@ function WalletCardView({ card }: { card: WalletCard }) {
           <div>
             <dt>{t('ePolicy')}</dt>
             <dd>
-              <Badge value={card.ePolicyStatus} />
+              <Badge value={card.cancelled ? 'CANCELLED' : card.ePolicyStatus} />
             </dd>
           </div>
         </dl>
@@ -179,7 +182,11 @@ function WalletCardView({ card }: { card: WalletCard }) {
             ))}
           </div>
         )}
-        {traveller?.verificationToken ? (
+        {card.cancelled || traveller?.cancelled ? (
+          <p className="wallet-qr-pending">
+            {t('Cancelled by an approved refund. This traveller has no QR any more.')}
+          </p>
+        ) : traveller?.verificationToken ? (
           <WalletQR token={traveller.verificationToken} name={traveller.name} />
         ) : (
           <p className="wallet-qr-pending">

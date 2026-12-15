@@ -31,8 +31,11 @@ export type SupportRequest = {
 
 /** What a signed-out visitor who scans a traveller QR may see. Nothing identifying beyond this. */
 export type PublicVerification = {
-  /** VALID: matches the current trip version and the trip has not ended (Asia/Vientiane date). */
-  validity: 'VALID' | 'EXPIRED' | 'CANNOT_CONFIRM';
+  /**
+   * VALID: matches the current trip version and the trip has not ended (Asia/Vientiane date).
+   * CANCELLED: an approved refund cancelled the whole trip or this traveller.
+   */
+  validity: 'VALID' | 'EXPIRED' | 'CANCELLED' | 'CANNOT_CONFIRM';
   traveller: { maskedName: string } | null;
   trip: { startDate: string; endDate: string } | null;
   insurance: { status: string };

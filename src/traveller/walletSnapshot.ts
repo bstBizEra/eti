@@ -55,7 +55,9 @@ export function sanitizeCard(card: WalletCard): WalletCard {
     travellers: (Array.isArray(card.travellers) ? card.travellers : []).map((traveller) => ({
       name: text(traveller?.name),
       verificationToken: textOrNull(traveller?.verificationToken),
+      cancelled: traveller?.cancelled === true,
     })),
+    cancelled: card.cancelled === true,
     packageName: textOrNull(card.packageName),
     insurerName: textOrNull(card.insurerName),
     paymentStatus: textOrNull(card.paymentStatus),

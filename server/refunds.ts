@@ -182,11 +182,13 @@ export function estimateFor(
  * individual policy (no memberships) an opaque id derived from the immutable snapshot and
  * the traveller's position in it. Never derived from a name or document number.
  */
-const personId = (snapshotId: string, index: number, row: Traveller) => {
-  if (row.membershipId) return row.membershipId;
+/** The refund id of a traveller saved before trip memberships existed (by snapshot and row). */
+export const legacyPersonId = (snapshotId: string, index: number) => {
   const h = createHash('sha256').update(`refund-person:${snapshotId}:${index}`).digest('hex');
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
 };
+const personId = (snapshotId: string, index: number, row: Traveller) =>
+  row.membershipId ?? legacyPersonId(snapshotId, index);
 const people = (snapshotId: string, application: Application) =>
   application.travellers.map((row, index) => ({
     membershipId: personId(snapshotId, index, row),
