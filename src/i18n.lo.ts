@@ -890,7 +890,7 @@ export const LO: Record<string, string> = {
   'Code expires in': 'ລະຫັດໝົດອາຍຸໃນ',
   min: 'ນາທີ',
   'This code has expired. Send a new code.': 'ລະຫັດນີ້ໝົດອາຍຸແລ້ວ. ສົ່ງລະຫັດໃໝ່.',
-  'Show other sign-in options': 'ສະແດງວິທີເຂົ້າສູ່ລະບົບອື່ນ',
+  'Sign-in options': 'ທາງເລືອກການເຂົ້າສູ່ລະບົບ',
   'Hide other sign-in options': 'ເຊື່ອງວິທີເຂົ້າສູ່ລະບົບອື່ນ',
   'Registration opens once an administrator turns it on in Settings.':
     'ການລົງທະບຽນຈະເປີດເມື່ອຜູ້ບໍລິຫານລະບົບເປີດໃຊ້ໃນການຕັ້ງຄ່າ.',

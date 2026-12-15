@@ -13,9 +13,9 @@ async function axe(page: Page) {
 }
 const fitsWidth = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
-// The providers sit behind "Show other sign-in options"; open it first.
+// The providers sit behind "Sign-in options"; open it first.
 async function providersNav(page: Page) {
-  const toggle = page.getByRole('button', { name: 'Show other sign-in options' });
+  const toggle = page.getByRole('button', { name: 'Sign-in options' });
   await toggle.click();
   await expect(page.getByRole('button', { name: 'Hide other sign-in options' })).toHaveAttribute(
     'aria-expanded',

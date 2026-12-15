@@ -784,7 +784,7 @@ export function App() {
                   aria-controls="more-sign-in-options"
                   onClick={() => setMoreOptions((open) => !open)}
                 >
-                  {moreOptions ? t('Hide other sign-in options') : t('Show other sign-in options')}
+                  {moreOptions ? t('Hide other sign-in options') : t('Sign-in options')}
                   <ChevronDown size={16} aria-hidden="true" />
                 </button>
                 <div id="more-sign-in-options" className="more-sign-in" hidden={!moreOptions}>
