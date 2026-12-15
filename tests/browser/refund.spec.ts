@@ -80,7 +80,7 @@ async function paidTrip(page: Page) {
   return created as { id: string; reference: string };
 }
 
-test('traveller: cancel one person, see the estimate, confirm; three status chips', async ({
+test('traveller: cancel the whole trip, see the estimate, confirm; three status chips', async ({
   page,
 }, info) => {
   await flags(async () => {
@@ -92,8 +92,9 @@ test('traveller: cancel one person, see the estimate, confirm; three status chip
     await expect(page).toHaveURL(new RegExp(`#refund/${trip.id}$`));
     await expect(page.getByRole('heading', { name: 'Cancel or refund', level: 1 })).toBeVisible();
     await expect(page.getByRole('note').getByText(notice)).toBeVisible();
-    await page.getByLabel('Some of the insured people').check();
-    await page.getByLabel('Specimen Refund Person 2').check();
+    // Decision D-A (test finding N3): an individual trip is cancelled as a whole.
+    await expect(page.getByLabel('Some of the insured people')).toHaveCount(0);
+    await page.getByLabel('The whole trip').check();
     await page.getByLabel('Reason').selectOption({ label: 'Illness or injury' });
     await page.getByLabel('Proof (optional)').selectOption({ label: 'Medical certificate' });
     await page.getByRole('button', { name: 'See the estimate' }).click();
@@ -103,8 +104,6 @@ test('traveller: cancel one person, see the estimate, confirm; three status chip
     const card = page.getByRole('listitem').filter({ hasText: /^RFD-/ }).first();
     await expect(card.getByText('Estimated refund')).toBeVisible();
     await expect(card.getByText(/days before travel: \d+ % of the premium/)).toBeVisible();
-    await expect(card.getByText('(1 of 2 people)')).toBeVisible();
-    await expect(card.getByText('Selected people: Specimen Refund Person 2')).toBeVisible();
     const chips = card.getByRole('list', { name: 'Refund status' });
     await expect(chips).toContainText('Draft');
     await expect(chips).toContainText('Awaiting insurer');

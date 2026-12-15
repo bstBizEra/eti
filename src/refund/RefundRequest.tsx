@@ -272,7 +272,8 @@ function RequestForm({
   const [file, setFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
   const travellers = data.policy?.travellers ?? [];
-  const canPick = travellers.length > 1;
+  // Only a group drops people; an individual trip is cancelled as a whole (decision D-A).
+  const canPick = data.caseKind === 'group' && travellers.length > 1;
   async function submit(event: FormEvent) {
     event.preventDefault();
     let proofUploadId: string | null = null;
