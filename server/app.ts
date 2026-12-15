@@ -2002,6 +2002,13 @@ class Api {
   ) {
     return this.platform.update(await this.auth.context(req, true), id, body);
   }
+  @Put('cases/:id/cover-choice') async saveCoverChoice(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.platform.saveCoverChoice(await this.auth.context(req, true), id, body);
+  }
   @Post('cases/:id/submit') async submit(
     @Req() req: Request,
     @Param('id') id: string,

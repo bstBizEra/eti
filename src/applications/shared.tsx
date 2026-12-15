@@ -3,7 +3,7 @@ import { bandFor, defaultProductId, travelDays } from '../../shared/products';
 import { productText, useCatalog } from '../catalog';
 import { ShieldCheck, Check } from 'lucide-react';
 import type { Application, CaseDetail } from '../../shared/contracts';
-import { money, shownStatus } from '../lib';
+import { api, money, shownStatus, type Me } from '../lib';
 import { Badge } from '../components';
 import { t } from '../i18n';
 import { placeRefEn } from '../../shared/placeNames';
@@ -298,15 +298,18 @@ export function sharedDraftPayload(detail: CaseDetail): Application {
  * case (UX test finding 5). Only ids are stored; nothing is pre-selected for a new case, so
  * the platform still does not steer business to one insurer.
  */
-export function useCoverChoice(caseId: string) {
+export function useCoverChoice(detail: CaseDetail, me: Pick<Me, 'csrf' | 'tenantId'>) {
+  const caseId = detail.id;
   const key = 'eti.cover.' + caseId;
   const read = (): { insurerId: string; productId: string } => {
     try {
       const raw = JSON.parse(sessionStorage.getItem(key) ?? 'null');
+      // This tab's pick first, else the one saved on the case from any browser (finding 4).
+      const saved = detail.coverChoice;
       return {
-        insurerId: typeof raw?.insurerId === 'string' ? raw.insurerId : '',
+        insurerId: typeof raw?.insurerId === 'string' ? raw.insurerId : (saved?.insurerId ?? ''),
         // Empty until chosen: the package Settings suggests stands in (ADR-085).
-        productId: typeof raw?.productId === 'string' ? raw.productId : '',
+        productId: typeof raw?.productId === 'string' ? raw.productId : (saved?.productId ?? ''),
       };
     } catch {
       return { insurerId: '', productId: '' };
@@ -329,6 +332,9 @@ export function useCoverChoice(caseId: string) {
       // Storage may be unavailable (private mode): the choice then lasts for this view only.
     }
     setChoice((current) => ({ ...current, ...next }));
+    // Also kept on the case, so it follows the traveller to another browser (finding 4). A
+    // failed save leaves this tab's choice in place; the quote re-checks it either way.
+    void api(`/cases/${caseId}/cover-choice`, me, 'PUT', merged).catch(() => undefined);
   };
   const products = useCatalog();
   return {

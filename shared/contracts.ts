@@ -195,6 +195,8 @@ export type CaseDetail = CaseSummary & {
   verification: { token: string; travellerIndex: number; membershipId: string }[];
   quotes: Quote[];
   payments: Payment[];
+  /** Insurer and package picked before the quote; a preference, re-checked by the quote. */
+  coverChoice: { insurerId: string; productId: string } | null;
   /**
    * `authority` is `delegated_demo` when the demo ePolicy was issued right after payment under
    * delegated insurer authority (`bind.delegated`, migration 059), else `simulated`.

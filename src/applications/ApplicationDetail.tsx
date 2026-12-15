@@ -59,7 +59,7 @@ export function ApplicationDetail({
     [importsError, setImportsError] = useState(false);
   // No insurer is pre-selected for a new case (the platform must not steer business to one
   // insurer); the user's own choice in the draft carries into the cover step (finding 5).
-  const { insurerId, setInsurerId, productId, setProductId } = useCoverChoice(d.id);
+  const { insurerId, setInsurerId, productId, setProductId } = useCoverChoice(d, me);
   const importAbort = useRef<AbortController | null>(null);
   useEffect(() => {
     setImports(d.imports);

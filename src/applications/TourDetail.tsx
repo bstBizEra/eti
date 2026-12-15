@@ -87,7 +87,7 @@ function TourDetailBody({
   teletour,
 }: ActionProps & { detail: CaseDetail; teletour: TeletourCase | null }) {
   // Same per-case choice as the insurance page, so it carries between the two (finding 5).
-  const { insurerId, setInsurerId, productId, setProductId } = useCoverChoice(d.id);
+  const { insurerId, setInsurerId, productId, setProductId } = useCoverChoice(d, me);
   if (d.kind !== 'group') {
     return (
       <div className="panel" role="status">
