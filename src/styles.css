@@ -1891,8 +1891,8 @@ main#main-content {
 }
 .welcome-grid {
   display: grid;
-  grid-template-columns: 1.2fr minmax(360px, 1fr);
-  gap: min(9vw, 160px);
+  grid-template-columns: 1fr minmax(400px, 500px);
+  gap: min(6vw, 120px);
   align-items: center;
   margin: auto 0;
   padding: 8px 0;
@@ -1936,7 +1936,7 @@ main#main-content {
   border: 1px solid #e1e8d9;
   border-radius: 14px;
   box-shadow: 0 15px 50px #263d2910;
-  max-width: 440px;
+  max-width: 500px;
 }
 .sign-in-card-top {
   display: flex;
@@ -1971,10 +1971,19 @@ main#main-content {
   margin-top: 6px;
 }
 /* Compact "Continue with" buttons on the sign-in card. */
-.sign-in-card .button.full,
-.sign-in-card .social-sign-in .button {
+.sign-in-card .button.full {
   min-height: 36px;
   padding: 6px 14px;
+}
+/* Social provider buttons: smaller than the main sign-in so it stays first. */
+.sign-in-card .social-sign-in .button {
+  min-height: 30px;
+  padding: 4px 10px;
+  font-size: 12px;
+}
+.sign-in-card .social-sign-in .button svg {
+  width: 14px;
+  height: 14px;
 }
 .sign-in-card .notice {
   margin: 23px 0;
