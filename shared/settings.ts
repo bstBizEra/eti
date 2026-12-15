@@ -196,7 +196,7 @@ export const signinProvidersSchema = z
     /**
      * Traveller self-registration with an email code (feature flag `traveller.signin`). Decision
      * D-B (15 Dec 2026): switched here with a second admin's approval, which applies it
-     * (migration 084). Missing in versions from before that decision: read as off.
+     * (migration 083). Missing in versions from before that decision: read as off.
      */
     travellerSignup: z.boolean().default(false),
     providers: z

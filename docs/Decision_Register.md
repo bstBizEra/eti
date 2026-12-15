@@ -153,7 +153,7 @@ Decision records should include owner, date, alternatives, rationale, evidence, 
 
 ## D-B traveller sign-up switch (15 December 2026)
 
-**DECIDED as recommended.** Owner: Vily ("Next phase 1" on the recommended answers, 15 December 2026). Traveller self-registration (`traveller.signin`, ADR-025) is switched in Settings › Social sign-in providers (`travellerSignup`). A second administrator or finance member approves the version, and approval applies it to the flag (migration 084). The version keeps who proposed and who approved it. Evidence: `tests/settings.test.ts`.
+**DECIDED as recommended.** Owner: Vily ("Next phase 1" on the recommended answers, 15 December 2026). Traveller self-registration (`traveller.signin`, ADR-025) is switched in Settings › Social sign-in providers (`travellerSignup`). A second administrator or finance member approves the version, and approval applies it to the flag (migration 083). The version keeps who proposed and who approved it. Evidence: `tests/settings.test.ts`.
 
 ## DEMO_WORKFLOWS (15 December 2026)
 
