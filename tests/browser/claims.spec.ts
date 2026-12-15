@@ -15,6 +15,9 @@ const png = Buffer.from(
 );
 // Vientiane calendar day, offset in days. Cover may start today but never in the past (H1),
 // so a trip that is already running starts today and the incident happens today.
+// The claim screen uses the browser's calendar day; the trips below are dated in Vientiane, so
+// the browser runs there too, or the test fails from 17:00 to 24:00 UTC (trip "not started").
+test.use({ timezoneId: 'Asia/Vientiane' });
 const day = (offset: number) =>
   new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Vientiane' }).format(
     new Date(Date.now() + offset * 86_400_000),
