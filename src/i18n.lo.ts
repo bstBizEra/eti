@@ -3422,6 +3422,8 @@ export const LO: Record<string, string> = {
   'no Lao line': 'ບໍ່ມີແຖວພາສາລາວ',
   Shown: 'ສະແດງ',
   Hidden: 'ເຊື່ອງໄວ້',
+  'A trip can last 1 to 60 days. Choose an end date within 60 days of the start.':
+    'ການເດີນທາງໃຊ້ເວລາໄດ້ 1 ຫາ 60 ມື້. ເລືອກວັນສິ້ນສຸດພາຍໃນ 60 ມື້ນັບແຕ່ວັນເລີ່ມ.',
   'Cover cannot start in the past. Choose today or a later date.':
     'ການຄຸ້ມຄອງບໍ່ສາມາດເລີ່ມກ່ອນມື້ນີ້ໄດ້. ເລືອກມື້ນີ້ ຫຼື ມື້ຕໍ່ໄປ.',
   'Use whole kip, for example 1500000 or 1,500,000.': 'ໃຊ້ກີບເຕັມ, ຕົວຢ່າງ 1500000 ຫຼື 1,500,000.',

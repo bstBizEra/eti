@@ -5,7 +5,13 @@ import { api, type ActionProps } from '../lib';
 import { Field, PageHeading } from '../components';
 import { BorderPicker, PlacePicker, useLaoReferences } from '../references';
 import { t } from '../i18n';
-import { addDays, endAfterStartMove, tripEnd, vientianeToday } from '../../shared/tripDates';
+import {
+  addDays,
+  endAfterStartMove,
+  lastTripEnd,
+  tripEnd,
+  vientianeToday,
+} from '../../shared/tripDates';
 import { useDefaultTripDays } from '../catalog';
 import { destinationText, RateCard, JourneyStep } from './shared';
 export function NewApplication({
@@ -194,6 +200,7 @@ export function NewApplication({
                     name="endDate"
                     type="date"
                     min={startDate}
+                    max={startDate ? lastTripEnd(startDate) : undefined}
                     value={endDate}
                     onChange={(e) => {
                       setEndChosen(true);

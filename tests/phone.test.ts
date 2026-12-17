@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { e164, phoneToE164 } from '../shared/phone.js';
-import { endAfterStartMove, tripEnd } from '../shared/tripDates.js';
+import { endAfterStartMove, lastTripEnd, tripEnd, tripLengthErrors } from '../shared/tripDates.js';
 
 // M5 / M7 (ADR-101): sign-in phone numbers as people type them, and the default trip length.
 test('M5: local Lao forms and other dial codes become E.164', () => {
@@ -27,4 +27,11 @@ test('M7: a trip of n days, and an end date that follows a moved start', () => {
   assert.equal(endAfterStartMove('2027-02-10', '2027-02-03', 5), '2027-02-14');
   assert.equal(endAfterStartMove('2027-01-31', '2027-02-03', 5), '2027-02-03');
   assert.equal(endAfterStartMove('', '2027-02-03', 5), '2027-02-03');
+});
+
+test('trip length: the end date stops at day 60', () => {
+  assert.equal(lastTripEnd('2027-03-01'), '2027-04-29');
+  assert.equal(tripEnd('2027-03-01', 90), '2027-04-29');
+  assert.deepEqual(tripLengthErrors('2027-03-01', '2027-04-29'), []);
+  assert.equal(tripLengthErrors('2027-03-01', '2027-04-30')[0].path, 'endDate');
 });

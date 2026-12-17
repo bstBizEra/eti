@@ -25,7 +25,13 @@ import { PlacePicker, useLaoReferences } from '../references';
 import { CoverChoice } from '../applications/CoverChoice';
 import { destinationText } from '../applications/shared';
 import { t } from '../i18n';
-import { addDays, endAfterStartMove, tripEnd, vientianeToday } from '../../shared/tripDates';
+import {
+  addDays,
+  endAfterStartMove,
+  lastTripEnd,
+  tripEnd,
+  vientianeToday,
+} from '../../shared/tripDates';
 import { Stepper, showToast, stepAnnouncement, useAnnounce } from '../ui/a11y';
 import './group-checkout.css';
 import { RosterEditor } from '../roster/RosterEditor';
@@ -462,6 +468,7 @@ function TripStep({
             type="date"
             required
             min={trip.startDate}
+            max={trip.startDate ? lastTripEnd(trip.startDate) : undefined}
             value={trip.endDate}
             onChange={(e) => onChange({ ...trip, endDate: e.target.value })}
           />

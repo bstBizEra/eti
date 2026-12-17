@@ -4,7 +4,7 @@
 // lifecycle. Screens that only need a type import it with `import type`, so zod stays out
 // of their bundle.
 import { z } from 'zod';
-import { defaultTripDays, vientianeToday } from './tripDates.js';
+import { defaultTripDays, maxTripDays, vientianeToday } from './tripDates.js';
 import { diffRuleBodies, type RuleChange } from './rules.js';
 import { products as defaultProducts, type Product } from './products.js';
 import { govDataSources } from './govDashboard.js';
@@ -575,7 +575,12 @@ export const productFromSetting = (p: ProductSetting): Product => ({
   name: p.name.en,
   description: p.description.en,
   currency: p.currency,
-  bands: [...p.bands].sort((a, b) => a.minDays - b.minDays),
+  // Trips last 1 to 60 days (maxTripDays): days past that are never priced, whatever a stored
+  // version says.
+  bands: p.bands
+    .filter((b) => b.minDays <= maxTripDays)
+    .map((b) => ({ ...b, maxDays: Math.min(b.maxDays, maxTripDays) }))
+    .sort((a, b) => a.minDays - b.minDays),
   features: p.features.map((f) => f.en),
   exclusions: p.exclusions.en,
   termsVersion: p.termsVersion,
@@ -794,7 +799,7 @@ export const serviceTimeLimits = {
   stuckAfterHours: [1, 720],
   supportReopenDays: [1, 90],
   govRollupHour: [0, 23],
-  defaultTripDays: [1, 90],
+  defaultTripDays: [1, maxTripDays],
   firstResponseHours: [1, 720],
   resolutionHours: [1, 2160],
 } as const;

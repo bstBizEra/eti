@@ -15,7 +15,7 @@ import { api, ApiError, date, destinationLabel, emptyTraveller, type ActionProps
 import { Field, CountrySelect, GenderSelect, documentNumberInput } from '../components';
 import { BorderPicker, PlacePicker, useLaoReferences } from '../references';
 import { t } from '../i18n';
-import { vientianeToday } from '../../shared/tripDates';
+import { lastTripEnd, vientianeToday } from '../../shared/tripDates';
 import { isEnabled } from '../flags';
 import { PassportScan } from '../PassportScan';
 import { destinationText, RateCard, sharedDraftPayload } from './shared';
@@ -333,6 +333,7 @@ export function DraftEditor({
             type="date"
             required
             min={p.startDate}
+            max={p.startDate ? lastTripEnd(p.startDate) : undefined}
             value={p.endDate}
             onChange={(e) => setP({ ...p, endDate: e.target.value })}
           />

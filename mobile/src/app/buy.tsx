@@ -4,7 +4,12 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 import type { Catalog } from '../../../shared/products';
 import { ApiError, getJson, InsecureApiUrlError, isNetworkFailure } from '../api';
-import { defaultTripDays, endAfterStartMove, tripEnd } from '../../../shared/tripDates';
+import {
+  defaultTripDays,
+  endAfterStartMove,
+  lastTripEnd,
+  tripEnd,
+} from '../../../shared/tripDates';
 import { useAuth } from '../auth';
 import {
   acceptQuote,
@@ -384,7 +389,11 @@ export default function BuyScreen() {
             label={t('Planned exit date / requested cover end')}
             value={endDate}
             min={startDate >= today ? startDate : today}
-            max={lastTripDay}
+            max={
+              startDate && lastTripEnd(startDate) < lastTripDay
+                ? lastTripEnd(startDate)
+                : lastTripDay
+            }
             onChange={(day) => {
               setEndChosen(true);
               setEndDate(day);

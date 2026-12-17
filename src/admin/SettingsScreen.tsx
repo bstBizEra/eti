@@ -65,6 +65,7 @@ import {
   defaultServiceTimes,
 } from '../../shared/settings';
 import { defaultDialCode, dialCodes } from '../../shared/phone';
+import { maxTripDays } from '../../shared/tripDates';
 import { AmountEcho } from '../ui/Money';
 import {
   amountText,
@@ -1746,6 +1747,7 @@ function ProductsFields({ body: raw, setBody, issues }: FieldsProps) {
                     <input
                       type="number"
                       min={1}
+                      max={maxTripDays}
                       value={b.minDays}
                       onChange={(e) => setBand({ minDays: Number(e.target.value) })}
                     />
@@ -1755,6 +1757,7 @@ function ProductsFields({ body: raw, setBody, issues }: FieldsProps) {
                     <input
                       type="number"
                       min={1}
+                      max={maxTripDays}
                       value={b.maxDays}
                       onChange={(e) => setBand({ maxDays: Number(e.target.value) })}
                     />

@@ -18,6 +18,7 @@ import {
   type Product,
 } from '../../shared/products';
 import { formatLak } from '../../shared/money';
+import { tripLengthErrors, tripLengthMessage } from '../../shared/tripDates';
 import { getJson, request, type FieldError } from './api';
 import { addDays } from './dates';
 import type { DestinationPlace, EntryBorder } from './places';
@@ -250,6 +251,8 @@ export function tripProblems(
   else {
     if (trip.startDate < today) problems.push('The trip cannot start in the past.');
     if (trip.endDate < trip.startDate) problems.push('The trip cannot end before it starts.');
+    else if (tripLengthErrors(trip.startDate, trip.endDate).length)
+      problems.push(tripLengthMessage);
   }
   return problems;
 }

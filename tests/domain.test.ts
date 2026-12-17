@@ -17,6 +17,7 @@ import {
   decodeCursor,
 } from '../server/domain.js';
 import { referenceErrors } from '../server/references.js';
+import { defaultProductsSetting, productFromSetting } from '../shared/settings.js';
 
 test('QA-05/06 multilingual CSV previews duplicates and invalid rows', () => {
   const result = parseManifest(
@@ -455,4 +456,41 @@ test('H5: the manifest takes an optional gender column, read in capitals', () =>
       .rows.length,
     1,
   );
+});
+test('trip length: 1 to 60 days for every trip; 61 days is refused on the end date', () => {
+  const trip = (endDate: string) =>
+    validateInsuranceSubmission({
+      kind: 'individual',
+      startDate: '2027-03-01',
+      endDate,
+      destination: 'Laos',
+      travellers: [
+        {
+          name: 'Synthetic Person',
+          nationality: 'LA',
+          birthDate: '1990-01-01',
+          documentNumber: 'TEST-01',
+        },
+      ],
+      itinerary: [],
+    });
+  assert.deepEqual(trip('2027-03-01'), []);
+  assert.deepEqual(trip('2027-04-29'), []);
+  const tooLong = trip('2027-04-30');
+  assert.deepEqual(
+    tooLong.map((e) => e.path),
+    ['endDate'],
+  );
+  assert.match(tooLong[0].message, /1 to 60 days/);
+  assert.deepEqual(eligibleProducts('2027-03-01', '2027-04-30'), []);
+  assert.ok(eligibleProducts('2027-03-01', '2027-04-29').length > 0);
+  const stored = defaultProductsSetting.products[0];
+  const longer = productFromSetting({
+    ...stored,
+    bands: [
+      { minDays: 1, maxDays: 90, amountMinor: 100000 },
+      { minDays: 91, maxDays: 120, amountMinor: 200000 },
+    ],
+  });
+  assert.deepEqual(longer.bands, [{ minDays: 1, maxDays: 60, amountMinor: 100000 }]);
 });

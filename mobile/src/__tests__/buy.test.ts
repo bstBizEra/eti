@@ -143,6 +143,12 @@ describe('buy journey state', () => {
       ),
     ).toEqual(['The trip cannot start in the past.']);
     expect(
+      tripProblems(
+        { destination: 'Pakse', startDate: '2027-03-01', endDate: '2027-04-30' },
+        '2027-01-01',
+      ),
+    ).toEqual(['A trip can last 1 to 60 days. Choose an end date within 60 days of the start.']);
+    expect(
       travellerProblems(
         {
           name: 'Synthetic Person',

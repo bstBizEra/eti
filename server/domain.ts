@@ -10,6 +10,7 @@ import {
 import { referenceErrors } from './references.js';
 import { rosterGuidance } from '../shared/roster.js';
 import { baseDayFieldRule, type DayFieldRule } from '../shared/teletour.js';
+import { maxTripDays, tripLengthErrors } from '../shared/tripDates.js';
 
 function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
@@ -88,6 +89,7 @@ function validate(
   errors.push(...referenceErrors(p, requireTour));
   if (p.endDate < p.startDate)
     errors.push({ path: 'endDate', message: 'End date must follow the start date.' });
+  errors.push(...tripLengthErrors(p.startDate, p.endDate));
   if (!p.travellers.length)
     errors.push({ path: 'travellers', message: 'Add at least one traveller.' });
   const seen = new Set<string>();
@@ -172,7 +174,7 @@ function validate(
     const days = Math.round((Date.parse(p.endDate) - Date.parse(p.startDate)) / 86400000) + 1;
     const unique = new Set(p.itinerary.map((d) => d.date));
     if (
-      days > 90 ||
+      days > maxTripDays ||
       days < 1 ||
       p.itinerary.length !== days ||
       unique.size !== days ||
@@ -189,7 +191,7 @@ function validate(
       errors.push({
         path: 'itinerary',
         message:
-          'Provide one complete itinerary day per travel date (maximum 90 days). Use “None” when an activity does not apply.',
+          'Provide one complete itinerary day per travel date (maximum 60 days). Use “None” when an activity does not apply.',
       });
   }
   return errors;
