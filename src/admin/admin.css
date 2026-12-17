@@ -401,6 +401,24 @@
 .settings-pair > .button {
   justify-self: start;
 }
+/* Reference lists (ADR-102): code, English, Lao and Remove on one wrapping row. */
+.settings-list-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  align-items: end;
+}
+.settings-list-row .field {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+.settings-list-row .field:first-child {
+  flex: 0 1 140px;
+}
+.settings-list {
+  margin: 0 0 var(--space-md);
+  padding-left: 1.2em;
+}
 
 /* Hospital directory: short cells (type, date, status, edit) never break inside a word. */
 .directory-table td:nth-child(2),

@@ -15,6 +15,10 @@ import {
   defaultInsurerPartners,
   defaultProductsSetting,
   defaultServiceTimes,
+  defaultReferenceLists,
+  referenceListsSchema,
+  type PublicReferenceLists,
+  type ReferenceListsSetting,
   serviceTimesSchema,
   defaultTeletourReviewPolicy,
   teletourReviewPolicySchema,
@@ -147,8 +151,10 @@ test('contracts: contacts validate public data only; sections and four-eyes matc
     'exchange_rates',
     'service_times',
     'teletour_review_policy',
+    'reference_lists',
   ]);
   assert.equal(needsSecondApprover('contacts'), false);
+  assert.equal(needsSecondApprover('reference_lists'), true);
   for (const s of ['signin_providers', 'insurer_partners', 'products'] as const)
     assert.equal(needsSecondApprover(s), true, s);
 });
@@ -1220,4 +1226,91 @@ test('sign-in defaults (M5): only the channel and dial code leave the providers 
     approve: false,
     reason: 'Synthetic test: defaults checked, not applied.',
   }).expect(201);
+});
+
+test('reference lists (L4, L7, L8): banks, first nationalities and claim reasons, four-eyes and public', async () => {
+  for (const bad of [
+    { topNationalities: ['XX'] },
+    { topNationalities: ['LA', 'la'] },
+    { topNationalities: [] },
+    { payoutBanks: [] },
+    {
+      payoutBanks: [
+        { id: 'same', name: { en: 'A bank', lo: '' } },
+        { id: 'same', name: { en: 'B bank', lo: '' } },
+      ],
+    },
+    { declineReasons: [{ id: 'x', name: { en: 'Too short id', lo: '' } }] },
+    { extra: 1 },
+  ])
+    assert.equal(
+      referenceListsSchema.safeParse({ ...defaultReferenceLists, ...bad }).success,
+      false,
+      JSON.stringify(bad),
+    );
+  assert.deepEqual(
+    referenceListsSchema.parse({ ...defaultReferenceLists, topNationalities: ['th', ' la '] })
+      .topNationalities,
+    ['TH', 'LA'],
+  );
+
+  await flagOn(operations);
+  const a = await actor(admin),
+    second = await actor(secondAdmin),
+    clerk = await actor(staff);
+  const server = app.getHttpServer();
+  const shown = async () =>
+    (await request(server).get('/api/v1/settings/reference-lists').expect(200))
+      .body as PublicReferenceLists;
+  const before = await shown();
+  if (before.version === null)
+    assert.deepEqual(before, { ...defaultReferenceLists, version: null });
+
+  assert.equal(
+    (await send(clerk, 'post', '/admin/settings/versions', { section: 'reference_lists' })).status,
+    403,
+  );
+  const approve = async (body: ReferenceListsSetting) => {
+    const items = (await get(a, '/admin/settings/versions?section=reference_lists').expect(200))
+      .body.items as SettingVersion[];
+    const active = items.find((v) => v.status === 'approved');
+    const draft = (
+      await send(a, 'post', '/admin/settings/versions', {
+        section: 'reference_lists',
+        ...(active ? { fromVersionId: active.id } : {}),
+      }).expect(201)
+    ).body as SettingVersion;
+    await send(a, 'put', `/admin/settings/versions/${draft.id}`, {
+      body: { ...body, topNationalities: ['ZZ'] },
+      expectedRevision: draft.revision,
+    }).expect(400);
+    const saved = (
+      await send(a, 'put', `/admin/settings/versions/${draft.id}`, {
+        body,
+        expectedRevision: draft.revision,
+      }).expect(200)
+    ).body as SettingVersion;
+    await send(a, 'post', `/admin/settings/versions/${saved.id}/submit`).expect(201);
+    await send(a, 'post', `/admin/settings/versions/${saved.id}/decision`, {
+      approve: true,
+    }).expect(403);
+    await send(second, 'post', `/admin/settings/versions/${saved.id}/decision`, {
+      approve: true,
+    }).expect(201);
+    return saved;
+  };
+  const changed: ReferenceListsSetting = {
+    ...defaultReferenceLists,
+    topNationalities: ['TH', 'LA', 'KR'],
+    payoutBanks: [{ id: 'bcel', name: { en: 'BCEL', lo: 'ທະນາຄານການຄ້າ' } }],
+    partialReasons: [],
+  };
+  const saved = await approve(changed);
+  const after = await shown();
+  assert.ok(after.version !== null && after.version >= saved.version);
+  assert.deepEqual(after.topNationalities, ['TH', 'LA', 'KR']);
+  assert.deepEqual(after.payoutBanks, changed.payoutBanks);
+  assert.deepEqual(after.partialReasons, []);
+  await approve(defaultReferenceLists);
+  assert.deepEqual((await shown()).topNationalities, defaultReferenceLists.topNationalities);
 });

@@ -126,12 +126,16 @@ export function countryName(code: string, lang: Lang): string {
   }
 }
 
-/** Nationalities: Laos and its neighbours first, then every country by name. */
-export function countryOptions(lang: Lang): Option[] {
+/**
+ * Nationalities: the Settings list first (ADR-102, L7; Laos and its neighbours until one is
+ * approved), then every other country by name.
+ */
+export function countryOptions(lang: Lang, top: readonly string[] = COMMON_COUNTRIES): Option[] {
   const option = (code: string) => {
     const name = countryName(code, lang);
     return { value: code, label: name === code ? code : `${name} (${code})` };
   };
-  const rest = COUNTRY_CODES.filter((c) => !COMMON_COUNTRIES.includes(c)).map(option);
-  return [...COMMON_COUNTRIES.map(option), ...rest.sort(byLabel(lang))];
+  const first = top.filter((c) => COUNTRY_CODES.includes(c));
+  const rest = COUNTRY_CODES.filter((c) => !first.includes(c)).map(option);
+  return [...first.map(option), ...rest.sort(byLabel(lang))];
 }

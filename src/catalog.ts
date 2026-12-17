@@ -8,7 +8,13 @@ import {
   emergencyNumbers as defaultNumbers,
   type EmergencyNumber,
 } from '../shared/emergencyNumbers';
-import type { PublicCatalog, PublicEmergencyNumbers, PublicServiceTimes } from '../shared/settings';
+import {
+  defaultReferenceLists,
+  type PublicCatalog,
+  type PublicEmergencyNumbers,
+  type PublicServiceTimes,
+  type ReferenceListsSetting,
+} from '../shared/settings';
 import { defaultTripDays } from '../shared/tripDates';
 import { getLang, t } from './i18n';
 
@@ -93,3 +99,14 @@ export const featureText = (product: Product, index: number) => {
   const lo = product.lo?.features[index];
   return getLang() === 'lo' && lo ? lo : t(product.features[index]);
 };
+
+/**
+ * Payout banks, nationalities listed first and claim reasons (ADR-102): Settings, else the
+ * defaults. Kept on the device so pickers still show the last approved list offline.
+ */
+export const useReferenceLists: () => ReferenceListsSetting = shared<ReferenceListsSetting>(
+  '/settings/reference-lists',
+  (b) => b as ReferenceListsSetting,
+  defaultReferenceLists,
+  'etravel.referenceLists',
+);

@@ -107,7 +107,10 @@ test('Traveller claim: guided by type, offline draft on the phone, submitted onl
         await expect(needed).toBeVisible();
         await expect(page.locator('.claim-required li')).toHaveCount(4);
         await page.getByLabel('Date of the incident').fill(day(0));
-        await page.getByLabel('Town or province').fill('Luang Prabang');
+        // L6: the province comes from the place list; the claim keeps the official name.
+        await page
+          .getByLabel('Province where it happened')
+          .selectOption({ label: 'Louangphabang (Luang Prabang)' });
         // Whole kip with separators is accepted, and the stored figure shows under it (H6).
         await page.getByLabel('Amount claimed (LAK)').fill('1,500,000');
         await expect(page.locator('.amount-echo')).toContainText('LAK 1,500,000');
@@ -125,7 +128,9 @@ test('Traveller claim: guided by type, offline draft on the phone, submitted onl
             .nth(i)
             .setInputFiles({ name: 'photo.png', mimeType: 'image/png', buffer: png });
         await expect(page.locator('.claim-docs li.held')).toHaveCount(4);
-        await page.getByLabel('Bank name').fill('Sample Bank (synthetic)');
+        // L4: the bank comes from the Settings list; "Other bank" opens a text field.
+        await page.getByLabel('Bank name').selectOption({ label: 'Other bank' });
+        await page.getByLabel('Other bank name').fill('Sample Bank (synthetic)');
         await page.getByLabel('Last four digits of the account').fill('4321');
         await expect(page.getByRole('button', { name: 'Submit claim' })).toBeDisabled();
         await page.getByRole('button', { name: 'Save draft on this phone' }).click();
@@ -221,9 +226,13 @@ test('Insurer claims: medical reviewer decides; claims handler sees no medical d
           await expect(detail).toContainText('···· 9876');
           expect(await axe(page)).toEqual([]);
           await detail.getByRole('radio', { name: 'Decline' }).check();
+          // L8: a reason from Settings fills the text in English then Lao; still editable.
           await detail
-            .getByLabel('Reason for the traveller')
-            .fill('The costs are outside the cover');
+            .getByLabel('Common reason')
+            .selectOption({ label: 'This loss is not covered by the policy.' });
+          await expect(detail.getByLabel('Reason for the traveller')).toHaveValue(
+            /^This loss is not covered by the policy\.\n\S/,
+          );
           await detail.getByRole('button', { name: 'Record decision' }).click();
           await expect(detail.getByText('Decision recorded (demonstration).')).toBeVisible();
           await expect(detail.locator('.claim-tracks')).toContainText('Declined (demo)');
@@ -253,7 +262,7 @@ test('Insurer claims: medical reviewer decides; claims handler sees no medical d
           await expect(
             page.getByRole('heading', { name: claim.reference, level: 1 }),
           ).toBeVisible();
-          await expect(page.getByText('The costs are outside the cover')).toBeVisible();
+          await expect(page.getByText('This loss is not covered by the policy.')).toBeVisible();
           await page
             .getByLabel('Why should the insurer look again?')
             .fill('My invoice shows the treatment was covered');

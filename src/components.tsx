@@ -14,7 +14,8 @@ import { PlaneTakeoff, AlertCircle } from 'lucide-react';
 import { label, ApiError, genderLabel } from './lib';
 import type { TravellerGender } from '../shared/contracts';
 import { formatShortRef, shortRefFromToken } from '../shared/qrRef';
-import { COMMON_COUNTRIES, countries, countryName } from './countries';
+import { countries, countryName } from './countries';
+import { useReferenceLists } from './catalog';
 import { t } from './i18n';
 import { statusTone } from './status';
 /**
@@ -87,12 +88,14 @@ export function CountrySelect({
 }) {
   const all = countries();
   const known = all.some((c) => c.code === value);
+  // Listed first: Settings › Banks, countries and claim reasons (ADR-102; L7).
+  const top = useReferenceLists().topNationalities;
   return (
     <select {...rest} value={value} onChange={(e) => onChange(e.target.value)}>
       <option value="">{t('Select a country')}</option>
       {value && !known && <option value={value}>{value}</option>}
-      <optgroup label={t('Neighbouring countries')}>
-        {COMMON_COUNTRIES.map((code) => (
+      <optgroup label={t('Common nationalities')}>
+        {top.map((code) => (
           <option key={code} value={code}>
             {countryName(code)} ({code})
           </option>

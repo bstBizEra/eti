@@ -4,6 +4,7 @@ import {
   defaultEmergencyNumbersSetting,
   defaultExchangeRates,
   defaultProductsSetting,
+  defaultReferenceLists,
   defaultServiceTimes,
   exchangeRatesStale,
   parseSettingBody,
@@ -12,6 +13,7 @@ import {
   type PublicCatalog,
   type PublicEmergencyNumbers,
   type PublicExchangeRates,
+  type PublicReferenceLists,
   type PublicServiceTimes,
   type ServiceTimesSetting,
 } from '../shared/settings.js';
@@ -33,7 +35,8 @@ export type ProductCatalog = {
 
 async function approvedBody(
   db: PoolClient,
-  section: 'products' | 'emergency_numbers' | 'exchange_rates' | 'service_times',
+  section:
+    'products' | 'emergency_numbers' | 'exchange_rates' | 'service_times' | 'reference_lists',
 ) {
   return (
     await db.query<{ version: number; body: unknown; approved_at: Date }>(
@@ -128,3 +131,12 @@ export async function serviceTimes(
 }
 
 export const publicServiceTimes = (times: ServiceTimes): PublicServiceTimes => times;
+
+/** Banks, first-listed nationalities and claim reasons (ADR-102): approved version or defaults. */
+export async function publicReferenceLists(db: PoolClient): Promise<PublicReferenceLists> {
+  const row = await approvedBody(db, 'reference_lists');
+  return {
+    ...(row ? parseSettingBody('reference_lists', row.body) : defaultReferenceLists),
+    version: row?.version ?? null,
+  };
+}
