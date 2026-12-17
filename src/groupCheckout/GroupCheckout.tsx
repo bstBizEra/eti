@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import QRCode from 'qrcode';
 import {
   ArrowLeft,
@@ -17,7 +17,7 @@ import {
   type GroupReceipt,
 } from '../../shared/groupCheckout';
 import { bandFor, defaultProductId } from '../../shared/products';
-import { productText, useCatalog } from '../catalog';
+import { productText, useCatalog, useDefaultTripDays } from '../catalog';
 import { insurerNames, useInsurers } from '../insurers';
 import { api, date, emptyTraveller, money, type ActionProps, dateTime } from '../lib';
 import { Field, PageHeading, QrReference } from '../components';
@@ -25,7 +25,13 @@ import { PlacePicker, useLaoReferences } from '../references';
 import { CoverChoice } from '../applications/CoverChoice';
 import { destinationText } from '../applications/shared';
 import { t } from '../i18n';
-import { addDays, vientianeToday } from '../../shared/tripDates';
+import {
+  addDays,
+  endAfterStartMove,
+  lastTripEnd,
+  tripEnd,
+  vientianeToday,
+} from '../../shared/tripDates';
 import { Stepper, showToast, stepAnnouncement, useAnnounce } from '../ui/a11y';
 import './group-checkout.css';
 import { RosterEditor } from '../roster/RosterEditor';
@@ -51,11 +57,18 @@ export function GroupCheckout({ me, busy, act, caseId }: ActionProps & { caseId?
   const [detail, setDetail] = useState<CaseDetail | null>(null);
   const [loadError, setLoadError] = useState('');
   const tomorrow = addDays(vientianeToday(), 1);
+  // One default trip length from Settings (M7), the same as individual trips.
+  const tripDays = useDefaultTripDays();
   const [trip, setTrip] = useState<Trip>({
     startDate: tomorrow,
-    endDate: addDays(tomorrow, 4),
+    endDate: tripEnd(tomorrow, tripDays),
     destination: '',
   });
+  const tripEdited = useRef(false);
+  useEffect(() => {
+    if (caseId || tripEdited.current) return;
+    setTrip((t) => ({ ...t, endDate: tripEnd(t.startDate, tripDays) }));
+  }, [caseId, tripDays]);
   const [roster, setRoster] = useState<Traveller[]>([emptyTraveller()]);
   const [insurerId, setInsurerId] = useState('');
   const insurers = useInsurers();
@@ -183,7 +196,15 @@ export function GroupCheckout({ me, busy, act, caseId }: ActionProps & { caseId?
       />
 
       {step === 0 && (
-        <TripStep trip={trip} editable={editable} onChange={setTrip} onNext={() => setStep(1)} />
+        <TripStep
+          trip={trip}
+          editable={editable}
+          onChange={(next) => {
+            tripEdited.current = true;
+            setTrip(next);
+          }}
+          onNext={() => setStep(1)}
+        />
       )}
 
       {step === 1 && (
@@ -412,6 +433,7 @@ function TripStep({
 }) {
   const { catalog, error } = useLaoReferences();
   const products = useCatalog();
+  const tripDays = useDefaultTripDays();
   const offered = products.some((p) => bandFor(p.id, trip.startDate, trip.endDate, products));
   return (
     <form
@@ -436,8 +458,7 @@ function TripStep({
               onChange({
                 ...trip,
                 startDate: e.target.value,
-                endDate:
-                  e.target.value && trip.endDate < e.target.value ? e.target.value : trip.endDate,
+                endDate: endAfterStartMove(e.target.value, trip.endDate, tripDays),
               })
             }
           />
@@ -447,6 +468,7 @@ function TripStep({
             type="date"
             required
             min={trip.startDate}
+            max={trip.startDate ? lastTripEnd(trip.startDate) : undefined}
             value={trip.endDate}
             onChange={(e) => onChange({ ...trip, endDate: e.target.value })}
           />

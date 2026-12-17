@@ -3,7 +3,13 @@ import { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 import type { Catalog } from '../../../shared/products';
-import { ApiError, InsecureApiUrlError, isNetworkFailure } from '../api';
+import { ApiError, getJson, InsecureApiUrlError, isNetworkFailure } from '../api';
+import {
+  defaultTripDays,
+  endAfterStartMove,
+  lastTripEnd,
+  tripEnd,
+} from '../../../shared/tripDates';
 import { useAuth } from '../auth';
 import {
   acceptQuote,
@@ -158,7 +164,24 @@ export default function BuyScreen() {
   const [districtId, setDistrictId] = useState('');
   const [checkpointId, setCheckpointId] = useState('');
   const [startDate, setStartDate] = useState(nextDay(today));
-  const [endDate, setEndDate] = useState(nextDay(today));
+  // One default trip length from Settings service times (M7), as on the web.
+  const [tripDays, setTripDays] = useState(defaultTripDays);
+  const [endDate, setEndDate] = useState(() => tripEnd(nextDay(today), defaultTripDays));
+  const [endChosen, setEndChosen] = useState(false);
+  useEffect(() => {
+    const abort = new AbortController();
+    getJson<{ defaultTripDays?: number }>('/settings/service-times', { signal: abort.signal })
+      .then((times) => {
+        if (typeof times.defaultTripDays === 'number' && times.defaultTripDays >= 1)
+          setTripDays(times.defaultTripDays);
+      })
+      .catch(() => {});
+    return () => abort.abort();
+  }, []);
+  useEffect(() => {
+    if (!endChosen && !params.id) setEndDate(tripEnd(startDate, tripDays));
+    // Only a new default moves an untouched end; start changes are handled where they happen.
+  }, [tripDays]);
   const [tripTried, setTripTried] = useState(false);
   // Step 2: travellers.
   const [travellers, setTravellers] = useState<TravellerInput[]>([blankTraveller()]);
@@ -357,15 +380,24 @@ export default function BuyScreen() {
             max={lastTripDay}
             onChange={(day) => {
               setStartDate(day);
-              if (endDate < day) setEndDate(day);
+              setEndDate(
+                endChosen ? endAfterStartMove(day, endDate, tripDays) : tripEnd(day, tripDays),
+              );
             }}
           />
           <DateField
             label={t('Planned exit date / requested cover end')}
             value={endDate}
             min={startDate >= today ? startDate : today}
-            max={lastTripDay}
-            onChange={setEndDate}
+            max={
+              startDate && lastTripEnd(startDate) < lastTripDay
+                ? lastTripEnd(startDate)
+                : lastTripDay
+            }
+            onChange={(day) => {
+              setEndChosen(true);
+              setEndDate(day);
+            }}
           />
           <T style={styles.muted}>
             {t(

@@ -70,6 +70,9 @@ test('methods are public; the flag default gates the code endpoints', async () =
   assert.deepEqual((await http().get('/api/v1/auth/methods').expect(200)).body, {
     otp: true,
     channels: ['email', 'sms'],
+    // Settings defaults (M5); none approved in this suite, so email first and +856.
+    defaultChannel: 'email',
+    phoneCountryCode: '+856',
     // Social providers need the traveller broker (ADR-054); none is configured here.
     providers: [],
     // Demo account sign-in is on in this suite, so the account list is offered (retest R6).
@@ -279,7 +282,12 @@ test('production refuses the whole flow and the development sender', async () =>
     /not allowed in production/,
   );
   const otp = new Otp(productionDb, new Auth(productionDb), undefined);
-  assert.deepEqual(await otp.methods(), { otp: false, channels: ['email', 'sms'] });
+  assert.deepEqual(await otp.methods(), {
+    otp: false,
+    channels: ['email', 'sms'],
+    defaultChannel: 'email',
+    phoneCountryCode: '+856',
+  });
   const req = { headers: { origin } } as never;
   for (const call of [() => otp.start(req, asEmail()), () => otp.verify(req, {} as never, {})])
     await assert.rejects(call, (error: unknown) => {
@@ -320,7 +328,12 @@ test('ADR-098 / NT7: production sends a templated code only through a live sende
     },
   };
   const otp = new Otp(productionDb, new Auth(productionDb), new DeliveryOtpSender({ sms: fake }));
-  assert.deepEqual(await otp.methods(), { otp: true, channels: ['sms'] });
+  assert.deepEqual(await otp.methods(), {
+    otp: true,
+    channels: ['sms'],
+    defaultChannel: 'sms',
+    phoneCountryCode: '+856',
+  });
   const req = { headers: { origin } } as never;
   const destination = phone();
   const answer = await otp.start(req, { channel: 'sms', destination, lang: 'lo' });
@@ -921,4 +934,13 @@ test('ADR-080 sign-out revokes the native session; expired tokens are refused an
   const expired = await http().get('/api/v1/me').set(bearer(second)).expect(401);
   assert.equal(expired.body.error.code, 'SESSION_EXPIRED');
   await http().put('/api/v1/profile').set(bearer(second)).send(profileBody).expect(401);
+});
+
+test('M5: a Lao number typed the local way reaches the same account as +856', async () => {
+  const local = `020${String(randomInt(0, 1e8)).padStart(8, '0')}`;
+  const first = await signIn({ channel: 'sms', destination: local.replace(/(\d{3})/, '$1 ') });
+  assert.equal(first.created, true);
+  const again = await signIn({ channel: 'sms', destination: '+856' + local.slice(1) });
+  assert.equal(again.created, false);
+  assert.equal(again.me.userId, first.me.userId);
 });

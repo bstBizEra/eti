@@ -1,7 +1,9 @@
 import { Redirect, router } from 'expo-router';
 import { useEffect, useReducer, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { startSignIn, verifySignIn } from '../api';
+import { getJson, startSignIn, verifySignIn } from '../api';
+import { PickerField } from '../pickers';
+import { dialCodes } from '../../../shared/phone';
 import { useAuth } from '../auth';
 import { Button, Card, Field, Notice, Screen, T } from '../components';
 import { useI18n, type Lang } from '../i18n';
@@ -34,6 +36,26 @@ export default function SignInScreen() {
     return () => {
       active = false;
     };
+  }, []);
+  // Settings defaults (M5, ADR-101): channel selected first and the phone dial code.
+  useEffect(() => {
+    const abort = new AbortController();
+    getJson<{ defaultChannel?: string; phoneCountryCode?: string }>('/auth/methods', {
+      signal: abort.signal,
+    })
+      .then((methods) =>
+        dispatch({
+          type: 'defaults',
+          channel:
+            methods.defaultChannel === 'sms' || methods.defaultChannel === 'email'
+              ? methods.defaultChannel
+              : undefined,
+          dialCode:
+            typeof methods.phoneCountryCode === 'string' ? methods.phoneCountryCode : undefined,
+        }),
+      )
+      .catch(() => {});
+    return () => abort.abort();
   }, []);
   if (status === 'signedIn') return <Redirect href="/" />;
 
@@ -100,11 +122,28 @@ export default function SignInScreen() {
               );
             })}
           </View>
+          {state.channel === 'sms' ? (
+            <PickerField
+              label={t('Country code')}
+              options={[
+                ...(dialCodes.some((d) => d.code === state.dialCode)
+                  ? []
+                  : [{ code: state.dialCode, country: '' }]),
+                ...dialCodes,
+              ].map((d) => ({
+                value: d.code,
+                label: d.country ? `${d.code} ${t(d.country)}` : d.code,
+              }))}
+              value={state.dialCode}
+              placeholder={t('Country code')}
+              onChange={(value) => dispatch({ type: 'dialCode', value })}
+            />
+          ) : null}
           <Field
             label={state.channel === 'email' ? t('Email address') : t('Phone number')}
             hint={
               state.channel === 'sms'
-                ? t('Start with + and the country code, for example +856.')
+                ? t('Type the number as you dial it, for example 020 5555 1234.')
                 : undefined
             }
             value={state.destination}

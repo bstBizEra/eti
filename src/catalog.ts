@@ -8,7 +8,8 @@ import {
   emergencyNumbers as defaultNumbers,
   type EmergencyNumber,
 } from '../shared/emergencyNumbers';
-import type { PublicCatalog, PublicEmergencyNumbers } from '../shared/settings';
+import type { PublicCatalog, PublicEmergencyNumbers, PublicServiceTimes } from '../shared/settings';
+import { defaultTripDays } from '../shared/tripDates';
 import { getLang, t } from './i18n';
 
 /** `keep` stores the last answer on the device so it still shows offline (wallet, SOS). */
@@ -67,6 +68,16 @@ export const useEmergencyNumbers: () => readonly EmergencyNumber[] = shared<
   (b) => (b as PublicEmergencyNumbers).numbers,
   defaultNumbers,
   'etravel.emergencyNumbers',
+);
+
+/** Days a new trip covers until changed (M7): Settings service times, else the default. */
+export const useDefaultTripDays: () => number = shared<number>(
+  '/settings/service-times',
+  (b) => {
+    const days = (b as Partial<PublicServiceTimes>).defaultTripDays;
+    return typeof days === 'number' && days >= 1 ? days : defaultTripDays;
+  },
+  defaultTripDays,
 );
 
 /** A product's text in the page language: Settings' Lao wording, else the translation. */

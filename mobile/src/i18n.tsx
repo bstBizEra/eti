@@ -119,6 +119,8 @@ const MOBILE_LO: Record<string, string> = {
   'Enter the destination (at least 2 characters).': 'ໃສ່ຈຸດໝາຍປາຍທາງ (ຢ່າງໜ້ອຍ 2 ຕົວອັກສອນ).',
   'Enter dates as YYYY-MM-DD.': 'ໃສ່ວັນທີເປັນ ປປປປ-ດດ-ວວ (YYYY-MM-DD).',
   'The trip cannot start in the past.': 'ການເດີນທາງບໍ່ສາມາດເລີ່ມໃນອະດີດໄດ້.',
+  'A trip can last 1 to 60 days. Choose an end date within 60 days of the start.':
+    'ການເດີນທາງໃຊ້ເວລາໄດ້ 1 ຫາ 60 ມື້. ເລືອກວັນສິ້ນສຸດພາຍໃນ 60 ມື້ນັບແຕ່ວັນເລີ່ມ.',
   'The trip cannot end before it starts.': 'ການເດີນທາງບໍ່ສາມາດສິ້ນສຸດກ່ອນມັນເລີ່ມໄດ້.',
   'Enter the full name as on the document.': 'ໃສ່ຊື່ ແລະ ນາມສະກຸນຕາມເອກະສານ.',
   'Use a two-letter nationality code': 'ໃຊ້ລະຫັດສັນຊາດສອງຕົວອັກສອນ',

@@ -1173,3 +1173,51 @@ test('traveller sign-up switch: second approver applies it to the traveller.sign
     reason: 'Synthetic test: switch checked, not applied.',
   }).expect(201);
 });
+
+test('sign-in defaults (M5): only the channel and dial code leave the providers section', async () => {
+  await flagOn(operations);
+  const a = await actor(admin);
+  const draft = (
+    await send(a, 'post', '/admin/settings/versions', { section: 'signin_providers' }).expect(201)
+  ).body as SettingVersion;
+  await send(a, 'put', `/admin/settings/versions/${draft.id}`, {
+    body: { ...providers, phoneCountryCode: '856' },
+    expectedRevision: draft.revision,
+  }).expect(400);
+  const saved = (
+    await send(a, 'put', `/admin/settings/versions/${draft.id}`, {
+      body: { ...providers, otpDefaultChannel: 'sms', phoneCountryCode: '+66' },
+      expectedRevision: draft.revision,
+    }).expect(200)
+  ).body as SettingVersion;
+  await send(a, 'post', `/admin/settings/versions/${saved.id}/submit`).expect(201);
+  const sql = 'SELECT * FROM settings_signin_defaults()';
+  // Approved inside a rolled-back transaction: the sign-in tests read the live defaults.
+  const c = await db.pool.connect();
+  try {
+    await c.query('BEGIN');
+    await c.query("SELECT set_config('app.user_id',$1,true), set_config('app.tenant_id',$2,true)", [
+      user(finance),
+      operations,
+    ]);
+    await c.query(
+      "UPDATE setting_versions SET status='retired' WHERE section='signin_providers' AND status='approved' AND tenant_id=$1",
+      [operations],
+    );
+    await c.query("UPDATE setting_versions SET status='approved',decided_by=$2 WHERE id=$1", [
+      saved.id,
+      user(finance),
+    ]);
+    const row = (await c.query(sql)).rows;
+    assert.deepEqual(row, [{ otp_default_channel: 'sms', phone_country_code: '+66' }]);
+    assert.deepEqual(Object.keys(row[0]).sort(), ['otp_default_channel', 'phone_country_code']);
+  } finally {
+    await c.query('ROLLBACK');
+    c.release();
+  }
+  const f = await actor(finance);
+  await send(f, 'post', `/admin/settings/versions/${saved.id}/decision`, {
+    approve: false,
+    reason: 'Synthetic test: defaults checked, not applied.',
+  }).expect(201);
+});

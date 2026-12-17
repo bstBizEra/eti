@@ -283,6 +283,17 @@ function NewClaim({ me, draftId }: { me: Me; draftId: string | null }) {
     return () => abort.abort();
   }, [me]);
 
+  // L5: with only one trip that has started, it is chosen already (its first insured person
+  // is the default below).
+  const onlyTrip = (() => {
+    const begun = options?.policies.filter((p) => p.startDate <= today()) ?? [];
+    return begun.length === 1 ? begun[0].caseId : '';
+  })();
+  useEffect(() => {
+    if (onlyTrip && !draft.caseId)
+      setDraft((d) => (d.caseId ? d : { ...d, caseId: onlyTrip, travellerIndex: 0 }));
+  }, [onlyTrip, draft.caseId]);
+
   const policy = options?.policies.find((p) => p.caseId === draft.caseId) ?? null;
   const type: ClaimTypeOption | null =
     options?.claimTypes.types.find((x) => x.code === draft.claimType) ?? null;
