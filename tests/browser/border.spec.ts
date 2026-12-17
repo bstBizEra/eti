@@ -4,6 +4,7 @@ import { withTenantFlag } from './flags.fixture.js';
 import {
   borderAuthority,
   borderOfficerWattay,
+  seedBorder,
   syntheticBorderToken,
 } from '../../scripts/border-seed.js';
 
@@ -35,6 +36,11 @@ test('border app: offline check, confirm, group mode, flag and sync with conflic
 }, info) => {
   test.skip(info.project.name !== 'mobile', 'Phone-first screen; covered at phone width.');
   await withTenantFlag('portal.border', borderAuthority, async (pool) => {
+    // The check database is seeded when the run starts, dated by that Vientiane day. A run
+    // that crosses Vientiane midnight (17:00 UTC) before this test would leave every row a
+    // day behind the server's "today". Re-date the rows to the current Vientiane day first;
+    // the seed is an upsert, so this only moves expected_date.
+    await seedBorder(pool);
     await page.goto('/');
     await page
       .getByLabel('Demonstration account')
