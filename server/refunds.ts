@@ -195,6 +195,21 @@ const people = (snapshotId: string, application: Application) =>
     name: row.name,
   }));
 
+/** Whole trip or people an approved refund already covers (retest R5: no second refund). */
+async function refunded(db: PoolClient, caseId: string) {
+  const rows = (
+    await db.query(
+      `SELECT scope,selected_people FROM refund_requests WHERE case_id=$1
+         AND decision_status IN ('approved','partially_approved')`,
+      [caseId],
+    )
+  ).rows as { scope: string; selected_people: string[] }[];
+  return {
+    trip: rows.some((r) => r.scope === 'trip'),
+    people: new Set(rows.flatMap((r) => r.selected_people)),
+  };
+}
+
 export async function caseRefunds(
   db: PoolClient,
   ctx: Context,
@@ -212,6 +227,8 @@ export async function caseRefunds(
   ).rows;
   const items = rows.map((row) => view(row, true));
   const open = items.some((i) => i.request === 'draft' || i.request === 'submitted');
+  const done = await refunded(db, caseId);
+  const roster = paid && application ? people(paid.snapshot_id, application) : [];
   return {
     caseId,
     caseReference: c.reference,
@@ -234,7 +251,9 @@ export async function caseRefunds(
         ? 'ROLE'
         : open
           ? 'OPEN_REQUEST'
-          : null,
+          : done.trip || roster.every((p) => done.people.has(p.membershipId))
+            ? 'REFUNDED'
+            : null,
     uploadsEnabled,
     items,
     synthetic: true,
@@ -306,6 +325,17 @@ export async function createRefund(
     )
   ).rowCount;
   if (open) fail(409, 'OPEN_REQUEST', 'This trip already has an open refund request.');
+  const done = await refunded(db, caseId);
+  if (done.trip || roster.every((p) => done.people.has(p.membershipId)))
+    fail(409, 'ALREADY_REFUNDED', 'This trip was already refunded.');
+  if (body.scope === 'trip' && done.people.size)
+    fail(
+      409,
+      'PEOPLE_ALREADY_REFUNDED',
+      'Some travellers were already refunded. Choose the people still insured.',
+    );
+  if (selected.some((id) => done.people.has(id)))
+    fail(409, 'PEOPLE_ALREADY_REFUNDED', 'Some chosen people were already refunded.');
   const rule = await refundTable(db, ctx);
   const travellers = application!.travellers.length;
   const count = body.scope === 'trip' ? travellers : selected.length;

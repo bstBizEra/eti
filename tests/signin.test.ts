@@ -72,6 +72,8 @@ test('methods are public; the flag default gates the code endpoints', async () =
     channels: ['email', 'sms'],
     // Social providers need the traveller broker (ADR-054); none is configured here.
     providers: [],
+    // Demo account sign-in is on in this suite, so the account list is offered (retest R6).
+    devLogin: true,
   });
   await setFlag(false);
   try {

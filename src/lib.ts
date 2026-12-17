@@ -25,6 +25,8 @@ export type Me = {
    * false, those steps answer PARTNER_CONTRACT_REQUIRED, so screens say so up front (finding 1).
    */
   demoWorkflows?: boolean;
+  /** Demo account sign-in (DEV_LOGIN): the account switcher and /auth/actors exist only then. */
+  devLogin?: boolean;
   memberships: { id: string; name: string; role: string }[];
   jurisdictions: Jurisdiction[];
   flags: FeatureFlags;

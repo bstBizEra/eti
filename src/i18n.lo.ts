@@ -81,6 +81,8 @@ export const LO: Record<string, string> = {
     'ບ່ອນດຽວສຳລັບທຸກການເດີນທາງ, ຜູ້ເດີນທາງ ແລະ ຂັ້ນຕອນຕໍ່ໄປ.',
   'New application': 'ໃບສະໝັກໃໝ່',
   Reference: 'ເລກອ້າງອີງ',
+  'This trip was already refunded. No further refund can be requested.':
+    'ການເດີນທາງນີ້ໄດ້ຮັບເງິນຄືນແລ້ວ. ບໍ່ສາມາດຂໍຄືນເງິນເພີ່ມອີກໄດ້.',
   'This browser cannot read QR codes with the camera. Type the 8 characters printed under the QR.':
     'ບຣາວເຊີນີ້ອ່ານ QR ດ້ວຍກ້ອງບໍ່ໄດ້. ພິມ 8 ຕົວອັກສອນທີ່ພິມໄວ້ລຸ່ມ QR.',
   'This browser cannot read QR codes with the camera. Paste the QR link the traveller shares, or open the code on their phone.':

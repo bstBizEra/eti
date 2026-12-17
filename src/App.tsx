@@ -318,7 +318,9 @@ export function App() {
   const travellerApp = me?.role === 'customer' && isEnabled(me, 'traveller.app');
   // Sign-in options and the officer account switcher. A signed-in traveller uses neither,
   // so the traveller app's first paint does not wait behind them (Lighthouse LCP budget).
-  const needsActors = !loading && !travellerApp;
+  const [devLoginOffered, setDevLoginOffered] = useState(false);
+  // Only ask for demo accounts when demo sign-in is on (retest R6).
+  const needsActors = !loading && !travellerApp && (me ? me.devLogin === true : devLoginOffered);
   const needsMethods = !loading && !me;
   useEffect(() => {
     if (!needsActors) return;
@@ -333,7 +335,7 @@ export function App() {
     const abort = new AbortController();
     // `traveller.signin` (ADR-025) and `traveller.signin.<provider>` (ADR-054) global
     // defaults: read before any session exists.
-    api<{ otp: boolean; providers?: string[]; channels?: string[] }>(
+    api<{ otp: boolean; providers?: string[]; channels?: string[]; devLogin?: boolean }>(
       '/auth/methods',
       null,
       'GET',
@@ -342,6 +344,7 @@ export function App() {
     )
       .then((methods) => {
         setOtpOffered(methods.otp === true);
+        setDevLoginOffered(methods.devLogin === true);
         if (Array.isArray(methods.channels) && methods.channels.length)
           setOtpChannels(
             methods.channels.filter((c): c is 'email' | 'sms' => c === 'email' || c === 'sms'),
