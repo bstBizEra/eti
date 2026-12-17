@@ -69,8 +69,12 @@ test('LaoQR purchase on a phone: pending, timeout, new QR, success, receipt and 
     );
     await submit.click();
 
-    // Step 3: quote, accept, then LaoQR first and card second.
-    await page.getByRole('radio', { name: 'Placeholder insurer B' }).check();
+    // Step 3: quote, accept, then LaoQR first and card second. The case refresh after
+    // submitting can land just after the pick and swap the radios for the chosen-cover summary
+    // (the pick is kept), so click, then check the pick took effect in either view.
+    await page.getByRole('radio', { name: 'Placeholder insurer B' }).click();
+    await expect(page.getByText('Choose an insurer to get a quote.')).toHaveCount(0);
+    await expect(page.getByText('Placeholder insurer B').first()).toBeVisible();
     await page.getByRole('button', { name: 'Get demonstration quote' }).click();
     await page.getByLabel('I confirm the listed travellers').check();
     await page.getByRole('button', { name: 'Accept demonstration terms' }).click();
