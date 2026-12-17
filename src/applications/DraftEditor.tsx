@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type MutableRefObject } fr
 import { createPortal } from 'react-dom';
 import { bandFor, defaultProductId } from '../../shared/products';
 import { useCatalog } from '../catalog';
-import { Plus, Check, Download, Trash2, Upload, LockKeyhole } from 'lucide-react';
+import { Plus, Check, Download, Upload, LockKeyhole } from 'lucide-react';
 import {
   type Application,
   type CaseDetail,
@@ -20,6 +20,8 @@ import { PassportScan } from '../PassportScan';
 import { destinationText, RateCard, sharedDraftPayload } from './shared';
 import { CoverChoice } from './CoverChoice';
 import { PeoplePicker } from '../traveller/PeoplePicker';
+import { RosterEditor } from '../roster/RosterEditor';
+import type { RosterField } from '../../shared/roster';
 /** An individual trip opens with one blank person form instead of an empty roster (M6). */
 const editorPayload = (detail: CaseDetail): Application => {
   const p = sharedDraftPayload(detail);
@@ -73,10 +75,9 @@ export function DraftEditor({
     >(null),
     [chosenRows, setChosenRows] = useState<number[]>([]),
     [validPage, setValidPage] = useState(0),
-    [travellerPage, setTravellerPage] = useState(0),
     [invalidTraveller, setInvalidTraveller] = useState<{
       index: number;
-      field: 'name' | 'nationality' | 'birthDate' | 'documentNumber';
+      field: RosterField;
       message: string;
     } | null>(null),
     [preview, setPreview] = useState<{
@@ -158,7 +159,6 @@ export function DraftEditor({
   );
   useEffect(() => {
     setP(editorPayload(detail));
-    setTravellerPage(0);
     setInvalidTraveller(null);
     setImportBatchId(null);
     setImportSelection(null);
@@ -168,17 +168,15 @@ export function DraftEditor({
     setChosenRows([]);
   }, [detail]);
   useEffect(() => {
-    if (
-      invalidTraveller &&
-      Math.floor(invalidTraveller.index / travellerPageSize) === travellerPage
-    ) {
+    // The one-person form focuses the refused field itself; a roster's editor does it (M1).
+    if (invalidTraveller && single) {
       const input = document.getElementById(
         `traveller-${invalidTraveller.index}-${invalidTraveller.field}`,
       );
       input?.focus();
       input?.scrollIntoView({ block: 'center' });
     }
-  }, [invalidTraveller, travellerPage]);
+  }, [invalidTraveller]);
   useEffect(() => {
     // The package Settings suggests (ADR-085) replaces a choice these dates do not allow.
     const fallback = defaultProductId(products);
@@ -210,8 +208,6 @@ export function DraftEditor({
   // One person on an individual trip: a short form, no manifest tools (M6).
   const individual = p.kind === 'individual',
     single = individual && p.travellers.length <= 1;
-  const firstTraveller = travellerPage * travellerPageSize,
-    travellerPages = Math.ceil(p.travellers.length / travellerPageSize);
   function downloadCsv(filename: string, content: string) {
     const url = URL.createObjectURL(
       new Blob(['\uFEFF', content], { type: 'text/csv;charset=utf-8' }),
@@ -341,17 +337,16 @@ export function DraftEditor({
       if (error instanceof ApiError) {
         for (const field of error.fields) {
           const match =
-            /^payload\.travellers\.(\d+)\.(name|nationality|birthDate|documentNumber)$/.exec(
+            /^payload\.travellers\.(\d+)\.(name|nationality|gender|birthDate|documentNumber)$/.exec(
               field.path,
             );
           if (!match) continue;
           const index = Number(match[1]);
           setInvalidTraveller({
             index,
-            field: match[2] as 'name' | 'nationality' | 'birthDate' | 'documentNumber',
+            field: match[2] as RosterField,
             message: field.message,
           });
-          setTravellerPage(Math.floor(index / travellerPageSize));
           break;
         }
       }
@@ -363,6 +358,29 @@ export function DraftEditor({
     e.preventDefault();
     void act(persist);
   };
+  const peoplePicker = workflow === 'insurance' &&
+    me.role === 'customer' &&
+    isEnabled(me, 'traveller.app') && (
+      <PeoplePicker
+        me={me}
+        busy={busy}
+        act={act}
+        disabled={p.travellers.length >= 1000}
+        onAdd={(people) => {
+          setInvalidTraveller(null);
+          setImportBatchId(null);
+          setImportSelection(null);
+          // Copies only: blank rows give way, and a document already listed is skipped.
+          const kept = p.travellers.filter((row) => row.name.trim() || row.documentNumber.trim());
+          const listed = new Set(kept.map((row) => row.documentNumber.trim()));
+          const travellers = [
+            ...kept,
+            ...people.filter((row) => !listed.has(row.documentNumber)),
+          ].slice(0, 1000);
+          setP({ ...p, travellers });
+        }}
+      />
+    );
   const tripInStepOne = workflow === 'insurance' && tripSlot !== undefined;
   return (
     <>
@@ -418,13 +436,14 @@ export function DraftEditor({
             </div>
             <span className="count-pill">{p.travellers.length}</span>
           </div>
-          {invalidTraveller && (
+          {single && invalidTraveller && (
             <p id="traveller-error" className="error" role="alert">
               {t('Traveller')} {invalidTraveller.index + 1} ·{' '}
               {
                 {
                   name: 'Full name',
                   nationality: 'Nationality',
+                  gender: 'Gender',
                   birthDate: 'Date of birth',
                   documentNumber: 'Travel document number',
                 }[invalidTraveller.field]
@@ -466,10 +485,9 @@ export function DraftEditor({
               </div>
             </div>
           )}
-          {p.travellers
-            .slice(firstTraveller, firstTraveller + travellerPageSize)
-            .map((person, offset) => {
-              const i = firstTraveller + offset;
+          {single &&
+            p.travellers.slice(0, 1).map((person, offset) => {
+              const i = offset;
               return (
                 <fieldset className="traveller-form" key={i}>
                   <legend>
@@ -479,30 +497,6 @@ export function DraftEditor({
                     <span className="eyebrow">
                       {t('PERSON')} {String(i + 1).padStart(2, '0')}
                     </span>
-                    {!single && (
-                      <button
-                        type="button"
-                        className="icon-button"
-                        aria-label={`Remove traveller ${i + 1}`}
-                        onClick={() => {
-                          setInvalidTraveller(null);
-                          setImportBatchId(null);
-                          setImportSelection(null);
-                          setP({ ...p, travellers: p.travellers.filter((_, n) => n !== i) });
-                          setTravellerPage(
-                            Math.min(
-                              travellerPage,
-                              Math.max(
-                                0,
-                                Math.ceil((p.travellers.length - 1) / travellerPageSize) - 1,
-                              ),
-                            ),
-                          );
-                        }}
-                      >
-                        <Trash2 size={16} />
-                      </button>
-                    )}
                   </div>
                   {isEnabled(me, 'traveller.signin') && (
                     <PassportScan
@@ -604,92 +598,67 @@ export function DraftEditor({
                 </fieldset>
               );
             })}
-          {travellerPages > 1 && (
-            <nav className="page-controls traveller-pages" aria-label={t('Traveller pages')}>
-              <span className="list-count">
-                {t('Travellers')} {firstTraveller + 1}–
-                {Math.min(firstTraveller + travellerPageSize, p.travellers.length)} {t('of')}{' '}
-                {p.travellers.length}
-              </span>
-              <select
-                aria-label={t('Traveller page')}
-                value={travellerPage}
-                onChange={(e) => setTravellerPage(Number(e.target.value))}
-              >
-                {Array.from({ length: travellerPages }, (_, page) => (
-                  <option value={page} key={page}>
-                    {t('Page')} {page + 1} {t('of')} {travellerPages}
-                  </option>
-                ))}
-              </select>
+          {single ? (
+            <div className="roster-actions">
               <button
                 type="button"
                 className="button secondary"
-                disabled={travellerPage === 0}
-                onClick={() => setTravellerPage(travellerPage - 1)}
+                disabled={p.travellers.length >= 1000}
+                onClick={() => {
+                  setInvalidTraveller(null);
+                  setImportBatchId(null);
+                  setImportSelection(null);
+                  setP({ ...p, travellers: [...p.travellers, emptyTraveller()] });
+                }}
               >
-                {t('Previous travellers')}
+                <Plus size={17} />
+                {t('Add traveller')}
               </button>
-              <button
-                type="button"
-                className="button secondary"
-                disabled={travellerPage >= travellerPages - 1}
-                onClick={() => setTravellerPage(travellerPage + 1)}
-              >
-                {t('Next travellers')}
-              </button>
-            </nav>
-          )}
-          <div className="roster-actions">
-            <button
-              type="button"
-              className="button secondary"
-              disabled={p.travellers.length >= 1000}
-              onClick={() => {
+              {peoplePicker}
+            </div>
+          ) : (
+            <RosterEditor
+              key={detail.version}
+              rows={p.travellers}
+              caption={t('Traveller roster')}
+              serverIssue={invalidTraveller}
+              onChange={(travellers) => {
                 setInvalidTraveller(null);
                 setImportBatchId(null);
                 setImportSelection(null);
-                setP({ ...p, travellers: [...p.travellers, emptyTraveller()] });
-                setTravellerPage(Math.floor(p.travellers.length / travellerPageSize));
+                setP({ ...p, travellers });
               }}
-            >
-              <Plus size={17} />
-              {t('Add traveller')}
-            </button>
-            {workflow === 'insurance' &&
-              me.role === 'customer' &&
-              isEnabled(me, 'traveller.app') && (
-                <PeoplePicker
-                  me={me}
-                  busy={busy}
-                  act={act}
-                  disabled={p.travellers.length >= 1000}
-                  onAdd={(people) => {
-                    setInvalidTraveller(null);
-                    setImportBatchId(null);
-                    setImportSelection(null);
-                    // Copies only: blank rows give way, and a document already listed is skipped.
-                    const kept = p.travellers.filter(
-                      (row) => row.name.trim() || row.documentNumber.trim(),
-                    );
-                    const listed = new Set(kept.map((row) => row.documentNumber.trim()));
-                    const travellers = [
-                      ...kept,
-                      ...people.filter((row) => !listed.has(row.documentNumber)),
-                    ].slice(0, 1000);
-                    setP({ ...p, travellers });
-                    setTravellerPage(
-                      Math.floor(Math.max(0, travellers.length - 1) / travellerPageSize),
-                    );
-                  }}
-                />
-              )}
-            {!single && (
-              <button type="button" className="text-link" onClick={template}>
-                {t('Download CSV template')} <Download size={14} />
-              </button>
-            )}
-          </div>
+              rowAction={
+                isEnabled(me, 'traveller.signin')
+                  ? (i) => (
+                      <PassportScan
+                        label={`${t('Scan passport')} ${i + 1}`}
+                        fields={['name', 'nationality', 'birthDate', 'documentNumber']}
+                        onApply={(fill) => {
+                          setInvalidTraveller(null);
+                          setImportBatchId(null);
+                          setImportSelection(null);
+                          setP((current) => ({
+                            ...current,
+                            travellers: current.travellers.map((row, n) =>
+                              n === i ? { ...row, ...fill } : row,
+                            ),
+                          }));
+                        }}
+                      />
+                    )
+                  : undefined
+              }
+              actions={
+                <>
+                  {peoplePicker}
+                  <button type="button" className="text-link" onClick={template}>
+                    {t('Download CSV template')} <Download size={14} />
+                  </button>
+                </>
+              }
+            />
+          )}
           {!single && (
             <>
               {preview?.errors.length ? (
@@ -826,7 +795,6 @@ export function DraftEditor({
                         onClick={() => {
                           setInvalidTraveller(null);
                           setP({ ...p, travellers: preview.rows });
-                          setTravellerPage(0);
                           setImportBatchId(preview.batchId ?? null);
                           setImportSelection(null);
                           setPreview(null);
@@ -928,7 +896,6 @@ export function DraftEditor({
                                 ...p,
                                 travellers: chosenRows.map((index) => preview.rows[index]),
                               });
-                              setTravellerPage(0);
                               setImportBatchId(preview.batchId ?? null);
                               setImportSelection(
                                 chosenRows.map((index) => ({

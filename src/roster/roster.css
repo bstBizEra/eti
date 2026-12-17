@@ -1,0 +1,128 @@
+/* The shared roster editor (M1): one table on a wide screen, one card per traveller on a
+   phone, with the row's first problem written under it (M2). */
+.roster-editor {
+  display: grid;
+  gap: var(--space-md);
+  min-width: 0;
+}
+.roster-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  margin: 0;
+}
+.roster-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.roster-row-num {
+  display: none;
+}
+.roster-table th {
+  text-align: left;
+  font-size: 12px;
+  color: var(--muted);
+  padding: var(--space-sm);
+  border-bottom: 1px solid var(--line);
+}
+.roster-table td {
+  padding: var(--space-6) var(--space-sm);
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+}
+.roster-table td:first-child {
+  color: var(--muted);
+  width: 32px;
+}
+.roster-table input,
+.roster-table select {
+  width: 100%;
+  min-height: 40px;
+}
+.roster-table tr[data-invalid] td:first-child {
+  color: var(--status-pending-fg);
+  font-weight: 700;
+}
+.roster-table tr.has-reason td {
+  border-bottom: 0;
+}
+.roster-table [aria-invalid='true'] {
+  border-color: var(--status-pending-fg);
+}
+.roster-table td.roster-reason {
+  padding-top: 0;
+  font-size: 13px;
+  color: var(--status-pending-fg);
+}
+.roster-row-actions {
+  display: flex;
+  gap: var(--space-2xs);
+  justify-content: flex-end;
+}
+.roster-paste {
+  display: grid;
+  gap: var(--space-md);
+  justify-items: start;
+}
+.roster-paste .field,
+.roster-paste textarea {
+  width: 100%;
+}
+@media (max-width: 760px) {
+  .roster-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .roster-table,
+  .roster-table tbody,
+  .roster-table tr,
+  .roster-table td {
+    display: block;
+    width: 100%;
+  }
+  .roster-table tr {
+    position: relative;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    padding: var(--space-sm) var(--space-md);
+    margin-bottom: var(--space-md);
+  }
+  .roster-table tr.has-reason {
+    margin-bottom: 0;
+    border-bottom: 0;
+    border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  }
+  .roster-table tr.roster-reason-row {
+    border-top: 0;
+    border-radius: 0 0 var(--radius-sm) var(--radius-sm);
+    padding-top: 0;
+  }
+  .roster-table td {
+    border: 0;
+    padding: var(--space-xs) 0;
+  }
+  .roster-table td:first-child {
+    width: auto;
+    font-weight: 700;
+  }
+  .roster-row-num {
+    display: inline;
+  }
+  .roster-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: var(--space-2xs);
+  }
+  .roster-table td.roster-row-actions-cell {
+    position: absolute;
+    top: var(--space-xs);
+    right: var(--space-xs);
+    width: auto;
+  }
+}

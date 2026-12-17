@@ -68,50 +68,6 @@
   justify-content: flex-end;
   gap: var(--space-sm);
 }
-.gc-roster {
-  min-width: 0;
-}
-.gc-table {
-  width: 100%;
-  border-collapse: collapse;
-}
-.gc-row-num {
-  display: none;
-}
-.gc-table th {
-  text-align: left;
-  font-size: 12px;
-  color: var(--muted);
-  padding: var(--space-sm);
-  border-bottom: 1px solid var(--line);
-}
-.gc-table td {
-  padding: var(--space-6) var(--space-sm);
-  border-bottom: 1px solid var(--line);
-  vertical-align: middle;
-}
-.gc-table td:first-child {
-  color: var(--muted);
-  width: 32px;
-}
-.gc-table input,
-.gc-table select {
-  width: 100%;
-  min-height: 40px;
-}
-.gc-table tr[data-invalid] td:first-child {
-  color: var(--status-pending-fg);
-  font-weight: 700;
-}
-.gc-paste {
-  display: grid;
-  gap: var(--space-md);
-  justify-items: start;
-}
-.gc-paste .field,
-.gc-paste textarea {
-  width: 100%;
-}
 .gc-price {
   display: grid;
   gap: var(--space-sm);
@@ -320,52 +276,6 @@
   color: var(--muted);
 }
 @media (max-width: 760px) {
-  /* The roster reads as one card per traveller on a phone, with a label above each field. */
-  .gc-table thead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-  .gc-table,
-  .gc-table tbody,
-  .gc-table tr,
-  .gc-table td {
-    display: block;
-    width: 100%;
-  }
-  .gc-table tr {
-    position: relative;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
-    padding: var(--space-sm) var(--space-md);
-    margin-bottom: var(--space-md);
-  }
-  .gc-table td {
-    border: 0;
-    padding: var(--space-xs) 0;
-  }
-  .gc-table td:first-child {
-    width: auto;
-    font-weight: 700;
-  }
-  .gc-row-num {
-    display: inline;
-  }
-  .gc-table td[data-label]::before {
-    content: attr(data-label);
-    display: block;
-    font-size: 12px;
-    color: var(--muted);
-    margin-bottom: var(--space-2xs);
-  }
-  .gc-table td:last-child {
-    position: absolute;
-    top: var(--space-xs);
-    right: var(--space-xs);
-    width: auto;
-  }
   .gc-review,
   .gc-receipt-grid {
     grid-template-columns: minmax(0, 1fr);
