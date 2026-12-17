@@ -1,11 +1,12 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { PlaneTakeoff, UsersRound, ChevronRight, ArrowLeft } from 'lucide-react';
 import type { Application, CaseDetail } from '../../shared/contracts';
 import { api, type ActionProps } from '../lib';
 import { Field, PageHeading } from '../components';
 import { BorderPicker, PlacePicker, useLaoReferences } from '../references';
 import { t } from '../i18n';
-import { addDays, vientianeToday } from '../../shared/tripDates';
+import { addDays, endAfterStartMove, tripEnd, vientianeToday } from '../../shared/tripDates';
+import { useDefaultTripDays } from '../catalog';
 import { destinationText, RateCard, JourneyStep } from './shared';
 export function NewApplication({
   me,
@@ -16,8 +17,15 @@ export function NewApplication({
   // Vientiane dates (L1): cover may start today, never earlier (H1).
   const today = vientianeToday(),
     tomorrow = addDays(today, 1);
+  // One default trip length from Settings (M7); the end follows it until the person sets it.
+  const tripDays = useDefaultTripDays();
   const [startDate, setStartDate] = useState(tomorrow);
-  const [endDate, setEndDate] = useState(tomorrow);
+  const [endDate, setEndDate] = useState(() => tripEnd(tomorrow, tripDays));
+  const [endChosen, setEndChosen] = useState(false);
+  useEffect(() => {
+    if (!endChosen) setEndDate((end) => (startDate ? tripEnd(startDate, tripDays) : end));
+    // Only a new default moves the end; start changes are handled where they happen.
+  }, [tripDays]);
   const [destination, setDestination] = useState('');
   const [destinationPlace, setDestinationPlace] = useState<Application['destinationPlace']>();
   const [entryPoint, setEntryPoint] = useState('');
@@ -170,8 +178,13 @@ export function NewApplication({
                     value={startDate}
                     onChange={(e) => {
                       setStartDate(e.target.value);
-                      // Keep the end date on or after a start date moved past it.
-                      if (e.target.value && endDate < e.target.value) setEndDate(e.target.value);
+                      // The end keeps the default length until set, and never falls before the start.
+                      if (e.target.value)
+                        setEndDate(
+                          endChosen
+                            ? endAfterStartMove(e.target.value, endDate, tripDays)
+                            : tripEnd(e.target.value, tripDays),
+                        );
                     }}
                     required
                   />
@@ -182,7 +195,10 @@ export function NewApplication({
                     type="date"
                     min={startDate}
                     value={endDate}
-                    onChange={(e) => setEndDate(e.target.value)}
+                    onChange={(e) => {
+                      setEndChosen(true);
+                      setEndDate(e.target.value);
+                    }}
                     required
                   />
                 </Field>

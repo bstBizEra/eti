@@ -46,6 +46,18 @@ test('individual application to demonstration evidence, responsive and accessibl
   await page
     .getByLabel('Planned entry · Border of Access')
     .selectOption(String(borders.checkpoints[0].id));
+  // M7: a new trip covers the Settings default length (5 days); moving the start keeps it.
+  const startField = page.getByLabel('Planned entry date / requested cover start'),
+    endField = page.getByLabel('Planned exit date / requested cover end');
+  const plusDays = (day: string, n: number) =>
+    new Date(Date.parse(day + 'T00:00:00Z') + n * 86_400_000).toISOString().slice(0, 10);
+  const firstStart = await startField.inputValue();
+  await expect(endField).toHaveValue(plusDays(firstStart, 4));
+  await startField.fill(plusDays(firstStart, 10));
+  await expect(endField).toHaveValue(plusDays(firstStart, 14));
+  // This journey prices a one-day trip.
+  await startField.fill(firstStart);
+  await endField.fill(firstStart);
   await page.getByRole('button', { name: 'Continue to cover & travellers' }).click();
   // One person: a short form with gender and no manifest tools (UX retest M6).
   await expect(page.locator('fieldset.traveller-form')).toHaveCount(1);

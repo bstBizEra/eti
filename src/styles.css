@@ -3809,3 +3809,47 @@ main#main-content {
   margin: 0;
   overflow-wrap: anywhere;
 }
+/* Phone sign-in (M5): the dial code sits before the number. */
+.register-row.with-code {
+  grid-template-columns: minmax(7.5rem, auto) 1fr auto;
+}
+.register-row select {
+  min-height: 44px;
+  height: 44px;
+}
+@media (max-width: 420px) {
+  .register-row.with-code {
+    grid-template-columns: 1fr 1fr;
+  }
+  .register-row.with-code .button {
+    grid-column: 1 / -1;
+  }
+}
+/* After payment (M6): offer to keep the trip's travellers in My people. */
+.save-travellers h2 {
+  display: flex;
+  gap: var(--space-xs, 6px);
+  align-items: center;
+}
+.save-travellers-list {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: var(--space-sm);
+}
+.save-travellers-list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  align-items: center;
+  justify-content: space-between;
+}
+.save-travellers-list label {
+  display: flex;
+  gap: var(--space-xs, 6px);
+  align-items: center;
+  min-height: 44px;
+}
+.save-travellers-list select {
+  min-height: 44px;
+}

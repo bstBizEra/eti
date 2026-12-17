@@ -62,7 +62,9 @@ import {
   type SettingsSystem,
   type SigninProviderId,
   type SigninProviders,
+  defaultServiceTimes,
 } from '../../shared/settings';
+import { defaultDialCode, dialCodes } from '../../shared/phone';
 import { AmountEcho } from '../ui/Money';
 import {
   amountText,
@@ -778,6 +780,11 @@ function ProvidersView({ version }: { version: SettingVersion }) {
         {t('Traveller sign-up')}:{' '}
         <strong>{body.travellerSignup === true ? t('Open') : t('Closed')}</strong>
       </p>
+      <p>
+        {t('Code sent first by')}:{' '}
+        <strong>{body.otpDefaultChannel === 'sms' ? t('Phone (SMS)') : t('Email')}</strong> ·{' '}
+        {t('Phone country code')}: <strong>{body.phoneCountryCode ?? defaultDialCode}</strong>
+      </p>
       <div className="table-scroll" tabIndex={0} role="region" aria-label={t('Sign-in providers')}>
         <table className="admin-table">
           <thead>
@@ -853,6 +860,48 @@ function ProvidersFields({
         <p className="fineprint">
           {t(
             'Takes effect when a second administrator approves this version. Codes are sent by the email service configured for this environment.',
+          )}
+        </p>
+      </fieldset>
+      <fieldset className="settings-provider">
+        <legend>{t('One-time-code sign-in')}</legend>
+        <label className="field">
+          <span>{t('Code sent first by')}</span>
+          <select
+            value={body.otpDefaultChannel ?? 'email'}
+            onChange={(e) =>
+              setBody({
+                ...body,
+                otpDefaultChannel: e.target.value as 'email' | 'sms',
+              } as SigninProviders)
+            }
+          >
+            <option value="email">{t('Email')}</option>
+            <option value="sms">{t('Phone (SMS)')}</option>
+          </select>
+        </label>
+        <label className="field">
+          <span>{t('Phone country code')}</span>
+          <select
+            value={body.phoneCountryCode ?? defaultDialCode}
+            aria-invalid={issues.has('phoneCountryCode') || undefined}
+            onChange={(e) =>
+              setBody({ ...body, phoneCountryCode: e.target.value } as SigninProviders)
+            }
+          >
+            {dialCodes.map((d) => (
+              <option key={d.code} value={d.code}>
+                {d.code} {t(d.country)}
+              </option>
+            ))}
+          </select>
+          {issues.get('phoneCountryCode') && (
+            <small className="field-error">{t(issues.get('phoneCountryCode')!)}</small>
+          )}
+        </label>
+        <p className="fineprint">
+          {t(
+            'The sign-in screen selects this channel first and puts this code before a phone number, so a number typed as 020 5555 1234 is sent to +856 20 5555 1234. Travellers can still change both.',
           )}
         </p>
       </fieldset>
@@ -1996,6 +2045,12 @@ const serviceTimeFields: { key: ServiceTimeKey; label: string; unit: string }[] 
     label: 'Nightly government count starts at (Vientiane hour)',
     unit: 'hour',
   },
+  // M7 (ADR-101): one default for individual and group trips, on the web and in the app.
+  {
+    key: 'defaultTripDays',
+    label: 'A new trip covers, until the end date is changed',
+    unit: 'days',
+  },
 ];
 
 function ServiceTimesView({ value }: { value: ServiceTimesSetting }) {
@@ -2008,7 +2063,7 @@ function ServiceTimesView({ value }: { value: ServiceTimesSetting }) {
             <dd>
               {f.key === 'govRollupHour'
                 ? `${String(value.govRollupHour).padStart(2, '0')}:00`
-                : `${value[f.key]} ${t(f.unit)}`}
+                : `${value[f.key] ?? defaultServiceTimes[f.key]} ${t(f.unit)}`}
             </dd>
           </div>
         ))}
@@ -2075,8 +2130,12 @@ function ServiceTimesFields({ body: raw, setBody, issues }: FieldsProps) {
   return (
     <>
       {serviceTimeFields.map((f) =>
-        number(f.key, `${t(f.label)} (${t(f.unit)})`, body[f.key], serviceTimeLimits[f.key], (n) =>
-          setBody({ ...body, [f.key]: n }),
+        number(
+          f.key,
+          `${t(f.label)} (${t(f.unit)})`,
+          body[f.key] ?? defaultServiceTimes[f.key],
+          serviceTimeLimits[f.key],
+          (n) => setBody({ ...body, [f.key]: n }),
         ),
       )}
       <h3>{t('Support targets')}</h3>

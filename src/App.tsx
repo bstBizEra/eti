@@ -196,6 +196,10 @@ export function App() {
     [otpOffered, setOtpOffered] = useState(false),
     [moreOptions, setMoreOptions] = useState(false),
     [otpChannels, setOtpChannels] = useState<('email' | 'sms')[]>(['email', 'sms']),
+    [otpDefaults, setOtpDefaults] = useState<{
+      defaultChannel?: 'email' | 'sms';
+      phoneCountryCode?: string;
+    }>({}),
     [socialProviders, setSocialProviders] = useState<string[]>([]),
     [socialRefused, setSocialRefused] = useState(false),
     [loading, setLoading] = useState(true),
@@ -335,13 +339,14 @@ export function App() {
     const abort = new AbortController();
     // `traveller.signin` (ADR-025) and `traveller.signin.<provider>` (ADR-054) global
     // defaults: read before any session exists.
-    api<{ otp: boolean; providers?: string[]; channels?: string[]; devLogin?: boolean }>(
-      '/auth/methods',
-      null,
-      'GET',
-      undefined,
-      abort.signal,
-    )
+    api<{
+      otp: boolean;
+      providers?: string[];
+      channels?: string[];
+      defaultChannel?: string;
+      phoneCountryCode?: string;
+      devLogin?: boolean;
+    }>('/auth/methods', null, 'GET', undefined, abort.signal)
       .then((methods) => {
         setOtpOffered(methods.otp === true);
         setDevLoginOffered(methods.devLogin === true);
@@ -349,6 +354,14 @@ export function App() {
           setOtpChannels(
             methods.channels.filter((c): c is 'email' | 'sms' => c === 'email' || c === 'sms'),
           );
+        setOtpDefaults({
+          defaultChannel:
+            methods.defaultChannel === 'sms' || methods.defaultChannel === 'email'
+              ? methods.defaultChannel
+              : undefined,
+          phoneCountryCode:
+            typeof methods.phoneCountryCode === 'string' ? methods.phoneCountryCode : undefined,
+        });
         setSocialProviders(Array.isArray(methods.providers) ? methods.providers : []);
       })
       .catch(() => {});
@@ -779,7 +792,7 @@ export function App() {
                       </p>
                     }
                   >
-                    <OtpSignIn onSignedIn={enterSession} channels={otpChannels} />
+                    <OtpSignIn onSignedIn={enterSession} channels={otpChannels} {...otpDefaults} />
                   </Suspense>
                 )}
                 {!otpOffered && (

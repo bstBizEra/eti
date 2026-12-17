@@ -1,12 +1,17 @@
 // Sign-in screen state (ADR-080), kept free of React so it can be tested: two steps (where to
 // send the code, then the code), and plain-word messages for every server answer.
 import { ApiError, InsecureApiUrlError, isNetworkFailure, type Destination } from './api';
+import { defaultDialCode, phoneToE164 } from '../../shared/phone';
 
 export type Channel = Destination['channel'];
 
 export type SignInState = {
   step: 'destination' | 'code';
   channel: Channel;
+  /** Dial code beside the phone field; Settings default (M5, ADR-101), else +856. */
+  dialCode: string;
+  /** The person chose a channel or dial code, so later Settings defaults leave them alone. */
+  chosen: boolean;
   destination: string;
   code: string;
   busy: boolean;
@@ -18,6 +23,8 @@ export type SignInState = {
 
 export type SignInAction =
   | { type: 'channel'; channel: Channel }
+  | { type: 'dialCode'; value: string }
+  | { type: 'defaults'; channel?: Channel; dialCode?: string }
   | { type: 'destination'; value: string }
   | { type: 'code'; value: string }
   | { type: 'busy' }
@@ -29,6 +36,8 @@ export type SignInAction =
 export const initialSignIn: SignInState = {
   step: 'destination',
   channel: 'email',
+  dialCode: defaultDialCode,
+  chosen: false,
   destination: '',
   code: '',
   busy: false,
@@ -39,7 +48,16 @@ export const initialSignIn: SignInState = {
 export function signInReducer(state: SignInState, action: SignInAction): SignInState {
   switch (action.type) {
     case 'channel':
-      return { ...state, channel: action.channel, destination: '', error: null };
+      return { ...state, channel: action.channel, chosen: true, destination: '', error: null };
+    case 'dialCode':
+      return { ...state, dialCode: action.value, chosen: true };
+    case 'defaults':
+      if (state.chosen || state.step !== 'destination') return state;
+      return {
+        ...state,
+        channel: action.channel ?? state.channel,
+        dialCode: action.dialCode ?? state.dialCode,
+      };
     case 'destination':
       return { ...state, destination: action.value };
     case 'code':
@@ -57,7 +75,7 @@ export function signInReducer(state: SignInState, action: SignInAction): SignInS
     case 'failed':
       return { ...state, busy: false, error: action.error };
     case 'signedIn':
-      return { ...initialSignIn, channel: state.channel };
+      return { ...initialSignIn, channel: state.channel, dialCode: state.dialCode };
     case 'back':
       return { ...state, step: 'destination', code: '', error: null, developmentCode: null };
   }
@@ -67,7 +85,7 @@ export function signInReducer(state: SignInState, action: SignInAction): SignInS
 export const destinationOf = (state: SignInState): Destination =>
   state.channel === 'email'
     ? { channel: 'email', destination: state.destination.trim() }
-    : { channel: 'sms', destination: state.destination.trim() };
+    : { channel: 'sms', destination: phoneToE164(state.destination, state.dialCode) };
 
 export const canSend = (state: SignInState) => !state.busy && state.destination.trim().length > 0;
 export const canVerify = (state: SignInState) => !state.busy && /^\d{6}$/.test(state.code);
@@ -83,7 +101,7 @@ export function signInError(error: unknown, channel: Channel): string {
     if (error.fields.some((field) => field.path === 'code')) return 'Enter the 6-digit code.';
     return channel === 'email'
       ? 'Enter a valid email address.'
-      : 'Enter the phone number with + and the country code.';
+      : 'Check the phone number and the country code.';
   }
   switch (error.code) {
     case 'OTP_RATE_LIMIT':

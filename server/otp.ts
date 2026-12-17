@@ -12,6 +12,7 @@ import { metrics } from './observability.js';
 import { SharedLimiter } from './rateLimit.js';
 import { otpMessageText, OtpDeliveryError, type OtpLang } from './otpMessage.js';
 import { publicContacts } from './settings.js';
+import { defaultDialCode, e164 } from '../shared/phone.js';
 
 /**
  * Traveller one-time-code sign-in and self-registration (ADR-025).
@@ -87,7 +88,8 @@ const email = z
 const phone = z
   .string()
   .max(40)
-  .transform((v) => v.replace(/[\s().-]/g, ''))
+  // Lao local forms (020 / 030) become +856 so one person has one key for limits (M5).
+  .transform((v) => e164(v) ?? v.replace(/[\s().-]/g, ''))
   .pipe(z.string().regex(/^\+[1-9]\d{7,14}$/, 'Use an international number starting with +'));
 /** Message language from the app (NT7); without it the message is Lao, then English. */
 const lang = z.enum(['en', 'lo']).optional();
@@ -157,9 +159,30 @@ export class Otp {
   }
   /** What the welcome screen may offer. Public: it reveals no account or tenant data. */
   async methods() {
+    const channels = this.sender?.channels ?? (['email', 'sms'] as OtpChannel[]);
+    // Settings defaults (M5, ADR-101): only the two values, read signed out (migration 086).
+    // A failed read keeps the built-in defaults: the screen must still offer sign-in.
+    let defaults:
+      { otp_default_channel: string | null; phone_country_code: string | null } | undefined;
+    try {
+      defaults = await this.db.tx(
+        undefined,
+        async (db) =>
+          (
+            await db.query<NonNullable<typeof defaults>>(
+              'SELECT otp_default_channel,phone_country_code FROM settings_signin_defaults()',
+            )
+          ).rows[0],
+      );
+    } catch {
+      defaults = undefined;
+    }
+    const preferred = defaults?.otp_default_channel as OtpChannel | null | undefined;
     return {
       otp: this.allowed() && (await this.flagOn()),
-      channels: this.sender?.channels ?? (['email', 'sms'] as OtpChannel[]),
+      channels,
+      defaultChannel: preferred && channels.includes(preferred) ? preferred : channels[0],
+      phoneCountryCode: defaults?.phone_country_code ?? defaultDialCode,
     };
   }
   /** A sender exists, and in production it is the live one (ADR-098). */

@@ -9,6 +9,7 @@ import {
   type Traveller,
   type FieldError,
   type TravellerGender,
+  type SavedPeoplePage,
 } from '../../shared/contracts';
 import { api, ApiError, date, destinationLabel, emptyTraveller, type ActionProps } from '../lib';
 import { Field, CountrySelect, GenderSelect, documentNumberInput } from '../components';
@@ -208,6 +209,41 @@ export function DraftEditor({
   // One person on an individual trip: a short form, no manifest tools (M6).
   const individual = p.kind === 'individual',
     single = individual && p.travellers.length <= 1;
+  // M6: a new individual trip starts from the traveller's own saved details ("Me"), copied
+  // like "Add from my people". Nothing is saved until the person saves or continues.
+  const [prefilled, setPrefilled] = useState(false);
+  useEffect(() => {
+    if (
+      !individual ||
+      workflow !== 'insurance' ||
+      me.role !== 'customer' ||
+      !isEnabled(me, 'traveller.app') ||
+      detail.status !== 'DRAFT' ||
+      detail.payload.travellers.length > 0
+    )
+      return;
+    const abort = new AbortController();
+    void (async () => {
+      const page = await api<SavedPeoplePage>('/people', me, 'GET', undefined, abort.signal);
+      const self = page.items.find((person) => person.relationship === 'self');
+      if (!self || abort.signal.aborted) return;
+      const { travellers } = await api<{ travellers: Traveller[] }>(
+        '/people/travellers',
+        me,
+        'POST',
+        { ids: [self.id] },
+        abort.signal,
+      );
+      if (abort.signal.aborted || !travellers[0]) return;
+      setP((current) => {
+        if (current.travellers.length !== 1 || !blankRow(current.travellers[0])) return current;
+        setPrefilled(true);
+        return { ...current, travellers: [travellers[0]] };
+      });
+    })().catch(() => {});
+    return () => abort.abort();
+    // Once per draft: later edits must not be overwritten.
+  }, [detail.id]);
   function downloadCsv(filename: string, content: string) {
     const url = URL.createObjectURL(
       new Blob(['\uFEFF', content], { type: 'text/csv;charset=utf-8' }),
@@ -433,6 +469,11 @@ export function DraftEditor({
             <div>
               <h3>{single ? t('Your details') : t('Traveller details')}</h3>
               <p className="muted">{t('Enter names as they appear on the travel document.')}</p>
+              {prefilled && (
+                <p className="notice" role="status">
+                  {t('Filled in from your saved details (Me). Check them before you continue.')}
+                </p>
+              )}
             </div>
             <span className="count-pill">{p.travellers.length}</span>
           </div>

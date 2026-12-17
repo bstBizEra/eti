@@ -26,6 +26,7 @@ import { AuditTrail } from '../ui/AuditTrail';
 import { MobilePayment } from './MobilePayment';
 import { ResultStatus } from './ResultStatus';
 import { isEnabled } from '../flags';
+import { SaveTravellers } from '../traveller/SaveTravellers';
 
 // Hospital guarantee of payment on the traveller's timeline (ADR-042): own chunk, `gop` only.
 const GopTimeline = lazy(() =>
@@ -929,6 +930,18 @@ export function ApplicationDetail({
               </div>
             )}
           </JourneyStep>
+          {d.kind === 'individual' &&
+            paid &&
+            me.role === 'customer' &&
+            isEnabled(me, 'traveller.app') && (
+              <SaveTravellers
+                me={me}
+                busy={busy}
+                act={act}
+                caseId={d.id}
+                travellers={d.payload.travellers}
+              />
+            )}
           {d.kind === 'group' && (
             <div className="panel">
               <h2>{t('TeleTour Contract')}</h2>

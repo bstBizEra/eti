@@ -1,4 +1,5 @@
 import { DeliveryError, type DeliveryAdapter, type DeliveryMessage } from './notifyDelivery.js';
+import { e164 } from '../shared/phone.js';
 
 // Live delivery adapters (ADR-098): email over a generic HTTPS JSON mail API, SMS over a
 // generic HTTPS SMS aggregator API, and push through the Expo Push API. They are built only
@@ -298,17 +299,8 @@ export function smsSegments(text: string) {
   };
 }
 
-/**
- * A phone number in E.164 (`+85620…`). Lao local forms (`020 5555 1234`, `85620…`) are turned
- * into E.164; anything else that is not already `+<digits>` is refused (null).
- */
-export function e164(value: string) {
-  const compact = value.replace(/[\s().-]/g, '');
-  if (/^\+[1-9]\d{7,14}$/.test(compact)) return compact;
-  if (/^0(20\d{8}|30\d{7})$/.test(compact)) return '+856' + compact.slice(1);
-  if (/^856(20\d{8}|30\d{7})$/.test(compact)) return '+' + compact;
-  return null;
-}
+/** A phone number in E.164; Lao local forms are converted (shared with sign-in, ADR-101). */
+export { e164 };
 
 export function smsRequest(
   message: DeliveryMessage,

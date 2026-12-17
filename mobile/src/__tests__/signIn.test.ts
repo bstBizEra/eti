@@ -18,7 +18,7 @@ describe('sign-in flow state', () => {
       { type: 'destination', value: ' +856 20 5555 0000 ' },
     );
     expect(canSend(state)).toBe(true);
-    expect(destinationOf(state)).toEqual({ channel: 'sms', destination: '+856 20 5555 0000' });
+    expect(destinationOf(state)).toEqual({ channel: 'sms', destination: '+8562055550000' });
     state = signInReducer(state, { type: 'busy' });
     expect(canSend(state)).toBe(false);
     state = signInReducer(state, { type: 'sent', developmentCode: '123456' });
@@ -48,6 +48,21 @@ describe('sign-in flow state', () => {
       { type: 'signedIn' },
     );
     expect(state).toEqual(initialSignIn);
+  });
+
+  it('M5: a local Lao number becomes +856, and Settings defaults apply until the person chooses', () => {
+    let state = run(
+      { type: 'defaults', channel: 'sms', dialCode: '+856' },
+      { type: 'destination', value: '020 5555 0000' },
+    );
+    expect(state.channel).toBe('sms');
+    expect(destinationOf(state)).toEqual({ channel: 'sms', destination: '+8562055550000' });
+    state = run({ type: 'dialCode', value: '+66' }, { type: 'channel', channel: 'sms' });
+    state = signInReducer(state, { type: 'destination', value: '081 234 5678' });
+    expect(destinationOf(state).destination).toBe('+66812345678');
+    state = signInReducer(state, { type: 'defaults', channel: 'email', dialCode: '+856' });
+    expect(state.channel).toBe('sms');
+    expect(state.dialCode).toBe('+66');
   });
 
   it('records a failure and stops being busy', () => {
@@ -84,6 +99,6 @@ describe('sign-in errors in plain words', () => {
   it('names the destination field by channel', () => {
     const invalid = new ApiError(400, 'VALIDATION_ERROR', [{ path: 'destination', message: 'x' }]);
     expect(signInError(invalid, 'email')).toBe('Enter a valid email address.');
-    expect(signInError(invalid, 'sms')).toBe('Enter the phone number with + and the country code.');
+    expect(signInError(invalid, 'sms')).toBe('Check the phone number and the country code.');
   });
 });

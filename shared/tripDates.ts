@@ -21,3 +21,17 @@ export const startDateErrors = (startDate: string, today: string) =>
   /^\d{4}-\d{2}-\d{2}$/.test(startDate) && startDate < today
     ? [{ path: 'startDate', message: pastStartMessage }]
     : [];
+
+/**
+ * Days a new trip covers until the person changes the end date (M7, ADR-101). Admin Settings
+ * (service times, `defaultTripDays`) holds the live value; this is the default until approved.
+ */
+export const defaultTripDays = 5;
+
+/** The last day of a trip of `days` days that starts on `start`. */
+export const tripEnd = (start: string, days: number) =>
+  addDays(start, Math.max(1, Math.round(days)) - 1);
+
+/** The end date after the start moved: kept, unless it would fall before the new start. */
+export const endAfterStartMove = (start: string, end: string, days: number) =>
+  start && (!end || end < start) ? tripEnd(start, days) : end;

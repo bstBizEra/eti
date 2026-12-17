@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
 import AxeBuilder from '@axe-core/playwright';
 import { travellerTenant, withTenantFlag } from './flags.fixture.js';
 
@@ -158,5 +159,107 @@ test('my people: add two people, share a claim link, add both to a draft', async
     ]);
     expect(await axe(page)).toEqual([]);
     await page.screenshot({ path: info.outputPath('draft-from-people.png'), fullPage: true });
+  });
+});
+
+test('M6: "Me" fills a new trip; a paid trip offers to save its other travellers', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'mobile', 'Phone-first screen; covered at phone width.');
+  await withTenantFlag('traveller.app', travellerTenant, async (pool) => {
+    await pool.query('DELETE FROM saved_people WHERE tenant_id=$1', [travellerTenant]);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/');
+    await page
+      .getByLabel('Demonstration account')
+      .selectOption({ label: 'Dao · unrelated traveller' });
+    await expect(page.getByRole('navigation', { name: 'Traveller navigation' })).toBeVisible();
+    const me = await (await page.request.get('/api/v1/me')).json();
+    const headers = {
+      Origin: 'http://127.0.0.1:5182',
+      'X-CSRF-Token': me.csrf,
+      'X-Tenant-ID': me.tenantId,
+    };
+    const post = async (path: string, data: unknown) => {
+      const response = await page.request.post('/api/v1' + path, { headers, data });
+      expect(response.ok(), `${path}: ${await response.text()}`).toBe(true);
+      return response.json();
+    };
+    await post('/people', {
+      relationship: 'self',
+      name: 'Dao Specimen',
+      nationality: 'LA',
+      birthDate: yearsAgo(30),
+      documentNumber: 'P1234567',
+      gender: 'F',
+    });
+    const start = new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10);
+    const trip = { kind: 'individual', destination: 'Luang Prabang', startDate: start };
+
+    // A new trip: traveller 1 is "Me", copied, and nothing is saved until the person saves.
+    const draft = await post('/cases', { ...trip, endDate: start, travellers: [], itinerary: [] });
+    await page.goto(`/app#case/${draft.id}`);
+    const row = page.locator('fieldset.traveller-form');
+    await expect(row.getByLabel('Full name')).toHaveValue('Dao Specimen');
+    await expect(row.getByLabel('Travel document number')).toHaveValue('P1234567');
+    await expect(page.getByRole('status').filter({ hasText: 'saved details (Me)' })).toBeVisible();
+    expect(
+      (await (await page.request.get(`/api/v1/cases/${draft.id}`)).json()).payload.travellers,
+    ).toEqual([]);
+    expect(await axe(page)).toEqual([]);
+
+    // A paid trip with Dao and a companion: only the companion is offered.
+    const paid = await post('/cases', {
+      ...trip,
+      endDate: start,
+      travellers: [
+        {
+          name: 'Dao Specimen',
+          nationality: 'LA',
+          birthDate: yearsAgo(30),
+          documentNumber: 'P1234567',
+        },
+        {
+          name: 'Noy Companion',
+          nationality: 'TH',
+          birthDate: yearsAgo(28),
+          documentNumber: 'TEST-' + randomUUID().slice(0, 8),
+        },
+      ],
+      itinerary: [],
+    });
+    await post(`/cases/${paid.id}/submit`, {
+      expectedVersion: paid.version,
+      idempotencyKey: randomUUID(),
+      attested: true,
+    });
+    const quote = (
+      await post(`/cases/${paid.id}/quotes`, { productId: 'gold-demo', insurerId: 'demo-b' })
+    ).quotes[0];
+    await post(`/quotes/${quote.id}/accept`, { termsVersion: quote.termsVersion, accepted: true });
+    const payment = await post(`/quotes/${quote.id}/payment`, {
+      idempotencyKey: randomUUID(),
+      method: 'lao_qr',
+    });
+    await post(`/payments/${payment.id}/simulate`, { outcome: 'success' });
+    await page.goto(`/app#case/${paid.id}`);
+    const offer = page.getByRole('region', { name: 'Save these travellers for next time' });
+    await expect(offer).toBeVisible();
+    await expect(offer.getByRole('checkbox')).toHaveCount(1);
+    await offer.getByRole('checkbox', { name: 'Noy Companion' }).check();
+    await offer.getByLabel('Relationship · Noy Companion').selectOption('friend');
+    expect(await axe(page)).toEqual([]);
+    await offer.getByRole('button', { name: 'Save to My people' }).click();
+    await expect(offer.getByRole('status')).toHaveText('1 saved to My people.');
+    await expect(offer.getByRole('checkbox')).toHaveCount(0);
+    const people = (await (await page.request.get('/api/v1/people')).json()).items;
+    expect(
+      people.map((p: { name: string; relationship: string }) => [p.name, p.relationship]),
+    ).toEqual([
+      ['Dao Specimen', 'self'],
+      ['Noy Companion', 'friend'],
+    ]);
+    await offer.getByRole('button', { name: 'Close' }).click();
+    await expect(offer).toHaveCount(0);
   });
 });

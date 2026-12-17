@@ -3410,4 +3410,41 @@ export const LO: Record<string, string> = {
   'Less than the amount claimed': 'ໜ້ອຍກວ່າຈຳນວນເງິນທີ່ຮຽກຮ້ອງ',
   'An approval in part must be less than the amount claimed.':
     'ການອະນຸມັດບາງສ່ວນຕ້ອງໜ້ອຍກວ່າຈຳນວນເງິນທີ່ຮຽກຮ້ອງ.',
+  // Data-entry wave 2, PR 7 (M5, M6, M7; ADR-101). DRAFT Lao, review pending.
+  'Country code': 'ລະຫັດປະເທດ',
+  'Type the number as you dial it, for example 020 5555 1234.':
+    'ພິມເບີຕາມທີ່ທ່ານໂທ, ຕົວຢ່າງ 020 5555 1234.',
+  'Check the phone number and the country code.': 'ກະລຸນາກວດເບີໂທລະສັບ ແລະ ລະຫັດປະເທດ.',
+  Laos: 'ລາວ',
+  Thailand: 'ໄທ',
+  Vietnam: 'ຫວຽດນາມ',
+  China: 'ຈີນ',
+  Cambodia: 'ກຳປູເຈຍ',
+  Myanmar: 'ມຽນມາ',
+  'South Korea': 'ເກົາຫຼີໃຕ້',
+  Japan: 'ຍີ່ປຸ່ນ',
+  Singapore: 'ສິງກະໂປ',
+  Malaysia: 'ມາເລເຊຍ',
+  Australia: 'ອົດສະຕຣາລີ',
+  'United Kingdom': 'ສະຫະລາຊະອານາຈັກ',
+  France: 'ຝຣັ່ງ',
+  Germany: 'ເຢຍລະມັນ',
+  'United States / Canada': 'ສະຫະລັດ / ການາດາ',
+  'Filled in from your saved details (Me). Check them before you continue.':
+    'ຕື່ມຈາກຂໍ້ມູນທີ່ທ່ານບັນທຶກໄວ້ (ຂ້ອຍ). ກະລຸນາກວດກ່ອນດຳເນີນການຕໍ່.',
+  'Save these travellers for next time': 'ບັນທຶກຜູ້ເດີນທາງເຫຼົ່ານີ້ໄວ້ສຳລັບຄັ້ງຕໍ່ໄປ',
+  '{n} saved to My people.': 'ບັນທຶກ {n} ຄົນໄວ້ໃນ ຄົນຂອງຂ້ອຍ ແລ້ວ.',
+  'Next time you can add them with "Add from my people" instead of typing their details again. Choose who to save.':
+    'ຄັ້ງຕໍ່ໄປທ່ານສາມາດເພີ່ມເຂົາເຈົ້າດ້ວຍ "ເພີ່ມຈາກຄົນຂອງຂ້ອຍ" ແທນການພິມຂໍ້ມູນຄືນໃໝ່. ເລືອກຜູ້ທີ່ຈະບັນທຶກ.',
+  Relationship: 'ຄວາມສຳພັນ',
+  'You can keep up to {n} people.': 'ທ່ານສາມາດເກັບໄດ້ສູງສຸດ {n} ຄົນ.',
+  'Not now': 'ບໍ່ແມ່ນຕອນນີ້',
+  'Save to My people': 'ບັນທຶກໄວ້ໃນ ຄົນຂອງຂ້ອຍ',
+  'A new trip covers, until the end date is changed':
+    'ການເດີນທາງໃໝ່ກວມເອົາ, ຈົນກວ່າຈະປ່ຽນວັນທີສິ້ນສຸດ',
+  'Code sent first by': 'ສົ່ງລະຫັດກ່ອນທາງ',
+  'Phone country code': 'ລະຫັດປະເທດຂອງເບີໂທ',
+  'One-time-code sign-in': 'ເຂົ້າສູ່ລະບົບດ້ວຍລະຫັດຄັ້ງດຽວ',
+  'The sign-in screen selects this channel first and puts this code before a phone number, so a number typed as 020 5555 1234 is sent to +856 20 5555 1234. Travellers can still change both.':
+    'ໜ້າເຂົ້າສູ່ລະບົບຈະເລືອກຊ່ອງທາງນີ້ກ່ອນ ແລະ ໃສ່ລະຫັດນີ້ໄວ້ໜ້າເບີໂທ, ດັ່ງນັ້ນເບີທີ່ພິມເປັນ 020 5555 1234 ຈະຖືກສົ່ງໄປ +856 20 5555 1234. ຜູ້ເດີນທາງຍັງປ່ຽນໄດ້ທັງສອງຢ່າງ.',
 };

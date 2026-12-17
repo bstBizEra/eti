@@ -1,8 +1,9 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { KeyRound } from 'lucide-react';
 import { api, ApiError } from './lib';
 import { Field } from './components';
 import { getLang, t } from './i18n';
+import { defaultDialCode, dialCodes, phoneToE164 } from '../shared/phone';
 
 type Channel = 'email' | 'sms';
 type Started = {
@@ -19,12 +20,20 @@ type Started = {
 export function OtpSignIn({
   onSignedIn,
   channels = ['email', 'sms'],
+  defaultChannel,
+  phoneCountryCode = defaultDialCode,
 }: {
   onSignedIn: () => Promise<void>;
   /** Channels the server can deliver to now; the choice shows only when there are two. */
   channels?: Channel[];
+  /** Channel selected first and the phone dial code, from Admin Settings (M5, ADR-101). */
+  defaultChannel?: Channel;
+  phoneCountryCode?: string;
 }) {
-  const [channel, setChannel] = useState<Channel>(channels[0] ?? 'email'),
+  const preferred =
+    defaultChannel && channels.includes(defaultChannel) ? defaultChannel : channels[0];
+  const [channel, setChannel] = useState<Channel>(preferred ?? 'email'),
+    [dialCode, setDialCode] = useState(phoneCountryCode),
     [destination, setDestination] = useState(''),
     [code, setCode] = useState(''),
     [started, setStarted] = useState<Started | null>(null),
@@ -32,6 +41,16 @@ export function OtpSignIn({
     [deadline, setDeadline] = useState(0),
     [now, setNow] = useState(() => Date.now()),
     [error, setError] = useState<string | null>(null);
+  // The Settings defaults arrive after the first paint; follow them until the person chooses.
+  const chosen = useRef({ channel: false, dialCode: false });
+  useEffect(() => {
+    if (!chosen.current.channel && preferred) setChannel(preferred);
+  }, [preferred]);
+  useEffect(() => {
+    if (!chosen.current.dialCode) setDialCode(phoneCountryCode);
+  }, [phoneCountryCode]);
+  /** What is sent: a phone number as E.164 with the chosen dial code (020 → +85620…). */
+  const target = channel === 'sms' ? phoneToE164(destination, dialCode) : destination;
   // Countdown to the code's expiry; ticks only while a code is out.
   useEffect(() => {
     if (!started) return;
@@ -52,7 +71,7 @@ export function OtpSignIn({
         fields.some((f) => f.path === 'destination')
           ? channel === 'email'
             ? t('Enter a valid email address.')
-            : t('Enter the phone number with + and the country code.')
+            : t('Check the phone number and the country code.')
           : e instanceof ApiError
             ? t(e.message)
             : t('That did not work. Try again.'),
@@ -66,7 +85,7 @@ export function OtpSignIn({
     void run(async () => {
       const answer = await api<Started>('/auth/otp/start', null, 'POST', {
         channel,
-        destination,
+        destination: target,
         lang: getLang(),
       });
       setDeadline(Date.now() + answer.expiresInSeconds * 1000);
@@ -78,7 +97,7 @@ export function OtpSignIn({
   const verify = (event: FormEvent) => {
     event.preventDefault();
     void run(async () => {
-      await api('/auth/otp/verify', null, 'POST', { channel, destination, code });
+      await api('/auth/otp/verify', null, 'POST', { channel, destination: target, code });
       await onSignedIn();
     });
   };
@@ -108,6 +127,7 @@ export function OtpSignIn({
                     value={value}
                     checked={channel === value}
                     onChange={() => {
+                      chosen.current.channel = true;
                       setChannel(value);
                       setDestination('');
                     }}
@@ -117,12 +137,35 @@ export function OtpSignIn({
               ))}
             </fieldset>
           )}
-          <div className="register-row">
+          <div className={channel === 'sms' ? 'register-row with-code' : 'register-row'}>
+            {channel === 'sms' && (
+              <Field label={t('Country code')}>
+                <select
+                  value={dialCode}
+                  onChange={(e) => {
+                    chosen.current.dialCode = true;
+                    setDialCode(e.target.value);
+                  }}
+                >
+                  {[
+                    ...(dialCodes.some((d) => d.code === dialCode)
+                      ? []
+                      : [{ code: dialCode, country: '' }]),
+                    ...dialCodes,
+                  ].map((d) => (
+                    <option key={d.code} value={d.code}>
+                      {d.code}
+                      {d.country ? ` ${t(d.country)}` : ''}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            )}
             <Field
               label={channel === 'email' ? t('Email address') : t('Phone number')}
               hint={
                 channel === 'sms'
-                  ? t('Start with + and the country code, for example +856.')
+                  ? t('Type the number as you dial it, for example 020 5555 1234.')
                   : undefined
               }
             >

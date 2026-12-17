@@ -4,7 +4,7 @@
 // lifecycle. Screens that only need a type import it with `import type`, so zod stays out
 // of their bundle.
 import { z } from 'zod';
-import { vientianeToday } from './tripDates.js';
+import { defaultTripDays, vientianeToday } from './tripDates.js';
 import { diffRuleBodies, type RuleChange } from './rules.js';
 import { products as defaultProducts, type Product } from './products.js';
 import { govDataSources } from './govDashboard.js';
@@ -17,6 +17,7 @@ import {
   emergencyNumbers as defaultEmergencyNumbers,
   type EmergencyNumber,
 } from './emergencyNumbers.js';
+import { dialCodePattern } from './phone.js';
 
 /** Feature flag for the Settings screen and every admin settings endpoint (default off). */
 export const settingsFlag = 'admin.settings';
@@ -200,6 +201,15 @@ export const signinProvidersSchema = z
      * owns that flag while test files run in parallel.
      */
     travellerSignup: z.boolean().optional(),
+    /**
+     * One-time-code sign-in defaults (data-input review M5, ADR-101, migration 086): the channel
+     * selected first and the dial code beside the phone field. Left out: email, +856.
+     */
+    otpDefaultChannel: z.enum(['email', 'sms']).optional(),
+    phoneCountryCode: z
+      .string()
+      .regex(dialCodePattern, 'Use + and 1 to 4 digits, for example +856.')
+      .optional(),
     providers: z
       .object({
         google: providerSchema,
@@ -784,6 +794,7 @@ export const serviceTimeLimits = {
   stuckAfterHours: [1, 720],
   supportReopenDays: [1, 90],
   govRollupHour: [0, 23],
+  defaultTripDays: [1, 90],
   firstResponseHours: [1, 720],
   resolutionHours: [1, 2160],
 } as const;
@@ -822,6 +833,11 @@ export const serviceTimesSchema = z
       .strict(),
     /** Hour in Vientiane (0 to 23) the nightly government count job starts. */
     govRollupHour: lim('govRollupHour'),
+    /**
+     * Days a new trip covers until the person changes the end date (M7, ADR-101): one value for
+     * individual and group trips. Versions approved before it read as the default.
+     */
+    defaultTripDays: lim('defaultTripDays').default(defaultTripDays),
   })
   .strict();
 export type ServiceTimesSetting = z.infer<typeof serviceTimesSchema>;
@@ -835,6 +851,7 @@ export const defaultServiceTimes: ServiceTimesSetting = {
     ticketCategories.map((c) => [c, { ...supportSla.targets[c] }]),
   ) as ServiceTimesSetting['supportTargets'],
   govRollupHour: 2,
+  defaultTripDays,
 };
 /** Signed-out view (GET /api/v1/settings/service-times): the effective times. */
 export type PublicServiceTimes = ServiceTimesSetting & {
