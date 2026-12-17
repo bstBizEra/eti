@@ -156,7 +156,9 @@ export function RefundRequest({
                   ? t(
                       'A refund can be requested once this trip has a successful demonstration payment.',
                     )
-                  : t('Only a submitter in this agency can request a refund for this group.')}
+                  : data.blocked === 'REFUNDED'
+                    ? t('This trip was already refunded. No further refund can be requested.')
+                    : t('Only a submitter in this agency can request a refund for this group.')}
               </div>
             )
           )}

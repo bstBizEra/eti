@@ -1250,7 +1250,12 @@ class Api {
   // accepted (ADR-016); 404 while the `traveller.signin` flag's global default is off.
   @Get('auth/methods') async methods() {
     // Social providers (ADR-054): broker configured and the provider flag's default on.
-    return { ...(await this.otp.methods()), providers: await this.traveller.providers() };
+    return {
+      ...(await this.otp.methods()),
+      providers: await this.traveller.providers(),
+      // The demo account list exists only with DEV_LOGIN (retest R6: no 404 request otherwise).
+      devLogin: this.db.config.devLogin,
+    };
   }
   // Traveller broker sign-in (ADR-054). 404 while TRAVELLER_OIDC_* is unset or the provider's
   // `traveller.signin.<provider>` default is off. A first sign-in waits for consent.
@@ -1374,6 +1379,7 @@ class Api {
       signInMethods,
       mode: this.db.config.production ? 'live' : 'demonstration',
       demoWorkflows: this.db.config.demoWorkflows,
+      devLogin: this.db.config.devLogin,
     };
   }
   // In-app inbox (ADR-022). Served whatever `ui.notifications` says: flags are UI

@@ -325,6 +325,10 @@ test('traveller: estimate before confirm records the rule version, then three se
     const list = ((await call(admin, 'get', '/admin/refunds').expect(200)).body as RefundList)
       .items;
     assert.equal(list.find((i) => i.id === draft.id)?.money, 'refunded_synthetic');
+    // A refunded trip cannot be refunded again (retest R5: one trip refunded twice).
+    assert.equal((await view(customer, paid.id)).blocked, 'REFUNDED');
+    const again = await estimate(customer, paid.id).expect(409);
+    assert.equal(again.body.error.code, 'ALREADY_REFUNDED');
   }
   const events = (
     await db.pool.query(

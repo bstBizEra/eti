@@ -113,7 +113,7 @@ export type RefundItem = {
   synthetic: true;
 };
 
-export type RefundBlock = 'ROLE' | 'NOT_PAID' | 'OPEN_REQUEST' | null;
+export type RefundBlock = 'ROLE' | 'NOT_PAID' | 'OPEN_REQUEST' | 'REFUNDED' | null;
 
 /** What the requester's "Cancel or refund" screen needs for one case. */
 export type RefundCaseView = {
