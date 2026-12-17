@@ -2140,6 +2140,14 @@ function TeletourPolicyView({ value }: { value: TeletourReviewPolicySetting }) {
         <dt>{t('Group insurance')}</dt>
         <dd>{t(insuranceGateNames[value.insuranceGate])}</dd>
       </div>
+      <div>
+        <dt>{t('Daily plan: meals required')}</dt>
+        <dd>{value.requireMeals ? t('Yes') : t('No')}</dd>
+      </div>
+      <div>
+        <dt>{t('Daily plan: shopping required')}</dt>
+        <dd>{value.requireShopping ? t('Yes') : t('No')}</dd>
+      </div>
     </dl>
   );
 }
@@ -2220,6 +2228,28 @@ function TeletourPolicyFields({ body: raw, setBody, issues }: FieldsProps) {
           {t('A submission already sent keeps the rule it was sent under.')}
         </small>
       </label>
+      <fieldset className="field">
+        <legend>{t('Daily travel plan')}</legend>
+        <small className="muted">
+          {t('Route and accommodation are always required. Choose what else every day needs.')}
+        </small>
+        <label className="checkbox-row">
+          <input
+            type="checkbox"
+            checked={body.requireMeals}
+            onChange={(e) => setBody({ ...body, requireMeals: e.target.checked })}
+          />
+          {t('Meals required every day')}
+        </label>
+        <label className="checkbox-row">
+          <input
+            type="checkbox"
+            checked={body.requireShopping}
+            onChange={(e) => setBody({ ...body, requireShopping: e.target.checked })}
+          />
+          {t('Shopping required every day')}
+        </label>
+      </fieldset>
     </>
   );
 }

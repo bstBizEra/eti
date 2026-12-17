@@ -77,6 +77,7 @@ import { stageOpen, teletourFlag, type StageOrder } from '../shared/teletour.js'
 import {
   assertReady,
   fieldCommentsSchema,
+  loadPolicy,
   recordComments,
   recordSubmission,
   reviewInfo,
@@ -1565,7 +1566,8 @@ export class Platform {
           }) !== contentHash({ point: body.payload.entryPoint, border: body.payload.entryBorder })
         )
           fail(409, 'ENTRY_FROZEN', 'TeleTour must use the submitted insurance entry.');
-        const errors = validateSubmission(body.payload);
+        // Meals and shopping are checked under the policy in force now (ADR-100).
+        const errors = validateSubmission(body.payload, await loadPolicy(db));
         if (errors.length)
           throw new (await import('@nestjs/common')).HttpException(
             {

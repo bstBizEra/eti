@@ -355,6 +355,35 @@ export function teletourFlows(env: () => { app: INestApplication; db: Database }
     );
   });
 
+  test('a new tour starts from the licences the agency declared before (M3), its own only', async () => {
+    await setUp();
+    const mark = randomUUID().slice(0, 8).toUpperCase();
+    const first = await createGroup(submitter);
+    const declared = tourPayload(first, {
+      companyLicence: { number: `CO-${mark}`, expiresOn: future(400) },
+      guideLicence: { number: `GD-${mark}`, expiresOn: future(400) },
+    });
+    // Meals and shopping may be empty under the default policy (ADR-100).
+    declared.itinerary = declared.itinerary.map((day) => ({ ...day, meals: '', shopping: '' }));
+    await submitTour(submitter, first, 0, undefined, declared).expect(201);
+    const second = await createGroup(submitter);
+    const view = (await call(preparer, 'get', `/teletour/cases/${second.id}`).expect(200)).body;
+    assert.deepEqual(view.recentLicences.company, declared.companyLicence);
+    assert.ok(
+      view.recentLicences.guides.some((g: { number: string }) => g.number === `GD-${mark}`),
+    );
+    assert.equal(view.policy.requireMeals, false);
+    assert.equal(view.policy.requireShopping, false);
+    // Another agency never sees them.
+    const theirs = await createGroup(otherSubmitter);
+    const other = (await call(otherSubmitter, 'get', `/teletour/cases/${theirs.id}`).expect(200))
+      .body;
+    assert.notEqual(other.recentLicences.company?.number, `CO-${mark}`);
+    assert.ok(
+      !other.recentLicences.guides.some((g: { number: string }) => g.number === `GD-${mark}`),
+    );
+  });
+
   test('field-level return comments reach only the owning agency; v2 needs a new review', async () => {
     await setUp();
     const group = await createGroup(submitter);

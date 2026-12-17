@@ -29,6 +29,23 @@ export type ReviewPolicy = {
   passportMarginDays: number;
   insuranceGate: 'advisory' | 'paid_before_submit';
   decisionStatus: 'PENDING_ADR_004' | 'ACCEPTED';
+  /** ADR-100: whether every plan day needs meals and shopping (route and stay always do). */
+  requireMeals: boolean;
+  requireShopping: boolean;
+};
+
+/** The daily-plan fields a TeleTour submission needs under a policy (ADR-100). */
+export type DayFieldRule = Pick<ReviewPolicy, 'requireMeals' | 'requireShopping'>;
+/** Route and accommodation only: the rule every version already sent satisfies. */
+export const baseDayFieldRule: DayFieldRule = { requireMeals: false, requireShopping: false };
+
+/**
+ * Licences this agency declared on its earlier TeleTour versions, newest first (M3), so a
+ * new tour starts from them instead of retyping. Declarations only, never verified.
+ */
+export type RecentLicences = {
+  company: { number: string; expiresOn: string } | null;
+  guides: { number: string; expiresOn: string }[];
 };
 
 /** Fields a reviewer may pin a return comment to, optionally with a row index (itinerary.2). */
@@ -252,6 +269,8 @@ export type TeletourCase = {
   reference: string;
   policy: ReviewPolicy;
   versions: TeletourVersion[];
+  /** Empty for a new agency; filled from the agency's own submitted versions (M3). */
+  recentLicences: RecentLicences;
   synthetic: true;
 };
 

@@ -1071,9 +1071,11 @@ test('TeleTour review policy: bounds, four-eyes approval writes the policy row (
         passport_margin_days: number;
         insurance_gate: string;
         decision_status: string;
+        require_meals: boolean;
+        require_shopping: boolean;
         updated_at: Date;
       }>(
-        "SELECT stage_order,tourism_sla_hours,passport_margin_days,insurance_gate,decision_status,updated_at FROM teletour_review_policies WHERE id='default'",
+        "SELECT stage_order,tourism_sla_hours,passport_margin_days,insurance_gate,decision_status,require_meals,require_shopping,updated_at FROM teletour_review_policies WHERE id='default'",
       );
       return r.rows[0];
     });
@@ -1109,6 +1111,8 @@ test('TeleTour review policy: bounds, four-eyes approval writes the policy row (
   assert.equal(after.tourism_sla_hours, 72);
   assert.equal(after.passport_margin_days, 180);
   assert.equal(after.insurance_gate, 'advisory');
+  assert.equal(after.require_meals, false);
+  assert.equal(after.require_shopping, false);
   // Configuration only: the ministries' decision mark is untouched.
   assert.equal(after.decision_status, 'PENDING_ADR_004');
   assert.ok(after.updated_at.getTime() > before.updated_at.getTime());

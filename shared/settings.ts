@@ -869,6 +869,13 @@ export const teletourReviewPolicySchema = z
       .min(0, 'Use 0 or more.')
       .max(366, 'Use 366 or less.'),
     insuranceGate: z.enum(insuranceGates),
+    /**
+     * Daily travel plan (ADR-100, migration 085): route and accommodation are always
+     * required; these say whether meals and shopping are too. Older versions had neither
+     * flag and mean optional.
+     */
+    requireMeals: z.boolean().default(false),
+    requireShopping: z.boolean().default(false),
   })
   .strict();
 export type TeletourReviewPolicySetting = z.infer<typeof teletourReviewPolicySchema>;
@@ -879,6 +886,8 @@ export const defaultTeletourReviewPolicy: TeletourReviewPolicySetting = {
   securitySlaHours: 72,
   passportMarginDays: 180,
   insuranceGate: 'advisory',
+  requireMeals: false,
+  requireShopping: false,
 };
 
 /**
