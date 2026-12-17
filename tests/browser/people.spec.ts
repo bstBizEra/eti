@@ -140,11 +140,10 @@ test('my people: add two people, share a claim link, add both to a draft', async
     await picker.getByRole('checkbox', { name: /Kid Specimen/ }).check();
     expect(await axe(page)).toEqual([]);
     await picker.getByRole('button', { name: 'Add 2 to this trip' }).click();
-    const rows = page.locator('fieldset.traveller-form');
-    await expect(rows).toHaveCount(2);
-    await expect(rows.nth(0).getByLabel('Full name')).toHaveValue('Anna Specimen');
-    await expect(rows.nth(1).getByLabel('Full name')).toHaveValue('Kid Specimen');
-    await expect(rows.nth(0).getByLabel('Travel document number')).toHaveValue('L898902C3');
+    await expect(page.locator('.roster-table tbody tr:not(.roster-reason-row)')).toHaveCount(2);
+    await expect(page.getByLabel('Full name 1')).toHaveValue('Anna Specimen');
+    await expect(page.getByLabel('Full name 2')).toHaveValue('Kid Specimen');
+    await expect(page.getByLabel('Travel document number 1')).toHaveValue('L898902C3');
     const saved = page.waitForResponse(
       (r) => r.url().endsWith(`/api/v1/cases/${caseId}`) && r.request().method() === 'PUT',
     );

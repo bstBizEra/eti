@@ -20,19 +20,14 @@ import type {
   RosterStatus,
 } from '../shared/agency';
 import type { CaseDetail, Traveller } from '../shared/contracts';
-import {
-  CountrySelect,
-  documentNumberInput,
-  ErrorBox,
-  Field,
-  GenderSelect,
-  PageHeading,
-} from './components';
+import { ErrorBox, Field, PageHeading } from './components';
 import { api, ApiError, date, destinationLabel, money, type Me, dateTime } from './lib';
 import { t } from './i18n';
 import { KIND_TONE } from './status';
 import { isEnabled } from './flags';
 import './agency.css';
+import { RosterEditor } from './roster/RosterEditor';
+import { rowIssue } from '../shared/roster';
 
 // Refund and cancel (ADR-040): its own lazy chunk, only while `refund.cancel` is on.
 const RefundRequest = lazy(() =>
@@ -479,7 +474,6 @@ function CommissionCard({ data }: { data: AgencyWorkspace }) {
 // ---------------------------------------------------------------------------------------
 
 type Row = Pick<Traveller, 'name' | 'nationality' | 'birthDate' | 'documentNumber' | 'gender'>;
-const emptyRow = (): Row => ({ name: '', nationality: 'LA', birthDate: '', documentNumber: '' });
 const rowKey = (r: Row) => `${r.nationality}|${r.birthDate}|${r.documentNumber}`;
 
 export function AgencyCase({ me, caseId }: { me: Me; caseId: string }) {
@@ -766,39 +760,14 @@ function ProposeChange({
   onError: (e: ApiError) => void;
 }) {
   const [kept, setKept] = useState<Set<string>>(() => new Set(data.travellers.map(rowKey)));
-  const [added, setAdded] = useState<Row[]>([]);
-  const [draft, setDraft] = useState<Row>(emptyRow);
-  const [csv, setCsv] = useState('');
-  const [csvResult, setCsvResult] = useState('');
+  const [added, setAdded] = useState<Traveller[]>([]);
   const [busy, setBusy] = useState(false);
   const key = useRef(crypto.randomUUID());
   const roster = [...data.travellers.filter((r) => kept.has(rowKey(r))), ...added];
   const changed =
     roster.length !== data.travellers.length || added.length > 0 || roster.length === 0;
-  const draftReady =
-    draft.name.trim().length >= 2 &&
-    /^[A-Z]{2}$/.test(draft.nationality) &&
-    !!draft.birthDate &&
-    draft.documentNumber.trim().length >= 3;
-  async function parse() {
-    try {
-      const result = await api<{ rows: Row[]; errorCount: number }>(
-        '/agency/manifest',
-        me,
-        'POST',
-        { csv },
-      );
-      setAdded((rows) => [...rows, ...result.rows]);
-      setCsvResult(
-        t('{rows} rows added · {errors} rows with errors')
-          .replace('{rows}', String(result.rows.length))
-          .replace('{errors}', String(result.errorCount)),
-      );
-      setCsv('');
-    } catch (e) {
-      onError(e as ApiError);
-    }
-  }
+  // Rows still being typed (or blank) are not sent; the editor says what each one needs.
+  const addedReady = added.every((row) => !rowIssue(row));
   async function send(event: FormEvent) {
     event.preventDefault();
     setBusy(true);
@@ -850,106 +819,26 @@ function ProposeChange({
           );
         })}
       </fieldset>
-      {added.length > 0 && (
-        <div>
-          <h3>{t('Travellers to add')}</h3>
-          <ul className="agency-roster-list">
-            {added.map((row, index) => (
-              <li key={rowKey(row) + index}>
-                <strong>{row.name}</strong>
-                <button
-                  type="button"
-                  className="button secondary"
-                  onClick={() => setAdded((rows) => rows.filter((_, i) => i !== index))}
-                >
-                  {t('Remove')}
-                  <span className="visually-hidden"> {row.name}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
       <fieldset className="agency-add">
-        <legend>{t('Add a traveller')}</legend>
-        <div className="form-grid">
-          <Field label={t('Full name')}>
-            <input
-              value={draft.name}
-              autoComplete="off"
-              onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-            />
-          </Field>
-          <Field label={t('Nationality')}>
-            <CountrySelect
-              value={draft.nationality}
-              onChange={(nationality) => setDraft({ ...draft, nationality })}
-            />
-          </Field>
-          <Field label={t('Birth date')}>
-            <input
-              type="date"
-              value={draft.birthDate}
-              min="1900-01-01"
-              max={new Date().toISOString().slice(0, 10)}
-              onChange={(e) => setDraft({ ...draft, birthDate: e.target.value })}
-            />
-          </Field>
-          <Field label={t('Document number')}>
-            <input
-              value={draft.documentNumber}
-              autoComplete="off"
-              autoCapitalize="characters"
-              onChange={(e) =>
-                setDraft({ ...draft, documentNumber: documentNumberInput(e.target.value) })
-              }
-            />
-          </Field>
-          <Field label={t('Gender')}>
-            <GenderSelect
-              value={draft.gender}
-              onChange={(gender) => setDraft({ ...draft, gender })}
-            />
-          </Field>
-        </div>
-        <button
-          type="button"
-          className="button secondary"
-          disabled={!draftReady}
-          onClick={() => {
-            setAdded((rows) => [...rows, { ...draft, name: draft.name.trim() }]);
-            setDraft(emptyRow());
-          }}
-        >
-          <Plus size={16} aria-hidden="true" /> {t('Add to the proposed roster')}
-        </button>
+        <legend>{t('Travellers to add')}</legend>
+        {/* The shared roster editor (M1): same columns, paste parser and per-row reasons as
+            the draft roster and group checkout. Nothing is sent until "Send change". */}
+        <RosterEditor
+          rows={added}
+          onChange={setAdded}
+          caption={t('Travellers to add')}
+          idPrefix="agency-add"
+        />
       </fieldset>
-      <details className="agency-csv">
-        <summary>{t('Add travellers from a CSV manifest')}</summary>
-        <Field
-          label={t('Manifest CSV')}
-          hint={t(
-            'Columns: name, nationality, birthDate, documentNumber, gender (M, F or X, optional). Nothing is saved until you send.',
-          )}
-        >
-          <textarea rows={4} value={csv} onChange={(e) => setCsv(e.target.value)} />
-        </Field>
-        <button
-          type="button"
-          className="button secondary"
-          disabled={!csv.trim()}
-          onClick={() => void parse()}
-        >
-          {t('Read manifest')}
-        </button>
-        {csvResult && <p role="status">{csvResult}</p>}
-      </details>
       <p className="agency-summary" aria-live="polite">
         {t('Proposed roster: {to} travellers (now {from})')
           .replace('{to}', String(roster.length))
           .replace('{from}', String(data.travellers.length))}
       </p>
-      <button className="button primary" disabled={busy || !changed || roster.length === 0}>
+      <button
+        className="button primary"
+        disabled={busy || !changed || roster.length === 0 || !addedReady}
+      >
         {busy ? t('Sending…') : t('Send change to the insurer')}
       </button>
     </form>

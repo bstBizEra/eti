@@ -8,6 +8,7 @@ import {
   type FieldError,
 } from '../shared/contracts.js';
 import { referenceErrors } from './references.js';
+import { rosterGuidance } from '../shared/roster.js';
 
 function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
@@ -240,13 +241,7 @@ export function parseManifest(csv: string): {
     sourceRows: number[] = [],
     seen = new Set<string>();
   let quotedCrLf = 0;
-  const guidance = {
-    name: 'Enter a full name (2–160 characters).',
-    nationality: 'Use a two-letter nationality code.',
-    birthDate: 'Use a valid date in YYYY-MM-DD format.',
-    documentNumber: 'Enter a travel document number (3–40 characters).',
-    gender: 'Use M, F or X for gender, or leave it empty.',
-  };
+  const guidance = rosterGuidance;
   raw.forEach(({ record, info }) => {
     const fields = Object.values(record);
     // csv-parse counts both bytes of a quoted CRLF; report the record's first physical line.

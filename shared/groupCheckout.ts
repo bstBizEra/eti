@@ -1,6 +1,5 @@
 import { z } from 'zod';
-import type { CaseDetail, Traveller, TravellerGender } from './contracts.js';
-import { travellerSchema } from './contracts.js';
+import type { CaseDetail } from './contracts.js';
 import { bandFor, insurers, products, travelDays, type Catalog } from './products.js';
 import {
   DELEGATED_DECLINED,
@@ -159,54 +158,6 @@ export function groupReceipt(
   };
 }
 
-export type RosterParse = { travellers: Traveller[]; errors: { line: number; message: string }[] };
-
-/**
- * Reads pasted spreadsheet rows: name, nationality (two letters), date of birth
- * (YYYY-MM-DD), travel document number and, optionally, gender (M, F or X; "male", "female"
- * and the Lao words are accepted), separated by tabs or commas. A header row whose
- * first cell says "name" is skipped. Rows that fail the traveller schema are reported by
- * line and left out; nothing is saved until the operator saves the roster.
- */
-export function parseRoster(text: string, limit = 1000): RosterParse {
-  const travellers: Traveller[] = [];
-  const errors: RosterParse['errors'] = [];
-  const lines = text.split(/\r?\n/);
-  for (const [n, raw] of lines.entries()) {
-    const line = raw.trim();
-    if (!line) continue;
-    const cells = line.split(line.includes('\t') ? '\t' : ',').map((c) => c.trim());
-    if (n === 0 && /^(full\s*)?name$/i.test(cells[0] ?? '')) continue;
-    if (travellers.length >= limit) {
-      errors.push({ line: n + 1, message: `More than ${limit} travellers.` });
-      break;
-    }
-    const [name, nationality, birthDate, documentNumber, genderCell = ''] = cells;
-    const gender = genderOf(genderCell);
-    const parsed = travellerSchema.safeParse({
-      name,
-      nationality,
-      birthDate,
-      documentNumber,
-      ...(genderCell ? { gender: gender ?? genderCell } : {}),
-    });
-    if (parsed.success) travellers.push(parsed.data);
-    else
-      errors.push({
-        line: n + 1,
-        message: parsed.error.issues
-          .map((i) => `${String(i.path[0] ?? 'row')}: ${i.message}`)
-          .join('; '),
-      });
-  }
-  return { travellers, errors };
-}
-
-/** M, F or X from a pasted cell, or null when the cell is not a recognised gender. */
-export function genderOf(cell: string): TravellerGender | null {
-  const v = cell.trim().toLowerCase();
-  if (['m', 'male', 'ຊາຍ'].includes(v)) return 'M';
-  if (['f', 'female', 'ຍິງ'].includes(v)) return 'F';
-  if (['x', 'unspecified', 'ບໍ່ລະບຸ'].includes(v)) return 'X';
-  return null;
-}
+// The roster parser and gender reader moved to the shared roster model (M1); kept here so
+// existing imports keep working.
+export { parseRosterText as parseRoster, genderOf, type RosterParse } from './roster.js';

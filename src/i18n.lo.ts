@@ -2781,6 +2781,16 @@ export const LO: Record<string, string> = {
   'Paste from a spreadsheet': 'ວາງຈາກຕາຕະລາງ',
   'Rows to add': 'ແຖວທີ່ຈະເພີ່ມ',
   'Add pasted rows': 'ເພີ່ມແຖວທີ່ວາງ',
+  // One shared roster editor with a reason under each incomplete row (data-input review
+  // M1/M2, 17 Dec 2026). DRAFT Lao, native review PENDING.
+  'Next incomplete traveller': 'ໄປຫາຜູ້ເດີນທາງທີ່ຍັງບໍ່ຄົບ',
+  'Enter a full name (2–160 characters).': 'ປ້ອນຊື່ ແລະ ນາມສະກຸນ (2–160 ຕົວອັກສອນ).',
+  'Use a two-letter nationality code.': 'ໃຊ້ລະຫັດສັນຊາດ 2 ຕົວອັກສອນ.',
+  'Use a valid date in YYYY-MM-DD format.': 'ໃຊ້ວັນທີທີ່ຖືກຕ້ອງໃນຮູບແບບ YYYY-MM-DD.',
+  'Enter a travel document number (3–40 characters).': 'ປ້ອນເລກເອກະສານເດີນທາງ (3–40 ຕົວອັກສອນ).',
+  'Use M, F or X for gender, or leave it empty.': 'ໃຊ້ M, F ຫຼື X ສຳລັບເພດ, ຫຼື ປ່ອຍຫວ່າງໄວ້.',
+  'Choose the gender shown on the travel document.': 'ເລືອກເພດຕາມທີ່ລະບຸໃນເອກະສານເດີນທາງ.',
+  'Check this row against the template.': 'ກວດແຖວນີ້ທຽບກັບແບບຟອມ.',
   'Use synthetic test data only. Real passport numbers must not be entered in this demonstration.':
     'ໃຊ້ຂໍ້ມູນທົດສອບຈຳລອງເທົ່ານັ້ນ. ຫ້າມປ້ອນເລກໜັງສືຜ່ານແດນແທ້ໃນການສາທິດນີ້.',
   'This package is not offered for these dates.': 'ແພັກເກດນີ້ບໍ່ມີສຳລັບວັນທີເຫຼົ່ານີ້.',

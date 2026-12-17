@@ -97,11 +97,11 @@ test('individual: Submit saves typed, unsaved travellers first', async ({ page }
     await expect(page).toHaveURL(/#case\/[0-9a-f-]+$/);
 
     await page.getByRole('button', { name: 'Add traveller' }).click();
-    const rows = page.locator('fieldset.traveller-form');
-    for (const [i, row] of [rows.nth(0), rows.nth(1)].entries()) {
-      await row.getByLabel('Full name', { exact: true }).fill(`Synthetic Unsaved Person ${i + 1}`);
-      await row.getByLabel('Date of birth', { exact: true }).fill('1990-01-01');
-      await row.getByLabel('Travel document number').fill(`TEST-UNSAVED-${i + 1}`);
+    // Two people: the shared roster editor (M1), one labelled row per person.
+    for (const n of [1, 2]) {
+      await page.getByLabel(`Full name ${n}`).fill(`Synthetic Unsaved Person ${n}`);
+      await page.getByLabel(`Date of birth ${n}`).fill('1990-01-01');
+      await page.getByLabel(`Travel document number ${n}`).fill(`TEST-UNSAVED-${n}`);
     }
     await page.getByLabel('I have checked the traveller details').check();
     await page.getByRole('button', { name: 'Submit application' }).click();

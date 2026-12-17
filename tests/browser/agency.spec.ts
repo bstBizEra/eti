@@ -148,19 +148,28 @@ test('agency home, roster change request and applying an accepted change', async
       if (info.project.name === 'mobile')
         await page.screenshot({ path: info.outputPath('agency-home-phone.png'), fullPage: true });
 
-      // Ask for a roster change: keep both travellers and add one with the keyboard form.
+      // Ask for a roster change: keep both travellers and add one in the shared roster
+      // editor (M1), which says what an added row still needs (M2).
       await row
         .getByRole('link', { name: new RegExp(`Roster changes ${group.reference}`) })
         .click();
       await expect(page.getByRole('heading', { name: 'Roster changes' })).toBeVisible();
       await expect(page.getByRole('heading', { name: 'Ask for a roster change' })).toBeVisible();
       const added = specimen(3);
-      await page.getByLabel('Full name').fill(added.name);
-      await page.getByLabel('Birth date').fill(added.birthDate);
-      await page.getByLabel('Document number').fill(added.documentNumber);
-      await page.getByRole('button', { name: 'Add to the proposed roster' }).click();
+      const send = page.getByRole('button', { name: 'Send change to the insurer' });
+      await page.getByRole('button', { name: 'Add traveller' }).click();
+      await expect(page.getByLabel('Full name 1')).toBeFocused();
+      await page.getByLabel('Full name 1').fill(added.name);
+      await expect(
+        page.getByText('Date of birth: Use a valid date in YYYY-MM-DD format.'),
+      ).toBeVisible();
+      await expect(page.getByLabel('Date of birth 1')).toHaveAttribute('aria-invalid', 'true');
+      await expect(send).toBeDisabled();
+      await page.getByLabel('Date of birth 1').fill(added.birthDate);
+      await page.getByLabel('Travel document number 1').fill(added.documentNumber);
+      await expect(page.getByText('Date of birth: Use a valid date')).toHaveCount(0);
       await expect(page.getByText('Proposed roster: 3 travellers (now 2)')).toBeVisible();
-      await page.getByRole('button', { name: 'Send change to the insurer' }).click();
+      await send.click();
       await expect(page.getByText('Change sent to the insurer (demonstration).')).toBeVisible();
       const request = page.locator('.agency-request', { hasText: 'Change version 2' });
       await expect(request).toContainText('Awaiting insurer');

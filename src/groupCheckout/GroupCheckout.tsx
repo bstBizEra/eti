@@ -1,31 +1,26 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import QRCode from 'qrcode';
 import {
   ArrowLeft,
   Check,
-  ClipboardPaste,
   CreditCard,
-  Plus,
   Printer,
   QrCode,
   ShieldCheck,
-  Trash2,
   UsersRound,
 } from 'lucide-react';
 import type { Application, CaseDetail, DestinationPlace, Traveller } from '../../shared/contracts';
-import { travellerGenders, travellerSchema, type TravellerGender } from '../../shared/contracts';
 import {
   groupPrice,
   groupReceipt,
-  parseRoster,
   type GroupCertificate,
   type GroupReceipt,
 } from '../../shared/groupCheckout';
 import { bandFor, defaultProductId } from '../../shared/products';
 import { productText, useCatalog } from '../catalog';
 import { insurerNames, useInsurers } from '../insurers';
-import { api, date, emptyTraveller, genderLabel, money, type ActionProps, dateTime } from '../lib';
-import { CountrySelect, documentNumberInput, Field, PageHeading, QrReference } from '../components';
+import { api, date, emptyTraveller, money, type ActionProps, dateTime } from '../lib';
+import { Field, PageHeading, QrReference } from '../components';
 import { PlacePicker, useLaoReferences } from '../references';
 import { CoverChoice } from '../applications/CoverChoice';
 import { destinationText } from '../applications/shared';
@@ -33,6 +28,8 @@ import { t } from '../i18n';
 import { addDays, vientianeToday } from '../../shared/tripDates';
 import { Stepper, showToast, stepAnnouncement, useAnnounce } from '../ui/a11y';
 import './group-checkout.css';
+import { RosterEditor } from '../roster/RosterEditor';
+import { rowIssue } from '../../shared/roster';
 import { FxHint, Money } from '../ui/Money';
 
 /**
@@ -194,7 +191,19 @@ export function GroupCheckout({ me, busy, act, caseId }: ActionProps & { caseId?
           <Heading id="gc-roster-title" icon={<UsersRound />} title={t('Who is travelling?')}>
             {tripSummary}
           </Heading>
-          <RosterEditor roster={roster} onChange={setRoster} disabled={!editable} />
+          <RosterEditor
+            rows={roster}
+            onChange={setRoster}
+            caption={t('Group roster')}
+            disabled={!editable}
+            requireGender
+            minRows={1}
+          />
+          <p className="fineprint">
+            {t(
+              'Use synthetic test data only. Real passport numbers must not be entered in this demonstration.',
+            )}
+          </p>
           <div className="form-actions gc-actions">
             <button type="button" className="button secondary" onClick={() => setStep(0)}>
               {t('Back')}
@@ -491,191 +500,7 @@ function TripStep({
 }
 
 /** A roster row the checkout can pay for: valid, and with the gender the ePolicy shows. */
-const complete = (r: Traveller) => travellerSchema.safeParse(r).success && !!r.gender;
-
-function RosterEditor({
-  roster,
-  onChange,
-  disabled,
-}: {
-  roster: Traveller[];
-  onChange: (roster: Traveller[]) => void;
-  disabled: boolean;
-}) {
-  const [paste, setPaste] = useState('');
-  const [pasteOpen, setPasteOpen] = useState(false);
-  const [pasteErrors, setPasteErrors] = useState<{ line: number; message: string }[]>([]);
-  const set = (i: number, patch: Partial<Traveller>) =>
-    onChange(roster.map((r, j) => (j === i ? { ...r, ...patch } : r)));
-  const invalid = useMemo(() => roster.map((r) => !complete(r)), [roster]);
-  return (
-    <div className="gc-roster">
-      <p className="muted" role="status">
-        {roster.length} {t(roster.length === 1 ? 'traveller' : 'travellers')}
-        {invalid.some(Boolean) && ` · ${invalid.filter(Boolean).length} ${t('to complete')}`}
-      </p>
-      <div className="table-scroll">
-        <table className="gc-table">
-          <caption className="visually-hidden">{t('Group roster')}</caption>
-          <thead>
-            <tr>
-              <th scope="col">#</th>
-              <th scope="col">{t('Full name')}</th>
-              <th scope="col">{t('Nationality')}</th>
-              <th scope="col">{t('Gender')}</th>
-              <th scope="col">{t('Date of birth')}</th>
-              <th scope="col">{t('Travel document number')}</th>
-              <th scope="col">
-                <span className="visually-hidden">{t('Remove')}</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {roster.map((r, i) => (
-              <tr key={i} data-invalid={invalid[i] || undefined}>
-                <td>
-                  <span className="gc-row-num">{t('Traveller')} </span>
-                  {i + 1}
-                </td>
-                <td data-label={t('Full name')}>
-                  <input
-                    aria-label={`${t('Full name')} ${i + 1}`}
-                    value={r.name}
-                    disabled={disabled}
-                    maxLength={160}
-                    onChange={(e) => set(i, { name: e.target.value })}
-                  />
-                </td>
-                <td data-label={t('Nationality')}>
-                  <CountrySelect
-                    aria-label={`${t('Nationality')} ${i + 1}`}
-                    value={r.nationality}
-                    disabled={disabled}
-                    onChange={(code) => set(i, { nationality: code })}
-                  />
-                </td>
-                <td data-label={t('Gender')}>
-                  <select
-                    aria-label={`${t('Gender')} ${i + 1}`}
-                    value={r.gender ?? ''}
-                    disabled={disabled}
-                    onChange={(e) =>
-                      set(i, {
-                        gender: (e.target.value || undefined) as TravellerGender | undefined,
-                      })
-                    }
-                  >
-                    <option value="">{t('Choose')}</option>
-                    {travellerGenders.map((g) => (
-                      <option key={g} value={g}>
-                        {t(genderLabel[g])}
-                      </option>
-                    ))}
-                  </select>
-                </td>
-                <td data-label={t('Date of birth')}>
-                  <input
-                    type="date"
-                    aria-label={`${t('Date of birth')} ${i + 1}`}
-                    value={r.birthDate}
-                    min="1900-01-01"
-                    max={new Date().toISOString().slice(0, 10)}
-                    disabled={disabled}
-                    onChange={(e) => set(i, { birthDate: e.target.value })}
-                  />
-                </td>
-                <td data-label={t('Travel document number')}>
-                  <input
-                    aria-label={`${t('Travel document number')} ${i + 1}`}
-                    value={r.documentNumber}
-                    disabled={disabled}
-                    maxLength={40}
-                    onChange={(e) =>
-                      set(i, { documentNumber: documentNumberInput(e.target.value) })
-                    }
-                  />
-                </td>
-                <td>
-                  <button
-                    type="button"
-                    className="icon-button"
-                    disabled={disabled || roster.length === 1}
-                    aria-label={`${t('Remove traveller')} ${i + 1}`}
-                    onClick={() => onChange(roster.filter((_, j) => j !== i))}
-                  >
-                    <Trash2 size={16} />
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <div className="roster-actions">
-        <button
-          type="button"
-          className="button secondary"
-          disabled={disabled || roster.length >= 1000}
-          onClick={() => onChange([...roster, emptyTraveller()])}
-        >
-          <Plus size={16} /> {t('Add traveller')}
-        </button>
-        <button
-          type="button"
-          className="button secondary"
-          aria-expanded={pasteOpen}
-          disabled={disabled}
-          onClick={() => setPasteOpen(!pasteOpen)}
-        >
-          <ClipboardPaste size={16} /> {t('Paste from a spreadsheet')}
-        </button>
-      </div>
-      {pasteOpen && (
-        <div className="gc-paste">
-          <Field
-            label={t('Rows to add')}
-            hint={t(
-              'One traveller per line: full name, nationality (LA), date of birth (YYYY-MM-DD), document number, gender (M, F or X). Tabs or commas.',
-            )}
-          >
-            <textarea rows={5} value={paste} onChange={(e) => setPaste(e.target.value)} />
-          </Field>
-          <button
-            type="button"
-            className="button secondary"
-            disabled={!paste.trim()}
-            onClick={() => {
-              const parsed = parseRoster(paste, 1000 - roster.length);
-              const kept = roster.filter((r) => r.name.trim() || r.documentNumber.trim());
-              onChange([...kept, ...parsed.travellers]);
-              setPasteErrors(parsed.errors);
-              if (!parsed.errors.length) {
-                setPaste('');
-                setPasteOpen(false);
-              }
-            }}
-          >
-            {t('Add pasted rows')}
-          </button>
-          {pasteErrors.length > 0 && (
-            <ul className="validation-list" role="alert">
-              {pasteErrors.slice(0, 10).map((e) => (
-                <li key={e.line}>
-                  {t('Line')} {e.line}: {e.message}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
-      <p className="fineprint">
-        {t(
-          'Use synthetic test data only. Real passport numbers must not be entered in this demonstration.',
-        )}
-      </p>
-    </div>
-  );
-}
+const complete = (r: Traveller) => !rowIssue(r, { requireGender: true });
 
 function PriceCard({ price }: { price: ReturnType<typeof groupPrice> }) {
   if (!price)

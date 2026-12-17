@@ -268,19 +268,11 @@ test('purchaser explicitly selects valid rows from an errorful manifest before s
   );
   await page.getByRole('button', { name: 'Save draft' }).click();
   expect((await savedResponse).status()).toBe(200);
-  await expect(page.locator('fieldset.traveller-form')).toHaveCount(2);
-  await expect(page.locator('fieldset.traveller-form').nth(0).getByLabel('Full name')).toHaveValue(
-    'Synthetic Twin',
-  );
-  await expect(page.locator('fieldset.traveller-form').nth(1).getByLabel('Full name')).toHaveValue(
-    'Synthetic Twin',
-  );
-  await expect(
-    page.locator('fieldset.traveller-form').nth(0).getByLabel('Travel document number'),
-  ).toHaveValue('TEST-CHOICE-A');
-  await expect(
-    page.locator('fieldset.traveller-form').nth(1).getByLabel('Travel document number'),
-  ).toHaveValue('TEST-CHOICE-D');
+  await expect(page.getByText('2 travellers', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Full name 1')).toHaveValue('Synthetic Twin');
+  await expect(page.getByLabel('Full name 2')).toHaveValue('Synthetic Twin');
+  await expect(page.getByLabel('Travel document number 1')).toHaveValue('TEST-CHOICE-A');
+  await expect(page.getByLabel('Travel document number 2')).toHaveValue('TEST-CHOICE-D');
   expect(
     (await (await page.request.get(`/api/v1/cases/${caseId}`)).json()).payload.travellers,
   ).toHaveLength(2);
@@ -380,17 +372,21 @@ test('traveller editor pages a roster and saves a later traveller without losing
   expect(created.ok(), await created.text()).toBe(true);
   const c = await created.json();
   await page.goto('/#case/' + c.id);
-  await expect(page.locator('fieldset.traveller-form')).toHaveCount(20);
+  // One shared roster editor (M1): 20 rows a page, each labelled by its number.
+  const rosterRows = page.locator('.roster-table tbody tr:not(.roster-reason-row)');
+  await expect(rosterRows).toHaveCount(20);
   await expect(page.getByText('Travellers 1–20 of 21')).toBeVisible();
   await page.getByRole('button', { name: 'Next travellers' }).click();
-  await expect(page.locator('fieldset.traveller-form')).toHaveCount(1);
+  await expect(rosterRows).toHaveCount(1);
   await expect(page.getByText('Travellers 21–21 of 21')).toBeVisible();
-  await page.locator('fieldset.traveller-form').getByLabel('Full name').fill('');
+  await page.getByLabel('Full name 21').fill('');
+  // M2: the row says what it needs before anything is saved.
+  await expect(page.getByText('Full name: Enter a full name (2–160 characters).')).toBeVisible();
   await page.getByRole('button', { name: 'Previous travellers' }).click();
   await page.getByRole('button', { name: 'Save draft' }).click();
   await expect(page.getByText('Travellers 21–21 of 21')).toBeVisible();
   await expect(page.getByText(/Traveller 21 · Full name:/)).toBeVisible();
-  const invalidName = page.locator('fieldset.traveller-form').getByLabel('Full name');
+  const invalidName = page.getByLabel('Full name 21');
   await expect(invalidName).toBeFocused();
   await invalidName.fill('Synthetic Corrected');
   const savedResponse = page.waitForResponse(
@@ -783,7 +779,7 @@ test('group operator can submit and amend TeleTour on desktop and phone', async 
   // Trip details live in step 1, folded once set; open it to edit.
   await page.getByRole('button', { name: /Step 1 · Trip details/ }).click();
   await expect(page.getByLabel('Planned entry · Border of Access')).toHaveValue('');
-  await page.getByLabel('Full name', { exact: true }).first().fill('Corrected Group Traveller');
+  await page.getByLabel('Full name 1').fill('Corrected Group Traveller');
   await page.getByRole('button', { name: 'Remove traveller 2' }).click();
   await page.getByLabel('Planned entry · Border of Access').selectOption('');
   await page.getByLabel('Planned entry checkpoint detail').fill('Revised manual entry');
@@ -1168,13 +1164,13 @@ test('insurance and TeleTour form controls reflow with user text spacing at 320p
   await page.getByRole('button', { name: 'Continue to cover & travellers' }).click();
   await expect(page.getByRole('button', { name: 'Add traveller' })).toBeVisible();
   await page.getByRole('button', { name: 'Add traveller' }).click();
-  await page.getByLabel('Full name', { exact: true }).fill('Synthetic Narrow Traveller');
-  await page.getByLabel('Date of birth', { exact: true }).fill('1990-01-01');
-  await page.getByLabel('Travel document number').fill('TEST-NARROW');
+  await page.getByLabel('Full name 1').fill('Synthetic Narrow Traveller');
+  await page.getByLabel('Date of birth 1').fill('1990-01-01');
+  await page.getByLabel('Travel document number 1').fill('TEST-NARROW');
   await page.getByRole('button', { name: 'Save draft' }).click();
   await expect(page.getByText('Your saved draft passes the application checks.')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await withinViewport(page.getByLabel('Travel document number'));
+  await withinViewport(page.getByLabel('Travel document number 1'));
   await withinViewport(page.getByRole('button', { name: 'Save draft' }));
   const caseId = page.url().split('#case/')[1];
   await page.goto('/agency#tour/' + caseId);
