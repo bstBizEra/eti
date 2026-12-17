@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { travelDays } from '../../shared/products';
-import { ArrowUpRight, CalendarDays } from 'lucide-react';
+import { ArrowUpRight, CalendarDays, Copy } from 'lucide-react';
 import type { Application, CaseDetail } from '../../shared/contracts';
 import { api, date, destinationLabel, type ActionProps } from '../lib';
 import { Field, Badge } from '../components';
 import { BorderPicker, PlacePicker, useLaoReferences, useVillageNames } from '../references';
 import { t } from '../i18n';
 import { caseInsuranceStage, sharedDraftPayload } from './shared';
-import type { TeletourCase, TeletourReadiness } from '../../shared/teletour';
+import { baseDayFieldRule, type TeletourCase, type TeletourReadiness } from '../../shared/teletour';
 import { FieldNote, PolicyNote, ReadinessChecklist, openComments } from './TeleTour';
 import { placeRefEn, villageEn } from '../../shared/placeNames';
 import { pointLabel } from '../../shared/checkpointNames';
@@ -103,6 +103,35 @@ export function TourEditor({
       itinerary: tour?.payload.itinerary ?? detail.payload.itinerary,
     };
   });
+  // M3 (13 Dec data-input review): a new tour starts from the licences this agency declared
+  // on its earlier TeleTour versions instead of retyping them. Only an empty company licence
+  // is filled, and the form says where it came from.
+  const recent = teletour?.recentLicences;
+  const [prefilled, setPrefilled] = useState(false);
+  useEffect(() => {
+    if (!editable || !recent?.company || p.companyLicence?.number || prefilled) return;
+    setP((current) =>
+      current.companyLicence?.number ? current : { ...current, companyLicence: recent.company! },
+    );
+    setPrefilled(true);
+  }, [recent]);
+  // M4: route and accommodation every day; meals and shopping only when the TeleTour review
+  // policy in Settings says so (ADR-100).
+  const dayRule = teletour?.policy ?? baseDayFieldRule;
+  const dayRequired = {
+    route: true,
+    meals: dayRule.requireMeals,
+    stay: true,
+    shopping: dayRule.requireShopping,
+  };
+  const dayLabel = {
+    route: t('Route'),
+    meals: t('Meals'),
+    stay: t('Accommodation'),
+    shopping: t('Shopping'),
+  };
+  const expiresTooSoon = (expiresOn: string | undefined) =>
+    !!expiresOn && !!p.endDate && expiresOn < p.endDate;
   const planDays = travelDays(p.startDate, p.endDate);
   const planShort = p.itinerary.length !== planDays;
   // The plan entry leaves the summary once "Generate days" fixes it (a click, not a change).
@@ -199,7 +228,7 @@ export function TourEditor({
           route: '',
           meals: '',
           stay: '',
-          shopping: 'None',
+          shopping: dayRule.requireShopping ? 'None' : '',
         },
       );
     }
@@ -325,6 +354,29 @@ export function TourEditor({
                 {key === 'companyLicence' ? t('Company') : t('Guide')} {t('licence')}
               </legend>
               <FieldNote comments={comments} field={key} />
+              {key === 'companyLicence' && prefilled && (
+                <p className="muted" role="status">
+                  {t("Filled from your agency's last TeleTour. Check it is still current.")}
+                </p>
+              )}
+              {key === 'guideLicence' && editable && !!recent?.guides.length && (
+                <Field label={t('Guide from an earlier tour')}>
+                  <select
+                    value=""
+                    onChange={(e) => {
+                      const guide = recent.guides[Number(e.target.value)];
+                      if (guide) setP({ ...p, guideLicence: { ...guide } });
+                    }}
+                  >
+                    <option value="">{t('Choose a guide')}</option>
+                    {recent.guides.map((guide, i) => (
+                      <option key={guide.number} value={i}>
+                        {guide.number} · {t('Valid until').toLowerCase()} {date(guide.expiresOn)}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              )}
               <div className="form-grid">
                 <Field label={t('Licence reference')}>
                   <input
@@ -362,6 +414,11 @@ export function TourEditor({
                   />
                 </Field>
               </div>
+              {expiresTooSoon(p[key]?.expiresOn) && (
+                <p className="warning-copy" role="status">
+                  {t('This licence expires before the trip ends. Ministry review will refuse it.')}
+                </p>
+              )}
             </fieldset>
           ))}
           {legacyRoster ? (
@@ -616,7 +673,11 @@ export function TourEditor({
           <div className="section-title">
             <div>
               <h3>{t('Daily travel plan')}</h3>
-              <p className="muted">{t('Route, meals, stay and shopping for every travel day.')}</p>
+              <p className="muted">
+                {t(
+                  'Route and accommodation for every travel day; meals and shopping when they apply.',
+                )}
+              </p>
               <FieldNote comments={comments} field="itinerary" />
             </div>
             <button
@@ -631,16 +692,41 @@ export function TourEditor({
           {p.itinerary.map((day, i) => (
             <fieldset className="itinerary-day" key={day.date}>
               <legend>{date(day.date)}</legend>
+              {i > 0 && (
+                <button
+                  type="button"
+                  className="text-link"
+                  onClick={() => {
+                    const before = p.itinerary[i - 1];
+                    setP({
+                      ...p,
+                      itinerary: p.itinerary.map((row, n) =>
+                        n === i
+                          ? {
+                              ...row,
+                              route: before.route,
+                              meals: before.meals,
+                              stay: before.stay,
+                              stayPlace: before.stayPlace,
+                              shopping: before.shopping,
+                            }
+                          : row,
+                      ),
+                    });
+                  }}
+                >
+                  <Copy size={14} /> {t('Copy previous day')}
+                  <span className="visually-hidden"> {date(day.date)}</span>
+                </button>
+              )}
               <div className="form-grid">
                 {(['route', 'meals', 'stay', 'shopping'] as const).map((key) => (
                   <Field
                     key={key}
-                    label={
-                      key === 'stay' ? t('Accommodation') : key[0].toUpperCase() + key.slice(1)
-                    }
+                    label={dayRequired[key] ? dayLabel[key] : `${dayLabel[key]} ${t('(optional)')}`}
                   >
                     <input
-                      required
+                      required={dayRequired[key]}
                       maxLength={300}
                       value={day[key]}
                       onChange={(e) =>
@@ -841,7 +927,7 @@ export function TourEditor({
                   {t('Route:')} {day.route}
                 </p>
                 <p>
-                  {t('Meals:')} {day.meals}
+                  {t('Meals:')} {day.meals || t('None')}
                 </p>
                 <p>
                   {t('Accommodation:')} {day.stay}
@@ -855,7 +941,7 @@ export function TourEditor({
                   </p>
                 )}
                 <p>
-                  {t('Shopping:')} {day.shopping}
+                  {t('Shopping:')} {day.shopping || t('None')}
                 </p>
               </div>
             ))}

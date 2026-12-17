@@ -546,6 +546,29 @@ export const LO: Record<string, string> = {
   'Location:': 'ສະຖານທີ່:',
   '· reference': '· ເລກອ້າງອີງ',
   'Shopping:': 'ການຊື້ເຄື່ອງ:',
+  // TeleTour entry: licences once, a lighter daily plan (data-input review M3/M4/M9,
+  // 17 Dec 2026; ADR-100). DRAFT Lao, native review PENDING.
+  Route: 'ເສັ້ນທາງ',
+  Meals: 'ອາຫານ',
+  Shopping: 'ການຊື້ເຄື່ອງ',
+  '(optional)': '(ບໍ່ບັງຄັບ)',
+  'Copy previous day': 'ສຳເນົາມື້ກ່ອນໜ້າ',
+  'Route and accommodation for every travel day; meals and shopping when they apply.':
+    'ເສັ້ນທາງ ແລະ ທີ່ພັກສຳລັບທຸກມື້ເດີນທາງ; ອາຫານ ແລະ ການຊື້ເຄື່ອງເມື່ອມີ.',
+  "Filled from your agency's last TeleTour. Check it is still current.":
+    'ຕື່ມຈາກ TeleTour ຄັ້ງຫຼ້າສຸດຂອງບໍລິສັດທ່ານ. ກວດໃຫ້ແນ່ໃຈວ່າຍັງໃຊ້ໄດ້.',
+  'Guide from an earlier tour': 'ໄກດ໌ຈາກທົວກ່ອນໜ້າ',
+  'Choose a guide': 'ເລືອກໄກດ໌',
+  'This licence expires before the trip ends. Ministry review will refuse it.':
+    'ໃບອະນຸຍາດນີ້ໝົດອາຍຸກ່ອນການເດີນທາງສິ້ນສຸດ. ການພິຈາລະນາຂອງກະຊວງຈະປະຕິເສດ.',
+  'Daily plan: meals required': 'ແຜນລາຍວັນ: ບັງຄັບອາຫານ',
+  'Daily plan: shopping required': 'ແຜນລາຍວັນ: ບັງຄັບການຊື້ເຄື່ອງ',
+  'Route and accommodation are always required. Choose what else every day needs.':
+    'ເສັ້ນທາງ ແລະ ທີ່ພັກແມ່ນບັງຄັບສະເໝີ. ເລືອກສິ່ງອື່ນທີ່ທຸກມື້ຕ້ອງມີ.',
+  'Meals required every day': 'ບັງຄັບອາຫານທຸກມື້',
+  'Shopping required every day': 'ບັງຄັບການຊື້ເຄື່ອງທຸກມື້',
+  Yes: 'ແມ່ນ',
+  No: 'ບໍ່',
   'This is a local demonstration submission. Licence declarations and reviewer decisions are not government verification or a permit.':
     'ນີ້ແມ່ນການຍື່ນສາທິດໃນເຄື່ອງ. ການແຈ້ງໃບອະນຸຍາດ ແລະ ການຕັດສິນຂອງຜູ້ກວດກາບໍ່ແມ່ນການຢັ້ງຢືນ ຫຼື ໃບອະນຸຍາດຂອງລັດ.',
   'Edit details': 'ແກ້ໄຂລາຍລະອຽດ',

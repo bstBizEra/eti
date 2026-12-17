@@ -174,6 +174,24 @@ test('TeleTour vehicle assignments cover stable members once within each capacit
     ],
   };
   assert.deepEqual(validateSubmission(trip), []);
+  // M4 / ADR-100: meals and shopping may be blank unless Settings asks for them every day.
+  const lightDay = { ...trip, itinerary: [{ ...trip.itinerary[0], meals: '', shopping: '' }] };
+  assert.deepEqual(validateSubmission(lightDay), []);
+  assert.ok(
+    validateSubmission(lightDay, { requireMeals: true, requireShopping: false }).some(
+      (error) => error.path === 'itinerary',
+    ),
+  );
+  assert.ok(
+    validateSubmission(lightDay, { requireMeals: false, requireShopping: true }).some(
+      (error) => error.path === 'itinerary',
+    ),
+  );
+  assert.ok(
+    validateSubmission({ ...trip, itinerary: [{ ...trip.itinerary[0], route: '' }] }).some(
+      (error) => error.path === 'itinerary',
+    ),
+  );
   assert.ok(
     validateSubmission({
       ...trip,

@@ -246,7 +246,8 @@ export function ReviewWorkspace({
                   <strong>{date(d.date)}</strong>
                   <p>{d.route}</p>
                   <small>
-                    {t('Meals:')} {d.meals} {t('· Stay:')} {d.stay} {t('· Shopping:')} {d.shopping}
+                    {t('Meals:')} {d.meals || t('None')} {t('· Stay:')} {d.stay} {t('· Shopping:')}{' '}
+                    {d.shopping || t('None')}
                   </small>
                   {d.stayPlace && (
                     <small>
