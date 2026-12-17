@@ -2,7 +2,7 @@
 // /api/v1/settings/emergency-numbers, loaded once per page and shared. Until they answer, or
 // when they fail, the code defaults stand in, so a screen never waits. The server prices every
 // quote again from the approved version; these copies are for display only.
-import { useEffect, useState } from 'react';
+import { shared } from './sharedFetch';
 import { products as defaultProducts, type Catalog, type Product } from '../shared/products';
 import {
   emergencyNumbers as defaultNumbers,
@@ -11,47 +11,6 @@ import {
 import type { PublicCatalog, PublicEmergencyNumbers, PublicServiceTimes } from '../shared/settings';
 import { defaultTripDays } from '../shared/tripDates';
 import { getLang, t } from './i18n';
-
-/** `keep` stores the last answer on the device so it still shows offline (wallet, SOS). */
-function shared<T>(path: string, pick: (body: unknown) => T, defaults: T, keep?: string) {
-  let loading: Promise<T> | null = null;
-  const stored = (): T => {
-    try {
-      const raw = keep ? localStorage.getItem(keep) : null;
-      return raw ? (JSON.parse(raw) as T) : defaults;
-    } catch {
-      return defaults;
-    }
-  };
-  const fallback = stored();
-  const load = () =>
-    (loading ??= fetch('/api/v1' + path, { credentials: 'same-origin' })
-      .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
-      .then((body) => {
-        const value = pick(body);
-        try {
-          if (keep) localStorage.setItem(keep, JSON.stringify(value));
-        } catch {
-          // Storage full or blocked: the defaults still show offline.
-        }
-        return value;
-      })
-      .catch(() => {
-        loading = null;
-        return stored();
-      }));
-  return function useShared(): T {
-    const [value, setValue] = useState(fallback);
-    useEffect(() => {
-      let active = true;
-      void load().then((v) => active && setValue(v));
-      return () => {
-        active = false;
-      };
-    }, []);
-    return value;
-  };
-}
 
 /** Active products with their rate bands; the proposed workbook defaults until loaded. */
 export const useCatalog: () => Catalog = shared<Catalog>(

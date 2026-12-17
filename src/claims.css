@@ -286,3 +286,8 @@
   height: 24px;
   margin: 0;
 }
+
+/* A preset reason holds English then Lao on its own line (ADR-102, L8). */
+.claim-reason {
+  white-space: pre-line;
+}

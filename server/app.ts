@@ -176,6 +176,7 @@ import {
   productCatalog,
   publicCatalog,
   publicEmergencyNumbers,
+  publicReferenceLists,
   publicServiceTimes,
   publishedExchangeRates,
   serviceTimes,
@@ -1204,6 +1205,14 @@ class Api {
       return publicServiceTimes(
         await serviceTimes(db, { insurerReviewMinutes: this.db.config.insurerSlaMinutes }),
       );
+    });
+  }
+  /** Signed-out reference lists (ADR-102): payout banks, nationalities first, claim reasons. */
+  @Get('settings/reference-lists') referenceListsPublic(@Res({ passthrough: true }) res: Response) {
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    return this.db.tx(undefined, async (db) => {
+      await db.query('SET LOCAL transaction_read_only = on');
+      return publicReferenceLists(db);
     });
   }
   /** Signed-out emergency numbers for the wallet and SOS list (ADR-063). */

@@ -263,6 +263,20 @@ test('settings: products and emergency numbers explain invalid bands and sources
     await expect(page.getByText('Use 1 or more.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Save draft' })).toBeDisabled();
     expect(await axe(page)).toEqual([]);
+    // Reference lists (ADR-102): banks, nationalities first and claim reasons.
+    await page.getByRole('button', { name: 'Banks, countries and claim reasons' }).click();
+    await page.getByRole('button', { name: 'Edit lists' }).click();
+    await expect(page.getByRole('textbox', { name: 'Payout banks 1 · English' })).toHaveValue(
+      /^BCEL/,
+    );
+    await page
+      .getByRole('textbox', { name: 'Nationalities listed first (two-letter codes, in order)' })
+      .fill('LA, XX');
+    await expect(
+      page.getByText('Use a two-letter country code, for example LA or TH.'),
+    ).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Save draft' })).toBeDisabled();
+    expect(await axe(page)).toEqual([]);
   });
 });
 

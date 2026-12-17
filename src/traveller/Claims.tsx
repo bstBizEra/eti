@@ -28,6 +28,7 @@ import {
   type DraftDocument,
 } from './claimDrafts';
 import { StateMessage } from './StateMessage';
+import { BankPicker, IncidentPlacePicker } from './ClaimPickers';
 import { Timeline } from '../ui/progress';
 import { AmountEcho } from '../ui/Money';
 import { parseAmount } from '../../shared/money';
@@ -546,17 +547,10 @@ function NewClaim({ me, draftId }: { me: Me; draftId: string | null }) {
                 onChange={(e) => set('incidentDate', e.target.value)}
               />
             </Field>
-            <Field
-              label={t('Town or province')}
-              hint={t('A town or province only, not a street address.')}
-            >
-              <input
-                required
-                maxLength={60}
-                value={draft.incidentPlace}
-                onChange={(e) => set('incidentPlace', e.target.value)}
-              />
-            </Field>
+            <IncidentPlacePicker
+              value={draft.incidentPlace}
+              onChange={(v) => set('incidentPlace', v)}
+            />
             <Field label={`${t('Amount claimed')} (${policy?.currency ?? 'LAK'})`}>
               <input
                 required
@@ -628,14 +622,7 @@ function NewClaim({ me, draftId }: { me: Me; draftId: string | null }) {
             <p className="claim-meta">
               {t('Only the bank name and the last four digits are kept. No real payout is made.')}
             </p>
-            <Field label={t('Bank name')}>
-              <input
-                required
-                maxLength={80}
-                value={draft.payoutBank}
-                onChange={(e) => set('payoutBank', e.target.value)}
-              />
-            </Field>
+            <BankPicker value={draft.payoutBank} onChange={(v) => set('payoutBank', v)} />
             <Field label={t('Last four digits of the account')}>
               <input
                 required
@@ -790,7 +777,7 @@ function ClaimView({ me, id }: { me: Me; id: string }) {
             <strong>{t(decisionLabel[last.outcome])}</strong>
             {last.approvedAmount !== null && ` · ${money(last.approvedAmount, claim.currency)}`}
           </p>
-          <p>{last.reason}</p>
+          <p className="claim-reason">{last.reason}</p>
         </section>
       )}
       {canAppeal && (

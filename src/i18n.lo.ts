@@ -424,6 +424,38 @@ export const LO: Record<string, string> = {
   'Save draft': 'ບັນທຶກຮ່າງ',
   'Select a country': 'ເລືອກປະເທດ',
   'Neighbouring countries': 'ປະເທດໃກ້ຄຽງ',
+  'Common nationalities': 'ສັນຊາດທີ່ພົບເລື້ອຍ',
+  'Banks, countries and claim reasons': 'ທະນາຄານ, ປະເທດ ແລະ ເຫດຜົນການຮຽກຮ້ອງ',
+  'Lists people pick from instead of typing: the banks a traveller can choose for a claim payout, the nationalities listed first in every country picker, and the reasons an insurer can pick when it declines or part-approves a claim. A second admin or finance member approves every change. A saved claim keeps the bank name and reason it was saved with.':
+    'ລາຍການທີ່ຜູ້ໃຊ້ເລືອກແທນການພິມ: ທະນາຄານທີ່ນັກທ່ອງທ່ຽວເລືອກຮັບເງິນຊົດເຊີຍ, ສັນຊາດທີ່ສະແດງກ່ອນໃນທຸກລາຍການປະເທດ ແລະ ເຫດຜົນທີ່ບໍລິສັດປະກັນໄພເລືອກເມື່ອປະຕິເສດ ຫຼື ອະນຸມັດບາງສ່ວນ. ຜູ້ບໍລິຫານ ຫຼື ການເງິນອີກຄົນໜຶ່ງອະນຸມັດທຸກການປ່ຽນແປງ. ການຮຽກຮ້ອງທີ່ບັນທຶກແລ້ວຮັກສາຊື່ທະນາຄານ ແລະ ເຫດຜົນເດີມ.',
+  'No version is approved yet. Eight common Lao banks, Laos and its neighbours first, and the standard claim reasons are in use.':
+    'ຍັງບໍ່ມີສະບັບທີ່ອະນຸມັດ. ກຳລັງໃຊ້ທະນາຄານລາວທີ່ນິຍົມ 8 ແຫ່ງ, ລາວ ແລະ ປະເທດໃກ້ຄຽງກ່ອນ ແລະ ເຫດຜົນມາດຕະຖານ.',
+  'Edit lists': 'ແກ້ໄຂລາຍການ',
+  'Payout banks': 'ທະນາຄານຮັບເງິນ',
+  'Reasons to decline a claim': 'ເຫດຜົນປະຕິເສດການຮຽກຮ້ອງ',
+  'Reasons to approve a claim in part': 'ເຫດຜົນອະນຸມັດການຮຽກຮ້ອງບາງສ່ວນ',
+  'Nationalities listed first': 'ສັນຊາດທີ່ສະແດງກ່ອນ',
+  'Nationalities listed first (two-letter codes, in order)':
+    'ສັນຊາດທີ່ສະແດງກ່ອນ (ລະຫັດສອງຕົວອັກສອນ, ຕາມລຳດັບ)',
+  'None: the insurer writes the reason.': 'ບໍ່ມີ: ບໍລິສັດປະກັນໄພຂຽນເຫດຜົນເອງ.',
+  Add: 'ເພີ່ມ',
+  'Choose a bank': 'ເລືອກທະນາຄານ',
+  'Other bank': 'ທະນາຄານອື່ນ',
+  'Other bank name': 'ຊື່ທະນາຄານອື່ນ',
+  'Province where it happened': 'ແຂວງທີ່ເກີດເຫດ',
+  'Outside Laos or not listed': 'ນອກປະເທດລາວ ຫຼື ບໍ່ມີໃນລາຍການ',
+  'Town or place': 'ເມືອງ ຫຼື ສະຖານທີ່',
+  'Common reason': 'ເຫດຜົນທົ່ວໄປ',
+  'Choose a common reason': 'ເລືອກເຫດຜົນທົ່ວໄປ',
+  'Fills the reason in English and Lao. You can change the words.':
+    'ຕື່ມເຫດຜົນເປັນພາສາອັງກິດ ແລະ ພາສາລາວ. ທ່ານສາມາດແກ້ໄຂຂໍ້ຄວາມໄດ້.',
+  'Each bank needs its own code.': 'ແຕ່ລະທະນາຄານຕ້ອງມີລະຫັດຂອງຕົນເອງ.',
+  'Each reason needs its own code.': 'ແຕ່ລະເຫດຜົນຕ້ອງມີລະຫັດຂອງຕົນເອງ.',
+  'Each country once.': 'ແຕ່ລະປະເທດຄັ້ງດຽວ.',
+  'Use a two-letter country code, for example LA or TH.':
+    'ໃຊ້ລະຫັດປະເທດສອງຕົວອັກສອນ, ຕົວຢ່າງ LA ຫຼື TH.',
+  'Add at least one bank.': 'ເພີ່ມຢ່າງໜ້ອຍໜຶ່ງທະນາຄານ.',
+  'Add at least one country.': 'ເພີ່ມຢ່າງໜ້ອຍໜຶ່ງປະເທດ.',
   'All countries': 'ປະເທດທັງໝົດ',
 
   // TeleTour (group)

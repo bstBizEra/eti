@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Lock, Stethoscope } from 'lucide-react';
 import type { ClaimDetail, ClaimOutcome, ClaimQueue, InsurerClaimQueue } from '../shared/claims';
-import { ErrorBox, Field } from './components';
+import { ErrorBox, Field, useLanguage } from './components';
+import { useReferenceLists } from './referenceLists';
+import type { ReferenceListItem } from '../shared/referenceLists';
 import { api, ApiError, date, money, type Me } from './lib';
 import { t } from './i18n';
 import { ClaimTracks, SyntheticClaimNotice } from './traveller/Claims';
@@ -183,6 +185,15 @@ function InsurerClaimDetail({
   const [outcome, setOutcome] = useState<ClaimOutcome | ''>('');
   const [amount, setAmount] = useState('');
   const [reason, setReason] = useState('');
+  // L8 (ADR-102): reasons from Settings for a decline or an approval in part.
+  const lists = useReferenceLists();
+  const lang = useLanguage();
+  const presets =
+    outcome === 'declined'
+      ? lists.declineReasons
+      : outcome === 'partially_approved'
+        ? lists.partialReasons
+        : [];
   const [done, setDone] = useState<string | null>(null);
   useEffect(() => {
     const abort = new AbortController();
@@ -399,6 +410,27 @@ function InsurerClaimDetail({
               )}
             </>
           )}
+          {presets.length > 0 && (
+            <Field
+              label={t('Common reason')}
+              hint={t('Fills the reason in English and Lao. You can change the words.')}
+            >
+              <select
+                value=""
+                onChange={(e) => {
+                  const item = presets.find((p) => p.id === e.target.value);
+                  if (item) setReason(presetText(item));
+                }}
+              >
+                <option value="">{t('Choose a common reason')}</option>
+                {presets.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {lang === 'lo' && p.name.lo ? p.name.lo : p.name.en}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
           <Field
             label={t('Reason for the traveller')}
             hint={t('Plain words; no medical or ID details.')}
@@ -489,3 +521,7 @@ function InsurerClaimDetail({
     </div>
   );
 }
+
+/** A preset reason as the traveller reads it: English, then Lao when there is one. */
+const presetText = (item: ReferenceListItem) =>
+  item.name.lo ? `${item.name.en}\n${item.name.lo}` : item.name.en;

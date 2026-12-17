@@ -86,6 +86,13 @@ describe('Lao place and checkpoint pickers (data-input review H2)', () => {
     expect(countryOptions('lo')[1].label).toBe('ໄທ (TH)');
     expect(new Set(en.map((o) => o.value)).size).toBe(en.length);
   });
+
+  it('lists the Settings nationalities first, once each (L7)', () => {
+    const en = countryOptions('en', ['KR', 'LA', 'XX']);
+    expect(en.slice(0, 2).map((o) => o.value)).toEqual(['KR', 'LA']);
+    expect(en.filter((o) => o.value === 'LA')).toHaveLength(1);
+    expect(en.some((o) => o.value === 'XX')).toBe(false);
+  });
 });
 
 describe('date picker rules (H3)', () => {

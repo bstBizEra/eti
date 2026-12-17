@@ -10,6 +10,7 @@ import {
   lastTripEnd,
   tripEnd,
 } from '../../../shared/tripDates';
+import { COMMON_COUNTRIES } from '../../../shared/countries';
 import { useAuth } from '../auth';
 import {
   acceptQuote,
@@ -166,10 +167,18 @@ export default function BuyScreen() {
   const [startDate, setStartDate] = useState(nextDay(today));
   // One default trip length from Settings service times (M7), as on the web.
   const [tripDays, setTripDays] = useState(defaultTripDays);
+  const [topNationalities, setTopNationalities] = useState<readonly string[]>(COMMON_COUNTRIES);
   const [endDate, setEndDate] = useState(() => tripEnd(nextDay(today), defaultTripDays));
   const [endChosen, setEndChosen] = useState(false);
   useEffect(() => {
     const abort = new AbortController();
+    // L7 (ADR-102): nationalities listed first come from Settings; the defaults until then.
+    getJson<{ topNationalities?: string[] }>('/settings/reference-lists', { signal: abort.signal })
+      .then((lists) => {
+        if (Array.isArray(lists.topNationalities) && lists.topNationalities.length)
+          setTopNationalities(lists.topNationalities);
+      })
+      .catch(() => {});
     getJson<{ defaultTripDays?: number }>('/settings/service-times', { signal: abort.signal })
       .then((times) => {
         if (typeof times.defaultTripDays === 'number' && times.defaultTripDays >= 1)
@@ -462,12 +471,12 @@ export default function BuyScreen() {
               />
               <PickerField
                 label={t('Nationality')}
-                options={countryOptions(lang)}
+                options={countryOptions(lang, topNationalities)}
                 value={row.nationality}
                 placeholder={t('Choose')}
                 onChange={(v) => setTraveller(index, { nationality: v })}
-                firstCount={6}
-                firstTitle={t('Neighbouring countries')}
+                firstCount={topNationalities.length}
+                firstTitle={t('Common nationalities')}
                 restTitle={t('All countries')}
                 error={fieldError(index, 'nationality')}
               />

@@ -13,6 +13,13 @@ import { displayCurrencies, type DisplayCurrency, type LakRates } from './money.
 import { supportReopenDays, supportSla, ticketCategories, type TicketCategory } from './support.js';
 import { stuckAfterHours } from './admin.js';
 import { claimLinkHours } from './contracts.js';
+import { COUNTRY_CODES } from './countries.js';
+import { defaultReferenceLists, type ReferenceLists } from './referenceLists.js';
+export {
+  defaultReferenceLists,
+  type PublicReferenceLists,
+  type ReferenceListItem,
+} from './referenceLists.js';
 import {
   emergencyNumbers as defaultEmergencyNumbers,
   type EmergencyNumber,
@@ -33,6 +40,7 @@ export const settingSections = [
   'exchange_rates',
   'service_times',
   'teletour_review_policy',
+  'reference_lists',
 ] as const;
 export type SettingSection = (typeof settingSections)[number];
 /** Sections the API serves today; the rest arrive in later steps and answer 404 until then. */
@@ -46,6 +54,7 @@ export const liveSettingSections = [
   'exchange_rates',
   'service_times',
   'teletour_review_policy',
+  'reference_lists',
 ] as const satisfies readonly SettingSection[];
 export type LiveSettingSection = (typeof liveSettingSections)[number];
 export const isLiveSection = (s: string): s is LiveSettingSection =>
@@ -68,6 +77,7 @@ export const publicSettingSections = [
   'emergency_numbers',
   'exchange_rates',
   'service_times',
+  'reference_lists',
 ] as const satisfies readonly SettingSection[];
 
 export const settingStatuses = ['draft', 'submitted', 'approved', 'rejected', 'retired'] as const;
@@ -913,6 +923,56 @@ export const defaultTeletourReviewPolicy: TeletourReviewPolicySetting = {
 };
 
 /**
+ * Reference lists (data-input review L4, L7, L8; ADR-102, migration 087): the payout banks a
+ * traveller picks for a claim, the nationalities shown first in every country list, and the
+ * reasons an insurer picks when it declines or part-approves a claim. Public reference data
+ * (no personal or secret value), four-eyes like the other sections. Lao is DRAFT, review PENDING.
+ */
+const listId = z
+  .string()
+  .trim()
+  .regex(/^[a-z][a-z0-9-]{1,39}$/, 'Use 2 to 40 lowercase letters, digits or dashes.');
+const listItem = (max: number) => z.object({ id: listId, name: bilingualRequired(max) }).strict();
+const uniqueIds = (items: readonly { id: string }[]) =>
+  new Set(items.map((i) => i.id)).size === items.length;
+export const referenceListsSchema = z
+  .object({
+    payoutBanks: z
+      .array(listItem(80))
+      .min(1, 'Add at least one bank.')
+      .max(30)
+      .refine(uniqueIds, { message: 'Each bank needs its own code.' }),
+    topNationalities: z
+      .array(
+        z
+          .string()
+          .trim()
+          .toUpperCase()
+          .refine((c) => (COUNTRY_CODES as readonly string[]).includes(c), {
+            message: 'Use a two-letter country code, for example LA or TH.',
+          }),
+      )
+      .min(1, 'Add at least one country.')
+      .max(12)
+      .refine((codes) => new Set(codes).size === codes.length, {
+        message: 'Each country once.',
+      }),
+    declineReasons: z
+      .array(listItem(200))
+      .max(20)
+      .refine(uniqueIds, { message: 'Each reason needs its own code.' }),
+    partialReasons: z
+      .array(listItem(200))
+      .max(20)
+      .refine(uniqueIds, { message: 'Each reason needs its own code.' }),
+  })
+  .strict();
+export type ReferenceListsSetting = z.infer<typeof referenceListsSchema>;
+// The plain shape screens use (shared/referenceLists.ts, no zod) must match the schema.
+const _sameShape: ReferenceLists = {} as ReferenceListsSetting;
+void _sameShape;
+
+/**
  * Write-only secrets per section, by name `<provider>.<field>`. The API stores them encrypted
  * and only ever answers whether each is set (migration 050).
  */
@@ -926,6 +986,7 @@ export const settingSecretNames: Record<LiveSettingSection, readonly string[]> =
   exchange_rates: [],
   service_times: [],
   teletour_review_policy: [],
+  reference_lists: [],
 };
 /** A secret as typed: no whitespace, 8 to 512 characters. */
 export const secretValueSchema = z
@@ -946,6 +1007,7 @@ export type SettingBodies = {
   exchange_rates: ExchangeRatesSetting;
   service_times: ServiceTimesSetting;
   teletour_review_policy: TeletourReviewPolicySetting;
+  reference_lists: ReferenceListsSetting;
 };
 export type SettingBody = SettingBodies[LiveSettingSection];
 export const settingBodySchemas = {
@@ -958,6 +1020,7 @@ export const settingBodySchemas = {
   exchange_rates: exchangeRatesSchema,
   service_times: serviceTimesSchema,
   teletour_review_policy: teletourReviewPolicySchema,
+  reference_lists: referenceListsSchema,
 } as const;
 export const settingDefaults: SettingBodies = {
   contacts: emptyContacts,
@@ -969,6 +1032,7 @@ export const settingDefaults: SettingBodies = {
   exchange_rates: defaultExchangeRates,
   service_times: defaultServiceTimes,
   teletour_review_policy: defaultTeletourReviewPolicy,
+  reference_lists: defaultReferenceLists,
 };
 
 /** Validates a body for its section; throws a ZodError (400 VALIDATION_ERROR at the API). */
