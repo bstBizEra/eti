@@ -15,7 +15,7 @@ import { label, ApiError, genderLabel } from './lib';
 import type { TravellerGender } from '../shared/contracts';
 import { formatShortRef, shortRefFromToken } from '../shared/qrRef';
 import { countries, countryName } from './countries';
-import { useReferenceLists } from './catalog';
+import { useTopNationalities } from './topNationalities';
 import { t } from './i18n';
 import { statusTone } from './status';
 /**
@@ -89,7 +89,7 @@ export function CountrySelect({
   const all = countries();
   const known = all.some((c) => c.code === value);
   // Listed first: Settings › Banks, countries and claim reasons (ADR-102; L7).
-  const top = useReferenceLists().topNationalities;
+  const top = useTopNationalities();
   return (
     <select {...rest} value={value} onChange={(e) => onChange(e.target.value)}>
       <option value="">{t('Select a country')}</option>

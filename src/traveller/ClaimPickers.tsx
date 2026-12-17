@@ -6,7 +6,7 @@
 // by province.
 import { useState } from 'react';
 import { Field, useLanguage } from '../components';
-import { useReferenceLists } from '../catalog';
+import { useReferenceLists } from '../referenceLists';
 import { useLaoReferences } from '../references';
 import { laoPlaceNames } from '../../shared/laoPlaceNames';
 import { placeEn } from '../../shared/placeNames';

@@ -13,7 +13,13 @@ import { displayCurrencies, type DisplayCurrency, type LakRates } from './money.
 import { supportReopenDays, supportSla, ticketCategories, type TicketCategory } from './support.js';
 import { stuckAfterHours } from './admin.js';
 import { claimLinkHours } from './contracts.js';
-import { COMMON_COUNTRIES, COUNTRY_CODES } from './countries.js';
+import { COUNTRY_CODES } from './countries.js';
+import { defaultReferenceLists, type ReferenceLists } from './referenceLists.js';
+export {
+  defaultReferenceLists,
+  type PublicReferenceLists,
+  type ReferenceListItem,
+} from './referenceLists.js';
 import {
   emergencyNumbers as defaultEmergencyNumbers,
   type EmergencyNumber,
@@ -962,84 +968,9 @@ export const referenceListsSchema = z
   })
   .strict();
 export type ReferenceListsSetting = z.infer<typeof referenceListsSchema>;
-export type ReferenceListItem = ReferenceListsSetting['payoutBanks'][number];
-export type PublicReferenceLists = ReferenceListsSetting & { version: number | null };
-/** Until a version is approved: the banks most travellers use, today's countries, and reasons. */
-export const defaultReferenceLists: ReferenceListsSetting = {
-  payoutBanks: [
-    {
-      id: 'bcel',
-      name: {
-        en: 'BCEL (Banque pour le Commerce Extérieur Lao)',
-        lo: 'ທະນາຄານການຄ້າຕ່າງປະເທດລາວ (BCEL)',
-      },
-    },
-    { id: 'ldb', name: { en: 'Lao Development Bank (LDB)', lo: 'ທະນາຄານພັດທະນາລາວ (LDB)' } },
-    {
-      id: 'apb',
-      name: { en: 'Agricultural Promotion Bank (APB)', lo: 'ທະນາຄານສົ່ງເສີມກະສິກຳ (APB)' },
-    },
-    { id: 'jdb', name: { en: 'Joint Development Bank (JDB)', lo: 'ທະນາຄານຮ່ວມພັດທະນາ (JDB)' } },
-    { id: 'lvb', name: { en: 'Lao-Viet Bank', lo: 'ທະນາຄານຮ່ວມທຸລະກິດລາວ-ຫວຽດ' } },
-    { id: 'psv', name: { en: 'Phongsavanh Bank', lo: 'ທະນາຄານ ພົ້ງສະຫວັນ' } },
-    { id: 'acleda', name: { en: 'ACLEDA Bank Lao', lo: 'ທະນາຄານ ACLEDA ລາວ' } },
-    { id: 'indochina', name: { en: 'Indochina Bank', lo: 'ທະນາຄານ ອິນໂດຈີນ' } },
-  ],
-  topNationalities: [...COMMON_COUNTRIES],
-  declineReasons: [
-    {
-      id: 'not-covered',
-      name: {
-        en: 'This loss is not covered by the policy.',
-        lo: 'ຄວາມເສຍຫາຍນີ້ບໍ່ຢູ່ໃນການຄຸ້ມຄອງຂອງສັນຍາ.',
-      },
-    },
-    {
-      id: 'outside-period',
-      name: {
-        en: 'The incident happened outside the cover period.',
-        lo: 'ເຫດການເກີດຂຶ້ນນອກໄລຍະການຄຸ້ມຄອງ.',
-      },
-    },
-    {
-      id: 'no-documents',
-      name: {
-        en: 'The documents needed to assess the claim were not provided.',
-        lo: 'ບໍ່ໄດ້ສົ່ງເອກະສານທີ່ຈຳເປັນເພື່ອປະເມີນການຮຽກຮ້ອງ.',
-      },
-    },
-    {
-      id: 'exclusion',
-      name: {
-        en: 'A policy exclusion applies to this claim.',
-        lo: 'ຂໍ້ຍົກເວັ້ນຂອງສັນຍານຳໃຊ້ກັບການຮຽກຮ້ອງນີ້.',
-      },
-    },
-  ],
-  partialReasons: [
-    {
-      id: 'over-limit',
-      name: {
-        en: 'Part of the amount is above the policy limit.',
-        lo: 'ບາງສ່ວນຂອງຈຳນວນເງິນເກີນວົງເງິນຂອງສັນຍາ.',
-      },
-    },
-    {
-      id: 'not-all-covered',
-      name: {
-        en: 'Some of the costs are not covered by the policy.',
-        lo: 'ບາງຄ່າໃຊ້ຈ່າຍບໍ່ຢູ່ໃນການຄຸ້ມຄອງຂອງສັນຍາ.',
-      },
-    },
-    {
-      id: 'receipts-missing',
-      name: {
-        en: 'Receipts were provided for part of the amount only.',
-        lo: 'ມີໃບບິນສຳລັບບາງສ່ວນຂອງຈຳນວນເງິນເທົ່ານັ້ນ.',
-      },
-    },
-  ],
-};
+// The plain shape screens use (shared/referenceLists.ts, no zod) must match the schema.
+const _sameShape: ReferenceLists = {} as ReferenceListsSetting;
+void _sameShape;
 
 /**
  * Write-only secrets per section, by name `<provider>.<field>`. The API stores them encrypted
