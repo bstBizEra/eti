@@ -407,6 +407,10 @@ code {
   color: var(--danger);
   font-size: 13px;
 }
+.warning-copy {
+  color: var(--status-pending-fg);
+  font-size: 13px;
+}
 .success-copy {
   color: var(--brand);
   font-size: 13px;

@@ -2042,7 +2042,13 @@ class Api {
   @Get('teletour/cases/:id') async teletourCase(@Req() req: Request, @Param('id') id: string) {
     const ctx = await this.teletourContext(req);
     return this.db.tx(ctx, (db) =>
-      teletourCase(db, ctx, id, (decisions, order) => this.platform.tourStatus(decisions, order)),
+      teletourCase(
+        db,
+        ctx,
+        id,
+        (decisions, order) => this.platform.tourStatus(decisions, order),
+        this.db.config.key,
+      ),
     );
   }
   @Post('teletour/cases/:id/readiness') @HttpCode(200) async teletourReadiness(

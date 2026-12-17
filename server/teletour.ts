@@ -7,6 +7,7 @@ import {
   stageClocks,
   teletourReadiness,
   type ReadinessItem,
+  type RecentLicences,
   type ReturnComment,
   type ReviewPolicy,
   type ReviewStage,
@@ -18,7 +19,7 @@ import {
 } from '../shared/teletour.js';
 import { fail } from './auth.js';
 import { destinationIds } from './references.js';
-import { validateSubmission } from './domain.js';
+import { decrypt, validateSubmission } from './domain.js';
 import { vientianeDate } from './support.js';
 
 // TeleTour contract upgrade (ADR-036, migration 030). Helpers used by Platform for the
@@ -32,7 +33,8 @@ export async function loadPolicy(db: PoolClient): Promise<ReviewPolicy> {
     await db.query(
       `SELECT id,stage_order AS "stageOrder",tourism_sla_hours AS "tourismSlaHours",
        security_sla_hours AS "securitySlaHours",passport_margin_days AS "passportMarginDays",
-       insurance_gate AS "insuranceGate",decision_status AS "decisionStatus"
+       insurance_gate AS "insuranceGate",decision_status AS "decisionStatus",
+       require_meals AS "requireMeals",require_shopping AS "requireShopping"
        FROM teletour_review_policies WHERE id='default'`,
     )
   ).rows[0];
@@ -61,7 +63,7 @@ export function readinessFor(
 ): ReadinessItem[] {
   return teletourReadiness({
     payload,
-    errors: validateSubmission(payload),
+    errors: validateSubmission(payload, policy),
     today: vientianeDate(now),
     insurancePaid: paid,
     passportValidityDeclared,
@@ -289,6 +291,7 @@ export async function teletourCase(
   ctx: Context,
   caseId: string,
   tourStatus: TourStatusFn,
+  key: string,
 ): Promise<TeletourCase> {
   if (!['preparer', 'submitter'].includes(ctx.role))
     fail(403, 'ROLE_DENIED', 'Your role cannot perform this action.');
@@ -332,6 +335,44 @@ export async function teletourCase(
     reference: row.reference,
     policy: await loadPolicy(db),
     versions,
+    recentLicences: await recentLicences(db, ctx, key),
     synthetic: true,
   };
+}
+
+/**
+ * The company and guide licences this agency declared on its latest TeleTour versions
+ * (data-input review M3): the newest company licence, and each guide once with the newest
+ * expiry seen. Read from the agency's own snapshots only (tenant filter on top of RLS);
+ * declarations, never verification.
+ */
+export async function recentLicences(
+  db: PoolClient,
+  ctx: Context,
+  key: string,
+): Promise<RecentLicences> {
+  const rows = (
+    await db.query(
+      "SELECT id,tenant_id,payload FROM snapshots WHERE tenant_id=$1 AND purpose='teletour' ORDER BY created_at DESC,id DESC LIMIT 50",
+      [ctx.tenantId],
+    )
+  ).rows as { id: string; tenant_id: string; payload: string }[];
+  let company: RecentLicences['company'] = null;
+  const guides = new Map<string, { number: string; expiresOn: string }>();
+  for (const row of rows) {
+    const app = decrypt<{ application: Application }>(
+      row.payload,
+      `${row.tenant_id}:${row.id}`,
+      key,
+    ).application;
+    if (!company && app.companyLicence)
+      company = { number: app.companyLicence.number, expiresOn: app.companyLicence.expiresOn };
+    const guide = app.guideLicence;
+    if (!guide) continue;
+    const id = guide.number.toUpperCase().replace(/\s/g, '');
+    const seen = guides.get(id);
+    if (!seen || seen.expiresOn < guide.expiresOn)
+      guides.set(id, { number: guide.number, expiresOn: guide.expiresOn });
+  }
+  return { company, guides: [...guides.values()].slice(0, 20) };
 }

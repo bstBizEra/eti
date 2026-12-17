@@ -9,6 +9,7 @@ import {
 } from '../shared/contracts.js';
 import { referenceErrors } from './references.js';
 import { rosterGuidance } from '../shared/roster.js';
+import { baseDayFieldRule, type DayFieldRule } from '../shared/teletour.js';
 
 function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
@@ -66,10 +67,19 @@ export function decrypt<T>(value: string, aad: string, key: string): T {
 }
 export const validateInsuranceSubmission = (input: unknown): FieldError[] =>
   validate(input, false, false);
-export const validateSubmission = (input: unknown): FieldError[] => validate(input, true, true);
+/** TeleTour checks; `dayRule` says whether meals and shopping are required (ADR-100). */
+export const validateSubmission = (
+  input: unknown,
+  dayRule: DayFieldRule = baseDayFieldRule,
+): FieldError[] => validate(input, true, true, dayRule);
 export const validateLegacyGroupSubmission = (input: unknown): FieldError[] =>
   validate(input, true, false);
-function validate(input: unknown, requireTour: boolean, requireEntry: boolean): FieldError[] {
+function validate(
+  input: unknown,
+  requireTour: boolean,
+  requireEntry: boolean,
+  dayRule: DayFieldRule = baseDayFieldRule,
+): FieldError[] {
   const parsed = applicationSchema.safeParse(input);
   if (!parsed.success)
     return parsed.error.issues.map((e) => ({ path: e.path.join('.'), message: e.message }));
@@ -171,9 +181,9 @@ function validate(input: unknown, requireTour: boolean, requireEntry: boolean): 
           d.date < p.startDate ||
           d.date > p.endDate ||
           !d.route ||
-          !d.meals ||
           !d.stay ||
-          !d.shopping,
+          (dayRule.requireMeals && !d.meals) ||
+          (dayRule.requireShopping && !d.shopping),
       )
     )
       errors.push({
