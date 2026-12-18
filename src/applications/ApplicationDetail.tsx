@@ -183,8 +183,14 @@ export function ApplicationDetail({
     d.status === 'DRAFT' && !(d.tour && !['RETURNED', 'REJECTED'].includes(d.tour.status));
   const canRevise = canSubmit && d.status !== 'DRAFT' && !paid;
   // A paid individual trip is changed by replacing its ePolicy (ADR-103).
+  const cancelled = d.status === 'CANCELLED';
   const canReplace =
-    canSubmit && d.kind === 'individual' && d.status !== 'DRAFT' && paid && !d.replacement;
+    canSubmit &&
+    d.kind === 'individual' &&
+    d.status !== 'DRAFT' &&
+    paid &&
+    !d.replacement &&
+    !cancelled;
   const discardChange = () =>
     void act(() =>
       api(`/cases/${d.id}/replacement/discard`, me, 'POST', { expectedVersion: d.version }),
@@ -193,6 +199,30 @@ export function ApplicationDetail({
   const change = d.credit && q ? replacementMoney(q.amountMinor, d.credit.heldMinor) : null;
   const revise = () =>
     void act(() => api(`/cases/${d.id}/revise`, me, 'POST', { expectedVersion: d.version }));
+  // G3 (ADR-104): a declined attempt leaves the payment open, so the desk retries in place
+  // and may switch between card and LaoQR; only one attempt can ever succeed.
+  const lastAttempt = payment?.attempts[0] ?? null;
+  const switchable = payment?.method === 'card' || payment?.method === 'lao_qr';
+  const deskOutcome = (outcome: 'success' | 'failure') =>
+    void act(async () => {
+      // An older payment kind takes no attempts: its outcome is recorded on the payment.
+      if (!switchable)
+        return void (await api(`/payments/${payment!.id}/simulate`, me, 'POST', { outcome }));
+      const open =
+        lastAttempt?.status === 'PENDING'
+          ? lastAttempt
+          : await api<{ id: string }>(`/payments/${payment!.id}/attempts`, me, 'POST', {
+              idempotencyKey: crypto.randomUUID(),
+            });
+      await api(`/payment-attempts/${open.id}/simulate`, me, 'POST', { outcome });
+    });
+  const switchMethod = (method: 'card' | 'lao_qr') =>
+    void act(() =>
+      api(`/quotes/${q!.id}/payment`, me, 'POST', {
+        idempotencyKey: crypto.randomUUID(),
+        method,
+      }),
+    );
   // In the traveller app the step's primary action sticks above the bottom tab bar.
   const primary = (node: ReactNode) =>
     traveller ? <div className="sticky-action">{node}</div> : node;
@@ -335,6 +365,10 @@ export function ApplicationDetail({
                       {t('Change travellers or fix a name')}
                     </button>
                   </div>
+                ) : cancelled ? (
+                  <p className="muted">
+                    {t('This trip was cancelled with an approved refund. It cannot be changed.')}
+                  </p>
                 ) : (
                   d.status !== 'DRAFT' && (
                     <p className="muted">
@@ -790,32 +824,50 @@ export function ApplicationDetail({
                         expiresAt={q.expiresAt}
                       />
                     )}
+                    {payment.status === 'PENDING' && lastAttempt?.status === 'FAILED' && (
+                      <div className="notice" role="status" data-testid="payment-declined">
+                        <strong>{t('Payment declined · no money moved')}</strong>
+                        <span>
+                          {t(
+                            'Try again with the same method or switch method below. Only one payment can ever succeed.',
+                          )}
+                        </span>
+                      </div>
+                    )}
+                    {payment.status === 'PENDING' && switchable && (
+                      <fieldset className="payment-methods compact">
+                        <legend>{t('Payment method · demonstration')}</legend>
+                        {(['card', 'lao_qr'] as const).map((m) => (
+                          <label key={m}>
+                            <input
+                              type="radio"
+                              name="paymentMethodSwitch"
+                              value={m}
+                              checked={payment.method === m}
+                              disabled={busy}
+                              onChange={() => switchMethod(m)}
+                            />
+                            <span>
+                              <strong>{m === 'card' ? t('Card') : t('Lao QR')}</strong>
+                            </span>
+                          </label>
+                        ))}
+                      </fieldset>
+                    )}
                     {payment.status === 'PENDING' && (
                       <div className="simulation-controls">
                         <p>{t('No money will move. Choose a test outcome.')}</p>
                         <button
                           className="button primary"
                           disabled={busy}
-                          onClick={() =>
-                            void act(() =>
-                              api(`/payments/${payment.id}/simulate`, me, 'POST', {
-                                outcome: 'success',
-                              }),
-                            )
-                          }
+                          onClick={() => deskOutcome('success')}
                         >
                           {t('Simulate successful payment')}
                         </button>
                         <button
                           className="button secondary"
                           disabled={busy}
-                          onClick={() =>
-                            void act(() =>
-                              api(`/payments/${payment.id}/simulate`, me, 'POST', {
-                                outcome: 'failure',
-                              }),
-                            )
-                          }
+                          onClick={() => deskOutcome('failure')}
                         >
                           {t('Simulate failure')}
                         </button>
@@ -927,7 +979,17 @@ export function ApplicationDetail({
                 </button>
               </div>
             )}
-            {d.bind && !traveller && d.bind.authority === 'delegated_demo' && (
+            {cancelled && (
+              <div className="notice" role="status" data-testid="trip-cancelled">
+                <strong>{t('Trip cancelled · refund approved (demo)')}</strong>
+                <span>
+                  {t(
+                    'The insurer approved the refund for the whole trip. The demonstration ePolicy is cancelled and its QR codes no longer pass a check. The refund page shows the money status.',
+                  )}
+                </span>
+              </div>
+            )}
+            {d.bind && !traveller && !cancelled && d.bind.authority === 'delegated_demo' && (
               <div className="notice">
                 <strong>
                   {d.kind === 'group'
@@ -945,7 +1007,7 @@ export function ApplicationDetail({
                 </span>
               </div>
             )}
-            {d.bind && !traveller && d.bind.authority !== 'delegated_demo' && (
+            {d.bind && !traveller && !cancelled && d.bind.authority !== 'delegated_demo' && (
               <div className="notice">
                 <strong>{label(d.bind.status)}</strong>
                 <span>
@@ -955,17 +1017,19 @@ export function ApplicationDetail({
                 </span>
               </div>
             )}
-            {d.bind?.authority === 'delegated_demo' && insurerFinal === 'DECLINED_DEMO' && (
-              <div className="notice" role="alert">
-                <strong>{t('The insurer declined after issue')}</strong>
-                <span>
-                  {insurerTask?.reason ? `${t('Insurer note:')} ${insurerTask.reason} ` : ''}
-                  {t(
-                    'This is an exception: cancel the trip insurance and assess a refund. The ePolicy stays on record until then.',
-                  )}
-                </span>
-              </div>
-            )}
+            {!cancelled &&
+              d.bind?.authority === 'delegated_demo' &&
+              insurerFinal === 'DECLINED_DEMO' && (
+                <div className="notice" role="alert">
+                  <strong>{t('The insurer declined after issue')}</strong>
+                  <span>
+                    {insurerTask?.reason ? `${t('Insurer note:')} ${insurerTask.reason} ` : ''}
+                    {t(
+                      'This is an exception: cancel the trip insurance and assess a refund. The ePolicy stays on record until then.',
+                    )}
+                  </span>
+                </div>
+              )}
             {q && d.kind === 'group' && d.provisional && !d.bind && (
               <div className="notice" role="status">
                 <strong>{t('Payment simulated · ePolicy issuance pending')}</strong>

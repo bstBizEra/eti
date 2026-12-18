@@ -13,6 +13,8 @@ export function GroupVerification({
   const [page, setPage] = useState(0);
   if (
     d.kind !== 'group' ||
+    // A trip cancelled by an approved refund has no working QR (G4).
+    d.status === 'CANCELLED' ||
     (d.verification.length === 0 &&
       !d.payments.some((payment) => payment.status === 'SIMULATED_SUCCEEDED') &&
       d.status !== 'DEMO_COMPLETE')

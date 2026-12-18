@@ -383,11 +383,45 @@ test('an approved whole-trip refund cancels the wallet QR and every check (retes
   const sent = await submitted(customer, paid.id);
   // A refund that is only requested cancels nothing yet.
   assert.equal((await card()).cancelled, false);
-  await decide(insurerA, sent.id, { outcome: 'approve' }).expect(201);
+  const approval = (await decide(insurerA, sent.id, { outcome: 'approve' }).expect(201))
+    .body as RefundItem;
   const after = await card();
   assert.equal(after.cancelled, true);
   assert.ok(after.travellers.every((t) => t.cancelled && t.verificationToken === null));
   assert.equal((await check()).insurance.status, 'CANCELLED');
+  // G4 (ADR-104): the trip page, the trip list and evidence agree with the wallet.
+  const detail = (await call(customer, 'get', `/cases/${paid.id}`).expect(200)).body as CaseDetail;
+  assert.equal(detail.status, 'CANCELLED');
+  assert.deepEqual(detail.verification, []);
+  const listed = (await call(customer, 'get', '/cases').expect(200)).body as {
+    id: string;
+    status: string;
+  }[];
+  assert.equal(listed.find((c) => c.id === paid.id)?.status, 'CANCELLED');
+  await call(customer, 'get', `/cases/${paid.id}/evidence`).expect(409);
+  // A cancelled trip cannot be changed (ADR-103 replacement refused).
+  await call(customer, 'post', `/cases/${paid.id}/revise`, {
+    expectedVersion: detail.version,
+  }).expect(409);
+  // The insurer decision and the simulator money steps are on the case's own trail, under
+  // the role name only (never the insurer's or finance officer's name).
+  const moneyMoved = approval.approvedMinor! > 0;
+  if (moneyMoved) {
+    await money(finance, sent.id, 'queue').expect(201);
+    await money(finance, sent.id, 'succeed').expect(201);
+  }
+  const trail = (
+    (await call(customer, 'get', `/cases/${paid.id}/audit?group=insurance`).expect(200)).body as {
+      items: { action: string; actor: string }[];
+    }
+  ).items;
+  const byAction = new Map(trail.map((e) => [e.action, e.actor]));
+  assert.equal(byAction.get('refund.insurer_approved.demo'), 'Insurer');
+  if (moneyMoved) {
+    assert.equal(byAction.get('refund.money_queued.demo'), 'eTravel finance');
+    assert.equal(byAction.get('refund.money_paid.demo'), 'eTravel finance');
+  }
+  assert.ok(byAction.has('refund.submitted.demo'));
 });
 
 test('traveller sees only own policy; cross-tenant reads and writes are refused', async () => {

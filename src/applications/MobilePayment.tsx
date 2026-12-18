@@ -118,20 +118,26 @@ export function MobilePayment({
     if (shownStatus && shownStatus !== 'PENDING') heading.current?.focus({ preventScroll: false });
   }, [shownStatus]);
 
-  const start = () =>
-    void act(async () => {
-      const intent =
-        payment ??
-        (await api<Payment>(`/quotes/${q.id}/payment`, me, 'POST', {
-          idempotencyKey: crypto.randomUUID(),
-          method,
-        }));
-      adopt(
-        await api<PaymentAttempt>(`/payments/${intent.id}/attempts`, me, 'POST', {
-          idempotencyKey: crypto.randomUUID(),
-        }),
-      );
-    }, !payment);
+  // G3 (ADR-104): after a decline or expiry the traveller may retry with the other method;
+  // the same payment switches method, so still only one payment can ever succeed.
+  const start = (switchTo?: Method) =>
+    void act(
+      async () => {
+        const intent =
+          payment && !(switchTo && switchTo !== payment.method)
+            ? payment
+            : await api<Payment>(`/quotes/${q.id}/payment`, me, 'POST', {
+                idempotencyKey: crypto.randomUUID(),
+                method: switchTo ?? method,
+              });
+        adopt(
+          await api<PaymentAttempt>(`/payments/${intent.id}/attempts`, me, 'POST', {
+            idempotencyKey: crypto.randomUUID(),
+          }),
+        );
+      },
+      !payment || Boolean(switchTo && switchTo !== payment.method),
+    );
   const simulate = (outcome: 'success' | 'failure' | 'expire') =>
     void act(async () => {
       adopt(
@@ -209,7 +215,7 @@ export function MobilePayment({
           </p>
         )}
         <div className="sticky-action">
-          <button type="button" className="button primary" disabled={busy} onClick={start}>
+          <button type="button" className="button primary" disabled={busy} onClick={() => start()}>
             {(payment?.method ?? method) === 'lao_qr'
               ? t('Show LaoQR code')
               : t('Continue to card payment')}
@@ -285,9 +291,17 @@ export function MobilePayment({
         </div>
         {facts}
         <div className="sticky-action">
-          <button type="button" className="button primary" disabled={busy} onClick={start}>
+          <button type="button" className="button primary" disabled={busy} onClick={() => start()}>
             <RefreshCw size={17} aria-hidden="true" />
             {expired ? (isQr ? t('Get a new QR code') : t('Start again')) : t('Try again')}
+          </button>
+          <button
+            type="button"
+            className="button secondary"
+            disabled={busy}
+            onClick={() => start(isQr ? 'card' : 'lao_qr')}
+          >
+            {isQr ? t('Pay by card instead') : t('Pay with LaoQR instead')}
           </button>
         </div>
       </div>

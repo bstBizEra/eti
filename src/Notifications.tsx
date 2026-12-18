@@ -26,6 +26,8 @@ export const notificationTitles: Record<NotificationItem['titleKey'], string> = 
   'notifications.refund.submitted': 'New refund request to decide (demonstration)',
   'notifications.refund.decided': 'Your refund request has a decision (demonstration)',
   'notifications.refund.paid': 'Refund recorded (demonstration, no money moved)',
+  'notifications.payment.succeeded': 'Payment received (demonstration, no money moved)',
+  'notifications.payment.failed': 'Payment declined · no money moved. You can try again',
   'notifications.support.replied': 'Support replied to your ticket',
   'notifications.support.status': 'Your support ticket status changed',
   'notifications.sos.acknowledged': 'Your SOS was received by the help desk',

@@ -391,10 +391,15 @@ test('QA-11/13/16/17/18/22 scoped group review and demonstration fulfilment pres
   ).body;
   assert.equal(payment.id, second.id);
   assert.equal(payment.method, 'lao_qr');
-  await send(operator, 'post', `/quotes/${q.id}/payment`, {
-    idempotencyKey: randomUUID(),
-    method: 'card',
-  }).expect(409);
+  // G3 (ADR-104): an unpaid intent with no open attempt may switch method in place.
+  const switched = (
+    await send(operator, 'post', `/quotes/${q.id}/payment`, {
+      idempotencyKey: randomUUID(),
+      method: 'card',
+    }).expect(201)
+  ).body;
+  assert.equal(switched.id, payment.id);
+  assert.equal(switched.method, 'card');
   const bind = { quoteId: q.id, idempotencyKey: randomUUID(), outcome: 'confirm' };
   await send(operator, 'post', `/cases/${c.id}/simulate-bind`, bind).expect(409);
   await send(operator, 'post', `/payments/${payment.id}/simulate`, { outcome: 'success' }).expect(
@@ -406,6 +411,11 @@ test('QA-11/13/16/17/18/22 scoped group review and demonstration fulfilment pres
   await send(operator, 'post', `/payments/${payment.id}/simulate`, { outcome: 'failure' }).expect(
     409,
   );
+  // Once paid, the method is locked.
+  await send(operator, 'post', `/quotes/${q.id}/payment`, {
+    idempotencyKey: randomUUID(),
+    method: 'lao_qr',
+  }).expect(409);
   await send(operator, 'post', `/cases/${c.id}/simulate-bind`, bind).expect(409);
   // The list and the detail report the same derived stage while status waits for the insurer.
   const listed = (await operator.agent.get('/api/v1/cases').expect(200)).body.find(
@@ -2914,7 +2924,12 @@ test('in-app notifications: one per event and recipient, private to the user and
     )
   ).rows;
   // Exactly one notification per event for each of the case owner and the acting user.
-  const kinds = ['application.submitted', 'insurer.prereview.queued', 'quote.offered'];
+  const kinds = [
+    'application.submitted',
+    'insurer.prereview.queued',
+    'payment.succeeded',
+    'quote.offered',
+  ];
   assert.deepEqual(
     rows.map((r) => [r.kind, r.user_id]),
     kinds.flatMap((kind) => [
@@ -3817,6 +3832,67 @@ test('ADR-027 LaoQR attempts: idempotent, expire, retry after failure and never 
     /only moves once/,
   );
   await assert.rejects(db.pool.query('DELETE FROM payment_attempts WHERE id=$1', [first.id]));
+});
+
+test('G3/G8 (ADR-104): a declined card retries in place, can switch to LaoQR, and the payer is told', async () => {
+  const a = await actor(1);
+  const { c, q, p } = await acceptedPayment(a, 'card');
+  const notes = async () =>
+    (
+      await db.pool.query(
+        "SELECT kind,source_id FROM notifications WHERE case_id=$1 AND kind LIKE 'payment.%' ORDER BY created_at",
+        [c.id],
+      )
+    ).rows as { kind: string; source_id: string }[];
+  const card = (
+    await send(a, 'post', `/payments/${p.id}/attempts`, { idempotencyKey: randomUUID() }).expect(
+      201,
+    )
+  ).body;
+  // While an attempt is open the method cannot change.
+  const locked = await send(a, 'post', `/quotes/${q.id}/payment`, {
+    idempotencyKey: randomUUID(),
+    method: 'lao_qr',
+  }).expect(409);
+  assert.equal(locked.body.error.code, 'PAYMENT_METHOD_LOCK');
+  await send(a, 'post', `/payment-attempts/${card.id}/simulate`, { outcome: 'failure' }).expect(
+    201,
+  );
+  assert.deepEqual(
+    (await notes()).map((n) => [n.kind, n.source_id]),
+    [['payment.failed', card.id]],
+  );
+  // Declined: the same payment switches to LaoQR, no revision needed.
+  const switched = (
+    await send(a, 'post', `/quotes/${q.id}/payment`, {
+      idempotencyKey: randomUUID(),
+      method: 'lao_qr',
+    }).expect(201)
+  ).body;
+  assert.equal(switched.id, p.id);
+  assert.equal(switched.method, 'lao_qr');
+  assert.equal(switched.status, 'PENDING');
+  const qr = (
+    await send(a, 'post', `/payments/${p.id}/attempts`, { idempotencyKey: randomUUID() }).expect(
+      201,
+    )
+  ).body;
+  assert.equal(qr.method, 'lao_qr');
+  await send(a, 'post', `/payment-attempts/${qr.id}/simulate`, { outcome: 'success' }).expect(201);
+  assert.deepEqual(
+    (await notes()).map((n) => n.kind),
+    ['payment.failed', 'payment.succeeded'],
+  );
+  // Paid: the method is locked for good.
+  const after = await send(a, 'post', `/quotes/${q.id}/payment`, {
+    idempotencyKey: randomUUID(),
+    method: 'card',
+  }).expect(409);
+  assert.equal(after.body.error.code, 'PAYMENT_METHOD_LOCK');
+  const trail = (await a.agent.get(`/api/v1/cases/${c.id}/audit`).expect(200)).body.items.map(
+    (e: { action: string }) => e.action,
+  );
+  assert.ok(trail.includes('payment.method_changed.demo'));
 });
 
 test('ADR-027 card attempts carry no QR and racing new attempts open only one', async () => {

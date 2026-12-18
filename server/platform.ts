@@ -693,6 +693,18 @@ export class Platform {
     });
     return this.profile(ctx);
   }
+  /** True once the insurer approved (in full or in part) a whole-trip refund of the case. */
+  private async tripCancelled(db: PoolClient, caseId: string) {
+    return (
+      (
+        await db.query(
+          `SELECT 1 FROM refund_requests WHERE case_id=$1 AND scope='trip'
+             AND decision_status IN ('approved','partially_approved') LIMIT 1`,
+          [caseId],
+        )
+      ).rowCount! > 0
+    );
+  }
   private async status(
     db: PoolClient,
     row: CaseRow,
@@ -700,6 +712,9 @@ export class Platform {
     bindStatus?: string,
   ): Promise<string> {
     if (row.status === 'DRAFT') return 'DRAFT';
+    // An approved whole-trip refund cancels the trip everywhere it is shown (G4, ADR-104),
+    // as the wallet and the QR checks already do (retest R1).
+    if (await this.tripCancelled(db, row.id)) return 'CANCELLED';
     if (decisions.some((d) => d.outcome === 'REJECTED')) return 'REJECTED';
     if (decisions.some((d) => d.outcome === 'RETURNED')) return 'CORRECTION_REQUIRED';
     const snapshot = (
@@ -1183,11 +1198,13 @@ export class Platform {
               decisions: tourDecisions,
             }
           : null;
-      // Group and individual trips both carry traveller QR handles (wallet, ADR-028).
+      // Group and individual trips both carry traveller QR handles (wallet, ADR-028). A trip
+      // cancelled by an approved refund shows none: its QR no longer passes a check (G4).
+      const cancelled = await this.tripCancelled(db, id);
       const verification = (
         await db.query(
-          'SELECT h.id,h.traveller_index,h.token_cipher,h.membership_id,m.source,m.legacy_anchor_id FROM verification_handles h JOIN trip_memberships m ON m.id=h.membership_id WHERE h.case_id=$1 ORDER BY h.traveller_index',
-          [id],
+          'SELECT h.id,h.traveller_index,h.token_cipher,h.membership_id,m.source,m.legacy_anchor_id FROM verification_handles h JOIN trip_memberships m ON m.id=h.membership_id WHERE h.case_id=$1 AND NOT $2::boolean ORDER BY h.traveller_index',
+          [id, cancelled],
         )
       ).rows
         .filter((handle) =>
@@ -2342,15 +2359,38 @@ export class Platform {
           const q = await this.quoteRow(db, id, true);
           if (!q.accepted_at || new Date(q.expires_at).getTime() <= Date.now())
             fail(409, 'QUOTE_NOT_ACCEPTED', 'Accept a current quote before payment.');
-          const prior = (await db.query('SELECT id,method FROM payments WHERE quote_id=$1', [id]))
-            .rows[0];
+          const prior = (
+            await db.query('SELECT id,method,status FROM payments WHERE quote_id=$1 FOR UPDATE', [
+              id,
+            ])
+          ).rows[0];
           if (prior) {
-            if (prior.method !== body.method && prior.method !== 'credit')
-              fail(
-                409,
-                'PAYMENT_METHOD_LOCK',
-                'Reconcile the existing payment before changing method.',
+            if (prior.method !== body.method && prior.method !== 'credit') {
+              // G3 (ADR-104): an unpaid intent may switch between card and LaoQR once no
+              // attempt is open, so a declined card can be retried with LaoQR in place.
+              const open = (
+                await db.query(
+                  "SELECT 1 FROM payment_attempts WHERE payment_id=$1 AND status='PENDING' AND expires_at>now()",
+                  [prior.id],
+                )
+              ).rowCount;
+              if (prior.status !== 'PENDING' || open)
+                fail(
+                  409,
+                  'PAYMENT_METHOD_LOCK',
+                  prior.status === 'PENDING'
+                    ? 'Finish or let the open payment attempt expire before changing method.'
+                    : 'Reconcile the existing payment before changing method.',
+                );
+              await db.query('UPDATE payments SET method=$2 WHERE id=$1', [prior.id, body.method]);
+              await this.audit(
+                db,
+                ctx,
+                { id: q.case_id, tenant_id: ctx.tenantId },
+                'payment.method_changed.demo',
+                q.snapshot_id,
               );
+            }
             return prior.id;
           }
           const pid = randomUUID();
@@ -2492,6 +2532,14 @@ export class Platform {
       'payment.' + status.toLowerCase(),
       p.snapshot_id,
     );
+    // G8 (ADR-104): the purchaser hears the outcome (synthetic: no money moved).
+    await notify(db, ctx, {
+      recipients: [current.owner_id, ctx.userId],
+      caseId: current.id,
+      kind: status === 'SIMULATED_SUCCEEDED' ? 'payment.succeeded' : 'payment.failed',
+      sourceId: p.id,
+      reference: current.reference,
+    });
     if (status === 'SIMULATED_SUCCEEDED' && current.kind === 'group') {
       await db.query(
         "INSERT INTO provisional_confirmations(id,case_id,tenant_id,snapshot_id,payment_id,status) VALUES($1,$2,$3,$4,$5,'DEMO_PAYMENT_RECEIVED')",
@@ -2749,6 +2797,15 @@ export class Platform {
         );
         if (target === 'SUCCEEDED')
           await this.settlePayment(db, ctx, current, p, 'SIMULATED_SUCCEEDED');
+        // A declined attempt leaves the payment open; the purchaser is told it can retry (G8).
+        if (target === 'FAILED')
+          await notify(db, ctx, {
+            recipients: [current.owner_id, ctx.userId],
+            caseId: current.id,
+            kind: 'payment.failed',
+            sourceId: String(a.id),
+            reference: current.reference,
+          });
       }
       const after = await this.attemptRow(db, id);
       if (after.status !== target)
