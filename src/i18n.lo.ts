@@ -3504,4 +3504,30 @@ export const LO: Record<string, string> = {
   'One-time-code sign-in': 'ເຂົ້າສູ່ລະບົບດ້ວຍລະຫັດຄັ້ງດຽວ',
   'The sign-in screen selects this channel first and puts this code before a phone number, so a number typed as 020 5555 1234 is sent to +856 20 5555 1234. Travellers can still change both.':
     'ໜ້າເຂົ້າສູ່ລະບົບຈະເລືອກຊ່ອງທາງນີ້ກ່ອນ ແລະ ໃສ່ລະຫັດນີ້ໄວ້ໜ້າເບີໂທ, ດັ່ງນັ້ນເບີທີ່ພິມເປັນ 020 5555 1234 ຈະຖືກສົ່ງໄປ +856 20 5555 1234. ຜູ້ເດີນທາງຍັງປ່ຽນໄດ້ທັງສອງຢ່າງ.',
+  'Need to add or remove a traveller or fix a name? Change this ePolicy: what you already paid counts as credit, so you pay only the difference. Travellers removed before the trip starts are refunded in full, and a name fix is free. Once the trip starts, only names can change. Your current ePolicy stays valid until the new one is issued.':
+    'ຕ້ອງການເພີ່ມ ຫຼື ລຶບຜູ້ເດີນທາງ ຫຼື ແກ້ໄຂຊື່ບໍ? ປ່ຽນ ePolicy ນີ້: ເງິນທີ່ທ່ານຈ່າຍແລ້ວຖືເປັນເຄຣດິດ, ທ່ານຈ່າຍພຽງສ່ວນຕ່າງ. ຜູ້ເດີນທາງທີ່ຖືກລຶບອອກກ່ອນເລີ່ມການເດີນທາງ ຈະໄດ້ຮັບເງິນຄືນເຕັມຈຳນວນ, ແລະ ການແກ້ໄຂຊື່ບໍ່ເສຍຄ່າ. ເມື່ອການເດີນທາງເລີ່ມແລ້ວ ປ່ຽນໄດ້ພຽງຊື່ເທົ່ານັ້ນ. ePolicy ປັດຈຸບັນຂອງທ່ານຍັງໃຊ້ໄດ້ຈົນກວ່າຈະອອກສະບັບໃໝ່.',
+  'Change travellers or fix a name': 'ປ່ຽນຜູ້ເດີນທາງ ຫຼື ແກ້ໄຂຊື່',
+  'You are changing a paid ePolicy': 'ທ່ານກຳລັງປ່ຽນ ePolicy ທີ່ຈ່າຍແລ້ວ',
+  'The trip has started, so only traveller names can change. Your current ePolicy stays valid until the new one is issued; the name fix is free.':
+    'ການເດີນທາງເລີ່ມແລ້ວ ຈຶ່ງປ່ຽນໄດ້ພຽງຊື່ຜູ້ເດີນທາງ. ePolicy ປັດຈຸບັນຂອງທ່ານຍັງໃຊ້ໄດ້ຈົນກວ່າຈະອອກສະບັບໃໝ່; ການແກ້ໄຂຊື່ບໍ່ເສຍຄ່າ.',
+  'Your current ePolicy stays valid until the new one is issued. What you already paid counts as credit: you pay only the difference, and travellers you remove are refunded in full.':
+    'ePolicy ປັດຈຸບັນຂອງທ່ານຍັງໃຊ້ໄດ້ຈົນກວ່າຈະອອກສະບັບໃໝ່. ເງິນທີ່ທ່ານຈ່າຍແລ້ວຖືເປັນເຄຣດິດ: ທ່ານຈ່າຍພຽງສ່ວນຕ່າງ, ແລະ ຜູ້ເດີນທາງທີ່ທ່ານລຶບອອກຈະໄດ້ຮັບເງິນຄືນເຕັມຈຳນວນ.',
+  'Discard the change': 'ຍົກເລີກການປ່ຽນແປງ',
+  'This ePolicy replaced an earlier version. The earlier ePolicy is marked Replaced and its QR no longer confirms cover.':
+    'ePolicy ນີ້ແທນສະບັບກ່ອນໜ້າ. ePolicy ສະບັບກ່ອນຖືກໝາຍວ່າ "ຖືກແທນແລ້ວ" ແລະ QR ຂອງມັນບໍ່ຢືນຢັນການຄຸ້ມຄອງອີກ.',
+  'Already paid on the earlier version': 'ຈ່າຍແລ້ວໃນສະບັບກ່ອນ',
+  'Refunded to you (demonstration)': 'ຄືນເງິນໃຫ້ທ່ານ (ສາທິດ)',
+  'To pay for this change': 'ຕ້ອງຈ່າຍສຳລັບການປ່ຽນແປງນີ້',
+  'Confirm the change and refund the difference': 'ຢືນຢັນການປ່ຽນແປງ ແລະ ຄືນເງິນສ່ວນຕ່າງ',
+  'Confirm the change': 'ຢືນຢັນການປ່ຽນແປງ',
+  'Already paid (credit)': 'ຈ່າຍແລ້ວ (ເຄຣດິດ)',
+  'New premium': 'ຄ່າປະກັນໃໝ່',
+  'To refund to you': 'ຈະຄືນເງິນໃຫ້ທ່ານ',
+  'This replaces the paid ePolicy: the earlier version is marked Replaced and its premium counts as credit. Only the difference is charged or refunded.':
+    'ອັນນີ້ແທນ ePolicy ທີ່ຈ່າຍແລ້ວ: ສະບັບກ່ອນຖືກໝາຍວ່າ "ຖືກແທນແລ້ວ" ແລະ ຄ່າປະກັນຂອງມັນຖືເປັນເຄຣດິດ. ເກັບ ຫຼື ຄືນເງິນພຽງສ່ວນຕ່າງເທົ່ານັ້ນ.',
+  'Confirm the new ePolicy (mock)': 'ຢືນຢັນ ePolicy ໃໝ່ (ຈຳລອງ)',
+  'Refunded to you (mock)': 'ຄືນເງິນໃຫ້ທ່ານ (ຈຳລອງ)',
+  'Charged for this change (mock)': 'ເກັບເງິນສຳລັບການປ່ຽນແປງນີ້ (ຈຳລອງ)',
+  'Policy change refund': 'ເງິນຄືນຈາກການປ່ຽນ ePolicy',
+  'Automatic (policy change)': 'ອັດຕະໂນມັດ (ການປ່ຽນ ePolicy)',
 };

@@ -27,6 +27,7 @@ import { MobilePayment } from './MobilePayment';
 import { ResultStatus } from './ResultStatus';
 import { isEnabled } from '../flags';
 import { SaveTravellers } from '../traveller/SaveTravellers';
+import { replacementMoney } from '../../shared/replacement';
 
 // Hospital guarantee of payment on the traveller's timeline (ADR-042): own chunk, `gop` only.
 const GopTimeline = lazy(() =>
@@ -181,6 +182,15 @@ export function ApplicationDetail({
   const tripEditable =
     d.status === 'DRAFT' && !(d.tour && !['RETURNED', 'REJECTED'].includes(d.tour.status));
   const canRevise = canSubmit && d.status !== 'DRAFT' && !paid;
+  // A paid individual trip is changed by replacing its ePolicy (ADR-103).
+  const canReplace =
+    canSubmit && d.kind === 'individual' && d.status !== 'DRAFT' && paid && !d.replacement;
+  const discardChange = () =>
+    void act(() =>
+      api(`/cases/${d.id}/replacement/discard`, me, 'POST', { expectedVersion: d.version }),
+    );
+  // Premium already held from the replaced version: only the difference is charged.
+  const change = d.credit && q ? replacementMoney(q.amountMinor, d.credit.heldMinor) : null;
   const revise = () =>
     void act(() => api(`/cases/${d.id}/revise`, me, 'POST', { expectedVersion: d.version }));
   // In the traveller app the step's primary action sticks above the bottom tab bar.
@@ -190,7 +200,11 @@ export function ApplicationDetail({
     traveller &&
     !!q?.acceptedAt &&
     !(quoteExpired && !payment) &&
-    (!payment || (payment.method !== 'legacy_demo' && payment.status !== 'SIMULATED_FAILED'));
+    !(change && !change.chargeMinor) &&
+    (!payment ||
+      (payment.method !== 'legacy_demo' &&
+        payment.method !== 'credit' &&
+        payment.status !== 'SIMULATED_FAILED'));
   // A draft edits trip details inside step 1; DraftEditor renders its trip fields into this slot.
   const [tripSlot, setTripSlot] = useState<HTMLDivElement | null>(null);
   const travellers = `${d.travellerCount} ${t(d.travellerCount === 1 ? 'traveller' : 'travellers')}`;
@@ -229,6 +243,35 @@ export function ApplicationDetail({
         subtitle={`${date(d.startDate)} – ${date(d.endDate)} · ${t(d.kind === 'group' ? 'Group tour' : 'Individual trip')}`}
         action={<Badge value={shownStatus(d)} />}
       />
+      {d.replacement && (
+        <div className="notice replace-banner" role="status">
+          <strong>{t('You are changing a paid ePolicy')}</strong>
+          <span>
+            {t(
+              d.replacement.namesOnly
+                ? 'The trip has started, so only traveller names can change. Your current ePolicy stays valid until the new one is issued; the name fix is free.'
+                : 'Your current ePolicy stays valid until the new one is issued. What you already paid counts as credit: you pay only the difference, and travellers you remove are refunded in full.',
+            )}
+          </span>
+          {canSubmit && !paid && (
+            <button
+              type="button"
+              className="button secondary"
+              disabled={busy}
+              onClick={discardChange}
+            >
+              {t('Discard the change')}
+            </button>
+          )}
+        </div>
+      )}
+      {d.replacedVersions > 0 && !d.replacement && paid && (
+        <p className="notice" role="status">
+          {t(
+            'This ePolicy replaced an earlier version. The earlier ePolicy is marked Replaced and its QR no longer confirms cover.',
+          )}
+        </p>
+      )}
       <div className="detail-layout">
         <section className="journey" aria-label={t('Application steps')}>
           <JourneyStep
@@ -274,6 +317,22 @@ export function ApplicationDetail({
                       onClick={revise}
                     >
                       {t('Create a revision to edit')}
+                    </button>
+                  </div>
+                ) : canReplace ? (
+                  <div className="journey-edit replace-policy">
+                    <p className="muted">
+                      {t(
+                        'Need to add or remove a traveller or fix a name? Change this ePolicy: what you already paid counts as credit, so you pay only the difference. Travellers removed before the trip starts are refunded in full, and a name fix is free. Once the trip starts, only names can change. Your current ePolicy stays valid until the new one is issued.',
+                      )}
+                    </p>
+                    <button
+                      type="button"
+                      className="button secondary"
+                      disabled={busy}
+                      onClick={revise}
+                    >
+                      {t('Change travellers or fix a name')}
                     </button>
                   </div>
                 ) : (
@@ -554,6 +613,30 @@ export function ApplicationDetail({
                   <span>{t('Total illustrative premium')}</span>
                   <strong>{money(q.amountMinor, q.currency)}</strong>
                 </div>
+                {(change || (payment && payment.creditMinor > 0)) && (
+                  <dl className="replace-money">
+                    <div>
+                      <dt>{t('Already paid on the earlier version')}</dt>
+                      <dd>− {money(change?.creditMinor ?? payment!.creditMinor, q.currency)}</dd>
+                    </div>
+                    <div className="quote-total">
+                      <dt>
+                        {t(
+                          (change?.refundMinor ?? payment!.refundMinor)
+                            ? 'Refunded to you (demonstration)'
+                            : 'To pay for this change',
+                        )}
+                      </dt>
+                      <dd>
+                        {money(
+                          (change?.refundMinor ?? payment!.refundMinor) ||
+                            (change?.chargeMinor ?? payment!.chargeMinor),
+                          q.currency,
+                        )}
+                      </dd>
+                    </div>
+                  </dl>
+                )}
                 <p className="muted">
                   {d.travellerCount} {t('traveller(s) ·')}{' '}
                   {money(q.amountMinor / d.travellerCount, q.currency)}{' '}
@@ -603,6 +686,27 @@ export function ApplicationDetail({
                       </button>,
                     )}
                   </>
+                ) : change && !change.chargeMinor && !payment ? (
+                  primary(
+                    <button
+                      className="button primary"
+                      disabled={busy}
+                      onClick={() =>
+                        void act(() =>
+                          api(`/quotes/${q.id}/payment`, me, 'POST', {
+                            idempotencyKey: crypto.randomUUID(),
+                            method: paymentMethod,
+                          }),
+                        )
+                      }
+                    >
+                      {t(
+                        change.refundMinor
+                          ? 'Confirm the change and refund the difference'
+                          : 'Confirm the change',
+                      )}
+                    </button>,
+                  )
                 ) : mobilePay ? (
                   <MobilePayment
                     detail={d}
@@ -674,12 +778,14 @@ export function ApplicationDetail({
                         ? 'LAO QR'
                         : payment.method === 'card'
                           ? t('Card')
-                          : t('Legacy demonstration')}
+                          : payment.method === 'credit'
+                            ? t('Already paid (credit)')
+                            : t('Legacy demonstration')}
                     </p>
                     {payment.status === 'PENDING' && payment.method === 'lao_qr' && (
                       <DemoLaoQr
                         paymentId={payment.id}
-                        amountMinor={payment.amountMinor}
+                        amountMinor={payment.chargeMinor}
                         currency={payment.currency}
                         expiresAt={q.expiresAt}
                       />

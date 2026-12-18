@@ -226,6 +226,19 @@ export type CaseDetail = CaseSummary & {
    * so that approval no longer applies and a new TeleTour version needs review.
    */
   tourNeedsResubmission: boolean;
+  /**
+   * An open change of this paid individual trip's ePolicy (ADR-103). The paid version stays
+   * in force until the new version is paid. `namesOnly`: the trip has started, so only
+   * traveller names may change.
+   */
+  replacement: { namesOnly: boolean } | null;
+  /**
+   * Premium already held on the trip from earlier paid versions, while the current version
+   * is unpaid: the next payment charges only the difference or refunds it (ADR-103).
+   */
+  credit: { heldMinor: number; currency: string } | null;
+  /** Earlier paid versions of this trip whose ePolicy was replaced. */
+  replacedVersions: number;
   /** First page of the audit trail; GET /cases/:id/audit continues from auditNextCursor. */
   audit: AuditEvent[];
   auditNextCursor: string | null;
@@ -259,8 +272,16 @@ export type Payment = {
   id: string;
   quoteId: string;
   status: string;
-  method: 'card' | 'lao_qr' | 'legacy_demo';
+  /** `credit`: fully paid by the premium the trip already held (ADR-103); no attempt. */
+  method: 'card' | 'lao_qr' | 'legacy_demo' | 'credit';
+  /** Premium of the version this payment pays. */
   amountMinor: number;
+  /** Premium already held from earlier versions, applied as credit (ADR-103). */
+  creditMinor: number;
+  /** Charged after credit: what attempts collect. */
+  chargeMinor: number;
+  /** Credit beyond the premium, refunded at settlement (synthetic). */
+  refundMinor: number;
   currency: string;
   synthetic: boolean;
   /** Synthetic attempts against this intent (ADR-027), newest first. */

@@ -402,6 +402,12 @@ export async function ledger(db: PoolClient): Promise<Ledger> {
     )
   ).rows;
   const claims = (await db.query('SELECT * FROM finance_claim_payouts()')).rows;
+  // Automatic refunds when a changed trip's new premium was below the premium held (ADR-103).
+  const replacements = (
+    await db.query(
+      "SELECT * FROM finance_replacement_refunds('2000-01-01','2999-12-31',NULL) ORDER BY paid_at DESC LIMIT 1000",
+    )
+  ).rows;
   const item = (track: LedgerItem['track'], r: Row, amount: unknown): LedgerItem => ({
     track,
     reference: r.reference,
@@ -419,6 +425,24 @@ export async function ledger(db: PoolClient): Promise<Ledger> {
   const items = [
     ...refunds.map((r) => item('refund', r, r.approved_minor)),
     ...claims.map((r) => item('claim_payout', r, r.amount_minor)),
+    ...replacements.map((r) =>
+      item(
+        'replacement_refund',
+        {
+          reference: r.provider_reference,
+          case_reference: r.case_reference,
+          insurer_id: r.insurer_id,
+          currency: r.currency,
+          request_status: 'closed',
+          decision_status: 'automatic',
+          money_status: 'refunded_synthetic',
+          submitted_at: r.paid_at,
+          decided_at: r.paid_at,
+          money_at: r.paid_at,
+        },
+        r.amount_minor,
+      ),
+    ),
   ].sort((a, b) => (b.submittedAt ?? '').localeCompare(a.submittedAt ?? ''));
   return { items, synthetic: true, noMoneyMoves: true };
 }
@@ -592,6 +616,18 @@ export async function createStatement(
       ? p.insurer_id === insurerId
       : p.case_tenant_id === partyTenant && p.case_tenant_kind === 'operator',
   );
+  // Refunds when a changed trip's premium fell below the premium held (ADR-103).
+  const replacementRefunds = (
+    await db.query('SELECT * FROM finance_replacement_refunds($1,$2,$3)', [
+      body.periodStart,
+      body.periodEnd,
+      body.currency,
+    ])
+  ).rows.filter((p) =>
+    insurerId
+      ? p.insurer_id === insurerId
+      : p.case_tenant_id === partyTenant && p.case_tenant_kind === 'operator',
+  );
   // Refunds the simulator marked refunded in the period (ADR-040 money track).
   const refunds = (
     await db.query(
@@ -619,6 +655,14 @@ export async function createStatement(
       caseReference: r.case_reference,
       occurredAt: iso(r.money_at)!,
       amountMinor: Number(r.approved_minor),
+    })),
+    ...replacementRefunds.map((r) => ({
+      kind: 'refund' as const,
+      sourceId: r.payment_id,
+      sourceReference: r.provider_reference,
+      caseReference: r.case_reference,
+      occurredAt: iso(r.paid_at)!,
+      amountMinor: Number(r.amount_minor),
     })),
   ];
   if (lines.length > 5000) fail(422, 'TOO_MANY_LINES', 'Choose a shorter period.');

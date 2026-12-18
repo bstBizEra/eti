@@ -2254,6 +2254,14 @@ class Api {
   ) {
     return this.platform.revise(await this.auth.context(req, true), id, body);
   }
+  /** Discards an open change of a paid ePolicy; the paid version stays (ADR-103). */
+  @Post('cases/:id/replacement/discard') async discardReplacement(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.platform.discardReplacement(await this.auth.context(req, true), id, body);
+  }
   @Post('imports/preview') async preview(@Req() req: Request, @Body() body: unknown) {
     return this.platform.preview(await this.auth.context(req, true), body);
   }

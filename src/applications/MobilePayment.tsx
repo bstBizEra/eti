@@ -6,10 +6,17 @@ import { api, money, type ActionProps } from '../lib';
 import { t } from '../i18n';
 import { countdown, isTerminal, pollDelay, secondsLeft, shouldPoll } from './paymentState';
 import { Money } from '../ui/Money';
+import { replacementMoney } from '../../shared/replacement';
 
 type Method = 'card' | 'lao_qr';
 const methodName = (method: Payment['method']) =>
-  method === 'lao_qr' ? 'LaoQR' : method === 'card' ? t('Card') : t('Legacy demonstration');
+  method === 'lao_qr'
+    ? 'LaoQR'
+    : method === 'card'
+      ? t('Card')
+      : method === 'credit'
+        ? t('Already paid (credit)')
+        : t('Legacy demonstration');
 const stamp = (iso: string) =>
   new Date(iso).toLocaleString('en-GB', {
     day: 'numeric',
@@ -144,7 +151,12 @@ export function MobilePayment({
       {t('Demonstration payment · no money moves')}
     </p>
   );
-  const amount = money(q.amountMinor, q.currency);
+  // A changed paid trip charges only the difference after credit (ADR-103).
+  const amount = money(
+    payment?.chargeMinor ??
+      (d.credit ? replacementMoney(q.amountMinor, d.credit.heldMinor).chargeMinor : q.amountMinor),
+    q.currency,
+  );
 
   // 1. Choose a method: LaoQR first, card second.
   if (!payment || !attempt)

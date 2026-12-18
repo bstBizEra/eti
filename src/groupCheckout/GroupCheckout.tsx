@@ -17,6 +17,7 @@ import {
   type GroupReceipt,
 } from '../../shared/groupCheckout';
 import { bandFor, defaultProductId } from '../../shared/products';
+import { replacementMoney } from '../../shared/replacement';
 import { productText, useCatalog, useDefaultTripDays } from '../catalog';
 import { insurerNames, useInsurers } from '../insurers';
 import { api, date, emptyTraveller, money, type ActionProps, dateTime } from '../lib';
@@ -109,6 +110,11 @@ export function GroupCheckout({ me, busy, act, caseId }: ActionProps & { caseId?
 
   const receipt = detail ? groupReceipt(detail, insurerNames(insurers)) : null;
   const price = groupPrice(productId, trip.startDate, trip.endDate, roster.length, products);
+  // A paid group whose roster changed: its earlier premium counts as credit (ADR-103).
+  const credit =
+    detail?.credit && price && detail.credit.currency === price.currency
+      ? replacementMoney(price.totalMinor, detail.credit.heldMinor)
+      : null;
   const rosterValid = roster.length > 0 && roster.every(complete);
   const canPay = me.role === 'submitter';
 
@@ -301,13 +307,39 @@ export function GroupCheckout({ me, busy, act, caseId }: ActionProps & { caseId?
                 term={t('Travellers')}
                 value={`${price.travellerCount} × ${money(price.perPersonMinor, price.currency)}`}
               />
-              <div className="gc-total">
-                <dt>{t('Total to pay')}</dt>
-                <dd>
-                  <Money minor={price.totalMinor} currency={price.currency} />
-                </dd>
-              </div>
+              {credit ? (
+                <>
+                  <Row term={t('New premium')} value={money(price.totalMinor, price.currency)} />
+                  <Row
+                    term={t('Already paid on the earlier version')}
+                    value={`− ${money(credit.creditMinor, price.currency)}`}
+                  />
+                  <div className="gc-total">
+                    <dt>{t(credit.refundMinor ? 'To refund to you' : 'Total to pay')}</dt>
+                    <dd>
+                      <Money
+                        minor={credit.refundMinor || credit.chargeMinor}
+                        currency={price.currency}
+                      />
+                    </dd>
+                  </div>
+                </>
+              ) : (
+                <div className="gc-total">
+                  <dt>{t('Total to pay')}</dt>
+                  <dd>
+                    <Money minor={price.totalMinor} currency={price.currency} />
+                  </dd>
+                </div>
+              )}
             </dl>
+            {credit && (
+              <p className="notice" role="status">
+                {t(
+                  'This replaces the paid ePolicy: the earlier version is marked Replaced and its premium counts as credit. Only the difference is charged or refunded.',
+                )}
+              </p>
+            )}
             <div className="gc-pay-box">
               <fieldset className="payment-methods">
                 <legend>{t('Payment method · mock')}</legend>
@@ -367,7 +399,9 @@ export function GroupCheckout({ me, busy, act, caseId }: ActionProps & { caseId?
               >
                 {busy
                   ? t('Processing mock payment…')
-                  : `${t('Pay')} ${money(price.totalMinor, price.currency)} ${t('(mock)')}`}
+                  : credit && !credit.chargeMinor
+                    ? t('Confirm the new ePolicy (mock)')
+                    : `${t('Pay')} ${money(credit ? credit.chargeMinor : price.totalMinor, price.currency)} ${t('(mock)')}`}
               </button>
               <p className="fineprint">
                 {t('Mock payment: it always succeeds. No money moves and no bank is contacted.')}
@@ -581,15 +615,40 @@ function Certificates({ detail: d, receipt: r }: { detail: CaseDetail; receipt: 
           <dl className="gc-summary">
             <Row term={t('Payment reference')} value={r.paymentReference ?? '—'} />
             <Row term={t('Paid at')} value={r.paidAt ? dateTime(r.paidAt) : '—'} />
-            <Row term={t('Method')} value={r.method === 'card' ? t('Card') : t('Lao QR')} />
+            <Row
+              term={t('Method')}
+              value={
+                r.method === 'credit'
+                  ? t('Already paid (credit)')
+                  : r.method === 'card'
+                    ? t('Card')
+                    : t('Lao QR')
+              }
+            />
             <Row term={t('Package')} value={`${r.productName} · ${t(r.insurerName)}`} />
             <Row
               term={t('Per person')}
               value={`${money(r.perPersonMinor, r.currency)} × ${r.travellerCount}`}
             />
+            {r.creditMinor > 0 && (
+              <Row
+                term={t('Already paid on the earlier version')}
+                value={`− ${money(r.creditMinor, r.currency)}`}
+              />
+            )}
             <div className="gc-total">
-              <dt>{t('Total paid (mock)')}</dt>
-              <dd>{money(r.totalMinor, r.currency)}</dd>
+              <dt>
+                {t(
+                  r.refundMinor
+                    ? 'Refunded to you (mock)'
+                    : r.creditMinor
+                      ? 'Charged for this change (mock)'
+                      : 'Total paid (mock)',
+                )}
+              </dt>
+              <dd>
+                {money(r.refundMinor || (r.creditMinor ? r.chargeMinor : r.totalMinor), r.currency)}
+              </dd>
             </div>
           </dl>
         </section>

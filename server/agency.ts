@@ -157,10 +157,11 @@ export async function workspace(
         (!needle || item.reference.includes(needle)),
     )
     .slice(0, 100);
-  // Every successful synthetic payment on a visible case, earlier versions included.
+  // Every successful synthetic payment on a visible case, earlier versions included, at the
+  // cash it took: a re-paid version charged only the difference after credit (ADR-103).
   const paid = (
     await db.query(
-      `SELECT c.id,c.reference,p.currency,sum(p.amount_minor)::bigint AS amount
+      `SELECT c.id,c.reference,p.currency,sum(p.amount_minor-p.credit_minor)::bigint AS amount
        FROM payments p JOIN quotes q ON q.id=p.quote_id JOIN cases c ON c.id=q.case_id
        WHERE p.status='SIMULATED_SUCCEEDED'
        GROUP BY c.id,c.reference,p.currency ORDER BY c.reference LIMIT 200`,

@@ -669,8 +669,21 @@ test('an applied change to a TeleTour group needs a new TeleTour review before a
   ).body as CaseDetail;
   assert.equal(resubmitted.tour?.version, 2);
   assert.equal(resubmitted.tour?.status, 'TOURISM_REVIEW');
+  // ADR-103 (scenario gap G1): the premium paid for the earlier roster is credit, so the
+  // re-paid group is charged only for the person added, never the whole group again.
+  assert.deepEqual(amended.credit, {
+    heldMinor: quote.amountMinor,
+    currency: 'LAK',
+  });
   // Paid again (synthetic), the new version still cannot bind until that review approves it.
   const quote2 = await pay(agency, insurance.id);
+  const repaid = (await detail(agency, insurance.id)).payments[0];
+  assert.equal(repaid.amountMinor, quote2.amountMinor);
+  assert.equal(repaid.creditMinor, quote.amountMinor);
+  assert.equal(repaid.chargeMinor, quote2.amountMinor - quote.amountMinor);
+  assert.equal(repaid.refundMinor, 0);
+  const commission = (await home(agency)).commission.lines.find((l) => l.caseId === insurance.id)!;
+  assert.equal(commission.paidAmountMinor, quote2.amountMinor, 'commission on the net paid');
   const refused = await call(agency, 'post', `/cases/${insurance.id}/simulate-bind`, {
     quoteId: quote2.id,
     idempotencyKey: randomUUID(),
