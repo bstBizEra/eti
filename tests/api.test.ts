@@ -2227,18 +2227,33 @@ test('QA-23 payment transition racing revision preserves a single current versio
     send(a, 'post', `/payments/${p.id}/simulate`, { outcome: 'success' }),
     send(a, 'post', `/cases/${c.id}/revise`, { expectedVersion: c.version }),
   ]);
-  assert.deepEqual(results.map((r) => r.status).sort(), [201, 409]);
+  const statuses = results.map((r) => r.status).sort();
   const record = (
     await db.pool.query(
       'SELECT c.status,p.status AS payment_status FROM cases c JOIN quotes q ON q.case_id=c.id JOIN payments p ON p.quote_id=q.id WHERE c.id=$1',
       [c.id],
     )
   ).rows[0];
-  assert.ok(
-    record.status === 'SUBMITTED'
-      ? record.payment_status === 'SIMULATED_SUCCEEDED'
-      : record.payment_status === 'PENDING',
-  );
+  const changing = (
+    await db.pool.query(
+      "SELECT 1 FROM policy_replacements WHERE case_id=$1 AND status='open' AND from_snapshot=$2",
+      [c.id, c.snapshotId],
+    )
+  ).rowCount;
+  if (statuses[1] === 201) {
+    // Paid first, then revised: the revision opens a change of the paid ePolicy, which stays
+    // in force until the new version is paid (ADR-103).
+    assert.equal(record.payment_status, 'SIMULATED_SUCCEEDED');
+    assert.equal(changing, 1);
+  } else {
+    assert.deepEqual(statuses, [201, 409]);
+    assert.equal(changing, 0);
+    assert.ok(
+      record.status === 'SUBMITTED'
+        ? record.payment_status === 'SIMULATED_SUCCEEDED'
+        : record.payment_status === 'PENDING',
+    );
+  }
 });
 
 test('PR-02 versioned profiles enforce membership, encryption, stale writes and frozen references', async () => {

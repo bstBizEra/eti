@@ -75,7 +75,8 @@ export type FinanceException = {
 };
 export type FinanceExceptionList = { items: FinanceException[]; synthetic: true };
 
-export type LedgerTrack = 'refund' | 'claim_payout';
+/** `replacement_refund`: credit beyond a changed trip's new premium, refunded at once (ADR-103). */
+export type LedgerTrack = 'refund' | 'claim_payout' | 'replacement_refund';
 /** One row of the read-only ledger across the ADR-040 refund and ADR-041 payout tracks. */
 export type LedgerItem = {
   track: LedgerTrack;

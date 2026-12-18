@@ -65,6 +65,7 @@ import {
   maskName,
 } from './support.js';
 import { shortRefFromHash } from '../shared/qrRef.js';
+import { namesOnlyChange, replacementMoney } from '../shared/replacement.js';
 import {
   auditActorSql,
   auditGroups,
@@ -172,6 +173,9 @@ const paymentView = (p: Record<string, unknown>, attempts: PaymentAttempt[] = []
   status: String(p.status),
   method: p.method as Payment['method'],
   amountMinor: Number(p.amount_minor),
+  ...(({ creditMinor, chargeMinor, refundMinor }) => ({ creditMinor, chargeMinor, refundMinor }))(
+    replacementMoney(Number(p.amount_minor), Number(p.credit_minor ?? 0)),
+  ),
   currency: String(p.currency),
   synthetic: Boolean(p.synthetic),
   attempts: attempts.filter((a) => a.paymentId === String(p.id)),
@@ -497,14 +501,24 @@ export class Platform {
         if (app.exitBorder)
           plan.push({ checkpoint: app.exitBorder.id, direction: 'exit', date: app.endDate });
       }
-    } else if (row.current_snapshot) {
+    } else if (await this.coveredSnapshot(db, row)) {
+      const covered = await this.coveredSnapshot(db, row);
       const paid = (
         await db.query(
           "SELECT 1 FROM payments WHERE snapshot_id=$1 AND status='SIMULATED_SUCCEEDED'",
-          [row.current_snapshot],
+          [covered],
         )
       ).rowCount;
-      const app = this.payload(row);
+      // The checkpoint of the version in force (ADR-103): a draft change is not yet in force.
+      const app =
+        covered === row.current_snapshot
+          ? this.payload(row)
+          : decrypt<Snapshot>(
+              (await db.query('SELECT payload FROM snapshots WHERE id=$1', [covered])).rows[0]
+                .payload,
+              `${row.tenant_id}:${covered}`,
+              this.db.config.key,
+            ).application;
       if (paid && app.entryBorder)
         plan.push({ checkpoint: app.entryBorder.id, direction: 'entry', date: app.startDate });
     }
@@ -845,24 +859,38 @@ export class Platform {
       const directory = await insurerDirectory(db);
       const rows = (
         await db.query(
-          "SELECT * FROM cases WHERE status<>'DRAFT' AND current_snapshot IS NOT NULL ORDER BY updated_at DESC LIMIT 50",
+          // A trip whose paid ePolicy is being changed keeps its card (ADR-103).
+          `SELECT * FROM cases c WHERE (status<>'DRAFT' AND current_snapshot IS NOT NULL)
+            OR EXISTS(SELECT 1 FROM policy_replacements r WHERE r.case_id=c.id AND r.status='open')
+           ORDER BY updated_at DESC LIMIT 50`,
         )
       ).rows as CaseRow[];
       const cards: WalletCard[] = [];
       for (const row of rows) {
+        // The version in force: the paid one while a change is open (ADR-103).
+        const snap = await this.coveredSnapshot(db, row);
+        if (!snap) continue;
         const money = (
           await db.query(
             'SELECT p.status AS payment,q.product_name,q.insurer_id,b.status AS bind,b.authority AS bind_authority FROM payments p JOIN quotes q ON q.id=p.quote_id LEFT JOIN bind_attempts b ON b.quote_id=q.id WHERE p.snapshot_id=$1',
-            [row.current_snapshot],
+            [snap],
           )
         ).rows[0];
         if (!money || (money.payment !== 'SIMULATED_SUCCEEDED' && !money.bind)) continue;
-        const p = this.payload(row);
+        const p =
+          snap === row.current_snapshot
+            ? this.payload(row)
+            : decrypt<Snapshot>(
+                (await db.query('SELECT payload FROM snapshots WHERE id=$1', [snap])).rows[0]
+                  .payload,
+                `${row.tenant_id}:${snap}`,
+                this.db.config.key,
+              ).application;
         const brand = directory.insurers.find((i) => i.id === money.insurer_id);
         // D1 (12 Dec 2026): a delegated issue reads "insurer review pending" until it accepts.
         const review = delegatedReview(
           money.bind ? { status: money.bind, authority: money.bind_authority } : null,
-          (await this.insurerTaskState(db, row.current_snapshot))?.decision?.outcome,
+          (await this.insurerTaskState(db, snap))?.decision?.outcome,
         );
         const handles = (
           await db.query(
@@ -884,7 +912,7 @@ export class Platform {
           handles.find((h) =>
             h.source === 'case'
               ? h.membership_id === traveller.membershipId
-              : h.legacy_anchor_id === row.current_snapshot && Number(h.traveller_index) === index,
+              : h.legacy_anchor_id === snap && Number(h.traveller_index) === index,
           );
         const tokenFor = (handle: (typeof handles)[number] | undefined) =>
           handle
@@ -905,7 +933,7 @@ export class Platform {
             const handle = handleFor(traveller, index);
             const cancelled =
               tripCancelled ||
-              cancelledPeople.has(legacyPersonId(String(row.current_snapshot), index)) ||
+              cancelledPeople.has(legacyPersonId(String(snap), index)) ||
               Boolean(handle && cancelledPeople.has(String(handle.membership_id)));
             return {
               name: traveller.name,
@@ -1177,6 +1205,22 @@ export class Platform {
           travellerIndex: Number(handle.traveller_index),
           membershipId: handle.membership_id as string,
         }));
+      // Replacing a paid ePolicy (ADR-103): the open change, the premium already held (shown
+      // as credit until the current version is paid) and how many paid versions it replaced.
+      const openChange = await this.openReplacementRow(db, id);
+      const replacement = openChange ? { namesOnly: Boolean(openChange.names_only) } : null;
+      const currentPaid = payments.some((x) => x.status === 'SIMULATED_SUCCEEDED');
+      const held = currentPaid ? null : await this.heldMinor(db, id);
+      const replacedVersions = Number(
+        (
+          await db.query(
+            `SELECT count(DISTINCT p.snapshot_id)::int AS n FROM payments p JOIN quotes q ON q.id=p.quote_id
+              WHERE q.case_id=$1 AND p.status='SIMULATED_SUCCEEDED'
+               AND p.snapshot_id IS DISTINCT FROM $2::uuid`,
+            [id, row.current_snapshot],
+          )
+        ).rows[0].n,
+      );
       const audit = await this.auditPage(db, id);
       const importPage = await this.importHistoryPage(db, id);
       // The traveller-facing version: the first submission reads 1. `version` counts every
@@ -1217,12 +1261,18 @@ export class Platform {
         provisional,
         insurerTask,
         tourNeedsResubmission: await this.tourSuperseded(db, row, tourRow),
+        replacement,
+        credit:
+          held && held.heldMinor > 0 && held.currency
+            ? { heldMinor: held.heldMinor, currency: held.currency }
+            : null,
+        replacedVersions,
         audit: audit.items,
         auditNextCursor: audit.nextCursor,
         errors: [
           ...validateInsuranceSubmission(p),
           // A draft cannot be submitted once its start date has passed (H1).
-          ...(row.status === 'DRAFT'
+          ...(row.status === 'DRAFT' && !replacement?.namesOnly
             ? startDateErrors(p.startDate, vientianeToday(this.now()))
             : []),
         ],
@@ -1420,11 +1470,32 @@ export class Platform {
           fail(409, 'VERSION_CONFLICT', 'Draft changed or was submitted. Refresh and retry.');
         if ((row.kind === 'individual') !== (ctx.role === 'customer'))
           fail(403, 'ROLE_DENIED', 'This workspace cannot submit this application type.');
+        // A change of a paid ePolicy after the trip started fixes names only (ADR-103): the
+        // start date is the paid one, so it may lie in the past.
+        const replacing = row.kind === 'individual' ? await this.openReplacementRow(db, id) : null;
         const p = this.payload(row),
           errors = [
             ...validateInsuranceSubmission(p),
-            ...startDateErrors(p.startDate, vientianeToday(this.now())),
+            ...(replacing?.names_only
+              ? []
+              : startDateErrors(p.startDate, vientianeToday(this.now()))),
           ];
+        if (replacing?.names_only) {
+          const from = (
+            await db.query('SELECT payload FROM snapshots WHERE id=$1', [replacing.from_snapshot])
+          ).rows[0];
+          const paid = decrypt<Snapshot>(
+            from.payload,
+            `${row.tenant_id}:${replacing.from_snapshot}`,
+            this.db.config.key,
+          ).application;
+          if (!namesOnlyChange(paid, p))
+            fail(
+              409,
+              'REPLACEMENT_NAMES_ONLY',
+              'The trip has started, so only traveller names can change. Discard the other changes.',
+            );
+        }
         if (errors.length)
           throw new (await import('@nestjs/common')).HttpException(
             {
@@ -1689,6 +1760,122 @@ export class Platform {
     );
     return this.detail(ctx, id);
   }
+  /**
+   * Premium the trip already holds (ADR-103): the cash of every successful payment on the case,
+   * any version, less refunds the insurer approved. The next version's payment uses it as
+   * credit, so a replaced ePolicy is never charged twice.
+   */
+  private async heldMinor(db: PoolClient, caseId: string) {
+    const r = (
+      await db.query(
+        `SELECT coalesce((SELECT sum(p.amount_minor-p.credit_minor) FROM payments p
+            JOIN quotes q ON q.id=p.quote_id
+            WHERE q.case_id=$1 AND p.status='SIMULATED_SUCCEEDED'),0)
+          - coalesce((SELECT sum(approved_minor) FROM refund_requests WHERE case_id=$1
+            AND decision_status IN ('approved','partially_approved')),0) AS held,
+          (SELECT p.currency FROM payments p JOIN quotes q ON q.id=p.quote_id
+            WHERE q.case_id=$1 AND p.status='SIMULATED_SUCCEEDED' LIMIT 1) AS currency`,
+        [caseId],
+      )
+    ).rows[0];
+    return { heldMinor: Math.max(0, Number(r.held)), currency: r.currency as string | null };
+  }
+  /** The open change of a paid ePolicy on this case, if any (ADR-103). */
+  private async openReplacementRow(db: PoolClient, caseId: string) {
+    return (
+      (
+        await db.query("SELECT * FROM policy_replacements WHERE case_id=$1 AND status='open'", [
+          caseId,
+        ])
+      ).rows[0] ?? null
+    );
+  }
+  /**
+   * Opens the replacement of a paid individual ePolicy (owner decision, 18 Dec 2026): allowed
+   * until the trip ends, never after a cancellation or refund. Before the trip starts anything
+   * may change; once it started only traveller names may (checked at submit).
+   */
+  private async openReplacement(db: PoolClient, ctx: Context, row: CaseRow) {
+    if (
+      (
+        await db.query(
+          `SELECT 1 FROM refund_requests WHERE case_id=$1 AND (request_status IN ('draft','submitted')
+            OR decision_status IN ('approved','partially_approved'))`,
+          [row.id],
+        )
+      ).rowCount
+    )
+      fail(
+        409,
+        'REFUND_EXISTS',
+        'This trip has a cancellation or refund request, so its ePolicy cannot be changed.',
+      );
+    const p = this.payload(row),
+      today = vientianeToday(this.now());
+    if (today > p.endDate)
+      fail(409, 'TRIP_ENDED', 'This trip has ended, so its ePolicy cannot be changed.');
+    await db.query(
+      'INSERT INTO policy_replacements(id,case_id,tenant_id,from_snapshot,from_case_version,names_only,opened_by) VALUES($1,$2,$3,$4,$5,$6,$7)',
+      [
+        randomUUID(),
+        row.id,
+        row.tenant_id,
+        row.current_snapshot,
+        row.version,
+        today >= p.startDate,
+        ctx.userId,
+      ],
+    );
+    await this.audit(db, ctx, row, 'policy.replacement.opened', row.current_snapshot);
+  }
+  /**
+   * Discards an open change of a paid ePolicy before the new version is paid: the paid version
+   * becomes current again, unchanged (ADR-103).
+   */
+  async discardReplacement(ctx: Context, id: string, input: unknown) {
+    roles(ctx, ['customer']);
+    const body = z.object({ expectedVersion: expected }).strict().parse(input);
+    await this.db.tx(ctx, async (db) => {
+      const row = await this.row(db, id, true);
+      if (row.version !== body.expectedVersion)
+        fail(409, 'VERSION_CONFLICT', 'This trip changed. Refresh and try again.');
+      const open = await this.openReplacementRow(db, id);
+      if (!open) fail(409, 'NO_REPLACEMENT', 'There is no open change to discard.');
+      if (
+        row.current_snapshot &&
+        (
+          await db.query(
+            "SELECT 1 FROM payments WHERE snapshot_id=$1 AND status='SIMULATED_SUCCEEDED'",
+            [row.current_snapshot],
+          )
+        ).rowCount
+      )
+        fail(409, 'REPLACEMENT_PAID', 'The new version is already paid.');
+      const from = (
+        await db.query('SELECT payload FROM snapshots WHERE id=$1', [open.from_snapshot])
+      ).rows[0];
+      const application = decrypt<Snapshot>(
+        from.payload,
+        `${row.tenant_id}:${open.from_snapshot}`,
+        this.db.config.key,
+      ).application;
+      await db.query(
+        "UPDATE cases SET status='SUBMITTED',current_snapshot=$1,payload=$2,version=version+1,updated_at=now() WHERE id=$3",
+        [
+          open.from_snapshot,
+          encrypt(application, `${row.tenant_id}:${row.id}`, this.db.config.key),
+          id,
+        ],
+      );
+      await db.query(
+        "UPDATE policy_replacements SET status='discarded',closed_at=now() WHERE id=$1",
+        [open.id],
+      );
+      await this.audit(db, ctx, row, 'policy.replacement.discarded', open.from_snapshot);
+      await this.syncBorderFeed(db, ctx, id);
+    });
+    return this.detail(ctx, id);
+  }
   async revise(ctx: Context, id: string, input: unknown) {
     roles(ctx, ['customer', 'submitter']);
     const body = z.object({ expectedVersion: expected }).strict().parse(input);
@@ -1706,12 +1893,17 @@ export class Platform {
           [row.current_snapshot],
         )
       ).rowCount;
-      if (paid)
-        fail(
-          409,
-          'PAYMENT_LOCK',
-          'A paid application needs a reconciliation/amendment workflow before revision.',
-        );
+      // A paid individual trip is changed by replacing its ePolicy (ADR-103); a paid group
+      // changes its roster through a change request to its insurer (ADR-034).
+      if (paid) {
+        if (row.kind !== 'individual')
+          fail(
+            409,
+            'PAYMENT_LOCK',
+            'A paid group changes its roster through a change request to its insurer.',
+          );
+        await this.openReplacement(db, ctx, row);
+      }
       await db.query('UPDATE review_grants SET active=false WHERE snapshot_id=$1', [
         row.current_snapshot,
       ]);
@@ -2036,6 +2228,24 @@ export class Platform {
           'PAYMENT_EXISTS',
           'This version already has a payment intent. Complete or reconcile that intent first.',
         );
+      // Premium already held stays with its insurer (ADR-103): a changed trip keeps it.
+      const earlier = (
+        await db.query(
+          `SELECT q.insurer_id FROM payments p JOIN quotes q ON q.id=p.quote_id
+            WHERE q.case_id=$1 AND p.status='SIMULATED_SUCCEEDED' ORDER BY q.expires_at DESC LIMIT 1`,
+          [id],
+        )
+      ).rows[0];
+      if (
+        earlier &&
+        earlier.insurer_id !== body.insurerId &&
+        (await this.heldMinor(db, id)).heldMinor > 0
+      )
+        fail(
+          409,
+          'REPLACEMENT_SAME_INSURER',
+          'This trip is already paid with another insurer. A changed trip stays with that insurer.',
+        );
       const amount = priceFor(
         product.id,
         p.startDate,
@@ -2135,7 +2345,7 @@ export class Platform {
           const prior = (await db.query('SELECT id,method FROM payments WHERE quote_id=$1', [id]))
             .rows[0];
           if (prior) {
-            if (prior.method !== body.method)
+            if (prior.method !== body.method && prior.method !== 'credit')
               fail(
                 409,
                 'PAYMENT_METHOD_LOCK',
@@ -2144,8 +2354,15 @@ export class Platform {
             return prior.id;
           }
           const pid = randomUUID();
+          // A changed paid trip (ADR-103): the premium already held is credit, so only the
+          // difference is charged; fully covered, the payment settles now and any surplus is
+          // refunded (synthetic) at settlement.
+          const held = await this.heldMinor(db, q.case_id);
+          const credit = held.currency === q.currency ? held.heldMinor : 0;
+          const money = replacementMoney(Number(q.amount_minor), credit);
+          const covered = credit > 0 && money.chargeMinor === 0;
           await db.query(
-            "INSERT INTO payments(id,quote_id,tenant_id,idempotency_key,status,amount_minor,currency,snapshot_id,method) VALUES($1,$2,$3,$4,'PENDING',$5,$6,$7,$8)",
+            "INSERT INTO payments(id,quote_id,tenant_id,idempotency_key,status,amount_minor,currency,snapshot_id,method,credit_minor) VALUES($1,$2,$3,$4,'PENDING',$5,$6,$7,$8,$9)",
             [
               pid,
               id,
@@ -2154,7 +2371,8 @@ export class Platform {
               q.amount_minor,
               q.currency,
               q.snapshot_id,
-              body.method,
+              covered ? 'credit' : body.method,
+              credit,
             ],
           );
           await this.audit(
@@ -2164,6 +2382,16 @@ export class Platform {
             'payment.created.demo',
             q.snapshot_id,
           );
+          if (covered) {
+            const current = await this.row(db, q.case_id, true);
+            const p = (
+              await db.query(
+                'SELECT p.*,q.case_id,q.snapshot_id,q.insurer_id,q.product_name FROM payments p JOIN quotes q ON q.id=p.quote_id WHERE p.id=$1 FOR UPDATE OF p',
+                [pid],
+              )
+            ).rows[0];
+            await this.settlePayment(db, ctx, current, p, 'SIMULATED_SUCCEEDED');
+          }
           return pid;
         },
       );
@@ -2274,6 +2502,17 @@ export class Platform {
     // Issue after payment (ADR-034 amendment): with `bind.delegated` on, a successful
     // payment issues the demo ePolicy at once; a group waits for its TeleTour approval.
     if (status === 'SIMULATED_SUCCEEDED') {
+      // The version this payment pays replaces the paid one before it (ADR-103).
+      const replaced = (
+        await db.query(
+          "UPDATE policy_replacements SET status='completed',to_snapshot=$2,closed_at=now() WHERE case_id=$1 AND status='open' RETURNING from_snapshot",
+          [current.id, p.snapshot_id],
+        )
+      ).rows[0];
+      if (replaced || Number(p.credit_minor) > 0)
+        await this.audit(db, ctx, current, 'policy.replaced.demo', p.snapshot_id);
+      if (Number(p.credit_minor) > Number(p.amount_minor))
+        await this.audit(db, ctx, current, 'replacement.refunded.demo', p.snapshot_id);
       await this.issueDelegated(db, ctx, current);
       await this.syncBorderFeed(db, ctx, current.id);
     }
@@ -2410,7 +2649,8 @@ export class Platform {
           const started = this.paymentProvider.start({
             attemptNo,
             method: p.method,
-            amountMinor: Number(p.amount_minor),
+            // Only the difference after credit is charged (ADR-103).
+            amountMinor: Number(p.amount_minor) - Number(p.credit_minor),
             currency: p.currency,
             expiresAt,
           });
@@ -2426,7 +2666,7 @@ export class Platform {
               this.paymentProvider.id,
               started.reference,
               started.qrPayload,
-              p.amount_minor,
+              Number(p.amount_minor) - Number(p.credit_minor),
               p.currency,
               expiresAt,
             ],
@@ -2816,6 +3056,27 @@ export class Platform {
    * not visible or not a group traveller. Also returns the matched traveller and trip dates so the
    * public view can mask them; the signed-in response returns `statuses` only, as before.
    */
+  /**
+   * The version whose ePolicy is in force: the current one, or, while a change of a paid
+   * ePolicy is open and the new version is not yet paid, the paid version it replaces
+   * (ADR-103). The earlier QR keeps answering until the new version is paid.
+   */
+  private async coveredSnapshot(
+    db: PoolClient,
+    row: Pick<CaseRow, 'id' | 'current_snapshot'>,
+  ): Promise<string | null> {
+    const open = await this.openReplacementRow(db, row.id);
+    if (!open) return row.current_snapshot;
+    const paid =
+      row.current_snapshot &&
+      (
+        await db.query(
+          "SELECT 1 FROM payments WHERE snapshot_id=$1 AND status='SIMULATED_SUCCEEDED'",
+          [row.current_snapshot],
+        )
+      ).rowCount;
+    return paid ? row.current_snapshot : String(open.from_snapshot);
+  }
   private async verificationFor(db: PoolClient, tenantId: string, tokenHash: string) {
     const handle = (
       await db.query(
@@ -2825,31 +3086,32 @@ export class Platform {
     ).rows[0];
     if (!handle) return null;
     const row = await this.row(db, handle.case_id);
-    const snapshot = row.current_snapshot
+    // While a paid ePolicy is being changed, its paid version keeps answering (ADR-103).
+    const covered = await this.coveredSnapshot(db, row);
+    const snapshot = covered
       ? (
           await db.query(
             'SELECT id,insured_hash,payload,roster_version FROM snapshots WHERE id=$1 AND purpose=$2',
-            [row.current_snapshot, 'insurance'],
+            [covered, 'insurance'],
           )
         ).rows[0]
       : null;
-    const bind = row.current_snapshot
+    const bind = covered
       ? (
           await db.query(
             'SELECT b.status,b.authority,q.insurer_id FROM bind_attempts b JOIN quotes q ON q.id=b.quote_id WHERE q.snapshot_id=$1 ORDER BY q.expires_at DESC LIMIT 1',
-            [row.current_snapshot],
+            [covered],
           )
         ).rows[0]
       : null;
-    const payment = row.current_snapshot
-      ? (await db.query('SELECT status FROM payments WHERE snapshot_id=$1', [row.current_snapshot]))
-          .rows[0]
+    const payment = covered
+      ? (await db.query('SELECT status FROM payments WHERE snapshot_id=$1', [covered])).rows[0]
       : null;
     // D1 (12 Dec 2026): a delegated issue stays "insurer review pending" until it accepts.
     const review = delegatedReview(
       bind,
       bind?.authority === 'delegated_demo'
-        ? (await this.insurerTaskState(db, row.current_snapshot))?.decision?.outcome
+        ? (await this.insurerTaskState(db, covered))?.decision?.outcome
         : null,
     );
     const tourRow = await this.latestTour(db, row.id);
@@ -2858,8 +3120,7 @@ export class Platform {
     const memberMatches = (source: { id: string; payload: string } | null) =>
       source &&
       (handle.source === 'legacy_qr'
-        ? handle.legacy_anchor_id === row.current_snapshot ||
-          handle.legacy_anchor_id === tourRow?.id
+        ? handle.legacy_anchor_id === covered || handle.legacy_anchor_id === tourRow?.id
         : decrypt<Snapshot>(
             source.payload,
             `${tenantId}:${source.id}`,
@@ -2886,10 +3147,7 @@ export class Platform {
           [
             row.id,
             // A traveller without a membership id was refunded under its legacy row id.
-            [
-              handle.membership_id,
-              legacyPersonId(String(row.current_snapshot), Number(handle.traveller_index)),
-            ],
+            [handle.membership_id, legacyPersonId(String(covered), Number(handle.traveller_index))],
           ],
         )
       ).rowCount,
@@ -3078,7 +3336,11 @@ export class Platform {
           `SELECT q.product_id,q.insurer_id,EXISTS(SELECT 1 FROM insurer_network_facilities n
               WHERE n.insurer_id=q.insurer_id AND n.facility_id=$2) AS in_network
              FROM verification_handles h JOIN cases c ON c.id=h.case_id
-             JOIN quotes q ON q.snapshot_id=c.current_snapshot
+             -- The version in force: the paid one an open change replaces (ADR-103).
+             JOIN quotes q ON q.snapshot_id=coalesce((SELECT r.from_snapshot
+               FROM policy_replacements r WHERE r.case_id=c.id AND r.status='open'
+                AND NOT EXISTS(SELECT 1 FROM payments x WHERE x.snapshot_id=c.current_snapshot
+                 AND x.status='SIMULATED_SUCCEEDED')),c.current_snapshot)
              JOIN payments p ON p.quote_id=q.id AND p.status='SIMULATED_SUCCEEDED'
             WHERE h.token_hash=$1 ORDER BY q.expires_at DESC LIMIT 1`,
           [tokenHash, facilityId],

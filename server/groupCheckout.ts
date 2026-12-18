@@ -89,6 +89,9 @@ export class GroupCheckout {
       });
     }
     const intent = payment!;
+    // Fully paid by the premium the group already held (ADR-103): settled, no attempt.
+    if (intent.status === 'SIMULATED_SUCCEEDED')
+      return this.certificates(ctx, await this.platform.detail(ctx, caseId));
     // Mock provider: start one attempt and record the bank's approval straight away.
     const open = intent.attempts.find((a) => a.status === 'PENDING');
     const attempt =

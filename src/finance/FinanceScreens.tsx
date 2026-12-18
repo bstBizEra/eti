@@ -417,7 +417,11 @@ function Exceptions({
 // Ledger
 // ---------------------------------------------------------------------------------------
 
-const trackName = { refund: 'Refund', claim_payout: 'Claim payout' } as const;
+const trackName = {
+  refund: 'Refund',
+  claim_payout: 'Claim payout',
+  replacement_refund: 'Policy change refund',
+} as const;
 const moneyName: Record<string, string> = {
   not_started: 'Not started',
   refund_queued_synthetic: 'Queued (simulator)',
@@ -431,6 +435,7 @@ const decisionName: Record<string, string> = {
   approved: 'Approved (demo)',
   partially_approved: 'Partly approved (demo)',
   declined: 'Declined (demo)',
+  automatic: 'Automatic (policy change)',
 };
 
 function LedgerView({ me }: { me: Me }) {

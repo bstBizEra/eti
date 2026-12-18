@@ -3857,3 +3857,29 @@ main#main-content {
 .save-travellers-list select {
   min-height: 44px;
 }
+
+/* Changing a paid ePolicy (ADR-103): the open-change banner and the credit lines. */
+.replace-banner {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: center;
+  margin-bottom: 1rem;
+}
+.replace-banner > span {
+  flex: 1 1 100%;
+}
+.replace-money {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0.5rem 0;
+}
+.replace-money > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.replace-money dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}

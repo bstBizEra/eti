@@ -83,7 +83,14 @@ export type GroupReceipt = {
   reference: string;
   productName: string;
   insurerName: string;
-  method: 'lao_qr' | 'card' | 'legacy_demo';
+  /** `credit`: paid entirely by the premium the group already held (ADR-103). */
+  method: 'lao_qr' | 'card' | 'legacy_demo' | 'credit';
+  /** Premium already paid on the earlier version, applied as credit (ADR-103). */
+  creditMinor: number;
+  /** Charged for this version after credit. */
+  chargeMinor: number;
+  /** Credit beyond this version's premium, refunded (synthetic). */
+  refundMinor: number;
   paymentReference: string | null;
   paidAt: string | null;
   perPersonMinor: number;
@@ -145,6 +152,9 @@ export function groupReceipt(
       insurers.find((i) => i.id === quote.insurerId)?.name ??
       quote.insurerId,
     method: payment.method,
+    creditMinor: payment.creditMinor ?? 0,
+    chargeMinor: payment.chargeMinor ?? quote.amountMinor,
+    refundMinor: payment.refundMinor ?? 0,
     paymentReference: success?.reference ?? null,
     paidAt: success?.completedAt ?? null,
     perPersonMinor: travellers.length ? Math.round(quote.amountMinor / travellers.length) : 0,
