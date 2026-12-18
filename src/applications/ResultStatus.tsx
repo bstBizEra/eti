@@ -99,35 +99,44 @@ export function resultRows(d: CaseDetail): Row[] {
     icon: <FileCheck2 size={20} aria-hidden="true" />,
     name: t('ePolicy'),
     status:
-      policyCode !== 'NOT_ISSUED'
-        ? policyCode
-        : d.status === 'DEMO_COMPLETE'
-          ? 'DEMO_RECORD_ONLY'
-          : 'EPOLICY_NOT_ISSUED',
-    ...(policyCode === 'EPOLICY_ISSUED_DEMO'
+      d.status === 'CANCELLED'
+        ? 'CANCELLED'
+        : policyCode !== 'NOT_ISSUED'
+          ? policyCode
+          : d.status === 'DEMO_COMPLETE'
+            ? 'DEMO_RECORD_ONLY'
+            : 'EPOLICY_NOT_ISSUED',
+    ...(d.status === 'CANCELLED'
       ? {
-          text: t('A demonstration ePolicy was issued. It is not an insurance policy: no cover.'),
-          next: t('Show the traveller QR in your wallet when asked.'),
+          text: t('The demonstration ePolicy was cancelled: the insurer approved your refund.'),
+          next: t('Nothing to do. The refund page shows the money status.'),
         }
-      : policyCode === 'EPOLICY_CANCELLED_DEMO'
+      : policyCode === 'EPOLICY_ISSUED_DEMO'
         ? {
-            text: t('The demonstration ePolicy was cancelled after the insurer declined.'),
-            next: t('A refund is under review. We show the outcome here.'),
+            text: t('A demonstration ePolicy was issued. It is not an insurance policy: no cover.'),
+            next: t('Show the traveller QR in your wallet when asked.'),
           }
-        : d.status === 'DEMO_COMPLETE'
+        : policyCode === 'EPOLICY_CANCELLED_DEMO'
           ? {
-              text: t('A demonstration record exists. No ePolicy is issued and there is no cover.'),
-              next: t(
-                'Real issuance needs a confirmed insurer bind and approved eTravel issuing authority.',
-              ),
+              text: t('The demonstration ePolicy was cancelled after the insurer declined.'),
+              next: t('A refund is under review. We show the outcome here.'),
             }
-          : {
-              text: t('No ePolicy is issued. There is no cover yet.'),
-              next:
-                bind === 'SIMULATED_DECLINED'
-                  ? t('No ePolicy will be issued for this version.')
-                  : t('Comes only after payment and an insurer confirmation.'),
-            }),
+          : d.status === 'DEMO_COMPLETE'
+            ? {
+                text: t(
+                  'A demonstration record exists. No ePolicy is issued and there is no cover.',
+                ),
+                next: t(
+                  'Real issuance needs a confirmed insurer bind and approved eTravel issuing authority.',
+                ),
+              }
+            : {
+                text: t('No ePolicy is issued. There is no cover yet.'),
+                next:
+                  bind === 'SIMULATED_DECLINED'
+                    ? t('No ePolicy will be issued for this version.')
+                    : t('Comes only after payment and an insurer confirmation.'),
+              }),
   };
   return [paymentRow, insurerRow, ePolicyRow];
 }

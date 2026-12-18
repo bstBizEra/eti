@@ -3530,4 +3530,27 @@ export const LO: Record<string, string> = {
   'Charged for this change (mock)': 'ເກັບເງິນສຳລັບການປ່ຽນແປງນີ້ (ຈຳລອງ)',
   'Policy change refund': 'ເງິນຄືນຈາກການປ່ຽນ ePolicy',
   'Automatic (policy change)': 'ອັດຕະໂນມັດ (ການປ່ຽນ ePolicy)',
+  // Refunded trip shows cancelled (G4, ADR-104). Draft Lao, for native review.
+  'This trip was cancelled with an approved refund. It cannot be changed.':
+    'ການເດີນທາງນີ້ຖືກຍົກເລີກແລ້ວ ພ້ອມການຄືນເງິນທີ່ອະນຸມັດ. ບໍ່ສາມາດປ່ຽນແປງໄດ້.',
+  'Trip cancelled · refund approved (demo)': 'ຍົກເລີກການເດີນທາງ · ອະນຸມັດການຄືນເງິນແລ້ວ (ສາທິດ)',
+  'The insurer approved the refund for the whole trip. The demonstration ePolicy is cancelled and its QR codes no longer pass a check. The refund page shows the money status.':
+    'ບໍລິສັດປະກັນໄພໄດ້ອະນຸມັດການຄືນເງິນສຳລັບທັງການເດີນທາງ. ePolicy ສາທິດຖືກຍົກເລີກ ແລະ QR ຂອງມັນກວດບໍ່ຜ່ານອີກ. ໜ້າຄືນເງິນສະແດງສະຖານະເງິນ.',
+  'The demonstration ePolicy was cancelled: the insurer approved your refund.':
+    'ePolicy ສາທິດຖືກຍົກເລີກ: ບໍລິສັດປະກັນໄພໄດ້ອະນຸມັດການຄືນເງິນຂອງທ່ານ.',
+  'Nothing to do. The refund page shows the money status.':
+    'ບໍ່ຕ້ອງເຮັດຫຍັງ. ໜ້າຄືນເງິນສະແດງສະຖານະເງິນ.',
+  'Nothing needed. The refund page shows the money status.':
+    'ບໍ່ຕ້ອງເຮັດຫຍັງ. ໜ້າຄືນເງິນສະແດງສະຖານະເງິນ.',
+  'eTravel finance': 'ການເງິນ eTravel',
+  'Payment received (demonstration, no money moved)':
+    'ໄດ້ຮັບການຊຳລະແລ້ວ (ສາທິດ, ບໍ່ມີເງິນເຄື່ອນໄຫວ)',
+  'Payment declined · no money moved. You can try again':
+    'ການຊຳລະຖືກປະຕິເສດ · ບໍ່ມີເງິນເຄື່ອນໄຫວ. ທ່ານສາມາດລອງໃໝ່ໄດ້',
+  'Payment declined · no money moved': 'ການຊຳລະຖືກປະຕິເສດ · ບໍ່ມີເງິນເຄື່ອນໄຫວ',
+  'Try again with the same method or switch method below. Only one payment can ever succeed.':
+    'ລອງໃໝ່ດ້ວຍວິທີເກົ່າ ຫຼື ປ່ຽນວິທີຊຳລະຂ້າງລຸ່ມ. ມີພຽງການຊຳລະດຽວທີ່ສຳເລັດໄດ້.',
+  'Payment method · demonstration': 'ວິທີຊຳລະ · ສາທິດ',
+  'Pay by card instead': 'ຊຳລະດ້ວຍບັດແທນ',
+  'Pay with LaoQR instead': 'ຊຳລະດ້ວຍ LaoQR ແທນ',
 };

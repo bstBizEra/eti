@@ -194,6 +194,14 @@ test('insurer decides from the refund queue; finance runs the money simulator', 
     await expect(chips).toContainText('Closed');
     await expect(chips).toContainText('Approved (demo)');
     await expect(chips).toContainText('Refunded (simulator)');
+
+    // G4 (ADR-104): the trip page reads cancelled, offers no change and shows the refund steps.
+    await page.goto(`/app#case/${trip.id}`);
+    await expect(page.getByTestId('trip-cancelled')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Change travellers or fix a name' })).toHaveCount(
+      0,
+    );
+    await expect(page.getByText('Cancelled (demo)').first()).toBeVisible();
   });
 });
 

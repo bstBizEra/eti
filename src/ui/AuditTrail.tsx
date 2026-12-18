@@ -8,10 +8,14 @@ import { t } from '../i18n';
 import { auditLabel, auditGroupLabel } from '../audit';
 import {
   auditGroupIds,
+  refundActorNames,
   type AuditGroup,
   type AuditPage,
   type SystemTrigger,
 } from '../../shared/audit';
+
+/** Role names shown instead of a person's name (ADR-104): translated, never a name. */
+const roleActors = new Set<string>(Object.values(refundActorNames));
 
 // One date-and-time format, in Lao on a Lao page (L1, 12 Dec test).
 const when = (iso: string) => dateTime(iso);
@@ -178,8 +182,12 @@ export function AuditTrail({
               <strong>{auditLabel(event.action)}</strong>
               <span className="audit-trail-meta">
                 {event.subject && <>{event.subject} · </>}
-                {event.systemTrigger ? systemActor(event.systemTrigger) : event.actor} ·{' '}
-                <time dateTime={event.createdAt}>{when(event.createdAt)}</time>
+                {event.systemTrigger
+                  ? systemActor(event.systemTrigger)
+                  : roleActors.has(event.actor)
+                    ? t(event.actor)
+                    : event.actor}{' '}
+                · <time dateTime={event.createdAt}>{when(event.createdAt)}</time>
               </span>
             </li>
           ))}

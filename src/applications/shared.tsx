@@ -26,6 +26,7 @@ const nextFor: Record<string, string> = {
   DEMO_APPROVED: 'Nothing needed.',
   DEMO_COMPLETE: 'Nothing needed. Demonstration only: no coverage.',
   DEMO_DECLINED: 'No cover in this demonstration.',
+  CANCELLED: 'Nothing needed. The refund page shows the money status.',
   BIND_UNKNOWN: 'Wait for the insurer outcome.',
   NOT_SUBMITTED: 'Submit the TeleTour plan.',
   PENDING: 'Complete the payment.',

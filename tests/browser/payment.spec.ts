@@ -7,6 +7,10 @@ import { travellerTenant, withTenantFlag } from './flags.fixture.js';
 test.use({ viewport: { width: 390, height: 844 } });
 
 async function axe(page: Page) {
+  // Steps fade their badges in; check contrast once they settle, not mid-fade.
+  await page.waitForFunction(() =>
+    document.getAnimations().every((a) => a.playState !== 'running'),
+  );
   const result = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
     .analyze();
@@ -200,6 +204,8 @@ test('a failed LaoQR payment offers a retry; the bank result arrives by polling'
       page.getByRole('heading', { name: 'Payment failed · no money moved' }),
     ).toBeVisible();
     await expect(page.getByText('You were not charged')).toBeVisible();
+    // G3 (ADR-104): the same payment may switch method after a decline.
+    await expect(page.getByRole('button', { name: 'Pay by card instead' })).toBeVisible();
     expect(await axe(page)).toEqual([]);
     await page.screenshot({ path: info.outputPath('laoqr-failed.png'), fullPage: true });
     await page.getByRole('button', { name: 'Try again' }).click();
