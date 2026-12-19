@@ -13,6 +13,7 @@ import {
   type InsurerTripFacts,
   type InsurerNetwork,
   type InsurerWorkItem,
+  type InsurerPortfolio,
   type InsurerWorkspace,
 } from '../shared/contracts.js';
 import { fail } from './auth.js';
@@ -498,4 +499,85 @@ export async function demoNetworksFor(db: PoolClient, facilityIds: string[]) {
     result.set(id, [...(result.get(id) ?? []), name]);
   }
   return result;
+}
+
+/**
+ * Portfolio KPIs for the insurer workspace (audit G7). Aggregates over every bind task, claim
+ * and refund of the caller's insurer tenant (no row limit, no traveller data). A bind counts by
+ * its latest final decision on the bound version (set version 1); a referral is not final.
+ */
+export async function portfolio(
+  db: PoolClient,
+  ctx: Context,
+  now = new Date(),
+): Promise<InsurerPortfolio> {
+  assertInsurer(ctx);
+  const month = new Date(now.getTime() + 7 * 3_600_000).toISOString().slice(0, 8) + '01';
+  const b = (
+    await db.query(
+      `WITH fin AS (
+         SELECT DISTINCT ON (d.task_id) d.task_id, d.outcome, d.created_at FROM insurer_decisions d
+          WHERE d.insurer_tenant_id=$1 AND d.set_version=1 AND d.outcome<>'REFERRED_DEMO'
+          ORDER BY d.task_id, d.created_at DESC, d.id DESC),
+       first AS (
+         SELECT task_id, min(created_at) AS at FROM insurer_decisions
+          WHERE insurer_tenant_id=$1 AND set_version=1 AND outcome<>'REFERRED_DEMO'
+          GROUP BY task_id)
+       SELECT count(*)::int AS total,
+         count(*) FILTER (WHERE fin.outcome='ACCEPTED_DEMO')::int AS accepted,
+         count(*) FILTER (WHERE fin.outcome='DECLINED_DEMO')::int AS declined,
+         count(*) FILTER (WHERE fin.task_id IS NULL)::int AS waiting,
+         coalesce(sum(t.amount_minor) FILTER (WHERE fin.outcome='ACCEPTED_DEMO' AND t.currency='LAK'),0)::bigint AS premium,
+         coalesce(sum(t.amount_minor) FILTER (WHERE fin.outcome='ACCEPTED_DEMO' AND t.currency='LAK'
+           AND fin.created_at >= ($2::date::timestamp AT TIME ZONE 'Asia/Vientiane')),0)::bigint AS premium_month,
+         coalesce(sum(t.traveller_count) FILTER (WHERE fin.outcome='ACCEPTED_DEMO'),0)::int AS travellers,
+         percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM first.at - t.created_at) / 60)
+           AS median_minutes
+        FROM insurer_tasks t LEFT JOIN fin ON fin.task_id=t.id LEFT JOIN first ON first.task_id=t.id
+       WHERE t.insurer_tenant_id=$1`,
+      [ctx.tenantId, month],
+    )
+  ).rows[0];
+  const c = (
+    await db.query(
+      `SELECT count(*) FILTER (WHERE decision_status='pending'
+           AND request_status IN ('submitted','needs_info','resubmitted'))::int AS open,
+         coalesce(sum(approved_amount_minor) FILTER (WHERE decision_status IN
+           ('approved','partially_approved')),0)::bigint AS approved,
+         coalesce(sum(approved_amount_minor) FILTER (WHERE money_status='paid_synthetic'),0)::bigint
+           AS paid
+        FROM claims WHERE insurer_tenant_id=$1 AND currency='LAK'`,
+      [ctx.tenantId],
+    )
+  ).rows[0];
+  const r = (
+    await db.query(
+      `SELECT count(*) FILTER (WHERE decision_status='pending' AND request_status='submitted')::int
+           AS waiting,
+         coalesce(sum(approved_minor) FILTER (WHERE decision_status IN
+           ('approved','partially_approved')),0)::bigint AS approved
+        FROM refund_requests WHERE insurer_tenant_id=$1 AND currency='LAK'`,
+      [ctx.tenantId],
+    )
+  ).rows[0];
+  const premium = Number(b.premium),
+    paid = Number(c.paid);
+  return {
+    binds: {
+      total: Number(b.total),
+      accepted: Number(b.accepted),
+      declined: Number(b.declined),
+      waiting: Number(b.waiting),
+    },
+    premiumMinor: premium,
+    premiumMonthMinor: Number(b.premium_month),
+    insuredTravellers: Number(b.travellers),
+    medianDecisionMinutes: b.median_minutes === null ? null : Math.round(Number(b.median_minutes)),
+    claims: { open: Number(c.open), approvedMinor: Number(c.approved), paidMinor: paid },
+    refunds: { awaitingDecision: Number(r.waiting), approvedMinor: Number(r.approved) },
+    lossRatioPercent: premium > 0 ? Math.round((paid / premium) * 1000) / 10 : null,
+    currency: 'LAK',
+    computedAt: now.toISOString(),
+    synthetic: true,
+  };
 }

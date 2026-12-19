@@ -94,6 +94,11 @@ test('work queue: SLA, filters, split view, checked bind and endorsement decisio
       await switchTo(page, 'Insurer A · demo portal');
       await expect(page.getByRole('heading', { name: 'Insurer work queue' })).toBeVisible();
       await expect(page.getByText(/Synthetic response target: 4 h/)).toBeVisible();
+      // Audit G7: portfolio KPIs above the queue, aggregates only.
+      const portfolio = page.getByTestId('insurer-portfolio');
+      await expect(portfolio.getByRole('region', { name: 'Accepted policies' })).toBeVisible();
+      await expect(portfolio.getByRole('region', { name: 'Loss ratio' })).toBeVisible();
+      await expect(portfolio).toContainText('Waiting for a decision');
       const row = page.getByRole('button', { name: new RegExp(group.reference) });
       await expect(row).toBeVisible();
       // No TeleTour approval yet: the response clock has not started (UX test finding 4).

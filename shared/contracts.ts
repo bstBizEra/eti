@@ -397,6 +397,26 @@ export type InsurerWorkItem = {
   /** Every decision on this version, oldest first. */
   history: InsurerDecision[];
 };
+/**
+ * The insurer's own portfolio at a glance (audit G7): its bind tasks, decisions, premium of
+ * accepted cover, claims and refunds. Aggregates only, inside the insurer's tenant; LAK.
+ */
+export type InsurerPortfolio = {
+  binds: { total: number; accepted: number; declined: number; waiting: number };
+  /** Premium of accepted binds, all time and in the current Vientiane month. */
+  premiumMinor: number;
+  premiumMonthMinor: number;
+  insuredTravellers: number;
+  /** Median minutes from receipt to the first final decision; null before any decision. */
+  medianDecisionMinutes: number | null;
+  claims: { open: number; approvedMinor: number; paidMinor: number };
+  refunds: { awaitingDecision: number; approvedMinor: number };
+  /** Claims paid over premium of accepted binds, in percent; null without premium. */
+  lossRatioPercent: number | null;
+  currency: 'LAK';
+  computedAt: string;
+  synthetic: true;
+};
 export type InsurerWorkspace = {
   /** Configurable synthetic response target in minutes (INSURER_SLA_MINUTES). */
   slaMinutes: number;
