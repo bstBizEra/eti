@@ -74,7 +74,9 @@ jobs:
       - name: Check isolated production-mode startup contract
         run: bash scripts/ci-production-smoke.sh
       - run: npm run db:restore-drill:synthetic
-      - run: npm audit --omit=dev --audit-level=high
+      # Development tools too, not only runtime packages: the dev server is where the
+      # December 2026 Vite advisory (GHSA-p4f5-76q4-ffq7) lived (audit finding A2).
+      - run: npm audit --audit-level=high
       - run: npx playwright install --with-deps chromium
       # Desktop/phone journeys with axe, plus the Lao rendering gate (tests/browser/lao.spec.ts).
       - run: npm run test:browser
