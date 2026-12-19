@@ -20,6 +20,7 @@ import {
   type Application,
   type Context,
   type CaseDetail,
+  type DoubleCover,
   type CaseSummary,
   type ImportPage,
   type Quote,
@@ -694,6 +695,63 @@ export class Platform {
     return this.profile(ctx);
   }
   /** True once the insurer approved (in full or in part) a whole-trip refund of the case. */
+  /**
+   * Audit G5: other paid, uncancelled trips of this tenant whose latest paid version covers
+   * one of these travellers (same nationality, birth date and document number) on
+   * overlapping dates. Read-only advice shown before payment; it never blocks a purchase.
+   * RLS and the explicit tenant filter keep the search inside the caller's own tenant.
+   */
+  private async doubleCover(
+    db: PoolClient,
+    ctx: Context,
+    caseId: string,
+    p: Application,
+  ): Promise<DoubleCover[]> {
+    const key = (t: { nationality?: string; birthDate?: string; documentNumber?: string }) =>
+      [t.nationality ?? '', t.birthDate ?? '', t.documentNumber ?? '']
+        .map((v) => v.trim().toUpperCase().replace(/\s+/g, ''))
+        .join('|');
+    const mine = new Map<string, string>();
+    for (const t of p.travellers) {
+      if (t.documentNumber?.trim() && t.birthDate) mine.set(key(t), t.name);
+    }
+    if (mine.size === 0 || !p.startDate || !p.endDate) return [];
+    const rows = (
+      await db.query(
+        `SELECT DISTINCT ON (s.case_id) s.case_id, c.reference, s.id, s.tenant_id, s.payload
+           FROM payments pay JOIN snapshots s ON s.id = pay.snapshot_id
+           JOIN cases c ON c.id = s.case_id
+          WHERE pay.status = 'SIMULATED_SUCCEEDED' AND s.case_id <> $1
+            AND s.tenant_id::text = $2
+            AND NOT EXISTS (SELECT 1 FROM refund_requests r WHERE r.case_id = s.case_id
+                  AND r.scope = 'trip' AND r.decision_status IN ('approved','partially_approved'))
+          ORDER BY s.case_id, s.version DESC
+          LIMIT 300`,
+        [caseId, ctx.tenantId],
+      )
+    ).rows;
+    const found: DoubleCover[] = [];
+    for (const r of rows) {
+      const other = decrypt<Snapshot>(
+        r.payload,
+        `${r.tenant_id}:${r.id}`,
+        this.db.config.key,
+      ).application;
+      if (!(other.startDate <= p.endDate && p.startDate <= other.endDate)) continue;
+      const people = [...new Set(other.travellers.map(key).filter((k) => mine.has(k)))].map((k) =>
+        mine.get(k)!,
+      );
+      if (people.length)
+        found.push({
+          caseId: String(r.case_id),
+          reference: String(r.reference),
+          startDate: other.startDate,
+          endDate: other.endDate,
+          people,
+        });
+    }
+    return found.sort((a, b) => a.startDate.localeCompare(b.startDate));
+  }
   private async tripCancelled(db: PoolClient, caseId: string) {
     return (
       (
@@ -1228,6 +1286,7 @@ export class Platform {
       const replacement = openChange ? { namesOnly: Boolean(openChange.names_only) } : null;
       const currentPaid = payments.some((x) => x.status === 'SIMULATED_SUCCEEDED');
       const held = currentPaid ? null : await this.heldMinor(db, id);
+      const doubleCover = currentPaid || cancelled ? [] : await this.doubleCover(db, ctx, id, p);
       const replacedVersions = Number(
         (
           await db.query(
@@ -1284,6 +1343,7 @@ export class Platform {
             ? { heldMinor: held.heldMinor, currency: held.currency }
             : null,
         replacedVersions,
+        doubleCover,
         audit: audit.items,
         auditNextCursor: audit.nextCursor,
         errors: [
