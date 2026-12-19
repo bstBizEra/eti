@@ -3883,3 +3883,21 @@ main#main-content {
   margin: 0;
   font-variant-numeric: tabular-nums;
 }
+
+/* Money overview (audit G7): period pickers and the "waiting" links, 24px+ targets. */
+.money-period {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
+  margin-bottom: 1rem;
+}
+.money-waiting {
+  display: grid;
+  gap: 0.25rem;
+  padding-left: 1.25rem;
+}
+.money-waiting a {
+  display: inline-block;
+  min-height: 2rem;
+  padding: 0.35rem 0;
+}

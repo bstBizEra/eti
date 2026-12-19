@@ -68,6 +68,9 @@ const financeOn = (me: Me) =>
 // Support desk (ADR-045): its own lazy chunk while `support.desk` is on, admin and staff only.
 // Hospital directory (Wave 1, 13 Dec plan): its own lazy chunk, admin and staff only, the
 // directory editors that server/facilities.ts and RLS allow.
+const MoneyOverview = lazy(() =>
+  import('../finance/MoneyOverview').then((m) => ({ default: m.MoneyOverview })),
+);
 const HospitalDirectory = lazy(() =>
   import('./HospitalDirectory').then((m) => ({ default: m.HospitalDirectory })),
 );
@@ -180,7 +183,19 @@ export function AdminConsole(props: Props) {
         <FinanceScreens me={me} route={route} />
       </Suspense>
     );
-  else screen = <Exceptions me={me} />;
+  // Audit G7: the landing page shows the money as well as the exception counts. Finance gets
+  // the full overview (period and insurer lines); admin a compact one linking to it.
+  else
+    screen = (
+      <>
+        <Exceptions me={me} />
+        {(isAdmin || me.role === 'finance') && financeOn(me) && (
+          <Suspense fallback={<p role="status">{t('Loading…')}</p>}>
+            <MoneyOverview me={me} compact={me.role !== 'finance'} />
+          </Suspense>
+        )}
+      </>
+    );
   return (
     <div className="shell admin-console" lang={lao ? 'lo' : 'en'} data-portal="admin">
       <a className="skip-link" href="#main-content">
