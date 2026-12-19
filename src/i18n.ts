@@ -90,6 +90,15 @@ export const monthShort = (value: Date, timeZone = 'UTC') =>
 /** "10 ທ.ວ. 2026" from day, month (1-12) and year: the Lao date when the page is in Lao. */
 export const laoDayMonthYear = (day: number, month: number, year: number) =>
   `${day} ${LAO_MONTHS_SHORT[month - 1]} ${year}`;
+/** "10 Dec, 14:05" / "10 ທ.ວ., 14:05": day, month and clock time without the year. */
+export const dayMonthClock = (value: Date, timeZone = 'Asia/Vientiane') => {
+  const p = parts(value, timeZone);
+  const month =
+    current === 'lo'
+      ? LAO_MONTHS_SHORT[Number(p.month) - 1]
+      : new Intl.DateTimeFormat('en-GB', { month: 'short', timeZone }).format(value);
+  return `${Number(p.day)} ${month}, ${p.hour}:${p.minute}`;
+};
 /** "10 Dec 2026, 14:05" / "10 ທ.ວ. 2026, 14:05" in the current language. */
 export const dayMonthTime = (value: Date, timeZone = 'Asia/Vientiane') => {
   const p = parts(value, timeZone);
