@@ -166,3 +166,40 @@ export const statementNet = (
   kind === 'insurer_settlement'
     ? premiumsMinor - refundsMinor
     : Math.floor(((premiumsMinor - refundsMinor) * (rateBps ?? 0)) / 10000);
+
+/** One insurer's line in the money overview (audit G7). Amounts in minor units of LAK. */
+export type MoneyOverviewInsurer = {
+  insurerId: string;
+  name: string;
+  premiumCount: number;
+  premiumsMinor: number;
+  refundsMinor: number;
+  claimsPaidMinor: number;
+};
+/**
+ * Finance and admin landing view (audit G7): money in and out over a Vientiane date period,
+ * plus what is still waiting, from the synthetic payment, refund and claim tracks. Read-only;
+ * no traveller data. `netMinor` = premiums − refunds − replacement refunds − claims paid.
+ */
+export type MoneyOverview = {
+  periodStart: string;
+  periodEnd: string;
+  currency: 'LAK';
+  premiums: { count: number; amountMinor: number; groupMinor: number; individualMinor: number };
+  refundsPaid: { count: number; amountMinor: number };
+  replacementRefunds: { count: number; amountMinor: number };
+  claimsPaid: { count: number; amountMinor: number };
+  netMinor: number;
+  waiting: {
+    refundDecisions: number;
+    refundsToPay: { count: number; amountMinor: number };
+    claimsToPay: { count: number; amountMinor: number };
+    openExceptions: number;
+  };
+  byInsurer: MoneyOverviewInsurer[];
+  computedAt: string;
+  synthetic: true;
+  noMoneyMoves: true;
+};
+/** Longest money overview period in days (inclusive dates). */
+export const overviewMaxDays = 366;
