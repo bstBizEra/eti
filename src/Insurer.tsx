@@ -26,6 +26,7 @@ import type {
   InsurerOutcome,
   InsurerTask,
   InsurerWorkItem,
+  InsurerPortfolio,
   InsurerWorkspace as Workspace,
 } from '../shared/contracts';
 import { PageHeading, Badge, Field, ErrorBox, useLanguage } from './components';
@@ -33,6 +34,7 @@ import { api, ApiError, money, type Me, date, dateTime } from './lib';
 import { t } from './i18n';
 import { isEnabled } from './flags';
 import './insurer.css';
+import { KpiTile } from './ui/kit';
 import { placeRefEn } from '../shared/placeNames';
 
 // Refund and cancel (ADR-040): the refund queue is its own lazy chunk, only while
@@ -378,6 +380,71 @@ export function InsurerDesk({ me }: { me: Me }) {
   );
 }
 
+/** Portfolio KPIs of this insurer (audit G7): accepted cover, premium, claims and speed. */
+function Portfolio({ me }: { me: Me }) {
+  const [data, setData] = useState<InsurerPortfolio | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    api<InsurerPortfolio>('/insurer/workspace/portfolio', me, 'GET', undefined, controller.signal)
+      .then(setData)
+      // The queue below stays usable if the summary cannot load.
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [me]);
+  if (!data) return null;
+  const lak = (minor: number) => money(minor, 'LAK');
+  return (
+    <section
+      className="insurer-portfolio"
+      aria-label={t('Portfolio')}
+      data-testid="insurer-portfolio"
+    >
+      <div className="admin-kpis">
+        <KpiTile
+          label={t('Accepted policies')}
+          value={`${data.binds.accepted} / ${data.binds.total}`}
+          sourceTime={data.computedAt}
+        />
+        <KpiTile
+          label={t('Premium accepted')}
+          value={lak(data.premiumMinor)}
+          sourceTime={data.computedAt}
+        />
+        <KpiTile
+          label={t('Premium this month')}
+          value={lak(data.premiumMonthMinor)}
+          sourceTime={data.computedAt}
+        />
+        <KpiTile
+          label={t('Claims paid out')}
+          value={lak(data.claims.paidMinor)}
+          sourceTime={data.computedAt}
+        />
+        <KpiTile
+          label={t('Loss ratio')}
+          value={data.lossRatioPercent === null ? '–' : `${data.lossRatioPercent}%`}
+          sourceTime={data.computedAt}
+        />
+        <KpiTile
+          label={t('Median time to decide')}
+          value={
+            data.medianDecisionMinutes === null
+              ? '–'
+              : duration(data.medianDecisionMinutes * minute)
+          }
+          sourceTime={data.computedAt}
+        />
+      </div>
+      <p className="muted">
+        {t('Insured travellers')}: {data.insuredTravellers} · {t('Declined')}: {data.binds.declined}{' '}
+        · {t('Waiting for a decision')}: {data.binds.waiting} · {t('Open claims')}:{' '}
+        {data.claims.open} · {t('Refunds awaiting your decision')}: {data.refunds.awaitingDecision}.{' '}
+        {t('Synthetic figures; no real cover or money.')}
+      </p>
+    </section>
+  );
+}
+
 function Queue({ me }: { me: Me }) {
   const [data, setData] = useState<Workspace | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -468,6 +535,7 @@ function Queue({ me }: { me: Me }) {
     );
   return (
     <>
+      <Portfolio me={me} />
       <div className="insurer-summary" role="status">
         <span>
           <strong>{counts.open}</strong> {t('open')}

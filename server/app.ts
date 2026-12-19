@@ -45,6 +45,7 @@ import {
   decide as insurerDecide,
   insurerWorkspaceFlag,
   network as insurerNetwork,
+  portfolio as insurerPortfolio,
   requestEndorsement,
   setNetwork as setInsurerNetwork,
   workspace as insurerWorkspace,
@@ -1893,6 +1894,11 @@ class Api {
           .insurerReviewMinutes,
       ),
     );
+  }
+  /** Portfolio KPIs of the insurer's own tenant (audit G7). */
+  @Get('insurer/workspace/portfolio') async insurerPortfolioView(@Req() req: Request) {
+    const ctx = await this.insurerContext(req);
+    return this.db.tx(ctx, (db) => insurerPortfolio(db, ctx));
   }
   @Post('insurer/workspace/decisions') async insurerDecision(
     @Req() req: Request,
