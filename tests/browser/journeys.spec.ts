@@ -1611,6 +1611,74 @@ test('G3 (ADR-104): a declined card is retried in place with LaoQR, no revision'
   await expect(page.getByText('Payment simulated').first()).toBeVisible();
 });
 
+test('G5: step 3 warns when a traveller already has paid cover on overlapping dates', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByLabel('Demonstration account').selectOption({ label: 'Sone · tour operator' });
+  await expect(page.getByRole('heading', { name: 'Your journeys, in view.' })).toBeVisible();
+  const me = await (await page.request.get('/api/v1/me')).json(),
+    headers = { Origin: 'http://127.0.0.1:5182', 'X-CSRF-Token': me.csrf };
+  const day = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+  const traveller = {
+    name: 'Synthetic Double Cover Traveller',
+    nationality: 'LA',
+    birthDate: '1990-01-01',
+    documentNumber: 'TEST-DOUBLE-' + Date.now(),
+  };
+  const quoted = async () => {
+    const created = await page.request.post('/api/v1/cases', {
+      headers,
+      data: {
+        kind: 'group',
+        destination: 'Double cover journey ' + Date.now(),
+        startDate: day,
+        endDate: day,
+        travellers: [traveller],
+        itinerary: [],
+      },
+    });
+    expect(created.ok()).toBe(true);
+    const c = await created.json();
+    const submitted = await page.request.post(`/api/v1/cases/${c.id}/submit`, {
+      headers,
+      data: { expectedVersion: c.version, idempotencyKey: crypto.randomUUID(), attested: true },
+    });
+    expect(submitted.ok()).toBe(true);
+    const q = await page.request.post(`/api/v1/cases/${c.id}/quotes`, {
+      headers,
+      data: { productId: 'gold-demo', insurerId: 'demo-c' },
+    });
+    expect(q.ok()).toBe(true);
+    const quote = (await q.json()).quotes[0];
+    const accepted = await page.request.post(`/api/v1/quotes/${quote.id}/accept`, {
+      headers,
+      data: { termsVersion: quote.termsVersion, accepted: true },
+    });
+    expect(accepted.ok()).toBe(true);
+    return { c, quote };
+  };
+  const first = await quoted();
+  const intent = await page.request.post(`/api/v1/quotes/${first.quote.id}/payment`, {
+    headers,
+    data: { idempotencyKey: crypto.randomUUID(), method: 'card' },
+  });
+  expect(intent.ok()).toBe(true);
+  const paid = await page.request.post(`/api/v1/payments/${(await intent.json()).id}/simulate`, {
+    headers,
+    data: { outcome: 'success' },
+  });
+  expect(paid.ok()).toBe(true);
+  const second = await quoted();
+  await page.goto('/#case/' + second.c.id);
+  const notice = page.getByTestId('double-cover');
+  await expect(notice).toBeVisible();
+  await expect(notice).toContainText(traveller.name);
+  await expect(notice.getByRole('link', { name: first.c.reference })).toBeVisible();
+  // Advice only: the traveller can still pay.
+  await expect(page.getByRole('button', { name: 'Create demonstration payment' })).toBeEnabled();
+});
+
 test('a planned-portal officer sees their area and no case data, then signs out', async ({
   page,
 }) => {
