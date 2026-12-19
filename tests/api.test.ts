@@ -1138,7 +1138,7 @@ test('successful group demo payment creates one private insurer pre-review task'
   assert.equal(checked.noCoverage, true);
 });
 
-test('group QR reports failed payment and terminal synthetic bind outcomes', async () => {
+test('group QR reports a declined payment as pending and terminal synthetic bind outcomes', async () => {
   const operator = await actor(2),
     tourism = await actor(3),
     security = await actor(4);
@@ -1188,9 +1188,11 @@ test('group QR reports failed payment and terminal synthetic bind outcomes', asy
         token: tour.verification[0].token,
       }).expect(201)
     ).body;
+    // A declined card is recorded on an attempt and leaves the payment open for a retry
+    // (audit F2, ADR-104), so the QR still reads payment pending.
     assert.equal(
       verified.insurance.status,
-      { failure: 'PAYMENT_FAILED', decline: 'DEMO_DECLINED', unknown: 'BIND_UNKNOWN' }[outcome],
+      { failure: 'PAYMENT_PENDING', decline: 'DEMO_DECLINED', unknown: 'BIND_UNKNOWN' }[outcome],
     );
     assert.equal(
       verified.teletour.status,
@@ -3893,6 +3895,36 @@ test('G3/G8 (ADR-104): a declined card retries in place, can switch to LaoQR, an
     (e: { action: string }) => e.action,
   );
   assert.ok(trail.includes('payment.method_changed.demo'));
+});
+
+test('audit F2: the one-shot payment simulator records a decline on an attempt and keeps the payment open', async () => {
+  const a = await actor(1);
+  const { p } = await acceptedPayment(a, 'lao_qr');
+  const declined = (
+    await send(a, 'post', `/payments/${p.id}/simulate`, { outcome: 'failure' }).expect(201)
+  ).body;
+  assert.equal(declined.status, 'PENDING');
+  const attempt = (await a.agent.get(`/api/v1/payment-attempts/${declined.attemptId}`).expect(200))
+    .body;
+  assert.equal(attempt.status, 'FAILED');
+  // The payment is still open: a second decline and then a success go through, once each.
+  await send(a, 'post', `/payments/${p.id}/simulate`, { outcome: 'failure' }).expect(201);
+  const paid = (
+    await send(a, 'post', `/payments/${p.id}/simulate`, { outcome: 'success' }).expect(201)
+  ).body;
+  assert.equal(paid.status, 'SIMULATED_SUCCEEDED');
+  await send(a, 'post', `/payments/${p.id}/simulate`, { outcome: 'success' }).expect(201);
+  const late = await send(a, 'post', `/payments/${p.id}/simulate`, { outcome: 'failure' }).expect(
+    409,
+  );
+  assert.equal(late.body.error.code, 'PAYMENT_TERMINAL');
+  const counts = (
+    await db.pool.query(
+      "SELECT count(*) FILTER (WHERE status='FAILED')::int AS failed, count(*) FILTER (WHERE status='SUCCEEDED')::int AS succeeded FROM payment_attempts WHERE payment_id=$1",
+      [p.id],
+    )
+  ).rows[0];
+  assert.deepEqual(counts, { failed: 2, succeeded: 1 });
 });
 
 test('ADR-027 card attempts carry no QR and racing new attempts open only one', async () => {

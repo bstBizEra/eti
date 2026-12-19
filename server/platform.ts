@@ -2573,6 +2573,35 @@ export class Platform {
       .object({ outcome: z.enum(['success', 'failure']) })
       .strict()
       .parse(input);
+    // Audit F2: card and LaoQR payments are paid through attempts (ADR-027, ADR-104). This
+    // older intent-level route records its outcome on an attempt as well, so a decline
+    // leaves the payment open for a retry instead of closing it for good.
+    const intent = (
+      await this.db.tx(ctx, (db) =>
+        db.query(
+          "SELECT p.method,p.status,(SELECT a.id FROM payment_attempts a WHERE a.payment_id=p.id AND a.status='PENDING' AND a.expires_at>now() ORDER BY a.attempt_no DESC LIMIT 1) AS open_attempt FROM payments p WHERE p.id=$1",
+          [id],
+        ),
+      )
+    ).rows[0];
+    if (intent && (intent.method === 'card' || intent.method === 'lao_qr')) {
+      if (intent.status === 'SIMULATED_SUCCEEDED' && body.outcome === 'success')
+        return { status: intent.status, synthetic: true, noCoverage: true };
+      if (intent.status !== 'PENDING')
+        fail(409, 'PAYMENT_TERMINAL', 'A terminal payment outcome cannot be overwritten.');
+      const attemptId: string =
+        intent.open_attempt ??
+        (await this.startPaymentAttempt(ctx, id, { idempotencyKey: randomUUID() })).id;
+      const attempt = await this.simulatePaymentAttempt(ctx, attemptId, {
+        outcome: body.outcome,
+      });
+      return {
+        status: body.outcome === 'success' ? 'SIMULATED_SUCCEEDED' : 'PENDING',
+        attemptId: attempt.id,
+        synthetic: true,
+        noCoverage: true,
+      };
+    }
     let settled = false;
     const result = await this.db.tx(ctx, async (db) => {
       const initial = (

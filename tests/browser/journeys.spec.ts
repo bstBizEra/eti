@@ -1481,7 +1481,7 @@ test('assigned officer returns a snapshot without exposing raw identity fields',
   await page.screenshot({ path: info.outputPath('officer.png'), fullPage: true });
 });
 
-test('a failed payment keeps step 3 open with a retry, and the list shows the insurance stage', async ({
+test('a declined payment keeps step 3 open for a retry in place, and the list shows the insurance stage', async ({
   page,
 }) => {
   await page.goto('/');
@@ -1546,9 +1546,10 @@ test('a failed payment keeps step 3 open with a retry, and the list shows the in
     'true',
   );
   await expect(page.getByRole('button', { name: /Step 4 · ePolicy/ })).toBeDisabled();
-  await expect(page.getByText('Payment failed · no money moved')).toBeVisible();
-  await page.getByRole('button', { name: 'Try again with a revision' }).click();
-  await expect(page.getByRole('button', { name: 'Save draft' })).toBeVisible();
+  // The decline is recorded on an attempt (audit F2), so the payment stays open and is
+  // retried in place; no revision is needed.
+  await expect(page.getByTestId('payment-declined')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Try again with a revision' })).toHaveCount(0);
 });
 
 test('G3 (ADR-104): a declined card is retried in place with LaoQR, no revision', async ({
