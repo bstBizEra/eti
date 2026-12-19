@@ -11,7 +11,9 @@ import type { Platform } from './platform.js';
  * terms, create the payment intent, start a payment attempt and record its success with
  * the demonstration provider, then prepare one traveller QR per insured traveller.
  *
- * The mock payment always succeeds: the operator never chooses an outcome here. Each step
+ * The mock bank approves unless the operator asks for a demonstration decline (audit G6):
+ * a decline records a failed attempt, keeps the payment open and returns the unpaid case, so
+ * the operator can retry with the same or the other method. Each step
  * keeps its own authorization, row locks, audit event and idempotency; this class only
  * derives one idempotency key per step from the caller's key, so a retry after a timeout
  * resumes where the first call stopped and never pays twice. Insurer confirmation is not
@@ -53,17 +55,18 @@ export class GroupCheckout {
     let payment = d.payments.find((p) => p.status === 'PENDING');
     if (payment) {
       const quote = d.quotes.find((q) => q.id === payment!.quoteId);
-      if (
-        !quote ||
-        quote.productId !== body.productId ||
-        quote.insurerId !== body.insurerId ||
-        payment.method !== body.method
-      )
+      if (!quote || quote.productId !== body.productId || quote.insurerId !== body.insurerId)
         fail(
           409,
           'PAYMENT_EXISTS',
           'An earlier payment for this group is open with other choices. Finish it in Insure Application.',
         );
+      // A retry after a decline may switch between card and LaoQR (G3, ADR-104).
+      if (payment.method !== body.method)
+        payment = await this.platform.payment(ctx, quote!.id, {
+          idempotencyKey: key(`method:${body.method}:${payment.attempts.length}`),
+          method: body.method,
+        });
     } else {
       if (d.payments.length)
         fail(
@@ -92,14 +95,17 @@ export class GroupCheckout {
     // Fully paid by the premium the group already held (ADR-103): settled, no attempt.
     if (intent.status === 'SIMULATED_SUCCEEDED')
       return this.certificates(ctx, await this.platform.detail(ctx, caseId));
-    // Mock provider: start one attempt and record the bank's approval straight away.
+    // Mock provider: start one attempt and record the bank's answer straight away.
     const open = intent.attempts.find((a) => a.status === 'PENDING');
     const attempt =
       open ??
       (await this.platform.startPaymentAttempt(ctx, intent.id, {
         idempotencyKey: key(`attempt:${intent.attempts.length + 1}`),
       }));
-    await this.platform.simulatePaymentAttempt(ctx, attempt.id, { outcome: 'success' });
+    const outcome = body.outcome === 'decline' ? 'failure' : 'success';
+    await this.platform.simulatePaymentAttempt(ctx, attempt.id, { outcome });
+    // Declined: no money moved and the payment stays open for a retry.
+    if (outcome === 'failure') return this.platform.detail(ctx, caseId);
     return this.certificates(ctx, await this.platform.detail(ctx, caseId));
   }
 

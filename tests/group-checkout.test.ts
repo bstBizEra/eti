@@ -211,6 +211,51 @@ test('a submitter pays for a group once: mock payment succeeds and every travell
   }
 });
 
+test('audit G6: a declined mock payment keeps the group unpaid; a retry, also with the other method, pays once', async () => {
+  const draft = await createDraft(agency, 2);
+  const key = randomUUID();
+  const pay = (extra: Record<string, unknown>) =>
+    call(agency, 'post', `/group-checkout/cases/${draft.id}/pay`, {
+      ...payBody(draft, extra),
+      idempotencyKey: key,
+    }).expect(201);
+  // Declined: one failed attempt, the payment stays open, no certificate.
+  const declined = (await pay({ outcome: 'decline', method: 'card' })).body as CaseDetail;
+  assert.equal(declined.payments.length, 1);
+  assert.equal(declined.payments[0].status, 'PENDING');
+  assert.deepEqual(
+    declined.payments[0].attempts.map((a) => a.status),
+    ['FAILED'],
+  );
+  assert.equal(declined.verification.length, 0);
+  assert.notEqual(declined.insuranceStage, 'PAID_AWAITING_INSURER');
+  // Declined again with the same caller key: a second attempt, still unpaid.
+  const twice = (await pay({ outcome: 'decline', method: 'card' })).body as CaseDetail;
+  assert.equal(twice.payments[0].attempts.length, 2);
+  assert.equal(twice.payments[0].status, 'PENDING');
+  // Retry with LaoQR: the same intent switches method and is paid once.
+  const paid = (await pay({ method: 'lao_qr' })).body as CaseDetail;
+  assert.equal(paid.payments.length, 1);
+  assert.equal(paid.payments[0].id, declined.payments[0].id);
+  assert.equal(paid.payments[0].method, 'lao_qr');
+  assert.equal(paid.payments[0].status, 'SIMULATED_SUCCEEDED');
+  assert.deepEqual(
+    paid.payments[0].attempts.map((a) => a.status),
+    ['SUCCEEDED', 'FAILED', 'FAILED'],
+  );
+  assert.equal(paid.verification.length, 2);
+  // Paid: a late decline changes nothing.
+  const again = (await pay({ outcome: 'decline', method: 'lao_qr' })).body as CaseDetail;
+  assert.equal(again.payments[0].status, 'SIMULATED_SUCCEEDED');
+  assert.equal(again.payments[0].attempts.length, 3);
+  // An unknown outcome is refused before any step.
+  const other = await createDraft(agency, 1);
+  await call(agency, 'post', `/group-checkout/cases/${other.id}/pay`, {
+    ...payBody(other),
+    outcome: 'maybe',
+  }).expect(400);
+});
+
 test('a pending intent left by an interrupted call is reused, not paid twice', async () => {
   const draft = await createDraft(agency, 2);
   const submitted = (
