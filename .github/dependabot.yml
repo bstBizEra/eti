@@ -22,6 +22,23 @@ updates:
     groups:
       mobile-minor-and-patch:
         update-types: [minor, patch]
+    # The Expo SDK fixes these versions (mobile/node_modules/expo/bundledNativeModules.json).
+    # Move them only with an Expo SDK upgrade, using `npx expo install --fix`.
+    ignore:
+      - dependency-name: react
+      - dependency-name: react-dom
+      - dependency-name: react-native
+      - dependency-name: react-native-svg
+      - dependency-name: react-native-reanimated
+      - dependency-name: react-native-worklets
+      - dependency-name: react-native-screens
+      - dependency-name: react-native-safe-area-context
+      - dependency-name: expo
+        update-types: [version-update:semver-major]
+      - dependency-name: 'expo-*'
+        update-types: [version-update:semver-major]
+      - dependency-name: jest-expo
+        update-types: [version-update:semver-major]
   - package-ecosystem: github-actions
     directory: /
     schedule:
