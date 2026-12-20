@@ -71,12 +71,13 @@ export async function workspace(
       `SELECT * FROM (
         SELECT t.id AS item_id,t.id AS task_id,1 AS set_version,t.insured_hash,t.traveller_count,
           NULL::integer AS previous_count,t.created_at AS received_at,t.case_reference,t.insurer_id,
-          t.product_name,t.amount_minor,t.currency,t.case_kind
+          t.product_name,t.amount_minor,t.currency,t.case_kind,
+          (SELECT count(*)::int FROM insurer_tasks p WHERE p.case_id=t.case_id AND (p.created_at,p.id)<=(t.created_at,t.id)) AS policy_version
          FROM insurer_tasks t WHERE t.insurer_tenant_id=$1
         UNION ALL
         SELECT e.id,t.id,e.set_version,e.insured_hash,e.traveller_count,e.previous_count,
           e.created_at,t.case_reference,t.insurer_id,t.product_name,t.amount_minor,t.currency,
-          t.case_kind
+          t.case_kind,(SELECT count(*)::int FROM insurer_tasks p WHERE p.case_id=t.case_id AND (p.created_at,p.id)<=(t.created_at,t.id)) AS policy_version
          FROM insurer_endorsements e JOIN insurer_tasks t ON t.id=e.task_id
          WHERE e.insurer_tenant_id=$1
        ) item ORDER BY received_at DESC, item_id LIMIT 200`,
@@ -172,6 +173,7 @@ export async function workspace(
       amountMinor: Number(row.amount_minor),
       currency: String(row.currency),
       setVersion,
+      policyVersion: Math.max(1, Number(row.policy_version)),
       insuredHash: String(row.insured_hash),
       receivedAt,
       clockStartsAt,

@@ -384,6 +384,11 @@ export type InsurerWorkItem = {
   amountMinor: number;
   currency: string;
   setVersion: number;
+  /**
+   * Which paid ePolicy of the trip this task reviews: 1 for the first, 2 after one replacement
+   * (ADR-103). A changed trip stays with its insurer, so the insurer counts its own tasks.
+   */
+  policyVersion: number;
   insuredHash: string;
   /** When this version reached the insurer. */
   receivedAt: string;

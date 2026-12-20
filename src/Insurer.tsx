@@ -162,6 +162,14 @@ const outcomeTone = (outcome: InsurerDecision['outcome']) =>
   outcome === 'DECLINED_DEMO' ? 'danger' : outcome === 'REFERRED_DEMO' ? 'pending' : 'demo';
 const kindLabel = (kind: InsurerWorkItem['kind']) =>
   kind === 'bind' ? t('Bind') : t('Endorsement');
+/**
+ * A bind names which paid ePolicy of the trip it reviews (a changed trip is a new ePolicy,
+ * ADR-103); an endorsement names its insured-set version within that ePolicy.
+ */
+const versionLabel = (item: InsurerWorkItem) =>
+  item.kind === 'bind'
+    ? `${t('ePolicy version')} ${item.policyVersion}`
+    : `${t('version')} ${item.setVersion}`;
 const choiceLabel: Record<InsurerOutcome, () => string> = {
   accept: () => t('Accept'),
   decline: () => t('Decline'),
@@ -600,8 +608,7 @@ function Queue({ me }: { me: Me }) {
                       <ItemStatus item={item} sla={sla} />
                     </span>
                     <span className="insurer-row-meta">
-                      {kindLabel(item.kind)} · {t('version')} {item.setVersion} ·{' '}
-                      {item.travellerCount}{' '}
+                      {kindLabel(item.kind)} · {versionLabel(item)} · {item.travellerCount}{' '}
                       {item.travellerCount === 1 ? t('traveller') : t('travellers')}
                     </span>
                     <SlaLine sla={sla} slaMinutes={slaMinutes} />
@@ -718,7 +725,7 @@ function CaseDetail({
       <div className="section-title">
         <div>
           <span className="eyebrow">
-            {kindLabel(item.kind)} · {t('version')} {item.setVersion}
+            {kindLabel(item.kind)} · {versionLabel(item)}
           </span>
           <h2 tabIndex={-1} ref={heading}>
             {item.caseReference}
@@ -892,7 +899,7 @@ function CaseDetail({
             <div>
               <dt>{t('Request')}</dt>
               <dd>
-                {kindLabel(item.kind)} · {t('version')} {item.setVersion}
+                {kindLabel(item.kind)} · {versionLabel(item)}
               </dd>
             </div>
             <div>

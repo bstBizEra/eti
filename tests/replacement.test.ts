@@ -7,10 +7,17 @@ import { createApp } from '../server/app.js';
 import { loadConfig } from '../server/config.js';
 import { Database } from '../server/database.js';
 import { Platform } from '../server/platform.js';
-import type { Application, CaseDetail, Payment, WalletCard } from '../shared/contracts.js';
+import type {
+  Application,
+  CaseDetail,
+  InsurerWorkspace,
+  Payment,
+  WalletCard,
+} from '../shared/contracts.js';
 import type { Ledger } from '../shared/finance.js';
 import { namesOnlyChange, replacementMoney } from '../shared/replacement.js';
 import { buyAgainApplication } from '../shared/buyAgain.js';
+import { workspace } from '../server/insurer.js';
 
 // Replacing a paid ePolicy (ADR-103, migration 088; owner decision, 18 December 2026). A change
 // makes a new version of the same trip; the premium already held is credit, so only the
@@ -27,7 +34,7 @@ type Actor = {
   tenant: string;
   userId: string;
 };
-let customer: Actor, finance: Actor;
+let customer: Actor, finance: Actor, insurer: Actor;
 
 // 08:00 in Vientiane on 10 December 2026; trips start on 20 December.
 const clockOn = (day: string) => () => new Date(`${day}T01:00:00Z`);
@@ -162,6 +169,7 @@ before(async () => {
   ]);
   customer = await signIn(ids.customer);
   finance = await signIn(seeded(2904));
+  insurer = await signIn(seeded(8));
   // The demo ePolicy is issued at payment (delegated, migration 059), so each version has QR.
   for (const key of ['bind.delegated', 'refund.cancel']) await flagOn(key, customer.tenant);
   for (const key of ['admin.console', 'finance.console']) await flagOn(key, finance.tenant);
@@ -342,6 +350,39 @@ test('scenario gap G9: buy again starts a new draft with the same travellers, da
   const payment = await checkout(next.id);
   assert.equal(payment.amountMinor, paid.premium);
   assert.ok(await card(paid.id), 'the earlier trip keeps its wallet card');
+});
+
+test('scenario gap G10: the insurer desk numbers each paid ePolicy of a changed trip', async () => {
+  const paid = await paidTrip(1);
+  const draft = await change(paid, (a) => ({
+    ...a,
+    travellers: [{ ...a.travellers[0], name: 'Specimen Second Version' }],
+  }));
+  await submit(draft);
+  await checkout(paid.id);
+  // Read through the workspace query itself: its rollout flag belongs to insurer.test.ts,
+  // which runs in parallel and owns the insurer tenant's flag rules.
+  const ws: InsurerWorkspace = await db.tx(
+    { userId: insurer.userId, tenantId: insurer.tenant },
+    (c) =>
+      workspace(
+        c,
+        { userId: insurer.userId, tenantId: insurer.tenant, role: 'insurer', name: 'Insurer' },
+        60,
+      ),
+  );
+  const items = ws.items
+    .filter((i) => i.caseReference === paid.reference)
+    .sort((a, b) => a.receivedAt.localeCompare(b.receivedAt));
+  assert.deepEqual(
+    items.map((i) => [i.kind, i.setVersion, i.policyVersion]),
+    [
+      ['bind', 1, 1],
+      ['bind', 1, 2],
+    ],
+  );
+  // The traveller and the insurer now name the same version.
+  assert.equal((await detail(paid.id)).submissionNumber, items[1].policyVersion);
 });
 
 test('after the trip starts only names can change; a cancelled trip cannot change', async () => {
