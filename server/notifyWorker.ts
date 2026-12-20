@@ -10,6 +10,7 @@ import {
   runReceiptCheck,
 } from './notifyDelivery.js';
 import { errorClass, errorCode, log as writeLog, metrics } from './observability.js';
+import { sealKeyring } from './domain.js';
 
 // Notification delivery worker (ADR-096). A long-running process: every few seconds it claims
 // a batch of due deliveries and settles them through the channel adapters. It connects with a
@@ -38,6 +39,8 @@ async function main() {
   const dataKey = process.env.DATA_ENCRYPTION_KEY ?? '';
   if (Buffer.from(dataKey, 'base64').length !== 32)
     throw new Error('DATA_ENCRYPTION_KEY (32 bytes, base64) is required to open destinations.');
+  // A wrong sealing keyring fails here, not at the first destination it opens (ADR-105).
+  sealKeyring();
   const production = process.env.NODE_ENV === 'production';
   const integrations = new Integrations({
     production,

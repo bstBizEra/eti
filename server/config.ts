@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { metricsToken } from './observability.js';
 import { loadIntegrationSettings, type IntegrationSettings } from './integrations.js';
+import { sealKeyring } from './domain.js';
 export type Config = {
   databaseUrl: string;
   key: string;
@@ -55,6 +56,8 @@ export function loadConfig(): Config {
     throw new Error(
       'DATABASE_URL and a 32-byte base64 DATA_ENCRYPTION_KEY are required. Run npm run db:setup locally.',
     );
+  // Fail at start, not at the first write, when the sealing keyring is wrong (ADR-105).
+  sealKeyring();
   const devLogin = process.env.DEV_LOGIN === 'true';
   if (
     production &&

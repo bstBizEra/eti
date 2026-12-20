@@ -40,7 +40,8 @@
     "notify:worker": "tsx server/notifyWorker.ts",
     "gov:backfill-individual": "tsx scripts/gov-backfill-individual.ts",
     "fx:bol": "tsx scripts/fx-bol.ts",
-    "places:names": "tsx scripts/place-names.ts"
+    "places:names": "tsx scripts/place-names.ts",
+    "seal:rotate": "tsx scripts/seal-rotate.ts"
   },
   "dependencies": {
     "@fontsource-variable/inter": "5.3.2",
