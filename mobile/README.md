@@ -72,7 +72,7 @@ ministry portals stay on the web (`src/`). Claims are a later milestone.
 
 ## Stack
 
-- Expo SDK 58 (`expo@58.1.x`), React Native 0.88, React 19.3, TypeScript strict.
+- Expo SDK 59 (`expo@59.0.x`, beta until early January 2027), React Native 0.89, React 19.3, TypeScript strict.
 - Expo Router (file-based routes in `src/app/`), tabs: Trips, Wallet, Help & SOS, Profile.
 - Noto Sans Lao bundled from `@expo-google-fonts/noto-sans-lao` (regular and bold only), so Lao
   renders offline.
