@@ -9,7 +9,12 @@ import { loadConfig } from '../server/config.js';
 import { Database } from '../server/database.js';
 import { places } from '../server/references.js';
 import { insuredHash } from '../server/domain.js';
-import type { Application, InsurerWorkItem, InsurerWorkspace } from '../shared/contracts.js';
+import type {
+  Application,
+  InsurerPortfolio,
+  InsurerWorkItem,
+  InsurerWorkspace,
+} from '../shared/contracts.js';
 
 // Insurer workspace (ADR-034, migration 028). Agencies, travellers and insurer users are made
 // per run; the insurer users join the seeded demonstration insurer tenants A and B, because
@@ -675,4 +680,45 @@ test('a confirmed individual bind records trip counts for the government dashboa
     db.pool.query('UPDATE individual_policy_trips SET people=9 WHERE case_id=$1', [confirmed.id]),
     /Immutable/,
   );
+});
+
+test('audit G7: portfolio KPIs add up inside the insurer tenant and are insurer-only', async () => {
+  const portfolio = async (a: Actor) =>
+    (await call(a, 'get', '/insurer/workspace/portfolio').expect(200)).body as InsurerPortfolio;
+  const before = await portfolio(insurerA);
+  const paid = await paidCase(agency, 'group', 'demo-a');
+  const item = itemFor(await queue(insurerA), paid.reference)!;
+  const queued = await portfolio(insurerA);
+  assert.ok(queued.binds.total >= before.binds.total + 1);
+  assert.ok(queued.binds.waiting >= 1);
+  await call(insurerA, 'post', '/insurer/workspace/decisions', decision(item, 'accept')).expect(
+    201,
+  );
+  const after = await portfolio(insurerA);
+  assert.equal(after.synthetic, true);
+  assert.equal(after.currency, 'LAK');
+  assert.equal(
+    after.binds.accepted + after.binds.declined + after.binds.waiting,
+    after.binds.total,
+  );
+  assert.ok(after.binds.accepted >= before.binds.accepted + 1);
+  assert.ok(after.premiumMinor >= before.premiumMinor + item.amountMinor);
+  assert.ok(after.premiumMonthMinor <= after.premiumMinor);
+  assert.ok(after.insuredTravellers >= before.insuredTravellers + item.travellerCount);
+  assert.ok(after.medianDecisionMinutes !== null && after.medianDecisionMinutes >= 0);
+  assert.equal(
+    after.lossRatioPercent,
+    after.premiumMinor
+      ? Math.round((after.claims.paidMinor / after.premiumMinor) * 1000) / 10
+      : null,
+  );
+  assert.ok(!JSON.stringify(after).includes('Specimen'), 'aggregates only');
+  // Another insurer's portfolio is its own; agencies and travellers cannot read one.
+  const other = await portfolio(insurerB);
+  assert.ok(other.binds.total >= 0);
+  for (const a of [agency, customer]) {
+    const r = await call(a, 'get', '/insurer/workspace/portfolio');
+    assert.ok([403, 404].includes(r.status), `got ${r.status}`);
+  }
+  await call(darkCustomer, 'get', '/insurer/workspace/portfolio').expect(404);
 });
