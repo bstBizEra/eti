@@ -3471,8 +3471,7 @@ export const LO: Record<string, string> = {
   'Payment declined · no money moved. You can try again':
     'ການຊຳລະຖືກປະຕິເສດ · ບໍ່ມີເງິນເຄື່ອນໄຫວ. ທ່ານສາມາດລອງໃໝ່ໄດ້',
   'Payment declined · no money moved': 'ການຊຳລະຖືກປະຕິເສດ · ບໍ່ມີເງິນເຄື່ອນໄຫວ',
-  'Some travellers already have cover for these dates':
-    'ນັກທ່ອງທ່ຽວບາງຄົນມີການຄຸ້ມຄອງໃນວັນທີເຫຼົ່ານີ້ແລ້ວ',
+  'Some travellers already have cover for these dates': 'ນັກທ່ອງທ່ຽວບາງຄົນມີການຄຸ້ມຄອງໃນວັນທີເຫຼົ່ານີ້ແລ້ວ',
   'Check before you pay: a second ePolicy for the same person and dates is usually not needed. You can still continue.':
     'ກະລຸນາກວດກາກ່ອນຊຳລະ: ໂດຍທົ່ວໄປບໍ່ຈຳເປັນຕ້ອງມີ ePolicy ທີສອງສຳລັບຄົນດຽວກັນ ແລະ ວັນທີດຽວກັນ. ທ່ານຍັງສາມາດດຳເນີນການຕໍ່ໄດ້.',
   'Try again with the same method or switch method below. Only one payment can ever succeed.':
