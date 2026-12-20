@@ -167,6 +167,10 @@ test('border app: offline check, confirm, group mode, flag and sync with conflic
     // Lao at 320px: no sideways scroll, no text under 12px, Lao body at least 15px.
     await page.getByRole('button', { name: /Switch language/ }).click();
     await expect(page.getByText('ຢູ່ໃນລາຍຊື່ຂອງດ່ານນີ້').first()).toBeVisible();
+    // Audit F1: the list-saved time uses the Lao month, not an English one.
+    const synced = await page.locator('.border-sync').innerText();
+    expect(synced).not.toMatch(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b/);
+    expect(synced).toMatch(/(ມ\.ກ|ກ\.ພ|ມ\.ນ|ມ\.ສ|ພ\.ພ|ມິ\.ຖ|ກ\.ລ|ສ\.ຫ|ກ\.ຍ|ຕ\.ລ|ພ\.ຈ|ທ\.ວ)\./);
     await page.setViewportSize({ width: 320, height: 720 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
