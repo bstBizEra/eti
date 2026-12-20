@@ -16,6 +16,7 @@ import type {
 } from '../shared/contracts.js';
 import type { Ledger } from '../shared/finance.js';
 import { namesOnlyChange, replacementMoney } from '../shared/replacement.js';
+import { workspace } from '../server/insurer.js';
 
 // Replacing a paid ePolicy (ADR-103, migration 088; owner decision, 18 December 2026). A change
 // makes a new version of the same trip; the premium already held is credit, so only the
@@ -171,7 +172,6 @@ before(async () => {
   // The demo ePolicy is issued at payment (delegated, migration 059), so each version has QR.
   for (const key of ['bind.delegated', 'refund.cancel']) await flagOn(key, customer.tenant);
   for (const key of ['admin.console', 'finance.console']) await flagOn(key, finance.tenant);
-  await flagOn('insurer.workspace', insurer.tenant);
 });
 after(async () => {
   if (db) await db.pool.query('DELETE FROM feature_flag_rules WHERE id=ANY($1::uuid[])', [ruleIds]);
@@ -330,9 +330,18 @@ test('scenario gap G10: the insurer desk numbers each paid ePolicy of a changed 
   }));
   await submit(draft);
   await checkout(paid.id);
-  const items = (
-    (await call(insurer, 'get', '/insurer/workspace').expect(200)).body as InsurerWorkspace
-  ).items
+  // Read through the workspace query itself: its rollout flag belongs to insurer.test.ts,
+  // which runs in parallel and owns the insurer tenant's flag rules.
+  const ws: InsurerWorkspace = await db.tx(
+    { userId: insurer.userId, tenantId: insurer.tenant },
+    (c) =>
+      workspace(
+        c,
+        { userId: insurer.userId, tenantId: insurer.tenant, role: 'insurer', name: 'Insurer' },
+        60,
+      ),
+  );
+  const items = ws.items
     .filter((i) => i.caseReference === paid.reference)
     .sort((a, b) => a.receivedAt.localeCompare(b.receivedAt));
   assert.deepEqual(
