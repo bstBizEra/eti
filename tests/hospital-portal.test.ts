@@ -144,6 +144,24 @@ test('note filter refuses identity-like and medical detail; references accept to
     'AB123456',
   ])
     assert.equal(noteProblem(note), 'NOTE_IDENTITY', note);
+  // The e-mail check matches /\S+@\S+\.\S+/ exactly and stays fast on long input.
+  const emailRe = /\S+@\S+\.\S+/;
+  for (const note of [
+    'a@b.c',
+    '@b.c',
+    'a@.c',
+    'a@b.',
+    'a@b.c.',
+    'x a@@b..c y',
+    'a@b c.d',
+    '..@a.b',
+    'a.b@c',
+  ])
+    assert.equal(noteProblem(note) === 'NOTE_IDENTITY', emailRe.test(note), note);
+  const started = Date.now();
+  noteProblem('!@'.repeat(50_000));
+  noteProblem('!'.repeat(100_000));
+  assert.ok(Date.now() - started < 1000);
   for (const note of ['Suspected fracture of the arm', 'High fever', 'ຜ່າຕັດ', 'Given 500 mg'])
     assert.equal(noteProblem(note), 'NOTE_MEDICAL', note);
   for (const note of ['Arrived with tour guide', 'Transferred by ambulance to provincial site'])
