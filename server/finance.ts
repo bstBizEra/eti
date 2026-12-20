@@ -13,6 +13,7 @@ import {
   settlementMaxBytes,
   settlementMaxRows,
   statementKinds,
+  overviewMaxDays,
   statementMaxDays,
   statementNet,
   type FinanceException,
@@ -21,6 +22,8 @@ import {
   type Ledger,
   type LedgerItem,
   type MatchOutcome,
+  type MoneyOverview,
+  type MoneyOverviewInsurer,
   type SettlementImport,
   type SettlementImportDetail,
   type SettlementImportList,
@@ -826,4 +829,135 @@ export async function statementAction(
     );
   }
   return statementDetail(db, ctx, id);
+}
+
+// ---------------------------------------------------------------------------------------
+// Money overview (audit G7): the finance and admin landing view.
+// ---------------------------------------------------------------------------------------
+
+const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const overviewQuery = z
+  .object({ from: isoDay.optional(), to: isoDay.optional() })
+  .strip()
+  .refine((q) => !q.from || !q.to || q.from <= q.to, 'The period ends before it starts.');
+
+/** Money in and out for a Vientiane date period (default: this month to today). */
+export async function moneyOverview(
+  db: PoolClient,
+  query: unknown,
+  now = new Date(),
+): Promise<MoneyOverview> {
+  const q = overviewQuery.parse(query ?? {});
+  const today = new Date(now.getTime() + 7 * 3_600_000).toISOString().slice(0, 10);
+  const periodEnd = q.to ?? today,
+    periodStart = q.from ?? periodEnd.slice(0, 8) + '01';
+  const days = (Date.parse(periodEnd) - Date.parse(periodStart)) / 86_400_000 + 1;
+  if (!(days >= 1 && days <= overviewMaxDays))
+    fail(422, 'PERIOD_INVALID', `Choose a period of 1 to ${overviewMaxDays} days.`);
+  const period = [periodStart, periodEnd, 'LAK'];
+  const premiums = (await db.query('SELECT * FROM finance_paid_payments($1,$2,$3)', period)).rows;
+  const replacements = (
+    await db.query('SELECT * FROM finance_replacement_refunds($1,$2,$3)', period)
+  ).rows;
+  const inPeriod = `>= ($1::date::timestamp AT TIME ZONE 'Asia/Vientiane')
+    AND {col} < (($2::date + 1)::timestamp AT TIME ZONE 'Asia/Vientiane')`;
+  const refundsPaid = (
+    await db.query(
+      `SELECT insurer_id, approved_minor FROM refund_requests
+        WHERE money_status='refunded_synthetic' AND currency=$3
+          AND money_at ${inPeriod.replace('{col}', 'money_at')}`,
+      period,
+    )
+  ).rows;
+  const refundWaiting = (
+    await db.query(
+      `SELECT count(*) FILTER (WHERE decision_status='pending')::int AS decisions,
+              count(*) FILTER (WHERE decision_status IN ('approved','partially_approved')
+                AND money_status<>'refunded_synthetic')::int AS to_pay,
+              coalesce(sum(approved_minor) FILTER (WHERE decision_status IN
+                ('approved','partially_approved') AND money_status<>'refunded_synthetic'),0)::bigint
+                AS to_pay_minor
+         FROM refund_requests WHERE request_status NOT IN ('draft','withdrawn') AND currency='LAK'`,
+    )
+  ).rows[0];
+  const claims = (await db.query('SELECT * FROM finance_claim_payouts()')).rows.filter(
+    (c) => c.currency === 'LAK',
+  );
+  const from = Date.parse(`${periodStart}T00:00:00+07:00`),
+    to = Date.parse(`${periodEnd}T00:00:00+07:00`) + 86_400_000;
+  const claimsPaid = claims.filter((c) => {
+    const at = c.money_at ? new Date(c.money_at).getTime() : NaN;
+    return c.money_status === 'paid_synthetic' && at >= from && at < to;
+  });
+  const claimsToPay = claims.filter(
+    (c) => c.money_status !== 'paid_synthetic' && c.request_status !== 'withdrawn',
+  );
+  const openExceptions = Number(
+    (await db.query("SELECT count(*)::int AS n FROM finance_exceptions WHERE status='open'"))
+      .rows[0].n,
+  );
+  const sum = (rows: Row[], col: string) => rows.reduce((t, r) => t + Number(r[col] ?? 0), 0);
+  const dir = await insurerDirectory(db);
+  const insurers = new Map<string, MoneyOverviewInsurer>();
+  const line = (id: string) => {
+    let l = insurers.get(id);
+    if (!l) {
+      l = {
+        insurerId: id,
+        name: dir.insurers.find((i) => i.id === id)?.name.en ?? id,
+        premiumCount: 0,
+        premiumsMinor: 0,
+        refundsMinor: 0,
+        claimsPaidMinor: 0,
+      };
+      insurers.set(id, l);
+    }
+    return l;
+  };
+  for (const p of premiums) {
+    const l = line(p.insurer_id);
+    l.premiumCount += 1;
+    l.premiumsMinor += Number(p.amount_minor);
+  }
+  for (const r of refundsPaid) line(r.insurer_id).refundsMinor += Number(r.approved_minor ?? 0);
+  for (const r of replacements) line(r.insurer_id).refundsMinor += Number(r.amount_minor);
+  for (const c of claimsPaid) line(c.insurer_id).claimsPaidMinor += Number(c.amount_minor ?? 0);
+  const premiumsMinor = sum(premiums, 'amount_minor'),
+    refundsMinor = sum(refundsPaid, 'approved_minor'),
+    replacementMinor = sum(replacements, 'amount_minor'),
+    claimsPaidMinor = sum(claimsPaid, 'amount_minor');
+  return {
+    periodStart,
+    periodEnd,
+    currency: 'LAK',
+    premiums: {
+      count: premiums.length,
+      amountMinor: premiumsMinor,
+      groupMinor: sum(
+        premiums.filter((p) => p.case_tenant_kind === 'operator'),
+        'amount_minor',
+      ),
+      individualMinor: sum(
+        premiums.filter((p) => p.case_tenant_kind !== 'operator'),
+        'amount_minor',
+      ),
+    },
+    refundsPaid: { count: refundsPaid.length, amountMinor: refundsMinor },
+    replacementRefunds: { count: replacements.length, amountMinor: replacementMinor },
+    claimsPaid: { count: claimsPaid.length, amountMinor: claimsPaidMinor },
+    netMinor: premiumsMinor - refundsMinor - replacementMinor - claimsPaidMinor,
+    waiting: {
+      refundDecisions: Number(refundWaiting.decisions),
+      refundsToPay: {
+        count: Number(refundWaiting.to_pay),
+        amountMinor: Number(refundWaiting.to_pay_minor),
+      },
+      claimsToPay: { count: claimsToPay.length, amountMinor: sum(claimsToPay, 'amount_minor') },
+      openExceptions,
+    },
+    byInsurer: [...insurers.values()].sort((a, b) => b.premiumsMinor - a.premiumsMinor),
+    computedAt: now.toISOString(),
+    synthetic: true,
+    noMoneyMoves: true,
+  };
 }

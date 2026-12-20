@@ -54,7 +54,7 @@ async function as(page: Page, userId: string) {
   };
 }
 
-/** A paid synthetic group case of the seeded operator (desk payment, no attempts). */
+/** A paid synthetic group case of the seeded operator (one-shot simulator, one attempt). */
 async function paidGroup(page: Page) {
   const call = await as(page, users.sone);
   const specimen = (n: number) => ({
@@ -85,10 +85,12 @@ async function paidGroup(page: Page) {
     idempotencyKey: randomUUID(),
     method: 'card',
   });
-  await call(`/payments/${payment.id}/simulate`, { outcome: 'success' });
+  // Audit F2: the one-shot simulator records the outcome on a payment attempt.
+  const paid = await call(`/payments/${payment.id}/simulate`, { outcome: 'success' });
+  const attempt = await call(`/payment-attempts/${paid.attemptId}`);
   return {
     reference: created.reference as string,
-    ref: 'DEMO-' + String(payment.id).replace(/-/g, '').slice(0, 8).toUpperCase() + '-00',
+    ref: attempt.reference as string,
     amount: payment.amountMinor as number,
     currency: payment.currency as string,
   };
@@ -169,6 +171,24 @@ test('finance console: reconciliation, ledger export, four-eyes commission state
     await page.getByRole('button', { name: 'Export CSV' }).click();
     expect((await download).suggestedFilename()).toBe('synthetic-refund-payout-ledger.csv');
     expect(await axe(page)).toEqual([]);
+
+    // Audit G7: the money overview (today's period) lists the paid group under its insurer,
+    // and the console landing page shows it next to the exception counts.
+    await page
+      .getByRole('navigation', { name: 'Finance screens' })
+      .getByRole('link', { name: 'Money overview' })
+      .click();
+    await expect(page.getByRole('heading', { name: 'Money overview', level: 1 })).toBeVisible();
+    const overview = page.getByTestId('money-overview');
+    await overview.getByLabel('From').fill(vientiane());
+    await expect(overview.getByRole('region', { name: 'Premiums collected' })).toBeVisible();
+    await expect(overview.getByRole('region', { name: 'By insurer' })).toBeVisible();
+    await expect(overview.getByText('Open settlement exceptions')).toBeVisible();
+    expect(await axe(page)).toEqual([]);
+    await page.goto('/admin#overview');
+    await expect(page.getByRole('heading', { name: 'Exception queue', level: 1 })).toBeVisible();
+    await expect(page.getByTestId('money-overview')).toBeVisible();
+    await page.goto('/admin#finance/ledger');
 
     // Commission statement for the seeded operator, drafted by finance.
     await page

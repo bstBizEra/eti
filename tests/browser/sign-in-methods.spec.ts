@@ -191,8 +191,6 @@ test('sign-in methods in Lao (draft wording) fit the screen', async ({ page }) =
   const methods = page.getByRole('region', { name: 'ວິທີເຂົ້າສູ່ລະບົບ' });
   await expect(methods).toBeVisible();
   await expect(methods.getByRole('button', { name: 'ເຊື່ອມຕໍ່ Google' })).toBeVisible();
-  await expect(
-    methods.getByRole('button', { name: 'ເພີ່ມລະຫັດທາງໂທລະສັບ ຫຼື ອີເມວ' }),
-  ).toBeVisible();
+  await expect(methods.getByRole('button', { name: 'ເພີ່ມລະຫັດທາງໂທລະສັບ ຫຼື ອີເມວ' })).toBeVisible();
   expect(await fitsWidth(page)).toBe(true);
 });
