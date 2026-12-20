@@ -9,8 +9,8 @@ import {
 
 /**
  * Group tour insurance checkout (ADR-056). A tour operator buys proposed cover for a whole
- * tour group on one page: trip, roster, cover and price, then a mock payment that always
- * succeeds and one demonstration certificate per traveller. Everything is synthetic: the
+ * tour group on one page: trip, roster, cover and price, then a mock payment (approved, or
+ * declined on request to show the retry path) and one demonstration certificate per traveller. Everything is synthetic: the
  * payment moves no money and a certificate is not an insurance policy (ADR-011).
  */
 export const groupCheckoutFlag = 'group.checkout';
@@ -28,6 +28,11 @@ export const groupCheckoutPaySchema = z
     /** The operator accepted the demonstration terms of the chosen package. */
     termsAccepted: z.literal(true),
     idempotencyKey: z.uuid(),
+    /**
+     * The mock bank's answer (audit G6). Absent or `approve`: paid. `decline`: a failed attempt
+     * is recorded and the payment stays open for a retry. Demonstration only.
+     */
+    outcome: z.enum(['approve', 'decline']).optional(),
   })
   .strict();
 export type GroupCheckoutPay = z.infer<typeof groupCheckoutPaySchema>;

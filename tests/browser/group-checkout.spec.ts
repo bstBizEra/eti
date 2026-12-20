@@ -5,7 +5,7 @@ import { withTenantFlag } from './flags.fixture.js';
 
 // Group tour insurance checkout (ADR-056) on the desktop and phone projects. The operator is
 // the seeded Sone (submitter) and Phet (preparer) agency; every traveller and payment is
-// synthetic, and the mock payment always succeeds.
+// synthetic, and the mock payment succeeds unless a decline is simulated (audit G6).
 const flag = 'group.checkout';
 const operatorTenant = '00000000-0000-4000-8000-000000000102';
 
@@ -113,16 +113,21 @@ test('a tour operator insures a group: roster, price, mock payment and certifica
     expect(await axe(page)).toEqual([]);
     await page.getByRole('button', { name: 'Continue to review' }).click();
 
-    // Pay waits for both confirmations; the mock always succeeds.
+    // Pay waits for both confirmations.
     const pay = page.getByRole('button', { name: 'Pay LAK 740,000 (mock)' });
     await expect(pay).toBeDisabled();
     await page.getByLabel('I checked every traveller against their travel document').check();
     await page.getByLabel('I accept the demonstration terms of this package').check();
     expect(await axe(page)).toEqual([]);
+    // Audit G6: a simulated decline keeps the operator here to retry; no certificate yet.
+    await page.getByRole('button', { name: 'Simulate a declined payment (mock)' }).click();
+    await expect(page.getByTestId('gc-payment-declined')).toBeVisible();
+    await expect(page.locator('.gc-cert')).toHaveCount(0);
+    expect(await axe(page)).toEqual([]);
     await pay.click();
 
     await expect(page.getByRole('heading', { name: 'Payment successful (mock)' })).toBeVisible();
-    await expect(page.getByText(/^DEMO-[0-9A-F]{8}-01$/)).toBeVisible();
+    await expect(page.getByText(/^DEMO-[0-9A-F]{8}-02$/)).toBeVisible();
     const certificates = page.locator('.gc-cert');
     await expect(certificates).toHaveCount(4);
     await expect(certificates.first()).toContainText('Specimen Group Browser One');

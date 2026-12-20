@@ -42,7 +42,7 @@ import { FxHint, Money } from '../ui/Money';
 /**
  * Group tour insurance checkout (ADR-056), behind `group.checkout`. A tour operator buys
  * proposed cover for a whole tour group on one page: trip, roster, cover and price, then a
- * mock payment that always succeeds and one demonstration certificate per traveller.
+ * mock payment (approved, or declined on request) and one demonstration certificate per traveller.
  * Nothing here is real cover: insurer confirmation still waits for the TeleTour approval.
  */
 type Trip = {
@@ -164,7 +164,7 @@ export function GroupCheckout({ me, busy, act, caseId }: ActionProps & { caseId?
       if (!detail) history.replaceState(null, '', '#group-insurance/' + saved.id);
     }, false);
 
-  const pay = () =>
+  const pay = (outcome: 'approve' | 'decline' = 'approve') =>
     act(async () => {
       const paid = await api<CaseDetail>(`/group-checkout/cases/${detail!.id}/pay`, me, 'POST', {
         expectedVersion: detail!.version,
@@ -174,10 +174,16 @@ export function GroupCheckout({ me, busy, act, caseId }: ActionProps & { caseId?
         attested: true,
         termsAccepted: true,
         idempotencyKey: payKey,
+        ...(outcome === 'decline' ? { outcome } : {}),
       });
       setDetail(paid);
-      setStep(4);
+      // A declined mock payment keeps the operator on this step to retry (audit G6).
+      if (paid.payments.some((p) => p.status === 'SIMULATED_SUCCEEDED')) setStep(4);
     });
+  // The open payment's newest attempt was declined: show it and offer a retry.
+  const declined = Boolean(
+    detail?.payments.some((p) => p.status === 'PENDING' && p.attempts[0]?.status === 'FAILED'),
+  );
 
   const tripSummary = `${trip.destination || t('Destination not set')} · ${date(trip.startDate)} – ${date(trip.endDate)}`;
   return (
@@ -190,7 +196,7 @@ export function GroupCheckout({ me, busy, act, caseId }: ActionProps & { caseId?
         eyebrow={t('GROUP TOUR INSURANCE')}
         title={t('Insure your tour group')}
         subtitle={t(
-          'One page for the whole group: trip, travellers, cover and payment. The payment is a mock that always succeeds; no money moves and no real cover is created.',
+          'One page for the whole group: trip, travellers, cover and payment. The payment is a mock; no money moves and no real cover is created.',
         )}
       />
       <Stepper
@@ -386,6 +392,16 @@ export function GroupCheckout({ me, busy, act, caseId }: ActionProps & { caseId?
                 />
                 {t('I accept the demonstration terms of this package')}
               </label>
+              {declined && (
+                <div className="notice" role="status" data-testid="gc-payment-declined">
+                  <strong>{t('Payment declined · no money moved')}</strong>
+                  <span>
+                    {t(
+                      'Try again with the same method or switch method above. Only one payment can ever succeed.',
+                    )}
+                  </span>
+                </div>
+              )}
               {!canPay && (
                 <p className="notice" role="status">
                   {t('Only a submitter in your agency can pay. Your roster and choices are saved.')}
@@ -403,8 +419,18 @@ export function GroupCheckout({ me, busy, act, caseId }: ActionProps & { caseId?
                     ? t('Confirm the new ePolicy (mock)')
                     : `${t('Pay')} ${money(credit ? credit.chargeMinor : price.totalMinor, price.currency)} ${t('(mock)')}`}
               </button>
+              <button
+                type="button"
+                className="button secondary gc-decline"
+                disabled={busy || !attested || !termsAccepted || !canPay}
+                onClick={() => void pay('decline')}
+              >
+                {t('Simulate a declined payment (mock)')}
+              </button>
               <p className="fineprint">
-                {t('Mock payment: it always succeeds. No money moves and no bank is contacted.')}
+                {t(
+                  'Mock payment: the bank approves unless you simulate a decline. No money moves and no bank is contacted.',
+                )}
               </p>
             </div>
           </div>

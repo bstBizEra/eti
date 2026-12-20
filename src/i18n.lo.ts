@@ -2734,8 +2734,8 @@ export const LO: Record<string, string> = {
   'This application is not a group trip.': 'ໃບສະໝັກນີ້ບໍ່ແມ່ນການເດີນທາງເປັນກຸ່ມ.',
   'GROUP TOUR INSURANCE': 'ປະກັນໄພທົວກຸ່ມ',
   'Insure your tour group': 'ເຮັດປະກັນໄພໃຫ້ກຸ່ມທົວຂອງທ່ານ',
-  'One page for the whole group: trip, travellers, cover and payment. The payment is a mock that always succeeds; no money moves and no real cover is created.':
-    'ໜ້າດຽວສຳລັບທັງກຸ່ມ: ການເດີນທາງ, ຜູ້ເດີນທາງ, ຄວາມຄຸ້ມຄອງ ແລະ ການຊຳລະເງິນ. ການຊຳລະເງິນເປັນແບບຈຳລອງທີ່ສຳເລັດສະເໝີ; ບໍ່ມີເງິນເຄື່ອນຍ້າຍ ແລະ ບໍ່ມີຄວາມຄຸ້ມຄອງແທ້ເກີດຂຶ້ນ.',
+  'One page for the whole group: trip, travellers, cover and payment. The payment is a mock; no money moves and no real cover is created.':
+    'ໜ້າດຽວສຳລັບທັງກຸ່ມ: ການເດີນທາງ, ຜູ້ເດີນທາງ, ຄວາມຄຸ້ມຄອງ ແລະ ການຊຳລະເງິນ. ການຊຳລະເງິນເປັນແບບຈຳລອງ; ບໍ່ມີເງິນເຄື່ອນຍ້າຍ ແລະ ບໍ່ມີຄວາມຄຸ້ມຄອງແທ້ເກີດຂຶ້ນ.',
   'Checkout steps': 'ຂັ້ນຕອນການຊື້',
   'Cover & price': 'ຄວາມຄຸ້ມຄອງ ແລະ ລາຄາ',
   'Review & pay': 'ກວດຄືນ ແລະ ຊຳລະ',
@@ -2760,8 +2760,11 @@ export const LO: Record<string, string> = {
   'Processing mock payment…': 'ກຳລັງດຳເນີນການຊຳລະແບບຈຳລອງ…',
   Pay: 'ຊຳລະ',
   '(mock)': '(ຈຳລອງ)',
-  'Mock payment: it always succeeds. No money moves and no bank is contacted.':
-    'ການຊຳລະແບບຈຳລອງ: ສຳເລັດສະເໝີ. ບໍ່ມີເງິນເຄື່ອນຍ້າຍ ແລະ ບໍ່ມີການຕິດຕໍ່ທະນາຄານ.',
+  'Mock payment: the bank approves unless you simulate a decline. No money moves and no bank is contacted.':
+    'ການຊຳລະແບບຈຳລອງ: ທະນາຄານອະນຸມັດ ເວັ້ນແຕ່ທ່ານຈຳລອງການປະຕິເສດ. ບໍ່ມີເງິນເຄື່ອນຍ້າຍ ແລະ ບໍ່ມີການຕິດຕໍ່ທະນາຄານ.',
+  'Simulate a declined payment (mock)': 'ຈຳລອງການຊຳລະທີ່ຖືກປະຕິເສດ (ຈຳລອງ)',
+  'Try again with the same method or switch method above. Only one payment can ever succeed.':
+    'ລອງໃໝ່ດ້ວຍວິທີເກົ່າ ຫຼື ປ່ຽນວິທີຊຳລະຂ້າງເທິງ. ມີພຽງການຊຳລະດຽວທີ່ສຳເລັດໄດ້.',
   'Where is the group going?': 'ກຸ່ມຈະໄປໃສ?',
   // UX test finding 12: the group trip subtitle. DRAFT Lao, native review PENDING.
   'Enter the trip once: group insurance and TeleTour both use it. Insure the group first. No document is issued at this step.':
@@ -3468,8 +3471,7 @@ export const LO: Record<string, string> = {
   'Payment declined · no money moved. You can try again':
     'ການຊຳລະຖືກປະຕິເສດ · ບໍ່ມີເງິນເຄື່ອນໄຫວ. ທ່ານສາມາດລອງໃໝ່ໄດ້',
   'Payment declined · no money moved': 'ການຊຳລະຖືກປະຕິເສດ · ບໍ່ມີເງິນເຄື່ອນໄຫວ',
-  'Some travellers already have cover for these dates':
-    'ນັກທ່ອງທ່ຽວບາງຄົນມີການຄຸ້ມຄອງໃນວັນທີເຫຼົ່ານີ້ແລ້ວ',
+  'Some travellers already have cover for these dates': 'ນັກທ່ອງທ່ຽວບາງຄົນມີການຄຸ້ມຄອງໃນວັນທີເຫຼົ່ານີ້ແລ້ວ',
   'Check before you pay: a second ePolicy for the same person and dates is usually not needed. You can still continue.':
     'ກະລຸນາກວດກາກ່ອນຊຳລະ: ໂດຍທົ່ວໄປບໍ່ຈຳເປັນຕ້ອງມີ ePolicy ທີສອງສຳລັບຄົນດຽວກັນ ແລະ ວັນທີດຽວກັນ. ທ່ານຍັງສາມາດດຳເນີນການຕໍ່ໄດ້.',
   'Try again with the same method or switch method below. Only one payment can ever succeed.':
