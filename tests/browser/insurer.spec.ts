@@ -130,7 +130,7 @@ test('work queue: SLA, filters, split view, checked bind and endorsement decisio
       await detail.getByRole('button', { name: 'Review decision' }).click();
       const confirm = detail.getByRole('region', { name: 'Check before you submit' });
       await expect(confirm.getByText(group.reference)).toBeVisible();
-      await expect(confirm.getByText('Bind · version 1')).toBeVisible();
+      await expect(confirm.getByText('Bind · ePolicy version 1')).toBeVisible();
       await expect(confirm.locator('code.insurer-hash')).toHaveText(/^[0-9a-f]{64}$/);
       await expect(
         confirm.getByText('It is not a real bind and creates no coverage.', { exact: false }),
