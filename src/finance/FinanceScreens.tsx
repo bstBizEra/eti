@@ -17,10 +17,12 @@ import { matchOutcomes, statementMaxDays } from '../../shared/finance';
 import { ErrorBox, Field, PageHeading } from '../components';
 import { api, ApiError, date, money, type Me } from '../lib';
 import { t } from '../i18n';
+import { MoneyOverview } from './MoneyOverview';
 import { FinanceNotice, OutcomeBadge, StatementLines, StatementStatusBadge, when } from './common';
 
-type Tab = 'reconciliation' | 'ledger' | 'settlements' | 'commissions';
+type Tab = 'overview' | 'reconciliation' | 'ledger' | 'settlements' | 'commissions';
 const tabs: { id: Tab; name: () => string }[] = [
+  { id: 'overview', name: () => t('Money overview') },
   { id: 'reconciliation', name: () => t('Reconciliation') },
   { id: 'ledger', name: () => t('Refund ledger') },
   { id: 'settlements', name: () => t('Insurer settlement') },
@@ -49,7 +51,7 @@ function useApi<T>(me: Me, path: string | null) {
 export function FinanceScreens({ me, route }: { me: Me; route: string }) {
   const parts = route.split('/');
   const statementId = parts[1] === 'statement' ? parts[2] : null;
-  const tab: Tab = (tabs.find((x) => x.id === parts[1])?.id ?? 'reconciliation') as Tab;
+  const tab: Tab = (tabs.find((x) => x.id === parts[1])?.id ?? 'overview') as Tab;
   const title = statementId ? t('Statement') : tabs.find((x) => x.id === tab)!.name();
   return (
     <div className="finance-screen">
@@ -82,8 +84,10 @@ export function FinanceScreens({ me, route }: { me: Me; route: string }) {
         <Statements me={me} kind="insurer_settlement" />
       ) : tab === 'commissions' ? (
         <Statements me={me} kind="agency_commission" />
-      ) : (
+      ) : tab === 'reconciliation' ? (
         <Reconciliation me={me} />
+      ) : (
+        <MoneyOverview me={me} />
       )}
     </div>
   );
