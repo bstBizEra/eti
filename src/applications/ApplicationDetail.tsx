@@ -28,6 +28,8 @@ import { ResultStatus } from './ResultStatus';
 import { isEnabled } from '../flags';
 import { SaveTravellers } from '../traveller/SaveTravellers';
 import { replacementMoney } from '../../shared/replacement';
+import { buyAgainApplication } from '../../shared/buyAgain';
+import { vientianeToday } from '../../shared/tripDates';
 
 // Hospital guarantee of payment on the traveller's timeline (ADR-042): own chunk, `gop` only.
 const GopTimeline = lazy(() =>
@@ -197,6 +199,20 @@ export function ApplicationDetail({
     );
   // Premium already held from the replaced version: only the difference is charged.
   const change = d.credit && q ? replacementMoney(q.amountMinor, d.credit.heldMinor) : null;
+  // G9: an individual trip that was paid (or cancelled after payment) can be bought again:
+  // a new draft with the same travellers and destination, dates from tomorrow.
+  const canBuyAgain =
+    me.role === 'customer' && d.kind === 'individual' && (paid || cancelled) && !d.replacement;
+  const buyAgain = () =>
+    void act(async () => {
+      const next = await api<CaseDetail>(
+        '/cases',
+        me,
+        'POST',
+        buyAgainApplication(d.payload, vientianeToday()),
+      );
+      location.hash = 'case/' + next.id;
+    });
   const revise = () =>
     void act(() => api(`/cases/${d.id}/revise`, me, 'POST', { expectedVersion: d.version }));
   // G3 (ADR-104): a declined attempt leaves the payment open, so the desk retries in place
@@ -301,6 +317,18 @@ export function ApplicationDetail({
             'This ePolicy replaced an earlier version. The earlier ePolicy is marked Replaced and its QR no longer confirms cover.',
           )}
         </p>
+      )}
+      {canBuyAgain && (
+        <div className="notice buy-again" role="note">
+          <span>
+            {t(
+              'Travelling again? Start a new trip with the same travellers and destination. The dates start tomorrow; you can change them, choose cover and pay as usual.',
+            )}
+          </span>
+          <button type="button" className="button secondary" disabled={busy} onClick={buyAgain}>
+            {t('Buy again')}
+          </button>
+        </div>
       )}
       <div className="detail-layout">
         <section className="journey" aria-label={t('Application steps')}>

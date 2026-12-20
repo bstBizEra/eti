@@ -3858,6 +3858,19 @@ main#main-content {
   min-height: 44px;
 }
 
+/* Buy again (G9): a new draft from a paid individual trip. */
+.buy-again {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 1rem;
+}
+.buy-again > span {
+  flex: 1 1 20rem;
+}
+
 /* Changing a paid ePolicy (ADR-103): the open-change banner and the credit lines. */
 .replace-banner {
   display: flex;

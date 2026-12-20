@@ -3434,6 +3434,9 @@ export const LO: Record<string, string> = {
     'ຕ້ອງການເພີ່ມ ຫຼື ລຶບຜູ້ເດີນທາງ ຫຼື ແກ້ໄຂຊື່ບໍ? ປ່ຽນ ePolicy ນີ້: ເງິນທີ່ທ່ານຈ່າຍແລ້ວຖືເປັນເຄຣດິດ, ທ່ານຈ່າຍພຽງສ່ວນຕ່າງ. ຜູ້ເດີນທາງທີ່ຖືກລຶບອອກກ່ອນເລີ່ມການເດີນທາງ ຈະໄດ້ຮັບເງິນຄືນເຕັມຈຳນວນ, ແລະ ການແກ້ໄຂຊື່ບໍ່ເສຍຄ່າ. ເມື່ອການເດີນທາງເລີ່ມແລ້ວ ປ່ຽນໄດ້ພຽງຊື່ເທົ່ານັ້ນ. ePolicy ປັດຈຸບັນຂອງທ່ານຍັງໃຊ້ໄດ້ຈົນກວ່າຈະອອກສະບັບໃໝ່.',
   'Change travellers or fix a name': 'ປ່ຽນຜູ້ເດີນທາງ ຫຼື ແກ້ໄຂຊື່',
   'You are changing a paid ePolicy': 'ທ່ານກຳລັງປ່ຽນ ePolicy ທີ່ຈ່າຍແລ້ວ',
+  'Buy again': 'ຊື້ອີກຄັ້ງ',
+  'Travelling again? Start a new trip with the same travellers and destination. The dates start tomorrow; you can change them, choose cover and pay as usual.':
+    'ເດີນທາງອີກບໍ? ເລີ່ມການເດີນທາງໃໝ່ດ້ວຍຜູ້ເດີນທາງ ແລະ ຈຸດໝາຍປາຍທາງເດີມ. ວັນທີເລີ່ມແຕ່ມື້ອື່ນ; ທ່ານປ່ຽນໄດ້, ເລືອກການຄຸ້ມຄອງ ແລະ ຈ່າຍຕາມປົກກະຕິ.',
   'The trip has started, so only traveller names can change. Your current ePolicy stays valid until the new one is issued; the name fix is free.':
     'ການເດີນທາງເລີ່ມແລ້ວ ຈຶ່ງປ່ຽນໄດ້ພຽງຊື່ຜູ້ເດີນທາງ. ePolicy ປັດຈຸບັນຂອງທ່ານຍັງໃຊ້ໄດ້ຈົນກວ່າຈະອອກສະບັບໃໝ່; ການແກ້ໄຂຊື່ບໍ່ເສຍຄ່າ.',
   'Your current ePolicy stays valid until the new one is issued. What you already paid counts as credit: you pay only the difference, and travellers you remove are refunded in full.':
