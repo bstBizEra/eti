@@ -26,40 +26,82 @@ export const contentHash = (value: unknown) => hash(canonical(value));
 export const insuredHash = (rows: Traveller[]) =>
   contentHash(rows.map(({ membershipId: _membershipId, ...row }) => canonical(row)).sort());
 /**
- * Sealed values (AES-256-GCM, AAD bound to tenant and resource). S10 (ADR-097): new writes
- * carry a key version, `v1:` + base64(iv | tag | body), sealed with an HKDF sub-key of
- * DATA_ENCRYPTION_KEY (label `etravel-data-aes-v1`), so the data key is no longer the AES key
- * itself and a later key can be told apart. Values written before have no prefix (base64
- * never contains ':') and keep opening with the data key directly; they are not re-encrypted.
+ * Sealed values (AES-256-GCM, AAD bound to tenant and resource). Every value carries the key
+ * version that sealed it, `vN:` + base64(iv | tag | body).
+ * - Unprefixed (before S10, ADR-097): sealed with DATA_ENCRYPTION_KEY itself. Read only.
+ * - `v1`: an HKDF sub-key of DATA_ENCRYPTION_KEY (label `etravel-data-aes-v1`).
+ * - `v2` and later (ADR-105): independent 32-byte keys from DATA_SEAL_KEYS, so the sealing key
+ *   can be replaced without touching DATA_ENCRYPTION_KEY, which also roots lookup hashes.
+ * DATA_SEAL_KEY_VERSION names the version new writes use (default `v1`). Every version that
+ * still seals stored data must stay configured; `npm run seal:rotate` moves stored values to
+ * the current version and reports what is left, so an old key is retired only at zero.
  */
-export const sealVersion = 'v1';
-const sealKeys = new Map<string, Buffer>();
-function sealKey(key: string, version: string | null) {
-  const raw = Buffer.from(key, 'base64');
-  if (version === null) return raw;
-  if (version !== sealVersion) throw new Error('Unknown sealed value version.');
-  let derived = sealKeys.get(key);
-  if (!derived) {
-    derived = Buffer.from(hkdfSync('sha256', raw, Buffer.alloc(0), 'etravel-data-aes-v1', 32));
-    sealKeys.set(key, derived);
+const versionPattern = /^v([1-9]\d{0,2})$/;
+export type SealKeyring = { current: string; keys: ReadonlyMap<string, Buffer> };
+/** Reads DATA_SEAL_KEYS (`v2:<base64>,v3:<base64>`) and DATA_SEAL_KEY_VERSION; throws if unsafe. */
+export function parseSealKeyring(env: {
+  DATA_SEAL_KEYS?: string;
+  DATA_SEAL_KEY_VERSION?: string;
+}): SealKeyring {
+  const keys = new Map<string, Buffer>();
+  for (const entry of (env.DATA_SEAL_KEYS ?? '').split(',')) {
+    if (!entry.trim()) continue;
+    const at = entry.indexOf(':');
+    const version = entry.slice(0, at).trim(),
+      raw = Buffer.from(entry.slice(at + 1).trim(), 'base64');
+    if (at < 1 || !versionPattern.test(version) || version === 'v1')
+      throw new Error('DATA_SEAL_KEYS entries are vN:<base64 key> with N of 2 or more.');
+    if (raw.length !== 32) throw new Error(`DATA_SEAL_KEYS ${version} must be 32 bytes, base64.`);
+    if (keys.has(version)) throw new Error(`DATA_SEAL_KEYS lists ${version} twice.`);
+    keys.set(version, raw);
   }
-  return derived;
+  const current = (env.DATA_SEAL_KEY_VERSION ?? '').trim() || 'v1';
+  if (current !== 'v1' && !keys.has(current))
+    throw new Error(`DATA_SEAL_KEY_VERSION ${current} has no key in DATA_SEAL_KEYS.`);
+  return { current, keys };
+}
+let keyring: SealKeyring | undefined;
+/** The process keyring, read from the environment once (loadConfig reads it at start). */
+export function sealKeyring(): SealKeyring {
+  return (keyring ??= parseSealKeyring(process.env));
+}
+/** Tests and the rotation tool replace the keyring; `undefined` reads the environment again. */
+export function useSealKeyring(next: SealKeyring | undefined) {
+  keyring = next;
+}
+const derivedKeys = new Map<string, Buffer>();
+function sealKey(key: string, version: string | null) {
+  if (version === null) return Buffer.from(key, 'base64');
+  if (version === 'v1') {
+    let derived = derivedKeys.get(key);
+    if (!derived) {
+      derived = Buffer.from(
+        hkdfSync('sha256', Buffer.from(key, 'base64'), Buffer.alloc(0), 'etravel-data-aes-v1', 32),
+      );
+      derivedKeys.set(key, derived);
+    }
+    return derived;
+  }
+  const own = sealKeyring().keys.get(version);
+  if (!own) throw new Error(`Sealed value version ${version} has no configured key.`);
+  return own;
+}
+/** The key version of a sealed value: `vN`, or null for a value from before versions. */
+export function sealedVersion(value: string): string | null {
+  return /^(v\d{1,3}):/.exec(value)?.[1] ?? null;
 }
 export function encrypt(value: unknown, aad: string, key: string): string {
+  const version = sealKeyring().current;
   const iv = randomBytes(12);
-  const cipher = createCipheriv('aes-256-gcm', sealKey(key, sealVersion), iv);
+  const cipher = createCipheriv('aes-256-gcm', sealKey(key, version), iv);
   cipher.setAAD(Buffer.from(aad));
   const body = Buffer.concat([cipher.update(JSON.stringify(value), 'utf8'), cipher.final()]);
-  return `${sealVersion}:` + Buffer.concat([iv, cipher.getAuthTag(), body]).toString('base64');
+  return `${version}:` + Buffer.concat([iv, cipher.getAuthTag(), body]).toString('base64');
 }
 export function decrypt<T>(value: string, aad: string, key: string): T {
-  const versioned = /^(v\d{1,3}):/.exec(value);
-  const data = Buffer.from(versioned ? value.slice(versioned[0].length) : value, 'base64');
-  const cipher = createDecipheriv(
-    'aes-256-gcm',
-    sealKey(key, versioned ? versioned[1] : null),
-    data.subarray(0, 12),
-  );
+  const version = sealedVersion(value);
+  const data = Buffer.from(version ? value.slice(version.length + 1) : value, 'base64');
+  const cipher = createDecipheriv('aes-256-gcm', sealKey(key, version), data.subarray(0, 12));
   cipher.setAuthTag(data.subarray(12, 28));
   cipher.setAAD(Buffer.from(aad));
   return JSON.parse(

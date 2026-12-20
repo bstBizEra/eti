@@ -4,6 +4,16 @@ Standalone responsive web is the confirmed first channel. React + TypeScript, Ne
 
 ## Execution
 
+### Sealing keys: rotation (ADR-105) — 20 December 2026
+
+Stored personal data (case and snapshot payloads, messages, notes, sign-in destinations, push tokens, setting secrets) is sealed with AES-256-GCM, each value prefixed with the key version that sealed it. `v1` derives from `DATA_ENCRYPTION_KEY`; later versions come from `DATA_SEAL_KEYS`. `DATA_ENCRYPTION_KEY` itself stays: it also keys lookup hashes, and rotating it is a separate, PENDING change.
+
+1. Generate the new key (`openssl rand -base64 32`) and store it where `DATA_ENCRYPTION_KEY` is kept. Add it to every process that reads sealed data (API, notify worker): `DATA_SEAL_KEYS=v2:<key>` (keep earlier versions in the list).
+2. Deploy with `DATA_SEAL_KEY_VERSION=v2`. New writes use v2; everything older still opens.
+3. As the migration identity, with the same three variables: `npm run seal:rotate -- --report`, then `--apply` (add `SEAL_ROTATE_CONFIRM=<database>` for a remote database), then `--verify`. `--apply` can be stopped and run again. Any "unreadable" count means a key is missing: stop and find it before going on.
+4. Retire an old version only when `--report` shows zero values for it and every backup that holds it has expired. `v1` cannot be removed (it is `DATA_ENCRYPTION_KEY`), only left unused.
+5. Never lose a version that sealed data still in a database or backup: those values become unrecoverable.
+
 ### Low findings of the 13 December retest, server side (ADR-097) — 13 December 2026
 
 Proposed, local implementation; owner acceptance PENDING. Migration 081, no flag change. S9 (mobile) is a separate PR.
