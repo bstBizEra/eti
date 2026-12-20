@@ -42,10 +42,19 @@ export function tokenFromReference(input: string): string | null {
  * (birth dates) and common clinical words in English and Lao. A refusal is a prompt to rewrite
  * the note, not proof that an accepted note is free of personal data.
  */
+/**
+ * Same test as `/\S+@\S+\.\S+/` (an e-mail-like word) without a backtracking regular
+ * expression, so a long note cannot make it slow (CodeQL js/polynomial-redos).
+ */
+const emailLike = (note: string) =>
+  note.split(/\s/).some((word) => {
+    const at = word.indexOf('@', 1);
+    return at > 0 && word.lastIndexOf('.', word.length - 2) >= at + 2;
+  });
 const identityLike = (note: string) =>
   /\d{6,}/.test(note.replace(/[\s./-]/g, '')) ||
   /\b[A-Za-z]{1,2}\d{5,}\b/.test(note) ||
-  /\S+@\S+\.\S+/.test(note) ||
+  emailLike(note) ||
   /\b\d{1,4}[./-]\d{1,2}[./-]\d{1,4}\b/.test(note) ||
   /\b(passport|birth|born|dob|id card|identity)\b/i.test(note);
 const medicalWords =
