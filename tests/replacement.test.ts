@@ -364,3 +364,72 @@ test('after the trip starts only names can change; a cancelled trip cannot chang
     .expect(409)
     .expect(({ body }) => assert.equal(body.error.code, 'REFUND_EXISTS'));
 });
+
+test('audit G5: a second trip for the same passport on overlapping dates warns before payment', async () => {
+  const paid = await paidTrip(1);
+  const [covered] = paid.payload.travellers;
+  const draftFor = async (startDate: string, endDate: string) =>
+    (
+      await call(customer, 'post', '/cases', {
+        ...trip(2),
+        startDate,
+        endDate,
+        // Same person, written with a lower-case document number and spaces.
+        travellers: [
+          { ...covered, documentNumber: ` ${covered.documentNumber.toLowerCase()} ` },
+          person(9),
+        ],
+      }).expect(201)
+    ).body as CaseDetail;
+
+  // Overlapping dates: the warning names the other trip and only the covered person.
+  const overlap = await submit(await draftFor('2026-12-23', '2026-12-27'));
+  assert.deepEqual(overlap.doubleCover, [
+    {
+      caseId: paid.id,
+      reference: paid.reference,
+      startDate: start,
+      endDate: end,
+      people: [covered.name],
+    },
+  ]);
+  // The warning is advice only: payment still goes through, and then it is gone.
+  const payment = await checkout(overlap.id);
+  await call(customer, 'post', `/payments/${payment.id}/simulate`, { outcome: 'success' }).expect(
+    201,
+  );
+  assert.deepEqual((await detail(overlap.id)).doubleCover, []);
+
+  // Dates that do not overlap any paid trip give no warning.
+  const later = await submit(await draftFor('2026-12-28', '2026-12-30'));
+  assert.deepEqual(later.doubleCover, []);
+
+  // A cancelled (refunded) trip no longer counts as cover.
+  const solo = await paidTrip(1);
+  const again = async () =>
+    (
+      await submit(
+        (
+          await call(customer, 'post', '/cases', {
+            ...trip(1),
+            travellers: [solo.payload.travellers[0]],
+          }).expect(201)
+        ).body as CaseDetail,
+      )
+    ).doubleCover.map((c) => c.caseId);
+  assert.deepEqual(await again(), [solo.id]);
+  const refund = (
+    await call(customer, 'post', `/refunds/cases/${solo.id}`, {
+      scope: 'trip',
+      reason: 'traveller_cancel',
+      idempotencyKey: randomUUID(),
+    }).expect(201)
+  ).body as { id: string };
+  await call(customer, 'post', `/refunds/${refund.id}/submit`).expect(201);
+  const insurerA = await signIn(seeded(8));
+  await flagOn('refund.cancel', insurerA.tenant);
+  await call(insurerA, 'post', `/insurer/refunds/${refund.id}/decision`, {
+    outcome: 'approve',
+  }).expect(201);
+  assert.deepEqual(await again(), []);
+});

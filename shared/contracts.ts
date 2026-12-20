@@ -169,6 +169,14 @@ export type CaseSummary = {
   /** Place-catalog province id of the destination, when one was chosen (hospital finder default). */
   destinationProvinceId?: string;
 };
+export type DoubleCover = {
+  caseId: string;
+  reference: string;
+  startDate: string;
+  endDate: string;
+  /** Traveller names on this trip that the other trip already covers. */
+  people: string[];
+};
 export type CaseDetail = CaseSummary & {
   payload: Application;
   rosterVersion: number;
@@ -239,6 +247,12 @@ export type CaseDetail = CaseSummary & {
   credit: { heldMinor: number; currency: string } | null;
   /** Earlier paid versions of this trip whose ePolicy was replaced. */
   replacedVersions: number;
+  /**
+   * Audit G5: other paid trips that already cover some of these travellers (same nationality,
+   * birth date and document number) on overlapping dates. Empty once this version is paid.
+   * Advice only: a second cover is allowed.
+   */
+  doubleCover: DoubleCover[];
   /** First page of the audit trail; GET /cases/:id/audit continues from auditNextCursor. */
   audit: AuditEvent[];
   auditNextCursor: string | null;
