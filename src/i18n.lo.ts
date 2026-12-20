@@ -1448,6 +1448,7 @@ export const LO: Record<string, string> = {
   'This version was replaced before a decision. A decision is never carried to another version.':
     'ສະບັບນີ້ຖືກແທນທີ່ກ່ອນການຕັດສິນ. ການຕັດສິນບໍ່ເຄີຍຖືກໃຊ້ກັບສະບັບອື່ນ.',
   'Open version {n}': 'ເປີດສະບັບ {n}',
+  'ePolicy version': 'ສະບັບ ePolicy',
   'This version has a final demonstration decision. A change needs a new version.':
     'ສະບັບນີ້ມີການຕັດສິນສາທິດສຸດທ້າຍແລ້ວ. ການປ່ຽນແປງຕ້ອງມີສະບັບໃໝ່.',
   'Check before you submit': 'ກວດກ່ອນສົ່ງ',
