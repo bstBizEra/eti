@@ -155,8 +155,6 @@ async function attempt(a: Actor, paymentId: string, outcome: 'success' | 'failur
   await call(a, 'post', `/payment-attempts/${at.id}/simulate`, { outcome }).expect(201);
   return at.reference as string;
 }
-const legacyRef = (paymentId: string) =>
-  'DEMO-' + paymentId.replace(/-/g, '').slice(0, 8).toUpperCase() + '-00';
 
 // Fixtures built once: a customer LaoQR payment with a failed attempt then a success, and an
 // agency desk payment (no attempts) refunded later through the ADR-040 track.
@@ -257,16 +255,20 @@ before(async () => {
     failedRef,
     paidRef,
   };
-  // Agency: a desk payment (legacy one-shot simulator, no attempts).
+  // Agency: a desk payment through the one-shot simulator, which records its outcome on an
+  // attempt (audit F2), so the settlement line carries that attempt's reference.
   const d = await pendingPayment(submitter, group(), 'card');
-  await call(submitter, 'post', `/payments/${d.payment.id}/simulate`, {
-    outcome: 'success',
-  }).expect(201);
+  const deskPaid = (
+    await call(submitter, 'post', `/payments/${d.payment.id}/simulate`, {
+      outcome: 'success',
+    }).expect(201)
+  ).body as { attemptId: string };
   desk = {
     caseRef: d.c.reference,
     amount: d.payment.amountMinor,
     currency: d.payment.currency,
-    ref: legacyRef(d.payment.id),
+    ref: (await call(submitter, 'get', `/payment-attempts/${deskPaid.attemptId}`).expect(200)).body
+      .reference,
   };
   // The customer's policy is refunded through the ADR-040 track (insurer A approves, finance
   // runs the simulator), so the refund appears in the ledger and the insurer statement.
@@ -464,7 +466,7 @@ test('ADR-044: reconciliation matches, flags mismatch and duplicates, and opens 
       csv([
         [qr.paidRef, qr.amount, qr.currency, paidAt], // matched
         [qr.failedRef, qr.amount, qr.currency, paidAt], // second capture for one quote
-        [desk.ref, desk.amount + 1, desk.currency, paidAt], // amount mismatch (legacy ref)
+        [desk.ref, desk.amount + 1, desk.currency, paidAt], // amount mismatch (desk payment)
         [unknown, 500, 'LAK', paidAt], // unmatched
         [qr.paidRef, qr.amount, qr.currency, paidAt], // same capture twice
       ]),

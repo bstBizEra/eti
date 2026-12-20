@@ -54,7 +54,7 @@ async function as(page: Page, userId: string) {
   };
 }
 
-/** A paid synthetic group case of the seeded operator (desk payment, no attempts). */
+/** A paid synthetic group case of the seeded operator (one-shot simulator, one attempt). */
 async function paidGroup(page: Page) {
   const call = await as(page, users.sone);
   const specimen = (n: number) => ({
@@ -85,10 +85,12 @@ async function paidGroup(page: Page) {
     idempotencyKey: randomUUID(),
     method: 'card',
   });
-  await call(`/payments/${payment.id}/simulate`, { outcome: 'success' });
+  // Audit F2: the one-shot simulator records the outcome on a payment attempt.
+  const paid = await call(`/payments/${payment.id}/simulate`, { outcome: 'success' });
+  const attempt = await call(`/payment-attempts/${paid.attemptId}`);
   return {
     reference: created.reference as string,
-    ref: 'DEMO-' + String(payment.id).replace(/-/g, '').slice(0, 8).toUpperCase() + '-00',
+    ref: attempt.reference as string,
     amount: payment.amountMinor as number,
     currency: payment.currency as string,
   };
