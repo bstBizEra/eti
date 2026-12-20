@@ -123,8 +123,7 @@ export function romanizeLao(text: string): string {
       if (next === 'ື' && at(i + 1) === 'ອ') ((vowel = 'ua'), take(2));
       else if ((next === 'ິ' || next === 'ີ' || next === 'ຶ' || next === 'ື') && at(i + 1))
         ((vowel = 'eu'), take());
-      else if (next === 'ິ' || next === 'ີ' || next === 'ຶ' || next === 'ື')
-        ((vowel = 'eu'), take());
+      else if (next === 'ິ' || next === 'ີ' || next === 'ຶ' || next === 'ື') ((vowel = 'eu'), take());
       else if (next === 'ັ' && at(i + 1) === 'ຍ') ((vowel = 'ia'), take(2));
       else if (next === 'ຍ' && !signs.has(at(i + 1))) ((vowel = 'ia'), take());
       else if (next === 'ົ' && at(i + 1) === 'າ') ((vowel = 'ao'), take(2));
