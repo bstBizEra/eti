@@ -169,16 +169,14 @@ export const LO: Record<string, string> = {
     'ເຮັດປະກັນໄພໃຫ້ກຸ່ມກ່ອນ, ຈາກນັ້ນກະກຽມ TeleTour ດ້ວຍການເດີນທາງ ແລະ ລາຍຊື່ຜູ້ເດີນທາງດຽວກັນ.',
   'Planned entry': 'ຈຸດເຂົ້າທີ່ວາງແຜນ',
   Destination: 'ຈຸດໝາຍປາຍທາງ',
-  'The place list is unavailable; enter the destination.':
-    'ບໍ່ມີລາຍຊື່ສະຖານທີ່; ກະລຸນາປ້ອນຈຸດໝາຍປາຍທາງ.',
+  'The place list is unavailable; enter the destination.': 'ບໍ່ມີລາຍຊື່ສະຖານທີ່; ກະລຸນາປ້ອນຈຸດໝາຍປາຍທາງ.',
   'references are unavailable. Enter details manually.': 'ບໍ່ມີຂໍ້ມູນອ້າງອີງ. ກະລຸນາປ້ອນເອງ.',
   'Planned entry date': 'ວັນທີເຂົ້າທີ່ວາງແຜນ',
   'Planned entry date / requested cover start': 'ວັນທີເຂົ້າ / ວັນເລີ່ມຄວາມຄຸ້ມຄອງທີ່ຂໍ',
   'Planned exit date': 'ວັນທີອອກທີ່ວາງແຜນ',
   'Planned exit date / requested cover end': 'ວັນທີອອກ / ວັນສິ້ນສຸດຄວາມຄຸ້ມຄອງທີ່ຂໍ',
   'Check travel dates': 'ກວດເບິ່ງວັນທີເດີນທາງ',
-  'Insurance and TeleTour both use these trip dates.':
-    'ປະກັນໄພ ແລະ TeleTour ໃຊ້ວັນທີເດີນທາງນີ້ຮ່ວມກັນ.',
+  'Insurance and TeleTour both use these trip dates.': 'ປະກັນໄພ ແລະ TeleTour ໃຊ້ວັນທີເດີນທາງນີ້ຮ່ວມກັນ.',
   Cancel: 'ຍົກເລີກ',
   'Continue to group insurance': 'ສືບຕໍ່ໄປປະກັນໄພກຸ່ມ',
   'Start with TeleTour': 'ເລີ່ມດ້ວຍ TeleTour',
@@ -283,8 +281,7 @@ export const LO: Record<string, string> = {
   'Insurer pre-review is not assigned yet.': 'ຍັງບໍ່ໄດ້ມອບໝາຍການກວດກາເບື້ອງຕົ້ນໃຫ້ບໍລິສັດປະກັນໄພ.',
   'TeleTour needs correction or has been rejected. Insurance issuance is blocked; payment cancellation or refund needs a separate assessment.':
     'TeleTour ຕ້ອງແກ້ໄຂ ຫຼື ຖືກປະຕິເສດ. ການອອກປະກັນໄພຖືກລະງັບ; ການຍົກເລີກການຊຳລະ ຫຼື ການຄືນເງິນຕ້ອງປະເມີນແຍກຕ່າງຫາກ.',
-  'You can continue TeleTour while review is pending.':
-    'ທ່ານສາມາດສືບຕໍ່ TeleTour ໃນຂະນະທີ່ລໍຖ້າການກວດກາ.',
+  'You can continue TeleTour while review is pending.': 'ທ່ານສາມາດສືບຕໍ່ TeleTour ໃນຂະນະທີ່ລໍຖ້າການກວດກາ.',
   'No insurer policy number or ePolicy is available. This demonstration does not establish coverage.':
     'ບໍ່ມີເລກກົມມະທຳ ຫຼື ກົມມະທຳເອເລັກໂຕຣນິກ. ການສາທິດນີ້ບໍ່ໄດ້ສ້າງຄວາມຄຸ້ມຄອງ.',
   'Demonstration ePolicy record': 'ບັນທຶກກົມມະທຳສາທິດ',
@@ -314,8 +311,7 @@ export const LO: Record<string, string> = {
   'Selected source rows for this import': 'ແຖວຕົ້ນສະບັບທີ່ເລືອກສຳລັບການນຳເຂົ້ານີ້',
   'Loading older previews…': 'ກຳລັງໂຫຼດຕົວຢ່າງເກົ່າ…',
   'Load older import previews': 'ໂຫຼດຕົວຢ່າງການນຳເຂົ້າເກົ່າ',
-  'Could not load older import previews. Try again.':
-    'ບໍ່ສາມາດໂຫຼດຕົວຢ່າງການນຳເຂົ້າເກົ່າໄດ້. ລອງໃໝ່.',
+  'Could not load older import previews. Try again.': 'ບໍ່ສາມາດໂຫຼດຕົວຢ່າງການນຳເຂົ້າເກົ່າໄດ້. ລອງໃໝ່.',
 
   // Audit trail (src/ui/AuditTrail.tsx)
   'Audit trail': 'ປະຫວັດການດຳເນີນງານ',
@@ -335,8 +331,7 @@ export const LO: Record<string, string> = {
 
   // Rate card, cover and coverage
   'Proposed packages by cover days': 'ແພັກເກດທີ່ສະເໜີຕາມຈຳນວນມື້ຄຸ້ມຄອງ',
-  'The end date must be on or after the start date.':
-    'ວັນສິ້ນສຸດຕ້ອງເປັນມື້ດຽວກັນ ຫຼື ຫຼັງວັນເລີ່ມຕົ້ນ.',
+  'The end date must be on or after the start date.': 'ວັນສິ້ນສຸດຕ້ອງເປັນມື້ດຽວກັນ ຫຼື ຫຼັງວັນເລີ່ມຕົ້ນ.',
   'Cover days and price per person': 'ມື້ຄຸ້ມຄອງ ແລະ ລາຄາຕໍ່ຄົນ',
   'Cover days': 'ມື້ຄຸ້ມຄອງ',
   'Your trip': 'ການເດີນທາງຂອງທ່ານ',
@@ -362,8 +357,7 @@ export const LO: Record<string, string> = {
   'Proposed package coverage details': 'ລາຍລະອຽດຄວາມຄຸ້ມຄອງຂອງແພັກເກດທີ່ສະເໜີ',
   '· proposed coverage details': '· ລາຍລະອຽດຄວາມຄຸ້ມຄອງທີ່ສະເໜີ',
   'Proposed · not coverage': 'ສະເໜີ · ບໍ່ແມ່ນຄວາມຄຸ້ມຄອງ',
-  'No proposed demonstration package covers the selected dates.':
-    'ບໍ່ມີແພັກເກດສາທິດທີ່ຄຸ້ມຄອງວັນທີທີ່ເລືອກ.',
+  'No proposed demonstration package covers the selected dates.': 'ບໍ່ມີແພັກເກດສາທິດທີ່ຄຸ້ມຄອງວັນທີທີ່ເລືອກ.',
   'Terms and exclusions:': 'ເງື່ອນໄຂ ແລະ ຂໍ້ຍົກເວັ້ນ:',
   'Proposal version': 'ສະບັບຂໍ້ສະເໜີ',
   '. Requested dates are not confirmed cover dates.': '. ວັນທີທີ່ຂໍຍັງບໍ່ແມ່ນວັນຄຸ້ມຄອງທີ່ຢືນຢັນ.',
@@ -452,8 +446,7 @@ export const LO: Record<string, string> = {
   'Each bank needs its own code.': 'ແຕ່ລະທະນາຄານຕ້ອງມີລະຫັດຂອງຕົນເອງ.',
   'Each reason needs its own code.': 'ແຕ່ລະເຫດຜົນຕ້ອງມີລະຫັດຂອງຕົນເອງ.',
   'Each country once.': 'ແຕ່ລະປະເທດຄັ້ງດຽວ.',
-  'Use a two-letter country code, for example LA or TH.':
-    'ໃຊ້ລະຫັດປະເທດສອງຕົວອັກສອນ, ຕົວຢ່າງ LA ຫຼື TH.',
+  'Use a two-letter country code, for example LA or TH.': 'ໃຊ້ລະຫັດປະເທດສອງຕົວອັກສອນ, ຕົວຢ່າງ LA ຫຼື TH.',
   'Add at least one bank.': 'ເພີ່ມຢ່າງໜ້ອຍໜຶ່ງທະນາຄານ.',
   'Add at least one country.': 'ເພີ່ມຢ່າງໜ້ອຍໜຶ່ງປະເທດ.',
   'All countries': 'ປະເທດທັງໝົດ',
@@ -473,12 +466,10 @@ export const LO: Record<string, string> = {
   'Continue group insurance': 'ສືບຕໍ່ປະກັນໄພກຸ່ມ',
   'Choose an insurer and package, then pay for the group.':
     'ເລືອກບໍລິສັດປະກັນໄພ ແລະ ແພັກເກດ, ຈາກນັ້ນຊຳລະເງິນໃຫ້ກຸ່ມ.',
-  'Quote accepted. Complete payment for the group.':
-    'ຍອມຮັບໃບສະເໜີລາຄາແລ້ວ. ກະລຸນາຊຳລະເງິນໃຫ້ກຸ່ມ.',
+  'Quote accepted. Complete payment for the group.': 'ຍອມຮັບໃບສະເໜີລາຄາແລ້ວ. ກະລຸນາຊຳລະເງິນໃຫ້ກຸ່ມ.',
   'Payment received (demo). The selected insurer confirms after TeleTour approval.':
     'ໄດ້ຮັບການຊຳລະແລ້ວ (ສາທິດ). ບໍລິສັດປະກັນໄພທີ່ເລືອກຈະຢືນຢັນຫຼັງ TeleTour ຖືກອະນຸມັດ.',
-  'Insurer confirmed (demo). No real coverage exists.':
-    'ບໍລິສັດປະກັນໄພຢືນຢັນແລ້ວ (ສາທິດ). ບໍ່ມີຄວາມຄຸ້ມຄອງແທ້.',
+  'Insurer confirmed (demo). No real coverage exists.': 'ບໍລິສັດປະກັນໄພຢືນຢັນແລ້ວ (ສາທິດ). ບໍ່ມີຄວາມຄຸ້ມຄອງແທ້.',
   'Planned rule: Tourism and Public Security will approve TeleTour only for an insured group. This demonstration does not enforce it yet.':
     'ກົດທີ່ວາງແຜນ: ກະຊວງທ່ອງທ່ຽວ ແລະ ກະຊວງປ້ອງກັນຄວາມສະຫງົບ ຈະອະນຸມັດ TeleTour ສະເພາະກຸ່ມທີ່ມີປະກັນໄພ. ການສາທິດນີ້ຍັງບໍ່ບັງຄັບໃຊ້.',
   'Group insurance when submitted': 'ປະກັນໄພກຸ່ມ ຕອນຍື່ນ',
@@ -500,8 +491,7 @@ export const LO: Record<string, string> = {
   '. An insurer policy number appears only after authoritative issuance.':
     '. ເລກກົມມະທຳຈະປາກົດພຽງແຕ່ຫຼັງການອອກຢ່າງເປັນທາງການ.',
   'Prepare traveller QR': 'ກະກຽມ QR ຜູ້ເດີນທາງ',
-  'Ask a submitter in this workspace to prepare the traveller QR.':
-    'ຂໍໃຫ້ຜູ້ຍື່ນໃນພື້ນທີ່ນີ້ກະກຽມ QR ຜູ້ເດີນທາງ.',
+  'Ask a submitter in this workspace to prepare the traveller QR.': 'ຂໍໃຫ້ຜູ້ຍື່ນໃນພື້ນທີ່ນີ້ກະກຽມ QR ຜູ້ເດີນທາງ.',
   'Traveller QR pages': 'ໜ້າ QR ຜູ້ເດີນທາງ',
   'Traveller QR page': 'ໜ້າ QR ຜູ້ເດີນທາງ',
   'Previous travellers': 'ຜູ້ເດີນທາງກ່ອນໜ້າ',
@@ -668,8 +658,7 @@ export const LO: Record<string, string> = {
   'Demonstration review': 'ການກວດກາສາທິດ',
   'This action does not record an official ministry approval.':
     'ການດຳເນີນການນີ້ບໍ່ໄດ້ບັນທຶກການອະນຸມັດຢ່າງເປັນທາງການຂອງກະຊວງ.',
-  'An immutable decision has been recorded for this stage.':
-    'ໄດ້ບັນທຶກການຕັດສິນທີ່ປ່ຽນບໍ່ໄດ້ສຳລັບຂັ້ນຕອນນີ້ແລ້ວ.',
+  'An immutable decision has been recorded for this stage.': 'ໄດ້ບັນທຶກການຕັດສິນທີ່ປ່ຽນບໍ່ໄດ້ສຳລັບຂັ້ນຕອນນີ້ແລ້ວ.',
   'Waiting for the tourism stage to complete. You cannot decide this stage yet.':
     'ລໍຖ້າຂັ້ນຕອນການທ່ອງທ່ຽວສຳເລັດ. ທ່ານຍັງຕັດສິນຂັ້ນຕອນນີ້ບໍ່ໄດ້.',
   'Check before recording': 'ກວດກ່ອນບັນທຶກ',
@@ -758,8 +747,7 @@ export const LO: Record<string, string> = {
   'This version cannot continue.': 'ສະບັບນີ້ສືບຕໍ່ບໍ່ໄດ້.',
   'Accept a quote, then pay.': 'ຍອມຮັບໃບສະເໜີລາຄາ, ຈາກນັ້ນຊຳລະເງິນ.',
   'Nothing needed.': 'ບໍ່ຕ້ອງເຮັດຫຍັງ.',
-  'Nothing needed. Demonstration only: no coverage.':
-    'ບໍ່ຕ້ອງເຮັດຫຍັງ. ສາທິດເທົ່ານັ້ນ: ບໍ່ມີຄວາມຄຸ້ມຄອງ.',
+  'Nothing needed. Demonstration only: no coverage.': 'ບໍ່ຕ້ອງເຮັດຫຍັງ. ສາທິດເທົ່ານັ້ນ: ບໍ່ມີຄວາມຄຸ້ມຄອງ.',
   'No cover in this demonstration.': 'ບໍ່ມີຄວາມຄຸ້ມຄອງໃນການສາທິດນີ້.',
   'Wait for the insurer outcome.': 'ລໍຖ້າຜົນຈາກບໍລິສັດປະກັນໄພ.',
   'Submit the TeleTour plan.': 'ຍື່ນແຜນ TeleTour.',
@@ -771,8 +759,7 @@ export const LO: Record<string, string> = {
     'ບໍລິສັດປະກັນໄພຮັບເອົາແລ້ວ (ສາທິດ). ບັນທຶກຄຳຕອບຂອງບໍລິສັດໃສ່ກໍລະນີນີ້.',
   'The insurer declined (demo). Record its answer on the case.':
     'ບໍລິສັດປະກັນໄພປະຕິເສດ (ສາທິດ). ບັນທຶກຄຳຕອບຂອງບໍລິສັດໃສ່ກໍລະນີນີ້.',
-  'The insurer needs more information before it decides.':
-    'ບໍລິສັດປະກັນໄພຕ້ອງການຂໍ້ມູນເພີ່ມເຕີມກ່ອນຕັດສິນ.',
+  'The insurer needs more information before it decides.': 'ບໍລິສັດປະກັນໄພຕ້ອງການຂໍ້ມູນເພີ່ມເຕີມກ່ອນຕັດສິນ.',
   'Wait for the insurer to decide in its workspace.': 'ລໍຖ້າບໍລິສັດປະກັນໄພຕັດສິນໃນລະບົບຂອງຕົນ.',
   'Insurer workspace (demonstration)': 'ລະບົບວຽກຂອງບໍລິສັດປະກັນໄພ (ສາທິດ)',
   'Insurer accepted (demo)': 'ບໍລິສັດປະກັນໄພຮັບເອົາ (ສາທິດ)',
@@ -902,16 +889,14 @@ export const LO: Record<string, string> = {
   'My policies': 'ສັນຍາປະກັນໄພຂອງຂ້ອຍ',
   'For an emergency, call local emergency services first. This app is not a monitored emergency service.':
     'ກໍລະນີສຸກເສີນ, ໃຫ້ໂທຫາບໍລິການສຸກເສີນທ້ອງຖິ່ນກ່ອນ. ແອັບນີ້ບໍ່ແມ່ນບໍລິການສຸກເສີນທີ່ມີຄົນຕິດຕາມ.',
-  'No trips yet. Insure a trip to see it here.':
-    'ຍັງບໍ່ມີການເດີນທາງ. ປະກັນການເດີນທາງເພື່ອເບິ່ງຢູ່ນີ້.',
+  'No trips yet. Insure a trip to see it here.': 'ຍັງບໍ່ມີການເດີນທາງ. ປະກັນການເດີນທາງເພື່ອເບິ່ງຢູ່ນີ້.',
   // Traveller sign-in and passport scan (ADR-025). DRAFT Lao, pending native review.
   'Sign in with a one-time code': 'ເຂົ້າສູ່ລະບົບດ້ວຍລະຫັດຄັ້ງດຽວ',
   'Send the code by': 'ສົ່ງລະຫັດທາງ',
   'Phone (SMS)': 'ໂທລະສັບ (SMS)',
   'Email address': 'ທີ່ຢູ່ອີເມວ',
   'Phone number': 'ເບີໂທລະສັບ',
-  'Start with + and the country code, for example +856.':
-    'ເລີ່ມດ້ວຍ + ແລະ ລະຫັດປະເທດ, ຕົວຢ່າງ +856.',
+  'Start with + and the country code, for example +856.': 'ເລີ່ມດ້ວຍ + ແລະ ລະຫັດປະເທດ, ຕົວຢ່າງ +856.',
   'Send code': 'ສົ່ງລະຫັດ',
   'If this can receive messages, a 6-digit code is on its way. It works for 10 minutes.':
     'ຖ້າທີ່ຢູ່ນີ້ຮັບຂໍ້ຄວາມໄດ້, ລະຫັດ 6 ຕົວເລກກຳລັງຖືກສົ່ງໄປ. ລະຫັດໃຊ້ໄດ້ 10 ນາທີ.',
@@ -922,10 +907,8 @@ export const LO: Record<string, string> = {
   'New here? The same code creates your traveller account. Use it again to recover access.':
     'ມາໃໝ່ບໍ? ລະຫັດດຽວກັນນີ້ຈະສ້າງບັນຊີນັກທ່ອງທ່ຽວໃຫ້ທ່ານ. ໃຊ້ອີກຄັ້ງເພື່ອກູ້ຄືນການເຂົ້າເຖິງ.',
   'Enter a valid email address.': 'ກະລຸນາໃສ່ທີ່ຢູ່ອີເມວທີ່ຖືກຕ້ອງ.',
-  'Enter the phone number with + and the country code.':
-    'ກະລຸນາໃສ່ເບີໂທລະສັບພ້ອມ + ແລະ ລະຫັດປະເທດ.',
-  'The code is wrong or has expired. Request a new code.':
-    'ລະຫັດບໍ່ຖືກຕ້ອງ ຫຼື ໝົດອາຍຸແລ້ວ. ກະລຸນາຂໍລະຫັດໃໝ່.',
+  'Enter the phone number with + and the country code.': 'ກະລຸນາໃສ່ເບີໂທລະສັບພ້ອມ + ແລະ ລະຫັດປະເທດ.',
+  'The code is wrong or has expired. Request a new code.': 'ລະຫັດບໍ່ຖືກຕ້ອງ ຫຼື ໝົດອາຍຸແລ້ວ. ກະລຸນາຂໍລະຫັດໃໝ່.',
   'Too many codes were requested. Wait 15 minutes and try again.':
     'ຂໍລະຫັດຫຼາຍເກີນໄປ. ກະລຸນາລໍຖ້າ 15 ນາທີ ແລ້ວລອງໃໝ່.',
   'One-time-code sign-in is not available in this environment yet.':
@@ -950,8 +933,7 @@ export const LO: Record<string, string> = {
   'Hide sign-in options': 'ເຊື່ອງທາງເລືອກການເຂົ້າສູ່ລະບົບ',
   'Traveller sign-up is not open yet. Please check again later.':
     'ການລົງທະບຽນນັກທ່ອງທ່ຽວຍັງບໍ່ເປີດເທື່ອ. ກະລຸນາກວດເບິ່ງອີກຄັ້ງພາຍຫຼັງ.',
-  'Have an eTravel account? Use secure sign-in.':
-    'ມີບັນຊີ eTravel ແລ້ວບໍ? ໃຊ້ການເຂົ້າສູ່ລະບົບທີ່ປອດໄພ.',
+  'Have an eTravel account? Use secure sign-in.': 'ມີບັນຊີ eTravel ແລ້ວບໍ? ໃຊ້ການເຂົ້າສູ່ລະບົບທີ່ປອດໄພ.',
   'Create your eTravel account': 'ສ້າງບັນຊີ eTravel ຂອງທ່ານ',
   'Checking your sign-in…': 'ກຳລັງກວດສອບການເຂົ້າສູ່ລະບົບຂອງທ່ານ…',
   'You signed in with {provider} as {name}.': 'ທ່ານເຂົ້າສູ່ລະບົບດ້ວຍ {provider} ໃນນາມ {name}.',
@@ -995,14 +977,12 @@ export const LO: Record<string, string> = {
   'Add code': 'ເພີ່ມລະຫັດ',
   'Sign-in method connected. You can now sign in with it.':
     'ເຊື່ອມຕໍ່ວິທີເຂົ້າສູ່ລະບົບແລ້ວ. ດຽວນີ້ທ່ານສາມາດເຂົ້າສູ່ລະບົບດ້ວຍວິທີນີ້.',
-  'That sign-in method was already connected to this account.':
-    'ວິທີເຂົ້າສູ່ລະບົບນັ້ນໄດ້ເຊື່ອມຕໍ່ກັບບັນຊີນີ້ແລ້ວ.',
+  'That sign-in method was already connected to this account.': 'ວິທີເຂົ້າສູ່ລະບົບນັ້ນໄດ້ເຊື່ອມຕໍ່ກັບບັນຊີນີ້ແລ້ວ.',
   'That account already signs in to another eTravel account, so it was not connected. Contact support to merge or move it.':
     'ບັນຊີນັ້ນໃຊ້ເຂົ້າສູ່ບັນຊີ eTravel ອື່ນແລ້ວ, ສະນັ້ນຈຶ່ງບໍ່ໄດ້ເຊື່ອມຕໍ່. ກະລຸນາຕິດຕໍ່ຝ່າຍຊ່ວຍເຫຼືອເພື່ອລວມ ຫຼື ຍ້າຍ.',
   'The provider returned a different account than the one you chose, so nothing was connected. Try again.':
     'ຜູ້ໃຫ້ບໍລິການສົ່ງບັນຊີອື່ນກັບມາ ບໍ່ແມ່ນບັນຊີທີ່ທ່ານເລືອກ, ສະນັ້ນບໍ່ມີຫຍັງຖືກເຊື່ອມຕໍ່. ກະລຸນາລອງໃໝ່.',
-  'The sign-in method could not be connected. Try again.':
-    'ບໍ່ສາມາດເຊື່ອມຕໍ່ວິທີເຂົ້າສູ່ລະບົບໄດ້. ກະລຸນາລອງໃໝ່.',
+  'The sign-in method could not be connected. Try again.': 'ບໍ່ສາມາດເຊື່ອມຕໍ່ວິທີເຂົ້າສູ່ລະບົບໄດ້. ກະລຸນາລອງໃໝ່.',
   'Sign-in method removed.': 'ເອົາວິທີເຂົ້າສູ່ລະບົບອອກແລ້ວ.',
   'Phone or email code added. You can now sign in with it.':
     'ເພີ່ມລະຫັດທາງໂທລະສັບ ຫຼື ອີເມວແລ້ວ. ດຽວນີ້ທ່ານສາມາດເຂົ້າສູ່ລະບົບດ້ວຍວິທີນີ້.',
@@ -1014,8 +994,7 @@ export const LO: Record<string, string> = {
     'ນີ້ແມ່ນວິທີເຂົ້າສູ່ລະບົບດຽວຂອງທ່ານ. ກະລຸນາເພີ່ມວິທີອື່ນກ່ອນເອົາອອກ.',
   'This phone number or email address already signs in to another eTravel account. Contact support to merge or move it.':
     'ເບີໂທລະສັບ ຫຼື ທີ່ຢູ່ອີເມວນີ້ໃຊ້ເຂົ້າສູ່ບັນຊີ eTravel ອື່ນແລ້ວ. ກະລຸນາຕິດຕໍ່ຝ່າຍຊ່ວຍເຫຼືອເພື່ອລວມ ຫຼື ຍ້າຍ.',
-  'A phone or email code is already linked to this account.':
-    'ມີລະຫັດທາງໂທລະສັບ ຫຼື ອີເມວເຊື່ອມກັບບັນຊີນີ້ແລ້ວ.',
+  'A phone or email code is already linked to this account.': 'ມີລະຫັດທາງໂທລະສັບ ຫຼື ອີເມວເຊື່ອມກັບບັນຊີນີ້ແລ້ວ.',
   'Scan passport': 'ສະແກນໜັງສືຜ່ານແດນ',
   'The photo and the lines stay on this device. Nothing is uploaded or saved until you save the form.':
     'ຮູບ ແລະ ແຖວຂໍ້ຄວາມຢູ່ໃນອຸປະກອນນີ້ເທົ່ານັ້ນ. ບໍ່ມີຫຍັງຖືກອັບໂຫຼດ ຫຼື ບັນທຶກຈົນກວ່າທ່ານຈະບັນທຶກແບບຟອມ.',
@@ -1023,8 +1002,7 @@ export const LO: Record<string, string> = {
   'Check the lines below, then read them.': 'ກວດແຖວຂ້າງລຸ່ມ, ແລ້ວກົດອ່ານ.',
   'Automatic passport reading is not set up yet. Type the two lines from the bottom of the photo page instead. The photo was not kept.':
     'ການອ່ານໜັງສືຜ່ານແດນອັດຕະໂນມັດຍັງບໍ່ໄດ້ຕັ້ງຄ່າ. ກະລຸນາພິມສອງແຖວລຸ່ມສຸດຂອງໜ້າທີ່ມີຮູບແທນ. ຮູບບໍ່ໄດ້ຖືກເກັບໄວ້.',
-  'The photo could not be read. Type the two lines instead.':
-    'ບໍ່ສາມາດອ່ານຮູບໄດ້. ກະລຸນາພິມສອງແຖວແທນ.',
+  'The photo could not be read. Type the two lines instead.': 'ບໍ່ສາມາດອ່ານຮູບໄດ້. ກະລຸນາພິມສອງແຖວແທນ.',
   'Enter the two MRZ lines (the lines with < signs at the bottom of the photo page).':
     'ໃສ່ສອງແຖວ MRZ (ແຖວທີ່ມີເຄື່ອງໝາຍ < ຢູ່ລຸ່ມສຸດຂອງໜ້າທີ່ມີຮູບ).',
   'MRZ line 1': 'ແຖວ MRZ ທີ 1',
@@ -1040,8 +1018,7 @@ export const LO: Record<string, string> = {
     'ແຕ່ລະແຖວຕ້ອງມີ 44 ຕົວອັກສອນ. ໃສ່ເຄື່ອງໝາຍ < ທຸກຕົວ.',
   'Use only the letters, numbers and < signs shown on the passport.':
     'ໃຊ້ສະເພາະຕົວອັກສອນ, ຕົວເລກ ແລະ ເຄື່ອງໝາຍ < ທີ່ສະແດງໃນໜັງສືຜ່ານແດນ.',
-  'These lines are not from a passport photo page.':
-    'ແຖວເຫຼົ່ານີ້ບໍ່ແມ່ນຈາກໜ້າທີ່ມີຮູບຂອງໜັງສືຜ່ານແດນ.',
+  'These lines are not from a passport photo page.': 'ແຖວເຫຼົ່ານີ້ບໍ່ແມ່ນຈາກໜ້າທີ່ມີຮູບຂອງໜັງສືຜ່ານແດນ.',
   'The name in line 1 could not be read.': 'ບໍ່ສາມາດອ່ານຊື່ໃນແຖວທີ 1 ໄດ້.',
   'The document number does not match its check digit.': 'ເລກເອກະສານບໍ່ກົງກັບຕົວເລກກວດສອບ.',
   'The date of birth is not a valid date.': 'ວັນເດືອນປີເກີດບໍ່ຖືກຕ້ອງ.',
@@ -1181,10 +1158,8 @@ export const LO: Record<string, string> = {
   'Location permission was denied.': 'ການອະນຸຍາດທີ່ຢູ່ຖືກປະຕິເສດ.',
   'Finding your location took too long.': 'ການຫາທີ່ຢູ່ຂອງທ່ານໃຊ້ເວລາດົນເກີນໄປ.',
   'Your location is not available right now.': 'ຕອນນີ້ບໍ່ສາມາດຫາທີ່ຢູ່ຂອງທ່ານໄດ້.',
-  'This phone or browser cannot share a location.':
-    'ໂທລະສັບ ຫຼື ບຣາວເຊີນີ້ບໍ່ສາມາດແບ່ງປັນທີ່ຢູ່ໄດ້.',
-  'You can still send a message without your location.':
-    'ທ່ານຍັງສາມາດສົ່ງຂໍ້ຄວາມໂດຍບໍ່ມີທີ່ຢູ່ໄດ້.',
+  'This phone or browser cannot share a location.': 'ໂທລະສັບ ຫຼື ບຣາວເຊີນີ້ບໍ່ສາມາດແບ່ງປັນທີ່ຢູ່ໄດ້.',
+  'You can still send a message without your location.': 'ທ່ານຍັງສາມາດສົ່ງຂໍ້ຄວາມໂດຍບໍ່ມີທີ່ຢູ່ໄດ້.',
   'Message preview': 'ຕົວຢ່າງຂໍ້ຄວາມ',
   'Open messages app': 'ເປີດແອັບຂໍ້ຄວາມ',
   'Try location again': 'ລອງຫາທີ່ຢູ່ອີກຄັ້ງ',
@@ -1210,8 +1185,7 @@ export const LO: Record<string, string> = {
   // Phase 1 step 4: mobile ePolicy purchase, LaoQR payment states (ADR-027). DRAFT wording.
   'Gold suggested: your {days}-day trip is in the {band} day band.':
     'ແນະນຳ Gold: ການເດີນທາງ {days} ມື້ຂອງທ່ານຢູ່ໃນຊ່ວງ {band} ມື້.',
-  'Platinum adds higher accident and medical limits.':
-    'Platinum ເພີ່ມວົງເງິນອຸບັດຕິເຫດ ແລະ ການແພດທີ່ສູງກວ່າ.',
+  'Platinum adds higher accident and medical limits.': 'Platinum ເພີ່ມວົງເງິນອຸບັດຕິເຫດ ແລະ ການແພດທີ່ສູງກວ່າ.',
   'Platinum starts at {days} days.': 'Platinum ເລີ່ມແຕ່ {days} ມື້.',
   // ADR-085: the suggested package comes from Settings. DRAFT Lao, pending native review.
   '{name} suggested: your {days}-day trip is in the {band} day band.':
@@ -1260,8 +1234,7 @@ export const LO: Record<string, string> = {
   'Simulate: payment fails': 'ຈຳລອງ: ການຈ່າຍລົ້ມເຫຼວ',
   'Simulate: QR code expires': 'ຈຳລອງ: ລະຫັດ QR ໝົດອາຍຸ',
   'Simulate: time runs out': 'ຈຳລອງ: ໝົດເວລາ',
-  'Only one payment for this version can ever succeed.':
-    'ມີພຽງການຈ່າຍເງິນດຽວສຳລັບສະບັບນີ້ທີ່ສຳເລັດໄດ້.',
+  'Only one payment for this version can ever succeed.': 'ມີພຽງການຈ່າຍເງິນດຽວສຳລັບສະບັບນີ້ທີ່ສຳເລັດໄດ້.',
   'Demonstration receipt · not a tax receipt': 'ໃບຮັບເງິນສາທິດ · ບໍ່ແມ່ນໃບຮັບເງິນອາກອນ',
   'Demonstration payment recorded. No money moved and no cover is issued by this receipt.':
     'ບັນທຶກການຈ່າຍເງິນສາທິດແລ້ວ. ບໍ່ມີເງິນເຄື່ອນຍ້າຍ ແລະ ໃບຮັບນີ້ບໍ່ອອກການຄຸ້ມຄອງ.',
@@ -1270,10 +1243,8 @@ export const LO: Record<string, string> = {
   'Your purchase, part by part': 'ການຊື້ຂອງທ່ານ, ແຕ່ລະສ່ວນ',
   'Payment, insurer and ePolicy each have their own status. One does not imply another.':
     'ການຈ່າຍເງິນ, ບໍລິສັດປະກັນໄພ ແລະ ePolicy ມີສະຖານະຂອງຕົນເອງ. ອັນໜຶ່ງບໍ່ໄດ້ໝາຍເຖິງອີກອັນໜຶ່ງ.',
-  'Demonstration payment recorded. No money moved.':
-    'ບັນທຶກການຈ່າຍເງິນສາທິດແລ້ວ. ບໍ່ມີເງິນເຄື່ອນຍ້າຍ.',
-  'Nothing to do. Your demonstration receipt is in step 3.':
-    'ບໍ່ຕ້ອງເຮັດຫຍັງ. ໃບຮັບເງິນສາທິດຢູ່ໃນຂັ້ນຕອນທີ 3.',
+  'Demonstration payment recorded. No money moved.': 'ບັນທຶກການຈ່າຍເງິນສາທິດແລ້ວ. ບໍ່ມີເງິນເຄື່ອນຍ້າຍ.',
+  'Nothing to do. Your demonstration receipt is in step 3.': 'ບໍ່ຕ້ອງເຮັດຫຍັງ. ໃບຮັບເງິນສາທິດຢູ່ໃນຂັ້ນຕອນທີ 3.',
   'Payment failed. No money moved.': 'ການຈ່າຍເງິນລົ້ມເຫຼວ. ບໍ່ມີເງິນເຄື່ອນຍ້າຍ.',
   'Create a revision in step 2 to try again.': 'ສ້າງສະບັບແກ້ໄຂໃນຂັ້ນຕອນທີ 2 ເພື່ອລອງອີກຄັ້ງ.',
   'Not paid yet.': 'ຍັງບໍ່ໄດ້ຈ່າຍ.',
@@ -1289,8 +1260,7 @@ export const LO: Record<string, string> = {
   'Wait for an answer. Do not rely on this trip being covered.':
     'ລໍຖ້າຄຳຕອບ. ຢ່າເພິ່ງພາວ່າການເດີນທາງນີ້ມີການຄຸ້ມຄອງ.',
   'Waiting for the selected insurer to answer.': 'ກຳລັງລໍຖ້າບໍລິສັດປະກັນໄພທີ່ເລືອກຕອບ.',
-  'Nothing to do now. We show the answer here.':
-    'ບໍ່ຕ້ອງເຮັດຫຍັງດຽວນີ້. ພວກເຮົາຈະສະແດງຄຳຕອບຢູ່ນີ້.',
+  'Nothing to do now. We show the answer here.': 'ບໍ່ຕ້ອງເຮັດຫຍັງດຽວນີ້. ພວກເຮົາຈະສະແດງຄຳຕອບຢູ່ນີ້.',
   'Pay first.': 'ຈ່າຍກ່ອນ.',
   'A demonstration record exists. No ePolicy is issued and there is no cover.':
     'ມີບັນທຶກສາທິດ. ບໍ່ມີ ePolicy ອອກ ແລະ ບໍ່ມີການຄຸ້ມຄອງ.',
@@ -1410,8 +1380,7 @@ export const LO: Record<string, string> = {
     'QR ນີ້ເປັນຂອງການເດີນທາງທີ່ຍັງບໍ່ທັນເລີ່ມ. ຢ່າຂໍການຄ້ຳປະກັນການຊຳລະເງິນສຳລັບການປິ່ນປົວກ່ອນມື້ທຳອິດຂອງການເດີນທາງ.',
   'Choose an admission date inside the trip dates and the last 30 days.':
     'ເລືອກວັນທີເຂົ້າໂຮງໝໍພາຍໃນວັນທີການເດີນທາງ ແລະ ພາຍໃນ 30 ວັນຜ່ານມາ.',
-  'This code belongs to a trip whose last day has passed.':
-    'ລະຫັດນີ້ເປັນຂອງການເດີນທາງທີ່ມື້ສຸດທ້າຍຜ່ານໄປແລ້ວ.',
+  'This code belongs to a trip whose last day has passed.': 'ລະຫັດນີ້ເປັນຂອງການເດີນທາງທີ່ມື້ສຸດທ້າຍຜ່ານໄປແລ້ວ.',
   'Cannot confirm this QR': 'ບໍ່ສາມາດຢືນຢັນ QR ນີ້',
   Cancelled: 'ຍົກເລີກແລ້ວ',
   'Cancelled (demo)': 'ຍົກເລີກແລ້ວ (ສາທິດ)',
@@ -1522,8 +1491,7 @@ export const LO: Record<string, string> = {
   'Remove admin and revoke access': 'ປົດຜູ້ບໍລິຫານ ແລະ ຖອນສິດເຂົ້າໃຊ້',
   'Remove admin, keep as finance': 'ປົດຜູ້ບໍລິຫານ, ຍັງເປັນພະນັກງານການເງິນ',
   'Remove admin, keep as staff': 'ປົດຜູ້ບໍລິຫານ, ຍັງເປັນພະນັກງານ',
-  'Removal request sent for a second admin to decide.':
-    'ສົ່ງຄຳຮ້ອງປົດຜູ້ບໍລິຫານໃຫ້ຜູ້ບໍລິຫານຄົນທີສອງຕັດສິນແລ້ວ.',
+  'Removal request sent for a second admin to decide.': 'ສົ່ງຄຳຮ້ອງປົດຜູ້ບໍລິຫານໃຫ້ຜູ້ບໍລິຫານຄົນທີສອງຕັດສິນແລ້ວ.',
   'Request removal': 'ຂໍປົດຜູ້ບໍລິຫານ',
   'Request removal of admin role for': 'ຂໍປົດບົດບາດຜູ້ບໍລິຫານຂອງ',
   'All of eTravel (no area)': 'eTravel ທັງໝົດ (ບໍ່ມີພື້ນທີ່)',
@@ -1650,8 +1618,7 @@ export const LO: Record<string, string> = {
   'Expected crossings': 'ການຂ້າມດ່ານທີ່ຄາດໄວ້',
   'Expected today and tomorrow': 'ຄາດວ່າຈະມາມື້ນີ້ ແລະ ມື້ອື່ນ',
   'Flag an issue': 'ລາຍງານບັນຫາ',
-  'Flag the {count} not present as a headcount issue':
-    'ລາຍງານ {count} ຄົນທີ່ບໍ່ມາເປັນບັນຫາຈຳນວນຄົນ',
+  'Flag the {count} not present as a headcount issue': 'ລາຍງານ {count} ຄົນທີ່ບໍ່ມາເປັນບັນຫາຈຳນວນຄົນ',
   'Group headcount does not match': 'ຈຳນວນຄົນໃນກຸ່ມບໍ່ກົງກັນ',
   'Group members': 'ສະມາຊິກກຸ່ມ',
   'Group mode': 'ໂໝດກຸ່ມ',
@@ -1708,24 +1675,20 @@ export const LO: Record<string, string> = {
     'ລະຫັດນີ້ເປັນທີ່ຮູ້ຈັກສຳລັບດ່ານຂອງທ່ານ, ແຕ່ບໍ່ແມ່ນສຳລັບມື້ນີ້ ຫຼື ມື້ອື່ນ. ຢ່າບັນທຶກການຂ້າມດ່ານຈາກໜ້ານີ້; ປະຕິບັດຕາມຂັ້ນຕອນມາດຕະຖານຂອງດ່ານ.',
   'This is not a readable QR reference. Check the 8 characters and try again.':
     'ນີ້ບໍ່ແມ່ນເລກອ້າງອີງ QR ທີ່ອ່ານໄດ້. ກວດ 8 ຕົວອັກສອນ ແລ້ວລອງໃໝ່.',
-  'This phone sent a conflicting action. Not recorded.':
-    'ໂທລະສັບນີ້ສົ່ງຄຳສັ່ງທີ່ຂັດແຍ່ງ. ບໍ່ໄດ້ບັນທຶກ.',
+  'This phone sent a conflicting action. Not recorded.': 'ໂທລະສັບນີ້ສົ່ງຄຳສັ່ງທີ່ຂັດແຍ່ງ. ບໍ່ໄດ້ບັນທຶກ.',
   'This traveller is expected in the other direction. Not recorded.':
     'ນັກເດີນທາງນີ້ຄາດວ່າຈະຂ້າມໃນທິດທາງອື່ນ. ບໍ່ໄດ້ບັນທຶກ.',
   Today: 'ມື້ນີ້',
   'Travel document does not match': 'ເອກະສານເດີນທາງບໍ່ກົງກັນ',
   'Traveller not on the list': 'ນັກເດີນທາງບໍ່ຢູ່ໃນລາຍຊື່',
-  'Trip withdrawn after publication · Cannot confirm':
-    'ການເດີນທາງຖືກຖອນຫຼັງການເຜີຍແຜ່ · ບໍ່ສາມາດຢືນຢັນ',
+  'Trip withdrawn after publication · Cannot confirm': 'ການເດີນທາງຖືກຖອນຫຼັງການເຜີຍແຜ່ · ບໍ່ສາມາດຢືນຢັນ',
   'Type the 8-character reference printed under the QR, or paste the QR link.':
     'ພິມເລກອ້າງອີງ 8 ຕົວທີ່ພິມຢູ່ໃຕ້ QR, ຫຼື ວາງລິ້ງ QR.',
   'Untick anyone who is not present. Each person keeps their own insurance and permit status.':
     'ເອົາເຄື່ອງໝາຍອອກສຳລັບຜູ້ທີ່ບໍ່ມາ. ແຕ່ລະຄົນມີສະຖານະປະກັນໄພ ແລະ ໃບອະນຸຍາດຂອງຕົນເອງ.',
   'Waiting to sync': 'ລໍຖ້າຊິງ',
-  'You are offline. The saved list is still used for checks.':
-    'ທ່ານອອບລາຍ. ລາຍຊື່ທີ່ບັນທຶກໄວ້ຍັງໃຊ້ກວດໄດ້.',
-  'Your session has ended. Sign in again to sync.':
-    'ເຊດຊັນຂອງທ່ານໝົດແລ້ວ. ເຂົ້າສູ່ລະບົບອີກຄັ້ງເພື່ອຊິງ.',
+  'You are offline. The saved list is still used for checks.': 'ທ່ານອອບລາຍ. ລາຍຊື່ທີ່ບັນທຶກໄວ້ຍັງໃຊ້ກວດໄດ້.',
+  'Your session has ended. Sign in again to sync.': 'ເຊດຊັນຂອງທ່ານໝົດແລ້ວ. ເຂົ້າສູ່ລະບົບອີກຄັ້ງເພື່ອຊິງ.',
   '{count} actions have not synced and will be deleted from this phone. Sign out?':
     '{count} ຄຳສັ່ງຍັງບໍ່ໄດ້ຊິງ ແລະ ຈະຖືກລຶບອອກຈາກໂທລະສັບນີ້. ອອກຈາກລະບົບບໍ?',
   '{count} waiting to sync': '{count} ລໍຖ້າຊິງ',
@@ -1744,8 +1707,7 @@ export const LO: Record<string, string> = {
   'Field comments': 'ຄຳເຫັນຕາມຊ່ອງຂໍ້ມູນ',
   'Readiness checklist': 'ລາຍການກວດຄວາມພ້ອມ',
   'Checking readiness…': 'ກຳລັງກວດຄວາມພ້ອມ…',
-  'Every item must be ready before this version can be submitted.':
-    'ທຸກລາຍການຕ້ອງພ້ອມກ່ອນຈະຍື່ນສະບັບນີ້ໄດ້.',
+  'Every item must be ready before this version can be submitted.': 'ທຸກລາຍການຕ້ອງພ້ອມກ່ອນຈະຍື່ນສະບັບນີ້ໄດ້.',
   'I confirm every traveller’s passport is valid at least':
     'ຂ້ອຍຢືນຢັນວ່າໜັງສືຜ່ານແດນຂອງນັກທ່ອງທ່ຽວທຸກຄົນໃຊ້ໄດ້ຢ່າງໜ້ອຍ',
   'days after the trip ends. Passport expiry dates are not stored in this system.':
@@ -1817,19 +1779,16 @@ export const LO: Record<string, string> = {
     'ບັນທຶກສັນຍາສາທິດ TeleTour ແລ້ວ · ບໍ່ແມ່ນໃບອະນຸຍາດ',
   // Core state change notifications (ADR-094): Lao drafts pending review.
   'New claim to review (demonstration)': 'ມີການຮຽກຮ້ອງໃໝ່ທີ່ຕ້ອງກວດ (ສາທິດ)',
-  'The insurer needs more information on your claim':
-    'ບໍລິສັດປະກັນຕ້ອງການຂໍ້ມູນເພີ່ມສຳລັບການຮຽກຮ້ອງຂອງທ່ານ',
+  'The insurer needs more information on your claim': 'ບໍລິສັດປະກັນຕ້ອງການຂໍ້ມູນເພີ່ມສຳລັບການຮຽກຮ້ອງຂອງທ່ານ',
   'Your claim has a decision (demonstration)': 'ການຮຽກຮ້ອງຂອງທ່ານມີຄຳຕັດສິນແລ້ວ (ສາທິດ)',
   'Claim payout recorded (demonstration, no money moved)':
     'ບັນທຶກການຈ່າຍຄ່າຮຽກຮ້ອງແລ້ວ (ສາທິດ, ບໍ່ມີການໂອນເງິນ)',
   'New guarantee of payment request (demonstration)': 'ມີຄຳຂໍໜັງສືຄ້ຳປະກັນການຈ່າຍໃໝ່ (ສາທິດ)',
-  'The insurer asked for more information on a guarantee':
-    'ບໍລິສັດປະກັນຂໍຂໍ້ມູນເພີ່ມສຳລັບໜັງສືຄ້ຳປະກັນ',
+  'The insurer asked for more information on a guarantee': 'ບໍລິສັດປະກັນຂໍຂໍ້ມູນເພີ່ມສຳລັບໜັງສືຄ້ຳປະກັນ',
   'Guarantee of payment decided (demonstration)': 'ໜັງສືຄ້ຳປະກັນການຈ່າຍມີຄຳຕັດສິນແລ້ວ (ສາທິດ)',
   'New refund request to decide (demonstration)': 'ມີຄຳຂໍຄືນເງິນໃໝ່ທີ່ຕ້ອງຕັດສິນ (ສາທິດ)',
   'Your refund request has a decision (demonstration)': 'ຄຳຂໍຄືນເງິນຂອງທ່ານມີຄຳຕັດສິນແລ້ວ (ສາທິດ)',
-  'Refund recorded (demonstration, no money moved)':
-    'ບັນທຶກການຄືນເງິນແລ້ວ (ສາທິດ, ບໍ່ມີການໂອນເງິນ)',
+  'Refund recorded (demonstration, no money moved)': 'ບັນທຶກການຄືນເງິນແລ້ວ (ສາທິດ, ບໍ່ມີການໂອນເງິນ)',
   'Support replied to your ticket': 'ຝ່າຍຊ່ວຍເຫຼືອຕອບປີ້ຂອງທ່ານແລ້ວ',
   'Your support ticket status changed': 'ສະຖານະປີ້ຊ່ວຍເຫຼືອຂອງທ່ານປ່ຽນແລ້ວ',
   'Your SOS was received by the help desk': 'ສູນຊ່ວຍເຫຼືອໄດ້ຮັບ SOS ຂອງທ່ານແລ້ວ',
@@ -1846,8 +1805,7 @@ export const LO: Record<string, string> = {
     'ການນັບຂໍ້ມູນລັດປະຈຳຄືນລົ້ມເຫຼວ · ກະລຸນາກວດບັນທຶກຂອງວຽກ',
   'The message delivery worker failed · check the job logs':
     'ລະບົບສົ່ງຂໍ້ຄວາມລົ້ມເຫຼວ · ກະລຸນາກວດບັນທຶກຂອງວຽກ',
-  'Some messages could not be delivered after all retries':
-    'ບາງຂໍ້ຄວາມສົ່ງບໍ່ສຳເລັດ ຫຼັງຈາກລອງໃໝ່ຄົບທຸກຄັ້ງແລ້ວ',
+  'Some messages could not be delivered after all retries': 'ບາງຂໍ້ຄວາມສົ່ງບໍ່ສຳເລັດ ຫຼັງຈາກລອງໃໝ່ຄົບທຸກຄັ້ງແລ້ວ',
   // Phase 2 step 6: hospital/clinic portal v1 (ADR-038). DRAFT Lao, pending native review.
   'The camera could not be opened. Type or paste the QR reference.':
     'ບໍ່ສາມາດເປີດກ້ອງໄດ້. ພິມ ຫຼື ວາງເລກອ້າງອີງ QR.',
@@ -1899,8 +1857,7 @@ export const LO: Record<string, string> = {
   'Traveller found': 'ພົບນັກທ່ອງທ່ຽວ',
   'This QR matches the current version of a trip that has not ended.':
     'QR ນີ້ກົງກັບສະບັບປັດຈຸບັນຂອງການເດີນທາງທີ່ຍັງບໍ່ສິ້ນສຸດ.',
-  'This QR belongs to a trip whose last day has passed.':
-    'QR ນີ້ເປັນຂອງການເດີນທາງທີ່ມື້ສຸດທ້າຍຜ່ານໄປແລ້ວ.',
+  'This QR belongs to a trip whose last day has passed.': 'QR ນີ້ເປັນຂອງການເດີນທາງທີ່ມື້ສຸດທ້າຍຜ່ານໄປແລ້ວ.',
   'Hospital visit notice recorded (demonstration)': 'ບັນທຶກແຈ້ງການມາໂຮງໝໍແລ້ວ (ສາທິດ)',
 
   // Phase 2 step 3: agency workspace (ADR-035). DRAFT Lao, pending review by a Lao speaker.
@@ -2077,10 +2034,8 @@ export const LO: Record<string, string> = {
   'This case is resolved and closed.': 'ກໍລະນີນີ້ແກ້ໄຂ ແລະ ປິດແລ້ວ.',
   Acknowledge: 'ຮັບຊາບ',
   'Case acknowledged.': 'ຮັບຊາບກໍລະນີແລ້ວ.',
-  'Acknowledge the case before assigning or escalating.':
-    'ຮັບຊາບກໍລະນີກ່ອນມອບໝາຍ ຫຼື ສົ່ງຕໍ່ຂັ້ນສູງ.',
-  'Responder assigned (drill: nobody is contacted).':
-    'ມອບໝາຍຜູ້ຊ່ວຍເຫຼືອແລ້ວ (ຝຶກຊ້ອມ: ບໍ່ມີການຕິດຕໍ່ໃຜ).',
+  'Acknowledge the case before assigning or escalating.': 'ຮັບຊາບກໍລະນີກ່ອນມອບໝາຍ ຫຼື ສົ່ງຕໍ່ຂັ້ນສູງ.',
+  'Responder assigned (drill: nobody is contacted).': 'ມອບໝາຍຜູ້ຊ່ວຍເຫຼືອແລ້ວ (ຝຶກຊ້ອມ: ບໍ່ມີການຕິດຕໍ່ໃຜ).',
   'Responder (sample directory)': 'ຜູ້ຊ່ວຍເຫຼືອ (ລາຍຊື່ຕົວຢ່າງ)',
   'Choose a responder': 'ເລືອກຜູ້ຊ່ວຍເຫຼືອ',
   'Reassign responder': 'ມອບໝາຍຜູ້ຊ່ວຍເຫຼືອໃໝ່',
@@ -2255,11 +2210,9 @@ export const LO: Record<string, string> = {
     'ບໍ່ໃສ່ເລກບັດ ຫຼື ຂໍ້ມູນທາງການແພດຢູ່ນີ້; ຂໍ້ມູນທາງການແພດໃສ່ໃນການຮຽກຮ້ອງຂອງທ່ານ.',
   'No claims match these filters.': 'ບໍ່ມີການຮຽກຮ້ອງທີ່ກົງກັບຕົວກອງນີ້.',
   'No claims sent yet.': 'ຍັງບໍ່ໄດ້ສົ່ງການຮຽກຮ້ອງ.',
-  'No connection. The draft is saved on this phone.':
-    'ບໍ່ມີການເຊື່ອມຕໍ່. ຮ່າງຖືກບັນທຶກໄວ້ໃນໂທລະສັບນີ້.',
+  'No connection. The draft is saved on this phone.': 'ບໍ່ມີການເຊື່ອມຕໍ່. ຮ່າງຖືກບັນທຶກໄວ້ໃນໂທລະສັບນີ້.',
   'No paid trip to claim on': 'ບໍ່ມີການເດີນທາງທີ່ຈ່າຍແລ້ວເພື່ອຮຽກຮ້ອງ',
-  'No payout rail exists; these steps move no money.':
-    'ຍັງບໍ່ມີລະບົບຈ່າຍເງິນ; ຂັ້ນຕອນເຫຼົ່ານີ້ບໍ່ໄດ້ໂອນເງິນແທ້.',
+  'No payout rail exists; these steps move no money.': 'ຍັງບໍ່ມີລະບົບຈ່າຍເງິນ; ຂັ້ນຕອນເຫຼົ່ານີ້ບໍ່ໄດ້ໂອນເງິນແທ້.',
   'One appeal per decision. A different reviewer at the insurer looks at it again.':
     'ອຸທອນໄດ້ໜຶ່ງຄັ້ງຕໍ່ການຕັດສິນ. ຜູ້ກວດຄົນອື່ນຂອງບໍລິສັດປະກັນຈະພິຈາລະນາຄືນ.',
   'Only the bank name and the last four digits are kept. No real payout is made.':
@@ -2269,8 +2222,7 @@ export const LO: Record<string, string> = {
   'Payout (synthetic)': 'ການຈ່າຍເງິນ (ສົມມຸດ)',
   'Payout account (synthetic)': 'ບັນຊີຮັບເງິນ (ສົມມຸດ)',
   'Payout queued (synthetic).': 'ຈັດຄິວການຈ່າຍເງິນແລ້ວ (ສົມມຸດ).',
-  'Photos are made smaller on this phone before they are sent.':
-    'ຮູບຖືກຫຍໍ້ຂະໜາດໃນໂທລະສັບນີ້ກ່ອນສົ່ງ.',
+  'Photos are made smaller on this phone before they are sent.': 'ຮູບຖືກຫຍໍ້ຂະໜາດໃນໂທລະສັບນີ້ກ່ອນສົ່ງ.',
   'Plain words; no medical or ID details.': 'ໃຊ້ຄຳງ່າຍໆ; ບໍ່ມີຂໍ້ມູນທາງການແພດ ຫຼື ເລກບັດ.',
   'Queue payout (synthetic)': 'ຈັດຄິວການຈ່າຍເງິນ (ສົມມຸດ)',
   Queue: 'ຄິວ',
@@ -2354,8 +2306,7 @@ export const LO: Record<string, string> = {
   'Cancel or refund': 'ຍົກເລີກ ຫຼື ຂໍຄືນເງິນ',
   'Confirm request': 'ຢືນຢັນຄຳຮ້ອງ',
   'Decision (demonstration)': 'ການຕັດສິນ (ສາທິດ)',
-  'Decision recorded (demonstration). No money moves.':
-    'ບັນທຶກການຕັດສິນແລ້ວ (ສາທິດ). ບໍ່ມີເງິນເຄື່ອນໄຫວ.',
+  'Decision recorded (demonstration). No money moves.': 'ບັນທຶກການຕັດສິນແລ້ວ (ສາທິດ). ບໍ່ມີເງິນເຄື່ອນໄຫວ.',
   'Discard estimate': 'ຍົກເລີກການປະມານ',
   'Done (simulator)': 'ສຳເລັດ (ຕົວຈຳລອງ)',
   'Estimate discarded.': 'ຍົກເລີກການປະມານແລ້ວ.',
@@ -2364,8 +2315,7 @@ export const LO: Record<string, string> = {
   'Estimated refund': 'ເງິນຄືນໂດຍປະມານ',
   'Estimates use placeholder rules, not signed terms. Insurer decisions and refunds here are demonstrations: no money moves and no cover changes.':
     'ການປະມານໃຊ້ກົດລະບຽບຊົ່ວຄາວ, ບໍ່ແມ່ນເງື່ອນໄຂທີ່ລົງນາມແລ້ວ. ການຕັດສິນຂອງບໍລິສັດປະກັນໄພ ແລະ ການຄືນເງິນຢູ່ນີ້ແມ່ນການສາທິດ: ບໍ່ມີເງິນເຄື່ອນໄຫວ ແລະ ຄວາມຄຸ້ມຄອງບໍ່ປ່ຽນແປງ.',
-  'Everyone is selected: choose the whole trip instead.':
-    'ເລືອກທຸກຄົນແລ້ວ: ໃຫ້ເລືອກທັງການເດີນທາງແທນ.',
+  'Everyone is selected: choose the whole trip instead.': 'ເລືອກທຸກຄົນແລ້ວ: ໃຫ້ເລືອກທັງການເດີນທາງແທນ.',
   'Failed (simulator)': 'ລົ້ມເຫຼວ (ຕົວຈຳລອງ)',
   'File upload is not available yet: we record only the kind of proof you have.':
     'ຍັງອັບໂຫຼດໄຟລ໌ບໍ່ໄດ້: ພວກເຮົາບັນທຶກພຽງແຕ່ປະເພດຫຼັກຖານທີ່ທ່ານມີ.',
@@ -2383,12 +2333,10 @@ export const LO: Record<string, string> = {
   'Nothing is sent to the insurer until you confirm the estimate.':
     'ບໍ່ມີຫຍັງສົ່ງໄປຫາບໍລິສັດປະກັນໄພ ຈົນກວ່າທ່ານຢືນຢັນການປະມານ.',
   'OPERATIONS · REFUNDS': 'ການດຳເນີນງານ · ການຄືນເງິນ',
-  'On or after the start date: {percent} % of the premium':
-    'ໃນ ຫຼື ຫຼັງວັນເລີ່ມ: {percent} % ຂອງຄ່າປະກັນ',
+  'On or after the start date: {percent} % of the premium': 'ໃນ ຫຼື ຫຼັງວັນເລີ່ມ: {percent} % ຂອງຄ່າປະກັນ',
   'Only a submitter in this agency can request a refund for this group.':
     'ສະເພາະຜູ້ສົ່ງຂອງບໍລິສັດນີ້ເທົ່ານັ້ນທີ່ຂໍຄືນເງິນສຳລັບກຸ່ມນີ້ໄດ້.',
-  'Opened automatically after a tour permit rejection':
-    'ເປີດອັດຕະໂນມັດຫຼັງຈາກໃບອະນຸຍາດທ່ອງທ່ຽວຖືກປະຕິເສດ',
+  'Opened automatically after a tour permit rejection': 'ເປີດອັດຕະໂນມັດຫຼັງຈາກໃບອະນຸຍາດທ່ອງທ່ຽວຖືກປະຕິເສດ',
   'Opened automatically after the permit was rejected': 'ເປີດອັດຕະໂນມັດຫຼັງຈາກໃບອະນຸຍາດຖືກປະຕິເສດ',
   'Other document': 'ເອກະສານອື່ນ',
   'Permit rejection: {percent} % of the premium': 'ໃບອະນຸຍາດຖືກປະຕິເສດ: {percent} % ຂອງຄ່າປະກັນ',
@@ -2414,8 +2362,7 @@ export const LO: Record<string, string> = {
   'Requested by the traveller': 'ຮ້ອງຂໍໂດຍນັກທ່ອງທ່ຽວ',
   'Requests the insurer approved can run through the refund simulator. Real refunds wait for a payment provider refund API (PENDING).':
     'ຄຳຮ້ອງທີ່ບໍລິສັດປະກັນໄພອະນຸມັດແລ້ວ ສາມາດໃຊ້ຕົວຈຳລອງການຄືນເງິນໄດ້. ການຄືນເງິນແທ້ລໍຖ້າ API ຄືນເງິນຂອງຜູ້ໃຫ້ບໍລິການຊຳລະເງິນ (ລໍຖ້າ).',
-  'Roster change sent to the insurer as version {n}.':
-    'ສົ່ງການປ່ຽນລາຍຊື່ໄປຫາບໍລິສັດປະກັນໄພເປັນສະບັບ {n} ແລ້ວ.',
+  'Roster change sent to the insurer as version {n}.': 'ສົ່ງການປ່ຽນລາຍຊື່ໄປຫາບໍລິສັດປະກັນໄພເປັນສະບັບ {n} ແລ້ວ.',
   'Rule used': 'ກົດລະບຽບທີ່ໃຊ້',
   'See the estimate': 'ເບິ່ງການປະມານ',
   'Selected people: {names}': 'ຄົນທີ່ເລືອກ: {names}',
@@ -2424,8 +2371,7 @@ export const LO: Record<string, string> = {
   'Simulator step recorded for {ref}. No money moved.':
     'ບັນທຶກຂັ້ນຕອນຕົວຈຳລອງສຳລັບ {ref} ແລ້ວ. ບໍ່ມີເງິນເຄື່ອນໄຫວ.',
   'Some of the insured people': 'ບາງຄົນທີ່ໄດ້ຮັບການປະກັນ',
-  'Synthetic default refund table (no approved version)':
-    'ຕາຕະລາງຄືນເງິນເລີ່ມຕົ້ນແບບສົມມຸດ (ບໍ່ມີສະບັບທີ່ອະນຸມັດ)',
+  'Synthetic default refund table (no approved version)': 'ຕາຕະລາງຄືນເງິນເລີ່ມຕົ້ນແບບສົມມຸດ (ບໍ່ມີສະບັບທີ່ອະນຸມັດ)',
   'Synthetic, no real payment or cover': 'ສົມມຸດ, ບໍ່ມີການຈ່າຍເງິນ ຫຼື ຄວາມຄຸ້ມຄອງແທ້',
   'The file was not uploaded.': 'ໄຟລ໌ບໍ່ໄດ້ຖືກອັບໂຫຼດ.',
   'The whole trip': 'ທັງການເດີນທາງ',
@@ -2436,15 +2382,13 @@ export const LO: Record<string, string> = {
   'Waits for an insurer approval': 'ລໍຖ້າການອະນຸມັດຈາກບໍລິສັດປະກັນໄພ',
   'Nothing to refund': 'ບໍ່ມີເງິນທີ່ຕ້ອງຄືນ',
   'Traveller sign-up': 'ການລົງທະບຽນນັກທ່ອງທ່ຽວ',
-  'New travellers can create an account with an email code':
-    'ນັກທ່ອງທ່ຽວໃໝ່ສາມາດສ້າງບັນຊີດ້ວຍລະຫັດທາງອີເມວ',
+  'New travellers can create an account with an email code': 'ນັກທ່ອງທ່ຽວໃໝ່ສາມາດສ້າງບັນຊີດ້ວຍລະຫັດທາງອີເມວ',
   'Takes effect when a second administrator approves this version. Codes are sent by the email service configured for this environment.':
     'ມີຜົນເມື່ອຜູ້ເບິ່ງແຍງລະບົບຄົນທີສອງອະນຸມັດສະບັບນີ້. ລະຫັດຈະຖືກສົ່ງໂດຍບໍລິການອີເມວທີ່ຕັ້ງຄ່າໄວ້ສຳລັບສະພາບແວດລ້ອມນີ້.',
   'Submitting, payment and cover are not available here yet: no partner contract is live. You can prepare and save a draft, but you cannot submit or pay for it.':
     'ການສົ່ງໃບສະໝັກ, ການຊຳລະເງິນ ແລະ ຄວາມຄຸ້ມຄອງຍັງບໍ່ພ້ອມໃຫ້ບໍລິການຢູ່ທີ່ນີ້: ຍັງບໍ່ມີສັນຍາກັບຄູ່ຮ່ວມງານທີ່ມີຜົນບັງຄັບໃຊ້. ທ່ານສາມາດກະກຽມ ແລະ ບັນທຶກສະບັບຮ່າງໄດ້, ແຕ່ບໍ່ສາມາດສົ່ງ ຫຼື ຊຳລະເງິນໄດ້.',
   'No trip has started yet': 'ຍັງບໍ່ມີການເດີນທາງໃດເລີ່ມຕົ້ນ',
-  'You can start a claim once your trip begins.':
-    'ທ່ານສາມາດເລີ່ມການຮຽກຮ້ອງໄດ້ເມື່ອການເດີນທາງຂອງທ່ານເລີ່ມຕົ້ນ.',
+  'You can start a claim once your trip begins.': 'ທ່ານສາມາດເລີ່ມການຮຽກຮ້ອງໄດ້ເມື່ອການເດີນທາງຂອງທ່ານເລີ່ມຕົ້ນ.',
   'This estimate is LAK 0: the rules give no refund for this date and reason. You can still send it if you want the insurer to look again.':
     'ການປະມານນີ້ແມ່ນ 0 ກີບ: ກົດລະບຽບບໍ່ໃຫ້ຄືນເງິນສຳລັບວັນທີ ແລະ ເຫດຜົນນີ້. ທ່ານຍັງສາມາດສົ່ງໄດ້ ຖ້າຕ້ອງການໃຫ້ບໍລິສັດປະກັນໄພພິຈາລະນາອີກຄັ້ງ.',
   'What do you want to cancel?': 'ທ່ານຕ້ອງການຍົກເລີກຫຍັງ?',
@@ -2507,8 +2451,7 @@ export const LO: Record<string, string> = {
   'Invoice total (USD)': 'ຍອດລວມໃບແຈ້ງໜີ້ (USD)',
   'Medical report': 'ລາຍງານທາງການແພດ',
   'No guarantee requests for this insurer.': 'ບໍ່ມີຄຳຮ້ອງຂໍການຄ້ຳປະກັນສຳລັບບໍລິສັດປະກັນໄພນີ້.',
-  'No guarantee requests yet. Check a traveller to start one.':
-    'ຍັງບໍ່ມີຄຳຮ້ອງ. ກວດນັກທ່ອງທ່ຽວເພື່ອເລີ່ມ.',
+  'No guarantee requests yet. Check a traveller to start one.': 'ຍັງບໍ່ມີຄຳຮ້ອງ. ກວດນັກທ່ອງທ່ຽວເພື່ອເລີ່ມ.',
   'No invoice yet': 'ຍັງບໍ່ມີໃບແຈ້ງໜີ້',
   'No names, document numbers or contact details.': 'ບໍ່ມີຊື່, ເລກເອກະສານ ຫຼື ຂໍ້ມູນຕິດຕໍ່.',
   Observation: 'ສັງເກດອາການ',
@@ -2618,8 +2561,7 @@ export const LO: Record<string, string> = {
   'No complaints received.': 'ບໍ່ມີຄຳຮ້ອງທຸກ.',
   'No tickets match these filters.': 'ບໍ່ມີປີ້ທີ່ກົງກັບຕົວກອງເຫຼົ່ານີ້.',
   'No tickets yet. Tickets you open appear here.': 'ຍັງບໍ່ມີປີ້. ປີ້ທີ່ທ່ານເປີດຈະສະແດງຢູ່ນີ້.',
-  'Not solved? You can reopen this ticket until {date}.':
-    'ຍັງບໍ່ແກ້ໄຂບໍ? ທ່ານສາມາດເປີດປີ້ນີ້ຄືນໄດ້ຮອດ {date}.',
+  'Not solved? You can reopen this ticket until {date}.': 'ຍັງບໍ່ແກ້ໄຂບໍ? ທ່ານສາມາດເປີດປີ້ນີ້ຄືນໄດ້ຮອດ {date}.',
   'Nothing specific': 'ບໍ່ມີສະເພາະ',
   'Only your agency’s trips and refund requests can be linked.':
     'ເຊື່ອມໄດ້ສະເພາະການເດີນທາງ ແລະ ຄຳຮ້ອງຂໍຄືນເງິນຂອງບໍລິສັດທ່ານ.',
@@ -2766,8 +2708,7 @@ export const LO: Record<string, string> = {
   'Refund (simulator)': 'ການຄືນເງິນ (ຕົວຈຳລອງ)',
   'Refund ledger': 'ບັນຊີການຄືນເງິນ',
   'Refund needed (synthetic)': 'ຕ້ອງຄືນເງິນ (ສົມມຸດ)',
-  'Refund needed · waits for a provider refund API':
-    'ຕ້ອງຄືນເງິນ · ລໍຖ້າ API ຄືນເງິນຂອງຜູ້ໃຫ້ບໍລິການ',
+  'Refund needed · waits for a provider refund API': 'ຕ້ອງຄືນເງິນ · ລໍຖ້າ API ຄືນເງິນຂອງຜູ້ໃຫ້ບໍລິການ',
   'Refunds and claim payouts': 'ການຄືນເງິນ ແລະ ການຈ່າຍເຄມ',
   'Settlement lines': 'ລາຍການການຊຳລະ',
   'Show lines': 'ສະແດງລາຍການ',
@@ -2785,8 +2726,7 @@ export const LO: Record<string, string> = {
   'Upload CSV file': 'ອັບໂຫຼດໄຟລ໌ CSV',
   Void: 'ຍົກເລີກ',
   'Void draft': 'ຍົກເລີກຮ່າງ',
-  'Waiting for a different finance or admin member to approve.':
-    'ລໍຖ້າສະມາຊິກການເງິນ ຫຼື ຜູ້ດູແລຄົນອື່ນອະນຸມັດ.',
+  'Waiting for a different finance or admin member to approve.': 'ລໍຖ້າສະມາຊິກການເງິນ ຫຼື ຜູ້ດູແລຄົນອື່ນອະນຸມັດ.',
 
   // Group tour insurance checkout (ADR-056)
   'Group tour insurance': 'ປະກັນໄພທົວກຸ່ມ',
@@ -2879,8 +2819,7 @@ export const LO: Record<string, string> = {
   // Demonstration ePolicy (ADR-056)
   'ePolicy PDF': 'PDF ກົມມະທຳອີເລັກໂຕຣນິກ',
   'Loading ePolicy…': 'ກຳລັງໂຫຼດກົມມະທຳອີເລັກໂຕຣນິກ…',
-  'No ePolicy is available for this traveller yet.':
-    'ຍັງບໍ່ມີກົມມະທຳອີເລັກໂຕຣນິກສຳລັບຜູ້ເດີນທາງນີ້.',
+  'No ePolicy is available for this traveller yet.': 'ຍັງບໍ່ມີກົມມະທຳອີເລັກໂຕຣນິກສຳລັບຜູ້ເດີນທາງນີ້.',
   'Back to certificates': 'ກັບໄປໃບຢັ້ງຢືນ',
   'Download PDF': 'ດາວໂຫຼດ PDF',
   'Choose "Save as PDF" in the print dialog. The file name is the policy number.':
@@ -2931,8 +2870,7 @@ export const LO: Record<string, string> = {
   Benefit: 'ຜົນປະໂຫຍດ',
   Coverage: 'ວົງເງິນຄຸ້ມຄອງ',
   'Policy Terms': 'ເງື່ອນໄຂສັນຍາ',
-  'Each traveller certificate carries its own QR.':
-    'ໃບຢັ້ງຢືນຂອງຜູ້ເດີນທາງແຕ່ລະຄົນມີ QR ຂອງຕົນເອງ.',
+  'Each traveller certificate carries its own QR.': 'ໃບຢັ້ງຢືນຂອງຜູ້ເດີນທາງແຕ່ລະຄົນມີ QR ຂອງຕົນເອງ.',
   'Developed by': 'ພັດທະນາໂດຍ',
   'No signature or stamp: demonstration': 'ບໍ່ມີລາຍເຊັນ ຫຼື ກາປະທັບ: ສາທິດ',
   'Group policy schedule (PDF)': 'ເງື່ອນໄຂສັນຍາຂອງກຸ່ມ (PDF)',
@@ -2971,8 +2909,7 @@ export const LO: Record<string, string> = {
   'Hospital visits by travellers': 'ການເຂົ້າໂຮງໝໍຂອງນັກທ່ອງທ່ຽວ',
   'SOS cases': 'ກໍລະນີ SOS',
   'Border crossings': 'ການຂ້າມດ່ານ',
-  'All drills until the SOS desk is staffed':
-    'ທັງໝົດແມ່ນການຝຶກຊ້ອມ ຈົນກວ່າໂຕະ SOS ຈະມີພະນັກງານປະຈຳ',
+  'All drills until the SOS desk is staffed': 'ທັງໝົດແມ່ນການຝຶກຊ້ອມ ຈົນກວ່າໂຕະ SOS ຈະມີພະນັກງານປະຈຳ',
   'Demonstration approvals, not permits': 'ການອະນຸມັດສາທິດ, ບໍ່ແມ່ນໃບອະນຸຍາດ',
   National: 'ຂັ້ນຊາດ',
   Province: 'ແຂວງ',
@@ -3064,12 +3001,10 @@ export const LO: Record<string, string> = {
   'Nothing is published yet. The ePolicy prints no hotline until a version is published.':
     'ຍັງບໍ່ມີການເຜີຍແຜ່. ePolicy ຈະບໍ່ພິມສາຍດ່ວນຈົນກວ່າຈະມີສະບັບທີ່ເຜີຍແຜ່.',
   'Edit contacts': 'ແກ້ໄຂຂໍ້ມູນຕິດຕໍ່',
-  'Draft created. Change the values, save, then publish.':
-    'ສ້າງຮ່າງແລ້ວ. ປ່ຽນຂໍ້ມູນ, ບັນທຶກ, ແລ້ວເຜີຍແຜ່.',
+  'Draft created. Change the values, save, then publish.': 'ສ້າງຮ່າງແລ້ວ. ປ່ຽນຂໍ້ມູນ, ບັນທຶກ, ແລ້ວເຜີຍແຜ່.',
   'Not set': 'ຍັງບໍ່ໄດ້ຕັ້ງ',
   'Edit contacts draft': 'ແກ້ໄຂຮ່າງຂໍ້ມູນຕິດຕໍ່',
-  'Printed on the ePolicy, for example +856 21 000 000.':
-    'ພິມໃສ່ ePolicy, ຕົວຢ່າງ +856 21 000 000.',
+  'Printed on the ePolicy, for example +856 21 000 000.': 'ພິມໃສ່ ePolicy, ຕົວຢ່າງ +856 21 000 000.',
   'Start with https://': 'ເລີ່ມດ້ວຍ https://',
   Publish: 'ເຜີຍແຜ່',
   'Published. The ePolicy and traveller screens use these contacts now.':
@@ -3113,10 +3048,8 @@ export const LO: Record<string, string> = {
   'No change from the active version.': 'ບໍ່ມີການປ່ຽນແປງຈາກສະບັບທີ່ໃຊ້ງານ.',
   'Approved. This version is now active.': 'ອະນຸມັດແລ້ວ. ສະບັບນີ້ໃຊ້ງານແລ້ວ.',
   'Rejected.': 'ປະຕິເສດແລ້ວ.',
-  'An admin or finance member decides this version.':
-    'ຜູ້ດູແລ ຫຼື ພະນັກງານການເງິນເປັນຜູ້ຕັດສິນສະບັບນີ້.',
-  'Reason (needed to reject, at least 10 characters)':
-    'ເຫດຜົນ (ຕ້ອງມີເມື່ອປະຕິເສດ, ຢ່າງໜ້ອຍ 10 ຕົວອັກສອນ)',
+  'An admin or finance member decides this version.': 'ຜູ້ດູແລ ຫຼື ພະນັກງານການເງິນເປັນຜູ້ຕັດສິນສະບັບນີ້.',
+  'Reason (needed to reject, at least 10 characters)': 'ເຫດຜົນ (ຕ້ອງມີເມື່ອປະຕິເສດ, ຢ່າງໜ້ອຍ 10 ຕົວອັກສອນ)',
   Provider: 'ຜູ້ໃຫ້ບໍລິການ',
   'Client secret': 'ລະຫັດລັບ Client',
   Audience: 'ກຸ່ມຜູ້ໃຊ້',
@@ -3127,8 +3060,7 @@ export const LO: Record<string, string> = {
   'Will be removed when you save': 'ຈະຖືກລຶບເມື່ອທ່ານບັນທຶກ',
   'Set · leave empty to keep it': 'ຕັ້ງແລ້ວ · ປະຫວ່າງໄວ້ເພື່ອຮັກສາໄວ້',
   'Remove the stored secret': 'ລຶບລະຫັດລັບທີ່ເກັບໄວ້',
-  'A secret has 8 to 512 characters and no spaces.':
-    'ລະຫັດລັບມີ 8 ຫາ 512 ຕົວອັກສອນ ແລະ ບໍ່ມີຍະຫວ່າງ.',
+  'A secret has 8 to 512 characters and no spaces.': 'ລະຫັດລັບມີ 8 ຫາ 512 ຕົວອັກສອນ ແລະ ບໍ່ມີຍະຫວ່າງ.',
   'Sign-in providers': 'ຜູ້ໃຫ້ບໍລິການເຂົ້າສູ່ລະບົບ',
   Set: 'ຕັ້ງແລ້ວ',
   // Insurer partners (ADR-062). DRAFT Lao, pending native review.
@@ -3148,8 +3080,7 @@ export const LO: Record<string, string> = {
   'Synthetic placeholder': 'ຕົວຢ່າງສົມມຸດ',
   'No portal yet': 'ຍັງບໍ່ມີພອດ',
   'insurer members': 'ສະມາຊິກບໍລິສັດປະກັນໄພ',
-  'Give people access under Insurer portals below.':
-    'ໃຫ້ສິດເຂົ້າໃຊ້ຢູ່ພາກ ພອດບໍລິສັດປະກັນໄພ ດ້ານລຸ່ມ.',
+  'Give people access under Insurer portals below.': 'ໃຫ້ສິດເຂົ້າໃຊ້ຢູ່ພາກ ພອດບໍລິສັດປະກັນໄພ ດ້ານລຸ່ມ.',
   'Create portal for': 'ສ້າງພອດສຳລັບ',
   logo: 'ໂລໂກ້',
   'Logo (PNG, JPEG or WebP, at most 150 KB)': 'ໂລໂກ້ (PNG, JPEG ຫຼື WebP, ບໍ່ເກີນ 150 KB)',
@@ -3190,8 +3121,7 @@ export const LO: Record<string, string> = {
   'Access given. The person sees the insurer workspace at their next sign-in.':
     'ໃຫ້ສິດແລ້ວ. ຜູ້ໃຊ້ຈະເຫັນບ່ອນເຮັດວຽກບໍລິສັດປະກັນໄພເມື່ອເຂົ້າສູ່ລະບົບຄັ້ງຕໍ່ໄປ.',
   'Data protection owner (role)': 'ຜູ້ຮັບຜິດຊອບການປົກປ້ອງຂໍ້ມູນ (ຕຳແໜ່ງ)',
-  'A role such as Data protection officer, not a person.':
-    'ຕຳແໜ່ງ ເຊັ່ນ ເຈົ້າໜ້າທີ່ປົກປ້ອງຂໍ້ມູນ, ບໍ່ແມ່ນຊື່ບຸກຄົນ.',
+  'A role such as Data protection officer, not a person.': 'ຕຳແໜ່ງ ເຊັ່ນ ເຈົ້າໜ້າທີ່ປົກປ້ອງຂໍ້ມູນ, ບໍ່ແມ່ນຊື່ບຸກຄົນ.',
   'An active insurer needs a portal. Create or choose one first.':
     'ບໍລິສັດປະກັນໄພທີ່ໃຊ້ງານຕ້ອງມີພອດ. ສ້າງ ຫຼື ເລືອກກ່ອນ.',
   'Each insurer needs its own id.': 'ແຕ່ລະບໍລິສັດປະກັນໄພຕ້ອງມີລະຫັດຂອງຕົນເອງ.',
@@ -3216,8 +3146,7 @@ export const LO: Record<string, string> = {
   'Products and rates': 'ຜະລິດຕະພັນ ແລະ ອັດຕາ',
   'Price per person': 'ລາຄາຕໍ່ຄົນ',
   'Agency commission (%)': 'ຄ່ານາຍໜ້າບໍລິສັດນຳທ່ຽວ (%)',
-  'Proposed workbook package: not an insurer offer.':
-    'ແພັກເກດສະເໜີ: ບໍ່ແມ່ນຂໍ້ສະເໜີຂອງບໍລິສັດປະກັນໄພ.',
+  'Proposed workbook package: not an insurer offer.': 'ແພັກເກດສະເໜີ: ບໍ່ແມ່ນຂໍ້ສະເໜີຂອງບໍລິສັດປະກັນໄພ.',
   'Package name': 'ຊື່ແພັກເກດ',
   Description: 'ລາຍລະອຽດ',
   'Price bands per traveller (LAK)': 'ລາຄາຕໍ່ຜູ້ເດີນທາງຕາມຈຳນວນມື້ (ກີບ)',
@@ -3329,8 +3258,7 @@ export const LO: Record<string, string> = {
     'ຄຳແນະນຳ: ຜູ້ກວດສອບເຫັນວ່າປະກັນໄພກຸ່ມຈ່າຍແລ້ວຫຼືບໍ່',
   'Paid first: TeleTour can be submitted only after the group insurance is paid':
     'ຈ່າຍກ່ອນ: ຍື່ນ TeleTour ໄດ້ຫຼັງຈາກຈ່າຍປະກັນໄພກຸ່ມແລ້ວເທົ່ານັ້ນ',
-  'A submission already sent keeps the rule it was sent under.':
-    'ການຍື່ນທີ່ສົ່ງແລ້ວ ຮັກສາກົດທີ່ໃຊ້ຕອນສົ່ງ.',
+  'A submission already sent keeps the rule it was sent under.': 'ການຍື່ນທີ່ສົ່ງແລ້ວ ຮັກສາກົດທີ່ໃຊ້ຕອນສົ່ງ.',
   'LAK is the base currency: every price, premium, hospital amount, claim, refund, commission and statement is stored and decided in kip. These rates only add indicative US dollar, Thai baht and Chinese yuan (RMB) figures beside kip amounts. A second admin or finance member approves every change.':
     'ກີບ (LAK) ເປັນສະກຸນເງິນຫຼັກ: ທຸກລາຄາ, ຄ່າທຳນຽມປະກັນໄພ, ຈຳນວນເງິນໂຮງໝໍ, ການຮຽກຮ້ອງ, ການຄືນເງິນ, ຄ່ານາຍໜ້າ ແລະ ໃບແຈ້ງຍອດ ຖືກບັນທຶກ ແລະ ຕັດສິນເປັນກີບ. ອັດຕາເຫຼົ່ານີ້ພຽງແຕ່ສະແດງຕົວເລກປະມານເປັນໂດລາສະຫະລັດ, ບາດໄທ ແລະ ຢວນຈີນ (RMB) ຂ້າງຈຳນວນເງິນກີບ. ຜູ້ບໍລິຫານ ຫຼື ພະນັກງານການເງິນຄົນທີສອງອະນຸມັດທຸກການປ່ຽນແປງ.',
   'No exchange rates are approved yet. Screens show kip only.':
@@ -3388,16 +3316,13 @@ export const LO: Record<string, string> = {
     'ບໍ່ຕ້ອງເຮັດຫຍັງ. ພວກເຮົາຈະສະແດງຜົນການກວດສອບຂອງບໍລິສັດປະກັນໄພຢູ່ນີ້.',
   'The insurer declined after issue (demo). The demo ePolicy is cancelled.':
     'ບໍລິສັດປະກັນໄພປະຕິເສດຫຼັງການອອກ (ສາທິດ). ePolicy ສາທິດ ຖືກຍົກເລີກແລ້ວ.',
-  'A refund is under review. We show the outcome here.':
-    'ກຳລັງພິຈາລະນາການຄືນເງິນ. ພວກເຮົາຈະສະແດງຜົນຢູ່ນີ້.',
+  'A refund is under review. We show the outcome here.': 'ກຳລັງພິຈາລະນາການຄືນເງິນ. ພວກເຮົາຈະສະແດງຜົນຢູ່ນີ້.',
   'The insurer reviewed and confirmed (demo). This is not real cover.':
     'ບໍລິສັດປະກັນໄພກວດສອບ ແລະ ຢືນຢັນແລ້ວ (ສາທິດ). ນີ້ບໍ່ແມ່ນການຄຸ້ມຄອງແທ້.',
-  'Nothing to do. Demonstration only: no coverage.':
-    'ບໍ່ຕ້ອງເຮັດຫຍັງ. ສາທິດເທົ່ານັ້ນ: ບໍ່ມີການຄຸ້ມຄອງ.',
+  'Nothing to do. Demonstration only: no coverage.': 'ບໍ່ຕ້ອງເຮັດຫຍັງ. ສາທິດເທົ່ານັ້ນ: ບໍ່ມີການຄຸ້ມຄອງ.',
   'A demonstration ePolicy was issued. It is not an insurance policy: no cover.':
     'ອອກ ePolicy ສາທິດແລ້ວ. ມັນບໍ່ແມ່ນກົມມະທຳປະກັນໄພ: ບໍ່ມີການຄຸ້ມຄອງ.',
-  'Show the traveller QR in your wallet when asked.':
-    'ສະແດງ QR ຂອງນັກທ່ອງທ່ຽວໃນກະເປົາຂອງທ່ານເມື່ອມີການຂໍ.',
+  'Show the traveller QR in your wallet when asked.': 'ສະແດງ QR ຂອງນັກທ່ອງທ່ຽວໃນກະເປົາຂອງທ່ານເມື່ອມີການຂໍ.',
   'The demonstration ePolicy was cancelled after the insurer declined.':
     'ePolicy ສາທິດ ຖືກຍົກເລີກຫຼັງຈາກບໍລິສັດປະກັນໄພປະຕິເສດ.',
   'Delegated issue, reviewed by the insurer after (demonstration)':
@@ -3417,8 +3342,7 @@ export const LO: Record<string, string> = {
   'The insurer declined after issue, so the demonstration ePolicy is cancelled. A refund is under review.':
     'ບໍລິສັດປະກັນໄພປະຕິເສດຫຼັງການອອກ, ສະນັ້ນ ePolicy ສາທິດ ຖືກຍົກເລີກ. ກຳລັງພິຈາລະນາການຄືນເງິນ.',
   'press Generate days': 'ກົດ ສ້າງມື້',
-  'Press Generate days to add one plan per travel day.':
-    'ກົດ ສ້າງມື້ ເພື່ອເພີ່ມແຜນໃຫ້ທຸກມື້ເດີນທາງ.',
+  'Press Generate days to add one plan per travel day.': 'ກົດ ສ້າງມື້ ເພື່ອເພີ່ມແຜນໃຫ້ທຸກມື້ເດີນທາງ.',
   // L1 (12 Dec test): strings that still showed in English on Lao pages. DRAFT, Lao review PENDING.
   'Request type': 'ປະເພດຄຳຮ້ອງ',
   'Client ID': 'ລະຫັດລູກຄ້າ (Client ID)',
@@ -3500,8 +3424,7 @@ export const LO: Record<string, string> = {
   'You can keep up to {n} people.': 'ທ່ານສາມາດເກັບໄດ້ສູງສຸດ {n} ຄົນ.',
   'Not now': 'ບໍ່ແມ່ນຕອນນີ້',
   'Save to My people': 'ບັນທຶກໄວ້ໃນ ຄົນຂອງຂ້ອຍ',
-  'A new trip covers, until the end date is changed':
-    'ການເດີນທາງໃໝ່ກວມເອົາ, ຈົນກວ່າຈະປ່ຽນວັນທີສິ້ນສຸດ',
+  'A new trip covers, until the end date is changed': 'ການເດີນທາງໃໝ່ກວມເອົາ, ຈົນກວ່າຈະປ່ຽນວັນທີສິ້ນສຸດ',
   'Code sent first by': 'ສົ່ງລະຫັດກ່ອນທາງ',
   'Phone country code': 'ລະຫັດປະເທດຂອງເບີໂທ',
   'One-time-code sign-in': 'ເຂົ້າສູ່ລະບົບດ້ວຍລະຫັດຄັ້ງດຽວ',
@@ -3541,19 +3464,40 @@ export const LO: Record<string, string> = {
     'ບໍລິສັດປະກັນໄພໄດ້ອະນຸມັດການຄືນເງິນສຳລັບທັງການເດີນທາງ. ePolicy ສາທິດຖືກຍົກເລີກ ແລະ QR ຂອງມັນກວດບໍ່ຜ່ານອີກ. ໜ້າຄືນເງິນສະແດງສະຖານະເງິນ.',
   'The demonstration ePolicy was cancelled: the insurer approved your refund.':
     'ePolicy ສາທິດຖືກຍົກເລີກ: ບໍລິສັດປະກັນໄພໄດ້ອະນຸມັດການຄືນເງິນຂອງທ່ານ.',
-  'Nothing to do. The refund page shows the money status.':
-    'ບໍ່ຕ້ອງເຮັດຫຍັງ. ໜ້າຄືນເງິນສະແດງສະຖານະເງິນ.',
-  'Nothing needed. The refund page shows the money status.':
-    'ບໍ່ຕ້ອງເຮັດຫຍັງ. ໜ້າຄືນເງິນສະແດງສະຖານະເງິນ.',
+  'Nothing to do. The refund page shows the money status.': 'ບໍ່ຕ້ອງເຮັດຫຍັງ. ໜ້າຄືນເງິນສະແດງສະຖານະເງິນ.',
+  'Nothing needed. The refund page shows the money status.': 'ບໍ່ຕ້ອງເຮັດຫຍັງ. ໜ້າຄືນເງິນສະແດງສະຖານະເງິນ.',
   'eTravel finance': 'ການເງິນ eTravel',
-  'Payment received (demonstration, no money moved)':
-    'ໄດ້ຮັບການຊຳລະແລ້ວ (ສາທິດ, ບໍ່ມີເງິນເຄື່ອນໄຫວ)',
+  'Payment received (demonstration, no money moved)': 'ໄດ້ຮັບການຊຳລະແລ້ວ (ສາທິດ, ບໍ່ມີເງິນເຄື່ອນໄຫວ)',
   'Payment declined · no money moved. You can try again':
     'ການຊຳລະຖືກປະຕິເສດ · ບໍ່ມີເງິນເຄື່ອນໄຫວ. ທ່ານສາມາດລອງໃໝ່ໄດ້',
   'Payment declined · no money moved': 'ການຊຳລະຖືກປະຕິເສດ · ບໍ່ມີເງິນເຄື່ອນໄຫວ',
+  'Some travellers already have cover for these dates':
+    'ນັກທ່ອງທ່ຽວບາງຄົນມີການຄຸ້ມຄອງໃນວັນທີເຫຼົ່ານີ້ແລ້ວ',
+  'Check before you pay: a second ePolicy for the same person and dates is usually not needed. You can still continue.':
+    'ກະລຸນາກວດກາກ່ອນຊຳລະ: ໂດຍທົ່ວໄປບໍ່ຈຳເປັນຕ້ອງມີ ePolicy ທີສອງສຳລັບຄົນດຽວກັນ ແລະ ວັນທີດຽວກັນ. ທ່ານຍັງສາມາດດຳເນີນການຕໍ່ໄດ້.',
   'Try again with the same method or switch method below. Only one payment can ever succeed.':
     'ລອງໃໝ່ດ້ວຍວິທີເກົ່າ ຫຼື ປ່ຽນວິທີຊຳລະຂ້າງລຸ່ມ. ມີພຽງການຊຳລະດຽວທີ່ສຳເລັດໄດ້.',
   'Payment method · demonstration': 'ວິທີຊຳລະ · ສາທິດ',
   'Pay by card instead': 'ຊຳລະດ້ວຍບັດແທນ',
   'Pay with LaoQR instead': 'ຊຳລະດ້ວຍ LaoQR ແທນ',
+  // Money overview (audit G7, 19 Dec 2026). DRAFT Lao, native review PENDING.
+  'Money overview': 'ພາບລວມການເງິນ',
+  'Money this month': 'ການເງິນເດືອນນີ້',
+  'Money in and out': 'ເງິນເຂົ້າ ແລະ ເງິນອອກ',
+  'Refunds paid': 'ເງິນຄືນທີ່ຈ່າຍແລ້ວ',
+  'Claims paid': 'ການເຄມທີ່ຈ່າຍແລ້ວ',
+  Waiting: 'ລໍຖ້າ',
+  'Refund requests waiting for the insurer': 'ຄຳຮ້ອງຂໍເງິນຄືນທີ່ລໍຖ້າບໍລິສັດປະກັນໄພ',
+  'Approved refunds not yet paid': 'ເງິນຄືນທີ່ອະນຸມັດແລ້ວ ແຕ່ຍັງບໍ່ທັນຈ່າຍ',
+  'Approved claims not yet paid': 'ການເຄມທີ່ອະນຸມັດແລ້ວ ແຕ່ຍັງບໍ່ທັນຈ່າຍ',
+  'Open settlement exceptions': 'ຂໍ້ຍົກເວັ້ນການຊຳລະບັນຊີທີ່ຍັງເປີດຢູ່',
+  'Premiums by channel': 'ຄ່າທຳນຽມປະກັນໄພຕາມຊ່ອງທາງ',
+  'tour groups': 'ກຸ່ມທົວ',
+  'individual travellers': 'ນັກທ່ອງທ່ຽວບຸກຄົນ',
+  'payment(s)': 'ການຊຳລະ',
+  'By insurer': 'ຕາມບໍລິສັດປະກັນໄພ',
+  Payments: 'ການຊຳລະ',
+  Premiums: 'ຄ່າທຳນຽມປະກັນໄພ',
+  'No money moved in this period.': 'ບໍ່ມີການເຄື່ອນໄຫວເງິນໃນໄລຍະນີ້.',
+  'Open the money overview': 'ເປີດພາບລວມການເງິນ',
 };

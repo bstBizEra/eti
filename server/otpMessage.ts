@@ -20,8 +20,7 @@ const copy = {
   },
   lo: {
     subject: 'ລະຫັດເຂົ້າສູ່ລະບົບ eTravel ຂອງທ່ານ',
-    code: (code: string, minutes: number) =>
-      `ລະຫັດ eTravel ຂອງທ່ານແມ່ນ ${code}. ໃຊ້ໄດ້ ${minutes} ນາທີ.`,
+    code: (code: string, minutes: number) => `ລະຫັດ eTravel ຂອງທ່ານແມ່ນ ${code}. ໃຊ້ໄດ້ ${minutes} ນາທີ.`,
     warning: 'ຢ່າບອກລະຫັດນີ້ໃຫ້ຜູ້ໃດ. ພະນັກງານ eTravel ຈະບໍ່ຖາມລະຫັດນີ້.',
     help: (hotline: string) => `ຊ່ວຍເຫຼືອ: ${hotline}`,
   },

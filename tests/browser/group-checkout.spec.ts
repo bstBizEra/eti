@@ -165,9 +165,7 @@ test('a tour operator insures a group: roster, price, mock payment and certifica
     await expect(sheet).not.toContainText('TEST-GCB-002');
     await expect(sheet.locator('.ep-insured tbody td').nth(2)).toHaveText('ຊາຍ / M');
     // Bilingual policy schedule layout (20260325 template), Lao loaded even in English.
-    await expect(
-      sheet.getByRole('heading', { name: /ລາຍຊື່ຜູ້ຖືກປະກັນ.*Insured List/ }),
-    ).toBeVisible();
+    await expect(sheet.getByRole('heading', { name: /ລາຍຊື່ຜູ້ຖືກປະກັນ.*Insured List/ })).toBeVisible();
     await expect(sheet.getByRole('img', { name: 'Ministry of Public Security' })).toBeVisible();
     await expect(sheet.getByRole('img', { name: /^Verification QR/ })).toBeVisible();
     await expect(page).toHaveTitle(/^ePolicy-ET-\d{4}-[0-9A-F]{8}-T002$/);

@@ -12,6 +12,7 @@ import type { Application, CaseDetail } from '../shared/contracts.js';
 import type {
   FinanceExceptionList,
   Ledger,
+  MoneyOverview,
   SettlementImportDetail,
   StatementDetail,
   StatementList,
@@ -155,8 +156,6 @@ async function attempt(a: Actor, paymentId: string, outcome: 'success' | 'failur
   await call(a, 'post', `/payment-attempts/${at.id}/simulate`, { outcome }).expect(201);
   return at.reference as string;
 }
-const legacyRef = (paymentId: string) =>
-  'DEMO-' + paymentId.replace(/-/g, '').slice(0, 8).toUpperCase() + '-00';
 
 // Fixtures built once: a customer LaoQR payment with a failed attempt then a success, and an
 // agency desk payment (no attempts) refunded later through the ADR-040 track.
@@ -257,16 +256,20 @@ before(async () => {
     failedRef,
     paidRef,
   };
-  // Agency: a desk payment (legacy one-shot simulator, no attempts).
+  // Agency: a desk payment through the one-shot simulator, which records its outcome on an
+  // attempt (audit F2), so the settlement line carries that attempt's reference.
   const d = await pendingPayment(submitter, group(), 'card');
-  await call(submitter, 'post', `/payments/${d.payment.id}/simulate`, {
-    outcome: 'success',
-  }).expect(201);
+  const deskPaid = (
+    await call(submitter, 'post', `/payments/${d.payment.id}/simulate`, {
+      outcome: 'success',
+    }).expect(201)
+  ).body as { attemptId: string };
   desk = {
     caseRef: d.c.reference,
     amount: d.payment.amountMinor,
     currency: d.payment.currency,
-    ref: legacyRef(d.payment.id),
+    ref: (await call(submitter, 'get', `/payment-attempts/${deskPaid.attemptId}`).expect(200)).body
+      .reference,
   };
   // The customer's policy is refunded through the ADR-040 track (insurer A approves, finance
   // runs the simulator), so the refund appears in the ledger and the insurer statement.
@@ -464,7 +467,7 @@ test('ADR-044: reconciliation matches, flags mismatch and duplicates, and opens 
       csv([
         [qr.paidRef, qr.amount, qr.currency, paidAt], // matched
         [qr.failedRef, qr.amount, qr.currency, paidAt], // second capture for one quote
-        [desk.ref, desk.amount + 1, desk.currency, paidAt], // amount mismatch (legacy ref)
+        [desk.ref, desk.amount + 1, desk.currency, paidAt], // amount mismatch (desk payment)
         [unknown, 500, 'LAK', paidAt], // unmatched
         [qr.paidRef, qr.amount, qr.currency, paidAt], // same capture twice
       ]),
@@ -593,6 +596,67 @@ test('ADR-044: ledger reads refunds and claim payouts read-only, with a CSV expo
   ])
     assert.ok(!columns.includes(banned), banned);
   await call(opsStaff, 'get', '/admin/finance/ledger.csv').expect(403);
+});
+
+test('audit G7: the money overview adds up, shows waiting work and stays finance/admin only', async () => {
+  // A fresh individual payment today counts in today's premiums under its insurer.
+  const { payment } = await pendingPayment(customer, individual(), 'card');
+  await attempt(customer, payment.id, 'success');
+  const day = today();
+  const view = (a: Actor, q = `?from=${day}&to=${day}`) =>
+    call(a, 'get', '/admin/finance/overview' + q);
+  const o = (await view(financeA).expect(200)).body as MoneyOverview;
+  assert.equal(o.synthetic, true);
+  assert.equal(o.noMoneyMoves, true);
+  assert.equal(o.currency, 'LAK');
+  assert.deepEqual([o.periodStart, o.periodEnd], [day, day]);
+  assert.ok(o.premiums.count >= 1);
+  assert.ok(o.premiums.amountMinor >= payment.amountMinor);
+  assert.equal(o.premiums.groupMinor + o.premiums.individualMinor, o.premiums.amountMinor);
+  assert.ok(o.premiums.individualMinor >= payment.amountMinor);
+  const a = o.byInsurer.find((i) => i.insurerId === 'demo-a')!;
+  assert.ok(a && a.premiumsMinor >= payment.amountMinor && a.premiumCount >= 1);
+  assert.equal(
+    o.byInsurer.reduce((t, i) => t + i.premiumsMinor, 0),
+    o.premiums.amountMinor,
+  );
+  assert.equal(
+    o.byInsurer.reduce((t, i) => t + i.refundsMinor, 0),
+    o.refundsPaid.amountMinor + o.replacementRefunds.amountMinor,
+  );
+  assert.equal(
+    o.netMinor,
+    o.premiums.amountMinor -
+      o.refundsPaid.amountMinor -
+      o.replacementRefunds.amountMinor -
+      o.claimsPaid.amountMinor,
+  );
+  for (const n of [
+    o.waiting.refundDecisions,
+    o.waiting.refundsToPay.count,
+    o.waiting.claimsToPay.count,
+    o.waiting.openExceptions,
+  ])
+    assert.ok(Number.isInteger(n) && n >= 0);
+  // The default period is this month to today; admin reads it too.
+  const month = (await view(opsAdmin, '').expect(200)).body as MoneyOverview;
+  assert.deepEqual([month.periodStart, month.periodEnd], [day.slice(0, 8) + '01', day]);
+  assert.ok(month.premiums.amountMinor >= o.premiums.amountMinor);
+  // A period with no activity reads zero; bad periods are refused.
+  const empty = (await view(financeA, '?from=2001-01-01&to=2001-01-31').expect(200))
+    .body as MoneyOverview;
+  assert.equal(empty.premiums.count, 0);
+  assert.equal(empty.netMinor, 0);
+  assert.deepEqual(empty.byInsurer, []);
+  await view(financeA, '?from=2026-12-10&to=2026-12-01').expect(400);
+  await view(financeA, '?from=2024-01-01&to=2026-12-01').expect(422);
+  await view(financeA, '?from=yesterday').expect(400);
+  // Nobody else reads it.
+  for (const x of [opsStaff, customer, submitter, insurerA, tourism, border]) {
+    const r = await view(x);
+    assert.ok([403, 404].includes(r.status), `${x.userId} got ${r.status}`);
+  }
+  await view(otherFinance).expect(404);
 });
 
 test('ADR-044: insurer settlement statement, four-eyes approval, immutability and insurer read', async () => {

@@ -189,6 +189,7 @@ import {
   importDetail as financeImportDetail,
   importSettlement,
   ledger as financeLedger,
+  moneyOverview as financeOverview,
   ledgerCsv,
   listExceptions as financeExceptions,
   listImports as financeImports,
@@ -1066,6 +1067,10 @@ class Api {
     @Body() body: unknown,
   ) {
     return this.finance(req, true, (db, ctx) => financeResolve(db, ctx, id, body));
+  }
+  /** Money in, out and waiting for a period (audit G7); finance and admin, read-only. */
+  @Get('admin/finance/overview') financeOverviewView(@Req() req: Request) {
+    return this.finance(req, false, (db) => financeOverview(db, req.query));
   }
   @Get('admin/finance/ledger') financeLedgerView(@Req() req: Request) {
     return this.finance(req, false, (db) => financeLedger(db));

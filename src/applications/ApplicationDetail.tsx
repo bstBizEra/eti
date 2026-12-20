@@ -686,6 +686,25 @@ export function ApplicationDetail({
                   {t('· terms')} {q.termsVersion}
                   {t('. No real cover is offered.')}
                 </p>
+                {d.doubleCover?.length > 0 && (
+                  <div className="notice" role="status" data-testid="double-cover">
+                    <AlertCircle aria-hidden="true" />
+                    <strong>{t('Some travellers already have cover for these dates')}</strong>
+                    <ul>
+                      {d.doubleCover.map((c) => (
+                        <li key={c.caseId}>
+                          {c.people.join(', ')} · <a href={`#case/${c.caseId}`}>{c.reference}</a> ·{' '}
+                          {date(c.startDate)} – {date(c.endDate)}
+                        </li>
+                      ))}
+                    </ul>
+                    <span>
+                      {t(
+                        'Check before you pay: a second ePolicy for the same person and dates is usually not needed. You can still continue.',
+                      )}
+                    </span>
+                  </div>
+                )}
                 {!payment && !quoteExpired && <Countdown expiresAt={q.expiresAt} />}
                 {quoteExpired && !payment ? (
                   <p role="status">

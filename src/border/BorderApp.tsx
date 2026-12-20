@@ -27,7 +27,7 @@ import type {
 import { api, ApiError, date, type Me } from '../lib';
 import { Brand } from '../components';
 import { InboxBell } from '../InboxBell';
-import { t } from '../i18n';
+import { dayMonthClock, t } from '../i18n';
 import {
   matchScan,
   mergeServerArrival,
@@ -76,17 +76,10 @@ const conflictText: Record<string, string> = {
     'The note looked like identity details. Not recorded; write it again without them.',
 };
 
+// Audit F1: the month follows the page language (Chromium has no Lao locale data).
 const time = (iso: string) => {
   const d = new Date(iso);
-  return Number.isNaN(d.getTime())
-    ? '—'
-    : d.toLocaleString('en-GB', {
-        day: 'numeric',
-        month: 'short',
-        hour: '2-digit',
-        minute: '2-digit',
-        timeZone: 'Asia/Vientiane',
-      });
+  return Number.isNaN(d.getTime()) ? '—' : dayMonthClock(d);
 };
 const directionVerb = (d: BorderArrival['direction']) =>
   d === 'entry' ? t('Confirm entry') : t('Confirm exit');

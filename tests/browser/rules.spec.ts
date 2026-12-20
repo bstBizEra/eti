@@ -148,9 +148,7 @@ test('rules: finance reads versions on a phone; Lao wording wraps at 320px', asy
     );
     await page.screenshot({ path: info.outputPath('rules-finance-phone.png'), fullPage: true });
     await page.getByRole('button', { name: /Switch language/ }).click();
-    await expect(
-      page.getByRole('note').getByText('ຄ່າຕົວຢ່າງສົມມຸດ, ບໍ່ແມ່ນເງື່ອນໄຂທີ່ໄດ້ລົງນາມ'),
-    ).toBeVisible();
+    await expect(page.getByRole('note').getByText('ຄ່າຕົວຢ່າງສົມມຸດ, ບໍ່ແມ່ນເງື່ອນໄຂທີ່ໄດ້ລົງນາມ')).toBeVisible();
     await page.setViewportSize({ width: 320, height: 720 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
