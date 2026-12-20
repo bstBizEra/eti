@@ -16,6 +16,7 @@ import type {
 } from '../shared/contracts.js';
 import type { Ledger } from '../shared/finance.js';
 import { namesOnlyChange, replacementMoney } from '../shared/replacement.js';
+import { buyAgainApplication } from '../shared/buyAgain.js';
 import { workspace } from '../server/insurer.js';
 
 // Replacing a paid ePolicy (ADR-103, migration 088; owner decision, 18 December 2026). A change
@@ -320,6 +321,35 @@ test('a changed trip stays with its insurer', async () => {
   })
     .expect(409)
     .expect(({ body }) => assert.equal(body.error.code, 'REPLACEMENT_SAME_INSURER'));
+});
+
+test('scenario gap G9: buy again starts a new draft with the same travellers, dates from tomorrow', async () => {
+  const paid = await paidTrip(2);
+  const copy = buyAgainApplication(paid.payload, '2026-12-10');
+  assert.equal(copy.startDate, '2026-12-11');
+  assert.equal(copy.endDate, '2026-12-15'); // same five-day length as 20-24 December
+  // A membership id (a group roster's identity for QR) never carries over to a new trip.
+  const withIds = {
+    ...paid.payload,
+    travellers: paid.payload.travellers.map((p) => ({ ...p, membershipId: randomUUID() })),
+  };
+  assert.ok(
+    buyAgainApplication(withIds, '2026-12-10').travellers.every((p) => !('membershipId' in p)),
+  );
+  const next = (await call(customer, 'post', '/cases', copy).expect(201)).body as CaseDetail;
+  assert.notEqual(next.id, paid.id);
+  assert.equal(next.status, 'DRAFT');
+  assert.equal(next.destination, paid.destination);
+  assert.deepEqual(
+    next.payload.travellers.map((p) => [p.name, p.documentNumber, p.birthDate]),
+    paid.payload.travellers.map((p) => [p.name, p.documentNumber, p.birthDate]),
+  );
+  assert.equal(next.payments.length, 0);
+  // The earlier trip keeps its ePolicy; the copy is bought like any new trip.
+  await submit(next);
+  const payment = await checkout(next.id);
+  assert.equal(payment.amountMinor, paid.premium);
+  assert.ok(await card(paid.id), 'the earlier trip keeps its wallet card');
 });
 
 test('scenario gap G10: the insurer desk numbers each paid ePolicy of a changed trip', async () => {

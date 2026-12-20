@@ -125,6 +125,18 @@ test('traveller fixes a name on a paid trip: the ePolicy is replaced at no cost'
         document.getAnimations().every((a) => a.playState !== 'running'),
       );
       expect(await axe(page)).toEqual([]);
+
+      // G9: buy again opens a new draft for the same traveller; the paid trip stays as it is.
+      await page.getByRole('button', { name: 'Buy again', exact: true }).click();
+      await expect(page).not.toHaveURL(new RegExp(created.id));
+      await expect(page).toHaveURL(/#case\//);
+      const copyId = new URL(page.url()).hash.slice('#case/'.length);
+      const copy = await send('get', `/cases/${copyId}`);
+      expect(copy.status).toBe('DRAFT');
+      expect(copy.payload.travellers.map((p: { name: string }) => p.name)).toEqual([
+        'Specimen Corrected Name',
+      ]);
+      await expect(page.getByRole('button', { name: 'Buy again', exact: true })).toHaveCount(0);
       if (info.project.name === 'mobile')
         expect(
           await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
