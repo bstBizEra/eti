@@ -1023,9 +1023,10 @@ test('workspace choice and partial Lao language stay explicit, with sign-out on 
     )
     .toEqual([]);
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-  await expect(
-    page.getByRole('heading', { name: 'ການເດີນທາງຂອງທ່ານ, ເບິ່ງແຍງໄດ້' }),
-  ).toHaveAttribute('lang', 'lo');
+  await expect(page.getByRole('heading', { name: 'ການເດີນທາງຂອງທ່ານ, ເບິ່ງແຍງໄດ້' })).toHaveAttribute(
+    'lang',
+    'lo',
+  );
   await languageToggle.click();
   const selected = page.waitForResponse(
     (response) =>
