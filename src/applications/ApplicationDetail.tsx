@@ -229,6 +229,7 @@ export function ApplicationDetail({
           ? lastAttempt
           : await api<{ id: string }>(`/payments/${payment!.id}/attempts`, me, 'POST', {
               idempotencyKey: crypto.randomUUID(),
+              simulated: true,
             });
       await api(`/payment-attempts/${open.id}/simulate`, me, 'POST', { outcome });
     });

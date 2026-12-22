@@ -151,10 +151,14 @@ export function MobilePayment({
   const continueToResult = () =>
     settled && onContinue ? onContinue() : void act(async () => undefined, true);
 
+  // The EASYPOS sandbox answers through its own payment notice (ADR-106): no simulator here.
+  const gateway = attempt?.provider === 'easypos-sandbox';
   const demoLabel = (
     <p className="demo-pay-label">
       <span className="demo-dot" aria-hidden="true" />
-      {t('Demonstration payment · no money moves')}
+      {gateway
+        ? t('Test payment gateway · no real money moves')
+        : t('Demonstration payment · no money moves')}
     </p>
   );
   // A changed paid trip charges only the difference after credit (ADR-103).
@@ -329,12 +333,20 @@ export function MobilePayment({
               src={qr}
               width={232}
               height={232}
-              alt={t('Demonstration LaoQR code. It cannot be paid.')}
+              alt={
+                gateway
+                  ? t('Test LaoQR code. Do not pay it with real money.')
+                  : t('Demonstration LaoQR code. It cannot be paid.')
+              }
             />
           ) : (
             <span className="laoqr-placeholder" aria-hidden="true" />
           )}
-          <figcaption>{t('Demonstration QR · not payable')}</figcaption>
+          <figcaption>
+            {gateway
+              ? t('Test QR · do not pay with real money')
+              : t('Demonstration QR · not payable')}
+          </figcaption>
         </figure>
       )}
       {facts}
@@ -354,34 +366,41 @@ export function MobilePayment({
       <p className="fineprint">
         {t('Attempt')} {attempt.attemptNo} · {methodName(attempt.method)}
       </p>
-      <section className="simulation-controls" aria-labelledby="pay-sim-title">
-        <h4 id="pay-sim-title">{t('Demonstration simulator')}</h4>
-        <p>{t('No bank is connected. Choose what the payer’s bank does.')}</p>
-        <button
-          type="button"
-          className="button secondary"
-          disabled={busy}
-          onClick={() => simulate('success')}
-        >
-          {t('Simulate: payer approves')}
+      {gateway && !attempt.qrPayload && (
+        <button type="button" className="button primary" disabled={busy} onClick={() => start()}>
+          {t('Show LaoQR code')}
         </button>
-        <button
-          type="button"
-          className="button secondary"
-          disabled={busy}
-          onClick={() => simulate('failure')}
-        >
-          {t('Simulate: payment fails')}
-        </button>
-        <button
-          type="button"
-          className="button secondary"
-          disabled={busy}
-          onClick={() => simulate('expire')}
-        >
-          {isQr ? t('Simulate: QR code expires') : t('Simulate: time runs out')}
-        </button>
-      </section>
+      )}
+      {!gateway && (
+        <section className="simulation-controls" aria-labelledby="pay-sim-title">
+          <h4 id="pay-sim-title">{t('Demonstration simulator')}</h4>
+          <p>{t('No bank is connected. Choose what the payer’s bank does.')}</p>
+          <button
+            type="button"
+            className="button secondary"
+            disabled={busy}
+            onClick={() => simulate('success')}
+          >
+            {t('Simulate: payer approves')}
+          </button>
+          <button
+            type="button"
+            className="button secondary"
+            disabled={busy}
+            onClick={() => simulate('failure')}
+          >
+            {t('Simulate: payment fails')}
+          </button>
+          <button
+            type="button"
+            className="button secondary"
+            disabled={busy}
+            onClick={() => simulate('expire')}
+          >
+            {isQr ? t('Simulate: QR code expires') : t('Simulate: time runs out')}
+          </button>
+        </section>
+      )}
       <p className="fineprint">
         {d.reference} · {t('Only one payment for this version can ever succeed.')}
       </p>

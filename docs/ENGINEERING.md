@@ -4,6 +4,16 @@ Standalone responsive web is the confirmed first channel. React + TypeScript, Ne
 
 ## Execution
 
+### EASYPOS LaoQR test gateway (ADR-106) — 22 December 2026
+
+Migration 091, no flag change, no new dependency. Off unless `PAYMENT_GATEWAY=easypos-sandbox`; never in production mode and never against `api.qrlaos.com`. Settings are in `.env.example`.
+
+**Flow.** `POST /payments/:id/attempts` stores the attempt and its signed-request fields, commits, then calls the gateway and stores the QR. `503 PAYMENT_GATEWAY_UNAVAILABLE` means no certain answer: calling it again resumes the same request. `502 PAYMENT_GATEWAY_REFUSED` closes the attempt; the gateway's code is in `payment_gateway_requests.gateway_code`. The notice arrives at `POST /api/v1/payments/webhooks/easypos`; a notice that came before the QR was stored, or was interrupted, is taken up when the payer's page next reads the attempt.
+
+**Try it locally.** Run `npm run mock:easypos`, put the printed variables in `.env`, start `npm run dev`, buy an individual trip with LaoQR on a phone-size screen, then run the printed `curl` with the reference on the page.
+
+**Look at notices** (database owner): `SELECT received_at,reference,state,reason,deliveries FROM payment_provider_events ORDER BY received_at DESC LIMIT 50`. `REVIEW` needs a person. Log events: `payment.gateway.create_failed`, `payment.gateway.notice_review`, `payment.gateway.settle_failed`; none carries a reference, key or signature.
+
 ### Sealing keys: rotation (ADR-105) — 20 December 2026
 
 Stored personal data (case and snapshot payloads, messages, notes, sign-in destinations, push tokens, setting secrets) is sealed with AES-256-GCM, each value prefixed with the key version that sealed it. `v1` derives from `DATA_ENCRYPTION_KEY`; later versions come from `DATA_SEAL_KEYS`. `DATA_ENCRYPTION_KEY` itself stays: it also keys lookup hashes, and rotating it is a separate, PENDING change.
