@@ -243,8 +243,8 @@ export class DeskApi extends ApiBase {
   }
   /**
    * Group tour insurance checkout (ADR-056): 404 while `group.checkout` is off for the
-   * actor, so the travel desk purchase stays the only path. The mock payment always
-   * succeeds and is available only in the isolated demonstration environment.
+   * actor, so the travel desk purchase stays the only path. The mock payment answers at
+   * once; with the test gateway (ADR-110) LaoQR returns an unpaid case with a QR to pay.
    */
   @Post('group-checkout/cases/:id/pay') async groupCheckoutPay(
     @Req() req: Request,

@@ -96,7 +96,7 @@ try {
       const sandbox = new pg.Client({ connectionString: target.href });
       await sandbox.connect();
       await sandbox.query(
-        "UPDATE feature_flags SET default_enabled=true WHERE key IN ('traveller.app','admin.console','finance.console')",
+        "UPDATE feature_flags SET default_enabled=true WHERE key IN ('traveller.app','admin.console','finance.console','agency.workspace','group.checkout','teletour.v2','insurer.workspace')",
       );
       await sandbox.end();
       process.exitCode = await run([

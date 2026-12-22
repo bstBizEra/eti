@@ -20,10 +20,11 @@ import { bandFor, defaultProductId } from '../../shared/products';
 import { replacementMoney } from '../../shared/replacement';
 import { productText, useCatalog, useDefaultTripDays } from '../catalog';
 import { insurerNames, useInsurers } from '../insurers';
-import { api, date, emptyTraveller, money, type ActionProps, dateTime } from '../lib';
+import { api, date, emptyTraveller, money, type ActionProps, type Me, dateTime } from '../lib';
 import { Field, PageHeading, QrReference } from '../components';
 import { PlacePicker, useLaoReferences } from '../references';
 import { CoverChoice } from '../applications/CoverChoice';
+import { MobilePayment } from '../applications/MobilePayment';
 import { destinationText } from '../applications/shared';
 import { t } from '../i18n';
 import {
@@ -34,6 +35,8 @@ import {
   vientianeToday,
 } from '../../shared/tripDates';
 import { Stepper, showToast, stepAnnouncement, useAnnounce } from '../ui/a11y';
+// The LaoQR payment panel shares the traveller app's styles.
+import '../traveller/traveller.css';
 import './group-checkout.css';
 import { RosterEditor } from '../roster/RosterEditor';
 import { rowIssue } from '../../shared/roster';
@@ -43,6 +46,7 @@ import { FxHint, Money } from '../ui/Money';
  * Group tour insurance checkout (ADR-056), behind `group.checkout`. A tour operator buys
  * proposed cover for a whole tour group on one page: trip, roster, cover and price, then a
  * mock payment (approved, or declined on request) and one demonstration certificate per traveller.
+ * With the EASYPOS test gateway (ADR-110) LaoQR shows the gateway's code and waits for its notice.
  * Nothing here is real cover: insurer confirmation still waits for the TeleTour approval.
  */
 type Trip = {
@@ -90,6 +94,8 @@ export function GroupCheckout({ me, busy, act, caseId }: ActionProps & { caseId?
     if (!caseId) return;
     let active = true;
     api<CaseDetail>(`/cases/${caseId}`, me)
+      // Paid while this page was closed: the certificates are still to be prepared.
+      .then((d) => withCertificates(d, me).catch(() => d))
       .then((d) => {
         if (!active) return;
         setDetail(d);
@@ -100,7 +106,13 @@ export function GroupCheckout({ me, busy, act, caseId }: ActionProps & { caseId?
           destinationPlace: d.payload.destinationPlace,
         });
         setRoster(d.payload.travellers.length ? d.payload.travellers : [emptyTraveller()]);
-        setStep(groupReceipt(d) ? 4 : d.payload.travellers.length ? 2 : 1);
+        const waiting = gatewayPayment(d);
+        const quote = d.quotes.find((q) => q.id === waiting?.quoteId);
+        if (quote) {
+          setProductId(quote.productId);
+          setInsurerId(quote.insurerId);
+        }
+        setStep(groupReceipt(d) ? 4 : quote ? 3 : d.payload.travellers.length ? 2 : 1);
       })
       .catch((e: Error) => active && setLoadError(e.message));
     return () => {
@@ -164,6 +176,12 @@ export function GroupCheckout({ me, busy, act, caseId }: ActionProps & { caseId?
       if (!detail) history.replaceState(null, '', '#group-insurance/' + saved.id);
     }, false);
 
+  /** Reads the case again; a paid one gets its certificates and moves to the last step. */
+  const reload = async () => {
+    const d = await withCertificates(await api<CaseDetail>(`/cases/${detail!.id}`, me), me);
+    setDetail(d);
+    if (groupReceipt(d)) setStep(4);
+  };
   const pay = (outcome: 'approve' | 'decline' = 'approve') =>
     act(async () => {
       const paid = await api<CaseDetail>(`/group-checkout/cases/${detail!.id}/pay`, me, 'POST', {
@@ -175,6 +193,10 @@ export function GroupCheckout({ me, busy, act, caseId }: ActionProps & { caseId?
         termsAccepted: true,
         idempotencyKey: payKey,
         ...(outcome === 'decline' ? { outcome } : {}),
+      }).catch(async (error) => {
+        // The gateway may have failed after the payment was opened: show where it stands.
+        if (me.laoQrGateway) await reload().catch(() => undefined);
+        throw error;
       });
       setDetail(paid);
       // A declined mock payment keeps the operator on this step to retry (audit G6).
@@ -184,6 +206,11 @@ export function GroupCheckout({ me, busy, act, caseId }: ActionProps & { caseId?
   const declined = Boolean(
     detail?.payments.some((p) => p.status === 'PENDING' && p.attempts[0]?.status === 'FAILED'),
   );
+
+  // LaoQR through the test gateway: the payer scans, so the page waits instead of paying.
+  const scan = me.laoQrGateway === true && method === 'lao_qr' && !(credit && !credit.chargeMinor);
+  const waiting = detail && canPay ? gatewayPayment(detail) : undefined;
+  const waitingQuote = detail?.quotes.find((q) => q.id === waiting?.quoteId);
 
   const tripSummary = `${trip.destination || t('Destination not set')} · ${date(trip.startDate)} – ${date(trip.endDate)}`;
   return (
@@ -346,105 +373,160 @@ export function GroupCheckout({ me, busy, act, caseId }: ActionProps & { caseId?
                 )}
               </p>
             )}
-            <div className="gc-pay-box">
-              <fieldset className="payment-methods">
-                <legend>{t('Payment method · mock')}</legend>
-                <label>
+            {detail && waiting && waitingQuote ? (
+              <MobilePayment
+                detail={detail}
+                quote={waitingQuote}
+                payment={waiting}
+                me={me}
+                busy={busy}
+                act={(fn, refresh = true) =>
+                  act(async () => {
+                    await fn();
+                    if (refresh) await reload();
+                  }, false)
+                }
+              />
+            ) : (
+              <div className="gc-pay-box">
+                <fieldset className="payment-methods">
+                  <legend>
+                    {t(me.laoQrGateway ? 'Payment method · test' : 'Payment method · mock')}
+                  </legend>
+                  <label>
+                    <input
+                      type="radio"
+                      name="gc-method"
+                      checked={method === 'lao_qr'}
+                      onChange={() => setMethod('lao_qr')}
+                    />
+                    <QrCode size={18} aria-hidden="true" />
+                    <span>
+                      <strong>{t('Lao QR')}</strong>
+                      <small>
+                        {t(
+                          me.laoQrGateway
+                            ? 'Scan a test code with a banking app.'
+                            : 'No payable QR is generated.',
+                        )}
+                      </small>
+                    </span>
+                  </label>
+                  <label>
+                    <input
+                      type="radio"
+                      name="gc-method"
+                      checked={method === 'card'}
+                      onChange={() => setMethod('card')}
+                    />
+                    <CreditCard size={18} aria-hidden="true" />
+                    <span>
+                      <strong>{t('Card')}</strong>
+                      <small>{t('No card details are collected.')}</small>
+                    </span>
+                  </label>
+                </fieldset>
+                <label className="check-label">
                   <input
-                    type="radio"
-                    name="gc-method"
-                    checked={method === 'lao_qr'}
-                    onChange={() => setMethod('lao_qr')}
+                    type="checkbox"
+                    checked={attested}
+                    onChange={(e) => setAttested(e.target.checked)}
                   />
-                  <QrCode size={18} aria-hidden="true" />
-                  <span>
-                    <strong>{t('Lao QR')}</strong>
-                    <small>{t('No payable QR is generated.')}</small>
-                  </span>
+                  {t('I checked every traveller against their travel document')}
                 </label>
-                <label>
+                <label className="check-label">
                   <input
-                    type="radio"
-                    name="gc-method"
-                    checked={method === 'card'}
-                    onChange={() => setMethod('card')}
+                    type="checkbox"
+                    checked={termsAccepted}
+                    onChange={(e) => setTermsAccepted(e.target.checked)}
                   />
-                  <CreditCard size={18} aria-hidden="true" />
-                  <span>
-                    <strong>{t('Card')}</strong>
-                    <small>{t('No card details are collected.')}</small>
-                  </span>
+                  {t('I accept the demonstration terms of this package')}
                 </label>
-              </fieldset>
-              <label className="check-label">
-                <input
-                  type="checkbox"
-                  checked={attested}
-                  onChange={(e) => setAttested(e.target.checked)}
-                />
-                {t('I checked every traveller against their travel document')}
-              </label>
-              <label className="check-label">
-                <input
-                  type="checkbox"
-                  checked={termsAccepted}
-                  onChange={(e) => setTermsAccepted(e.target.checked)}
-                />
-                {t('I accept the demonstration terms of this package')}
-              </label>
-              {declined && (
-                <div className="notice" role="status" data-testid="gc-payment-declined">
-                  <strong>{t('Payment declined · no money moved')}</strong>
-                  <span>
-                    {t(
-                      'Try again with the same method or switch method above. Only one payment can ever succeed.',
-                    )}
-                  </span>
-                </div>
-              )}
-              {!canPay && (
-                <p className="notice" role="status">
-                  {t('Only a submitter in your agency can pay. Your roster and choices are saved.')}
-                </p>
-              )}
-              <button
-                type="button"
-                className="button primary gc-pay"
-                disabled={busy || !attested || !termsAccepted || !canPay}
-                onClick={() => void pay()}
-              >
-                {busy
-                  ? t('Processing mock payment…')
-                  : credit && !credit.chargeMinor
-                    ? t('Confirm the new ePolicy (mock)')
-                    : `${t('Pay')} ${money(credit ? credit.chargeMinor : price.totalMinor, price.currency)} ${t('(mock)')}`}
-              </button>
-              <button
-                type="button"
-                className="button secondary gc-decline"
-                disabled={busy || !attested || !termsAccepted || !canPay}
-                onClick={() => void pay('decline')}
-              >
-                {t('Simulate a declined payment (mock)')}
-              </button>
-              <p className="fineprint">
-                {t(
-                  'Mock payment: the bank approves unless you simulate a decline. No money moves and no bank is contacted.',
+                {declined && (
+                  <div className="notice" role="status" data-testid="gc-payment-declined">
+                    <strong>{t('Payment declined · no money moved')}</strong>
+                    <span>
+                      {t(
+                        'Try again with the same method or switch method above. Only one payment can ever succeed.',
+                      )}
+                    </span>
+                  </div>
                 )}
-              </p>
+                {!canPay && (
+                  <p className="notice" role="status">
+                    {t(
+                      'Only a submitter in your agency can pay. Your roster and choices are saved.',
+                    )}
+                  </p>
+                )}
+                <button
+                  type="button"
+                  className="button primary gc-pay"
+                  disabled={busy || !attested || !termsAccepted || !canPay}
+                  onClick={() => void pay()}
+                >
+                  {scan
+                    ? t('Show LaoQR code')
+                    : busy
+                      ? t('Processing mock payment…')
+                      : credit && !credit.chargeMinor
+                        ? t('Confirm the new ePolicy (mock)')
+                        : `${t('Pay')} ${money(credit ? credit.chargeMinor : price.totalMinor, price.currency)} ${t('(mock)')}`}
+                </button>
+                {!scan && (
+                  <button
+                    type="button"
+                    className="button secondary gc-decline"
+                    disabled={busy || !attested || !termsAccepted || !canPay}
+                    onClick={() => void pay('decline')}
+                  >
+                    {t('Simulate a declined payment (mock)')}
+                  </button>
+                )}
+                <p className="fineprint">
+                  {t(
+                    scan
+                      ? 'Test payment gateway: you get a code to scan and the certificates follow once it is paid. No real money moves.'
+                      : 'Mock payment: the bank approves unless you simulate a decline. No money moves and no bank is contacted.',
+                  )}
+                </p>
+              </div>
+            )}
+          </div>
+          {!waiting && (
+            <div className="form-actions gc-actions">
+              <button type="button" className="button secondary" onClick={() => setStep(2)}>
+                {t('Back')}
+              </button>
             </div>
-          </div>
-          <div className="form-actions gc-actions">
-            <button type="button" className="button secondary" onClick={() => setStep(2)}>
-              {t('Back')}
-            </button>
-          </div>
+          )}
         </section>
       )}
 
       {step === 4 && detail && receipt && <Certificates detail={detail} receipt={receipt} />}
     </div>
   );
+}
+
+/** The open payment that went to the test gateway (ADR-110), whatever its newest attempt says. */
+const gatewayPayment = (d: CaseDetail) =>
+  d.payments.find(
+    (p) => p.status === 'PENDING' && p.attempts.some((a) => a.provider === 'easypos-sandbox'),
+  );
+
+/**
+ * A gateway notice settles the payment but prepares no certificate, because no member of the
+ * agency is signed in at that moment. The submitter's page does it when it reads the paid case.
+ */
+async function withCertificates(d: CaseDetail, me: Me) {
+  const viaGateway = d.payments.some(
+    (p) =>
+      p.status === 'SIMULATED_SUCCEEDED' &&
+      p.attempts.some((a) => a.provider === 'easypos-sandbox'),
+  );
+  return viaGateway && me.role === 'submitter' && d.verification.length < d.travellerCount
+    ? api<CaseDetail>(`/cases/${d.id}/verification-handles`, me, 'POST', {})
+    : d;
 }
 
 function Heading({

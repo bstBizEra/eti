@@ -27,6 +27,8 @@ export type Me = {
   demoWorkflows?: boolean;
   /** Demo account sign-in (DEV_LOGIN): the account switcher and /auth/actors exist only then. */
   devLogin?: boolean;
+  /** LaoQR codes come from the EASYPOS test gateway here (ADR-106), so a payer must scan one. */
+  laoQrGateway?: boolean;
   memberships: { id: string; name: string; role: string }[];
   jurisdictions: Jurisdiction[];
   flags: FeatureFlags;
