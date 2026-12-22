@@ -10,7 +10,15 @@ No migration, no flag change. What keeps the suites repeatable, and what does no
 
 - **API tests** run in parallel on one database. A test that changes a person's role, membership or status makes its own account; it never changes a seeded one.
 - **Browser accessibility checks** use `axe()` from `tests/browser/page.fixture.ts`, which waits for running animations to end. To switch between console accounts use `signInConsole()` from the same file.
-- **Lighthouse is still close to its limit** (PENDING). The largest-contentful-paint of `/` and `/app` moves between about 2.3 and 2.6 s from run to run against 2.5 s. Preloading the text font or `/api/v1/me` made no repeatable difference, so neither was kept. The next thing to try is a smaller first script.
+- **Lighthouse is still close to its limit** (PENDING). The largest-contentful-paint of `/` and `/app` moves between about 2.3 and 2.6 s from run to run against 2.5 s. Preloading the text font or `/api/v1/me` made no repeatable difference, so neither was kept. See "First load" for what did.
+
+### First load — 22 December 2026
+
+No migration, no flag change, no new dependency. Median Lighthouse largest-contentful-paint, same machine, before and after: `/` 2303 → 2061 ms, `/app` 2357 → 2149 ms (limit 2500). On slow 3G, one informational run each: `/` 6971 → 6519 ms, `/app` 7660 → 6853 ms. **The 5 s pilot criterion on slow 3G is still missed** (PENDING): React alone is about 60 KB of the first script, so closing the rest needs a first screen that does not wait for it.
+
+- **Font:** `src/fonts/inter-core.woff2` (15 KB) holds the letters nearly every English screen needs. Any other letter still loads Inter's full files. Keep its `font-weight` range equal to theirs, or the browser loads both. To rebuild it after an Inter update (Python `fonttools` and `brotli`): `fonttools varLib.instancer <inter-latin-wght-normal.woff2> wght=400:800 -o i.ttf`, then `pyftsubset i.ttf --unicodes=<the unicode-range in src/styles.css> --layout-features=kern,tnum --flavor=woff2 --output-file=src/fonts/inter-core.woff2`.
+- **Desk shell:** the travel desk, agency, officer and insurer shell is `src/Desk.tsx`, loaded after sign-in. Those roles make one more small request (about 11 KB in all) after `/me`.
+- **Icons:** the traveller's first screens share one icon file (`homeIcons` in `vite.config.ts`).
 
 ### Payment notice review (ADR-107) — 22 December 2026
 

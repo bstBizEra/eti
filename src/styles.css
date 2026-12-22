@@ -7,6 +7,22 @@
 @import './ui/motion.css';
 @import './ui/progress.css';
 
+/* The letters nearly every screen needs, cut from Inter's 48 KB Latin file to 15 KB so the
+   first page shows sooner. Other letters (é, Cyrillic, …) still come from the full files
+   above. Recipe: docs/ENGINEERING.md, "First load". */
+@font-face {
+  font-family: 'Inter Variable';
+  font-style: normal;
+  font-display: swap;
+  /* The same range as the full files, or the browser treats this as another face and loads
+     both. The file itself holds 400 to 800, the weights the app uses. */
+  font-weight: 100 900;
+  src: url('./fonts/inter-core.woff2') format('woff2-variations');
+  unicode-range:
+    U+0020-007E, U+00A0, U+00A9, U+00B7, U+00D7, U+2013-2014, U+2018-2019, U+201C-201D, U+2022,
+    U+2026;
+}
+
 :root {
   font-family: 'Inter Variable', 'Noto Sans Lao', system-ui, sans-serif;
   color: var(--ink);
