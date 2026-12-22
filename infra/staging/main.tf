@@ -20,6 +20,18 @@ locals {
   gov_job    = "sh -c 'printf \"%s\\n\" \"$DATABASE_CA_CERT\" > ${local.ca_path} && exec node dist/server/govNightly.js'"
   notify_job = "sh -c 'printf \"%s\\n\" \"$DATABASE_CA_CERT\" > ${local.ca_path} && exec node dist/server/notifyWorker.js'"
   migrate    = "sh -c 'printf \"%s\\n\" \"$DATABASE_CA_CERT\" > ${local.ca_path} && exec node dist/server/migrate.js'"
+  # Partner test (ADR-108): nothing below is set unless partner_test is true.
+  easypos_on = var.easypos_base_url != ""
+  partner_test_env = merge(
+    { for k, v in { STAGING_PARTNER_TEST = "true" } : k => v if var.partner_test },
+    { for k, v in {
+      PAYMENT_GATEWAY     = "easypos-sandbox"
+      EASYPOS_BASE_URL    = var.easypos_base_url
+      EASYPOS_PARTNER_ID  = var.easypos_partner_id
+      EASYPOS_MERCHANT_ID = var.easypos_merchant_id
+      EASYPOS_WEBHOOK_IPS = join(",", var.easypos_webhook_ips)
+    } : k => v if local.easypos_on },
+  )
   db_firewall_rules = concat(
     [for cidr in var.operator_cidrs : { type = "ip_addr", value = cidr }],
     var.app_enabled ? [{ type = "app", value = digitalocean_app.staging[0].id }] : [],
@@ -56,7 +68,7 @@ resource "digitalocean_database_cluster" "main" {
   node_count           = 1
   private_network_uuid = digitalocean_vpc.staging.id
   project_id           = digitalocean_project.staging.id
-  tags           = local.tags
+  tags                 = local.tags
 
   lifecycle {
     # With no trusted source, a managed cluster accepts connections from any address.
@@ -99,6 +111,16 @@ resource "digitalocean_app" "staging" {
   count      = var.app_enabled ? 1 : 0
   project_id = digitalocean_project.staging.id
 
+  lifecycle {
+    precondition {
+      condition = !local.easypos_on || (
+        var.partner_test && var.easypos_partner_id != "" && var.easypos_merchant_id != "" &&
+        var.easypos_private_key != "" && length(var.easypos_webhook_ips) > 0
+      )
+      error_message = "easypos_base_url needs partner_test = true and every other easypos_* value."
+    }
+  }
+
   spec {
     name   = var.name_prefix
     region = var.app_region
@@ -107,6 +129,15 @@ resource "digitalocean_app" "staging" {
       name = var.staging_domain
       type = "PRIMARY"
       zone = var.dns_zone == "" ? null : var.dns_zone
+    }
+
+    # Fixed outgoing addresses, only when a partner must allow-list us. Omitting the block
+    # releases them for good.
+    dynamic "egress" {
+      for_each = var.dedicated_egress ? [1] : []
+      content {
+        type = "DEDICATED_IP"
+      }
     }
 
     alert {
@@ -123,7 +154,8 @@ resource "digitalocean_app" "staging" {
       }
     }
 
-    # Production mode with every production guard on (server/config.ts). Synthetic only:
+    # Production mode with every production guard on (server/config.ts); partner_test adds the
+    # simulated purchase to the api service only (ADR-108). Synthetic only:
     # ETRAVEL_LIVE_INTEGRATIONS is deliberately absent, so every integration keeps its
     # production default (payment, insurer bind, OTP and storage off; ADR-047).
     env {
@@ -310,6 +342,23 @@ resource "digitalocean_app" "staging" {
         value = var.metrics_token
         type  = "SECRET"
         scope = "RUN_TIME"
+      }
+      dynamic "env" {
+        for_each = local.partner_test_env
+        content {
+          key   = env.key
+          value = env.value
+          scope = "RUN_TIME"
+        }
+      }
+      dynamic "env" {
+        for_each = local.easypos_on ? [1] : []
+        content {
+          key   = "EASYPOS_PRIVATE_KEY"
+          value = var.easypos_private_key
+          type  = "SECRET"
+          scope = "RUN_TIME"
+        }
       }
 
       alert {

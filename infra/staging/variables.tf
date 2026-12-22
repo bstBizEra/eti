@@ -102,6 +102,56 @@ variable "metrics_token" {
   }
 }
 
+# Partner test (ADR-108): off by default. partner_test turns on the simulated purchase on staging;
+# the easypos_* values add the EASYPOS sandbox for LaoQR and are given all together or not at all.
+
+variable "partner_test" {
+  description = "true = staging runs the simulated purchase so a partner sandbox can be tested. Synthetic data only; no live integration may be on."
+  type        = bool
+  default     = false
+}
+
+variable "easypos_base_url" {
+  description = "EASYPOS sandbox base URL (https). The production gateway is refused. \"\" = the simulator."
+  type        = string
+  default     = ""
+  validation {
+    condition     = var.easypos_base_url == "" || (startswith(var.easypos_base_url, "https://") && !strcontains(lower(var.easypos_base_url), "api.qrlaos.com"))
+    error_message = "easypos_base_url must be the https sandbox address, never api.qrlaos.com."
+  }
+}
+
+variable "easypos_partner_id" {
+  description = "Sandbox partner ID from EASYPOS."
+  type        = string
+  default     = ""
+}
+
+variable "easypos_merchant_id" {
+  description = "Sandbox merchant ID from EASYPOS."
+  type        = string
+  default     = ""
+}
+
+variable "easypos_private_key" {
+  description = "RSA private key of the pair registered with the EASYPOS sandbox, as base64 of the PEM file. Never the production key."
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "easypos_webhook_ips" {
+  description = "Addresses EASYPOS sends sandbox payment notices from."
+  type        = list(string)
+  default     = []
+}
+
+variable "dedicated_egress" {
+  description = "true = two fixed outgoing addresses for the app (USD 25/month), only if EASYPOS must allow-list us. Turning it off releases the addresses for good."
+  type        = bool
+  default     = false
+}
+
 # Settings below are not account-bound and have reviewed defaults.
 
 variable "app_enabled" {

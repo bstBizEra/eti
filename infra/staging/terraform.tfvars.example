@@ -16,3 +16,12 @@ notify_job_db_password = "REPLACE_WITH_OPENSSL_RAND_HEX_32"
 data_encryption_key    = "REPLACE_WITH_OPENSSL_RAND_BASE64_32"
 metrics_token          = "REPLACE_WITH_OPENSSL_RAND_HEX_32"
 app_enabled            = false # true for the second apply (runbook step 6)
+
+# Partner test (ADR-108, runbook "EASYPOS partner test"). Leave as is until EASYPOS answers.
+partner_test        = false
+easypos_base_url    = "" # the sandbox address, never the production gateway
+easypos_partner_id  = ""
+easypos_merchant_id = ""
+easypos_private_key = "" # base64 of the sandbox private key PEM
+easypos_webhook_ips = [] # e.g. ["192.0.2.20"]
+dedicated_egress    = false # true only if EASYPOS must allow-list our address (USD 25/month)

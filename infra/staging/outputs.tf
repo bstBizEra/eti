@@ -20,6 +20,11 @@ output "registry_endpoint" {
   value = digitalocean_container_registry.main.endpoint
 }
 
+output "easypos_notice_url" {
+  description = "Give this to EASYPOS as our payment notice address (partner test, ADR-108)."
+  value       = "${local.origin}/api/v1/payments/webhooks/easypos"
+}
+
 output "app_id" {
   description = "GitHub secret STAGING_APP_ID."
   value       = var.app_enabled ? digitalocean_app.staging[0].id : null

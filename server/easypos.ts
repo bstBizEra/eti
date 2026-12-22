@@ -15,7 +15,8 @@ import { limitKey } from './clientAddress.js';
  * EASYPOS (UniPay+) partner payment gateway, API v1.0 of 20 August 2026 (ADR-106): one signed
  * call creates a LaoQR code, one payment notice reports the payment. LaoQR only.
  *
- * This build is SANDBOX ONLY: `easyposSettings` refuses production mode and the production
+ * This build is SANDBOX ONLY: `easyposSettings` refuses production mode (staging in partner
+ * test mode is the one exception, ADR-108) and the production
  * host, so no code path here can ask for real money. The private key, the signature and the
  * signed body are never logged or put into an error.
  */

@@ -246,10 +246,19 @@ export type IntegrationState = {
   liveAdapter: boolean;
 };
 
+/** What staging in partner test mode simulates (ADR-108); everything else keeps production's mode. */
+const partnerTestSynthetic: readonly IntegrationName[] = ['payment.collect', 'insurer.bind'];
+
 /** Resolved modes for one running server. */
 export class Integrations {
   private readonly modes: Record<IntegrationName, IntegrationMode>;
-  constructor(private readonly config: { production: boolean; integrations: IntegrationSettings }) {
+  constructor(
+    private readonly config: {
+      production: boolean;
+      partnerTest?: boolean;
+      integrations: IntegrationSettings;
+    },
+  ) {
     this.modes = Object.fromEntries(
       integrationNames.map((name) => {
         if (config.integrations.live.includes(name)) {
@@ -259,7 +268,11 @@ export class Integrations {
           return [name, 'live'];
         }
         const spec = integrationSpecs[name];
-        return [name, config.production ? spec.production : spec.development];
+        // Partner test on staging (ADR-108) simulates purchase and bind only.
+        const simulated =
+          !config.production ||
+          (config.partnerTest === true && partnerTestSynthetic.includes(name));
+        return [name, simulated ? spec.development : spec.production];
       }),
     ) as Record<IntegrationName, IntegrationMode>;
   }

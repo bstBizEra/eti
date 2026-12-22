@@ -9,6 +9,7 @@ import { promisify } from 'node:util';
 import { readFileSync, readdirSync } from 'node:fs';
 import pg from 'pg';
 import { loadConfig } from '../server/config.js';
+import { easyposProductionHosts } from '../server/easypos.js';
 import {
   StagingSeedRefused,
   grantMembership,
@@ -115,6 +116,12 @@ test('terraform example holds placeholders only and every account-bound variable
   assert.match(main, /sslmode=verify-full/);
   assert.match(main, /kind\s*=\s*"PRE_DEPLOY"/);
   assert.doesNotMatch(main, /ETRAVEL_LIVE_INTEGRATIONS"|_CONTRACT_REF"/);
+  // ADR-108: the partner test is off unless the operator turns it on, and never names the real gateway.
+  assert.match(variables, /variable "partner_test" \{[^}]*default\s*=\s*false/);
+  assert.match(example, /^partner_test\s*=\s*false/m);
+  assert.match(main, /STAGING_PARTNER_TEST = "true" \} : k => v if var\.partner_test/);
+  for (const host of easyposProductionHosts)
+    assert.equal((main + example).split(host).length, 1, `${host} must not be configured`);
   assert.match(read('infra/staging/versions.tf'), /version\s*=\s*"~> \d+\.\d+"/);
 });
 
