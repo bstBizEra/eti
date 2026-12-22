@@ -149,7 +149,7 @@ export const paymentView = (
 export const iso = (value: unknown) => new Date(value as string).toISOString();
 // A PENDING attempt past its expiry reads as EXPIRED even before anything writes it.
 export const attemptColumns =
-  "a.*,CASE WHEN a.status='PENDING' AND a.expires_at<=now() THEN 'EXPIRED' ELSE a.status END AS effective_status,now() AS server_time";
+  "a.*,CASE WHEN a.status='PENDING' AND a.expires_at<=now() THEN 'EXPIRED' ELSE a.status END AS effective_status,now() AS server_time,payment_money_in_review(a.payment_id) AS money_in_review";
 export const attemptView = (a: Record<string, unknown>): PaymentAttempt => ({
   id: String(a.id),
   paymentId: String(a.payment_id),
@@ -165,6 +165,7 @@ export const attemptView = (a: Record<string, unknown>): PaymentAttempt => ({
   expiresAt: iso(a.expires_at),
   completedAt: a.completed_at ? iso(a.completed_at) : null,
   serverTime: iso(a.server_time ?? new Date()),
+  moneyInReview: (a.money_in_review ?? null) as PaymentAttempt['moneyInReview'],
   synthetic: true,
 });
 export const insurerTaskView = (row: Record<string, unknown>): InsurerTask => ({

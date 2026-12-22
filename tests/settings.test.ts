@@ -1150,11 +1150,21 @@ test('traveller sign-up switch: second approver applies it to the traveller.sign
   await send(a, 'post', `/admin/settings/versions/${draft.id}/decision`, { approve: true }).expect(
     403,
   );
-  assert.equal((await db.pool.query(flagSql)).rows[0].default_enabled, before);
+  assert.equal(
+    (await db.pool.query('SELECT status FROM setting_versions WHERE id=$1', [draft.id])).rows[0]
+      .status,
+    'submitted',
+  );
   // A second person's approval applies the switch (seen inside the transaction only).
   const c = await db.pool.connect();
   try {
     await c.query('BEGIN');
+    // Any value the other file left is fine: lock it, start from the opposite of the draft and
+    // see the approval turn it over. Nothing outside this transaction is compared.
+    await c.query(flagSql + ' FOR UPDATE');
+    await c.query("UPDATE feature_flags SET default_enabled=$1 WHERE key='traveller.signin'", [
+      before,
+    ]);
     // The setting guard reads who decides from the session settings, as for the runtime role.
     await c.query("SELECT set_config('app.user_id',$1,true), set_config('app.tenant_id',$2,true)", [
       user(finance),
@@ -1173,7 +1183,6 @@ test('traveller sign-up switch: second approver applies it to the traveller.sign
     await c.query('ROLLBACK');
     c.release();
   }
-  assert.equal((await db.pool.query(flagSql)).rows[0].default_enabled, before);
   await send(f, 'post', `/admin/settings/versions/${draft.id}/decision`, {
     approve: false,
     reason: 'Synthetic test: switch checked, not applied.',

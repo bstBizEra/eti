@@ -69,6 +69,8 @@ export type PaymentAttempt = {
   createdAt: string;
   expiresAt: string;
   completedAt: string | null;
+  /** Money that arrived but could not be used: being checked, or being returned (ADR-109). */
+  moneyInReview?: 'checking' | 'refund' | null;
   synthetic: true;
 };
 export type Payment = {

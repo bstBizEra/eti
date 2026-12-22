@@ -228,3 +228,85 @@ test('a failed LaoQR payment offers a retry; the bank result arrives by polling'
     await expect(page.getByRole('region', { name: 'Your purchase, part by part' })).toBeVisible();
   });
 });
+
+// ADR-109: money that came after the code ended. The gateway itself is covered in
+// tests/easypos.test.ts; here the API answer is changed on its way to the page.
+test('late payment on a phone: being checked, a warning before paying again, then returned', async ({
+  page,
+}, info) => {
+  await withTenantFlag('traveller.app', travellerTenant, async () => {
+    const headers = await signIn(page);
+    const send = async (path: string, data: object) => {
+      const answer = await page.request.post('/api/v1' + path, { headers, data });
+      expect(answer.ok(), path).toBe(true);
+      return answer.json();
+    };
+    const key = () => ({ idempotencyKey: crypto.randomUUID() });
+    const c = await draftCase(page, headers, 'Late payment');
+    await send(`/cases/${c.id}/submit`, { ...key(), expectedVersion: c.version, attested: true });
+    const { quotes } = await send(`/cases/${c.id}/quotes`, {
+      productId: 'gold-demo',
+      insurerId: 'demo-a',
+    });
+    await send(`/quotes/${quotes[0].id}/accept`, {
+      termsVersion: quotes[0].termsVersion,
+      accepted: true,
+    });
+    const payment = await send(`/quotes/${quotes[0].id}/payment`, { ...key(), method: 'lao_qr' });
+    const first = await send(`/payments/${payment.id}/attempts`, key());
+    await send(`/payment-attempts/${first.id}/simulate`, { outcome: 'expire' });
+
+    let moneyInReview: string | null = null;
+    const gateway = (attempt: object) => ({
+      ...attempt,
+      provider: 'easypos-sandbox',
+      moneyInReview,
+    });
+    await page.route(`**/api/v1/payment-attempts/${first.id}`, async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: gateway(await response.json()) });
+    });
+    await page.route(`**/api/v1/cases/${c.id}`, async (route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      body.payments[0].attempts = body.payments[0].attempts.map(gateway);
+      await route.fulfill({ response, json: body });
+    });
+    let started = 0;
+    page.on('request', (r) => {
+      if (r.method() === 'POST' && r.url().endsWith('/attempts')) started += 1;
+    });
+
+    await page.goto('/app#case/' + c.id);
+    const expired = page.getByRole('heading', { name: 'QR code expired · no money moved' });
+    await expect(expired).toBeVisible();
+    // The money arrives now: asking for a new code looks first and makes none.
+    moneyInReview = 'checking';
+    await page.getByRole('button', { name: 'Get a new QR code' }).click();
+    const checking = page.getByRole('heading', {
+      name: 'We received a payment · it is being checked',
+    });
+    await expect(checking).toBeVisible();
+    await expect(checking).toBeFocused();
+    await expect(expired).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Get a new QR code' })).toHaveCount(0);
+    expect(started).toBe(0);
+    expect(await axe(page)).toEqual([]);
+    await page.screenshot({ path: info.outputPath('late-checking.png'), fullPage: true });
+
+    // Paying again is possible, but only after a warning.
+    await page.getByRole('button', { name: 'Pay again anyway' }).click();
+    await expect(page.getByRole('heading', { name: 'You may pay twice' })).toBeFocused();
+    await expect(page.getByRole('button', { name: 'Get a new QR code' })).toBeVisible();
+    expect(await axe(page)).toEqual([]);
+
+    // Finance chose to return the money: say so, and paying again is the normal next step.
+    moneyInReview = 'refund';
+    await page.reload();
+    await expect(
+      page.getByRole('heading', { name: 'Your earlier payment is to be returned' }),
+    ).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Get a new QR code' })).toBeVisible();
+    await page.screenshot({ path: info.outputPath('late-returned.png'), fullPage: true });
+  });
+});

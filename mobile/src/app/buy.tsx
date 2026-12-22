@@ -126,6 +126,30 @@ function Radio({
 }
 
 /** A plain-word message (English key) for a failed call. */
+function MoneyInReview({ state }: { state: 'checking' | 'refund' | 'twice' }) {
+  const { t } = useI18n();
+  if (state === 'twice')
+    return (
+      <Notice title={t('You may pay twice')}>
+        {t(
+          'Your earlier payment is still being checked. If you pay again, eTravel finance must return one of the two payments, and that can take time.',
+        )}
+      </Notice>
+    );
+  return state === 'checking' ? (
+    <Notice title={t('We received a payment · it is being checked')}>
+      {t(
+        'A payment for this trip arrived, but too late or at a moment when it could not be used. Your trip is not paid yet. eTravel finance is checking it, so please do not pay again now.',
+      )}
+    </Notice>
+  ) : (
+    <Notice title={t('Your earlier payment is to be returned')}>
+      {t(
+        'eTravel finance could not use the payment that arrived for this trip and has recorded that the money must be returned. Your trip is not paid. You can pay again now.',
+      )}
+    </Notice>
+  );
+}
 function failure(error: unknown): string {
   if (isNetworkFailure(error))
     return 'Cannot reach the eTravel server. Check your connection and try again.';
@@ -208,6 +232,11 @@ export default function BuyScreen() {
   // Step 4: pay.
   const [method, setMethod] = useState<'lao_qr' | 'card'>('lao_qr');
   const [attempt, setAttempt] = useState<PaymentAttempt | null>(null);
+
+  // Money that arrived too late is being checked (ADR-109).
+  const checking = attempt?.moneyInReview === 'checking';
+  const [payAgain, setPayAgain] = useState(false);
+  useEffect(() => setPayAgain(false), [attempt?.id, checking]);
 
   const adoptCase = useCallback((c: BuyCase) => {
     setDetail(c);
@@ -715,7 +744,9 @@ export default function BuyScreen() {
           </View>
           {!attempt || attempt.status === 'EXPIRED' || attempt.status === 'FAILED' ? (
             <View style={styles.stack}>
-              {attempt ? (
+              {attempt?.moneyInReview ? (
+                <MoneyInReview state={checking && payAgain ? 'twice' : attempt.moneyInReview} />
+              ) : attempt ? (
                 <Notice
                   title={
                     attempt.status === 'EXPIRED'
@@ -751,29 +782,52 @@ export default function BuyScreen() {
                   />
                 </View>
               ) : null}
+              {checking && !payAgain ? (
+                <Button
+                  label={t('Check again')}
+                  busy={busy}
+                  onPress={() =>
+                    void run(async () => {
+                      await reload(detail.id);
+                    })
+                  }
+                />
+              ) : null}
               <Button
+                variant={checking && !payAgain ? 'secondary' : 'primary'}
                 label={
-                  attempt
-                    ? attempt.status === 'EXPIRED' && attempt.method === 'lao_qr'
-                      ? t('Get a new QR code')
-                      : t('Try again')
-                    : (payment?.method ?? method) === 'lao_qr'
-                      ? t('Show LaoQR code')
-                      : t('Continue to card payment')
+                  checking && !payAgain
+                    ? t('Pay again anyway')
+                    : attempt
+                      ? attempt.status === 'EXPIRED' && attempt.method === 'lao_qr'
+                        ? t('Get a new QR code')
+                        : t('Try again')
+                      : (payment?.method ?? method) === 'lao_qr'
+                        ? t('Show LaoQR code')
+                        : t('Continue to card payment')
                 }
                 busy={busy}
                 onPress={() =>
-                  void run(async () => {
-                    const chosen =
-                      payment?.method === 'card' ? 'card' : payment ? 'lao_qr' : method;
-                    setAttempt(await startAttempt(q, payment, chosen));
-                    await reload(detail.id);
-                  })
+                  // Paying again while the first money is checked takes a second step.
+                  checking && !payAgain
+                    ? setPayAgain(true)
+                    : void run(async () => {
+                        // The money may have arrived since the last look (ADR-109).
+                        if (attempt?.provider === 'easypos-sandbox' && !attempt.moneyInReview) {
+                          const now = await getAttempt(attempt.id);
+                          if (now.moneyInReview) return setAttempt(now);
+                        }
+                        const chosen =
+                          payment?.method === 'card' ? 'card' : payment ? 'lao_qr' : method;
+                        setAttempt(await startAttempt(q, payment, chosen));
+                        await reload(detail.id);
+                      })
                 }
               />
             </View>
           ) : attempt.status === 'PENDING' ? (
             <View style={styles.stack}>
+              {attempt.moneyInReview ? <MoneyInReview state={attempt.moneyInReview} /> : null}
               <T bold accessibilityRole="header">
                 {t('Waiting for payment')}
               </T>

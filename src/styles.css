@@ -3861,6 +3861,7 @@ main#main-content {
 /* Buy again (G9): a new draft from a paid individual trip. */
 .buy-again {
   display: flex;
+  flex-direction: row;
   flex-wrap: wrap;
   gap: 0.5rem 1rem;
   align-items: center;
@@ -3874,6 +3875,7 @@ main#main-content {
 /* Changing a paid ePolicy (ADR-103): the open-change banner and the credit lines. */
 .replace-banner {
   display: flex;
+  flex-direction: row;
   flex-wrap: wrap;
   gap: 0.5rem 1rem;
   align-items: center;

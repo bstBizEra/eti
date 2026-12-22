@@ -106,7 +106,9 @@ test('traveller fixes a name on a paid trip: the ePolicy is replaced at no cost'
 
       await page.reload();
       await expect(page.getByText('Already paid on the earlier version')).toBeVisible();
-      await expect(page.getByText('To pay for this change')).toBeVisible();
+      await expect(page.getByText('To pay for this change').first()).toBeVisible();
+      // The full premium is named once; the amount to pay now has its own name.
+      await expect(page.getByText('Total illustrative premium')).toHaveCount(1);
       await page.getByRole('button', { name: 'Confirm the change', exact: true }).click();
       await expect(
         page.getByText(
@@ -121,6 +123,8 @@ test('traveller fixes a name on a paid trip: the ePolicy is replaced at no cost'
       expect(await axe(page)).toEqual([]);
 
       // G9: buy again opens a new draft for the same traveller; the paid trip stays as it is.
+      // The box fits its text: its line never becomes a tall empty column.
+      expect((await page.locator('.buy-again').boundingBox())!.height).toBeLessThan(260);
       await page.getByRole('button', { name: 'Buy again', exact: true }).click();
       await expect(page).not.toHaveURL(new RegExp(created.id));
       await expect(page).toHaveURL(/#case\//);

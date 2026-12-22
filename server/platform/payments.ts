@@ -634,6 +634,8 @@ export class PlatformPayments extends PlatformCases {
           ).rows[0];
           if (!link) fail(404, 'NOT_FOUND', 'Payment attempt was not found.');
           const { current, p } = await this.lockedPayment(db, ctx, link.payment_id);
+          if (p.status === 'SIMULATED_SUCCEEDED')
+            fail(409, 'ALREADY_PAID', 'This payment was already settled.');
           if (p.status !== 'PENDING')
             fail(409, 'PAYMENT_TERMINAL', 'This payment already has an outcome.');
           const paid = (

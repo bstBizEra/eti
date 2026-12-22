@@ -561,7 +561,10 @@ test('ADR-107 finance sees why a notice did not settle and closes it once; the t
   const { finance, admin, ids, tenant } = await financeConsole();
   const { caseId, p } = await unpaid(a);
   const attempt = (await start(a, p.id).expect(201)).body;
-  await notify(mock.notice(attempt.reference, { amount: 1 })).expect(200);
+  const wrong = mock.notice(attempt.reference, { amount: 1 });
+  await notify(wrong).expect(200);
+  // A wrong amount is no sign that the traveller paid (ADR-109).
+  assert.equal((await read(a, attempt.id)).moneyInReview, null);
   await a.agent.get('/api/v1/admin/finance/payment-notices').expect(404);
   const seen = await notices(admin);
   const x = seen.items.find((n) => n.reference === attempt.reference)!;
@@ -587,7 +590,7 @@ test('ADR-107 finance sees why a notice did not settle and closes it once; the t
   assert.equal(await paymentStatus(a, caseId), 'PENDING');
 
   // The same false notice again changes nothing; the true one still settles.
-  await notify(mock.notice(attempt.reference, { amount: 1 })).expect(200);
+  await notify(wrong).expect(200);
   const again = (await notices(finance)).items.find((n) => n.id === x.id)!;
   assert.equal(again.resolution, 'no_money_received');
   assert.equal(again.deliveries, 2);
@@ -659,4 +662,98 @@ test('ADR-107 a notice left open is checked again: it settles, or goes to review
   assert.equal(item.stuck, false);
   assert.equal(item.reason, 'create_unfinished');
   assert.equal(await paymentStatus(a, cut.caseId), 'PENDING');
+});
+
+test('ADR-109 a second payment of one code reaches finance; a repeated notice does not', async () => {
+  const a = await actor(buyer);
+  const { finance } = await financeConsole();
+  const { caseId, p } = await unpaid(a);
+  const attempt = (await start(a, p.id).expect(201)).body;
+  const at = (seconds: number) =>
+    mock.notice(attempt.reference, {
+      paymentAt: new Date(Date.now() + seconds * 1000).toISOString(),
+    });
+  const first = at(1),
+    second = at(2);
+  await notify(first).expect(200);
+  await notify(first).expect(200);
+  await notify(second).expect(200);
+  await notify(second).expect(200);
+  assert.deepEqual(await events(attempt.reference), [
+    { state: 'SETTLED', reason: null, deliveries: 2 },
+    { state: 'REVIEW', reason: 'already_paid', deliveries: 2 },
+  ]);
+  assert.equal(await paymentStatus(a, caseId), 'SIMULATED_SUCCEEDED');
+  const item = (await notices(finance)).items.find((n) => n.reference === attempt.reference)!;
+  assert.equal(item.reason, 'already_paid');
+  assert.equal(item.tripPaid, true);
+
+  // Two payments at the same moment: one settles, the other still reaches finance.
+  const both = await unpaid(a);
+  const next = (await start(a, both.p.id).expect(201)).body;
+  await Promise.all(
+    [1, 2].map((s) =>
+      notify(
+        mock.notice(next.reference, { paymentAt: new Date(Date.now() + s * 1000).toISOString() }),
+      ).expect(200),
+    ),
+  );
+  const got = await events(next.reference);
+  assert.deepEqual(got.map((e) => e.state).sort(), ['REVIEW', 'SETTLED']);
+  assert.equal(got.find((e) => e.state === 'REVIEW')!.reason, 'already_paid');
+
+  // Notices without a readable time cannot be told apart, so they count as one.
+  const plain = await unpaid(a);
+  const third = (await start(a, plain.p.id).expect(201)).body;
+  for (let i = 0; i < 2; i++)
+    await notify(mock.notice(third.reference, { paymentAt: null })).expect(200);
+  assert.deepEqual(await events(third.reference), [
+    { state: 'SETTLED', reason: null, deliveries: 2 },
+  ]);
+});
+
+test('ADR-109 the traveller is told that late money is checked, then returned or not received', async () => {
+  const a = await actor(buyer);
+  const other = await actor(stranger);
+  const { finance } = await financeConsole();
+  const { caseId, p } = await unpaid(a);
+  const late = async () => {
+    const attempt = (await start(a, p.id).expect(201)).body;
+    await db.pool.query('UPDATE payment_attempts SET expires_at=created_at WHERE id=$1', [
+      attempt.id,
+    ]);
+    assert.equal((await read(a, attempt.id)).status, 'EXPIRED');
+    await notify(
+      mock.notice(attempt.reference, {
+        paymentAt: new Date(Date.now() + 5 * 60_000).toISOString(),
+      }),
+    ).expect(200);
+    return attempt;
+  };
+  const close = async (reference: string, resolution: string) => {
+    const x = (await notices(finance)).items.find((n) => n.reference === reference)!;
+    await send(finance, `/admin/finance/payment-notices/${x.id}/resolve`, { resolution }).expect(
+      201,
+    );
+  };
+  const one = await late();
+  assert.equal((await read(a, one.id)).moneyInReview, 'checking');
+  assert.equal(await paymentStatus(a, caseId), 'PENDING');
+  // Another tenant learns nothing, even by asking the database with the payment's id.
+  await db.tx({ userId: stranger, tenantId: other.tenant }, async (client) =>
+    assert.equal(
+      (await client.query('SELECT payment_money_in_review($1) AS x', [p.id])).rows[0].x,
+      null,
+    ),
+  );
+  await close(one.reference, 'no_money_received');
+  assert.equal((await read(a, one.id)).moneyInReview, null);
+
+  const two = await late();
+  await close(two.reference, 'refund_pending_provider');
+  // The next code of the same payment keeps the message, and the case shows it too.
+  const three = (await start(a, p.id).expect(201)).body;
+  assert.equal(three.moneyInReview, 'refund');
+  const shown = (await a.agent.get(`/api/v1/cases/${caseId}`).expect(200)).body;
+  assert.equal(shown.payments[0].attempts[0].moneyInReview, 'refund');
 });

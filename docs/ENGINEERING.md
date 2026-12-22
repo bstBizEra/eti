@@ -4,6 +4,10 @@ Standalone responsive web is the confirmed first channel. React + TypeScript, Ne
 
 ## Execution
 
+### Late and second gateway payments (ADR-109) — 22 December 2026
+
+Migration 093, no flag change, no new dependency. A payment notice is a repeat only when its payment time is the same too, so a second payment of one QR code reaches finance as "Already paid". Every payment attempt now carries `moneyInReview` (`checking`, `refund` or null), read through `payment_money_in_review()`; the payment page and the phone app use it to say that late money is being checked and to warn before a second payment. It never pays a trip. Lao wording for this and for the activity list is a draft, PENDING a Lao speaker.
+
 ### Test health — 22 December 2026
 
 No migration, no flag change. What keeps the suites repeatable, and what does not yet:
