@@ -75,6 +75,40 @@ export type FinanceException = {
 };
 export type FinanceExceptionList = { items: FinanceException[]; synthetic: true };
 
+export const noticeResolutions = [
+  'refund_pending_provider',
+  'no_money_received',
+  'nothing_owed',
+] as const;
+export type NoticeResolution = (typeof noticeResolutions)[number];
+/**
+ * A gateway payment notice that did not settle a payment (ADR-107). `stuck` = still open after
+ * ten minutes, so it can be checked again; otherwise `reason` says why it needs a person.
+ * Closing it records a result only: it never marks the trip paid.
+ */
+export type PaymentNotice = {
+  id: string;
+  receivedAt: string;
+  reference: string;
+  billId: string;
+  paidStatus: string;
+  amountMinor: number;
+  currency: string;
+  payingBank: string | null;
+  paymentAt: string | null;
+  deliveries: number;
+  stuck: boolean;
+  reason: string | null;
+  caseReference: string | null;
+  expectedMinor: number | null;
+  expectedCurrency: string | null;
+  tripPaid: boolean;
+  resolution: NoticeResolution | null;
+  resolvedByName: string | null;
+  resolvedAt: string | null;
+};
+export type PaymentNoticeList = { items: PaymentNotice[]; open: number; synthetic: true };
+
 /** `replacement_refund`: credit beyond a changed trip's new premium, refunded at once (ADR-103). */
 export type LedgerTrack = 'refund' | 'claim_payout' | 'replacement_refund';
 /** One row of the read-only ledger across the ADR-040 refund and ADR-041 payout tracks. */
@@ -195,6 +229,8 @@ export type MoneyOverview = {
     refundsToPay: { count: number; amountMinor: number };
     claimsToPay: { count: number; amountMinor: number };
     openExceptions: number;
+    /** Gateway payment notices that need a person (ADR-107). */
+    paymentNotices: number;
   };
   byInsurer: MoneyOverviewInsurer[];
   computedAt: string;

@@ -161,3 +161,57 @@
   border-bottom: 1px solid var(--line);
   overflow-wrap: anywhere;
 }
+.finance-notices small {
+  display: block;
+}
+.finance-notices td {
+  vertical-align: top;
+}
+.finance-notices td:nth-child(2) {
+  overflow-wrap: anywhere;
+  min-width: 11rem;
+}
+.finance-notices td:nth-child(3) {
+  min-width: 14rem;
+}
+.finance-notices td:first-child {
+  min-width: 8rem;
+}
+.finance-notices select {
+  min-height: 44px;
+  max-width: 100%;
+  padding: 0 var(--space-sm);
+  border: 1px solid #7c9186;
+  border-radius: 7px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+}
+/* On a phone each notice is a card; explicit roles in the markup keep the table semantics. */
+@media (max-width: 720px) {
+  .finance-notices,
+  .finance-notices tbody,
+  .finance-notices tr,
+  .finance-notices td {
+    display: block;
+    min-width: 0 !important;
+  }
+  .finance-notices thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .finance-notices tr {
+    padding: var(--space-sm) 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .finance-notices td {
+    padding: 4px 0;
+    border: 0;
+  }
+  .finance-notices .finance-amount {
+    text-align: left;
+  }
+}

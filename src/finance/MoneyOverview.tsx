@@ -100,6 +100,11 @@ export function MoneyOverview({ me, compact = false }: { me: Me; compact?: boole
                 {t('Open settlement exceptions')}: {data.waiting.openExceptions}
               </a>
             </li>
+            <li>
+              <a href="#finance/notices">
+                {t('Payment notices to review')}: {data.waiting.paymentNotices}
+              </a>
+            </li>
           </ul>
           {!compact && (
             <>

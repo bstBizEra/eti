@@ -72,8 +72,11 @@ import {
   ledgerCsv,
   listExceptions as financeExceptions,
   listImports as financeImports,
+  listNotices,
   listStatements,
+  noticeForWriter,
   resolveException as financeResolve,
+  resolveNotice,
   statementAction,
   statementDetail,
 } from '../finance.js';
@@ -627,6 +630,26 @@ export class ConsoleApi extends ApiBase {
     @Body() body: unknown,
   ) {
     return this.finance(req, true, (db, ctx) => financeResolve(db, ctx, id, body));
+  }
+  /** Gateway payment notices that need a person (ADR-107). */
+  @Get('admin/finance/payment-notices') paymentNotices(@Req() req: Request) {
+    return this.finance(req, false, (db) => listNotices(db));
+  }
+  @Post('admin/finance/payment-notices/:id/resolve') paymentNoticeResolve(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.finance(req, true, (db, ctx) => resolveNotice(db, ctx, id, body));
+  }
+  /** Runs the same comparison again for a notice still open; the notice decides, not finance. */
+  @Post('admin/finance/payment-notices/:id/recheck') async paymentNoticeRecheck(
+    @Req() req: Request,
+    @Param('id') id: string,
+  ) {
+    const notice = await this.finance(req, true, (db, ctx) => noticeForWriter(db, ctx, id));
+    if (notice.stuck) await this.platform.recheckNotice(id);
+    return this.finance(req, false, (db) => listNotices(db));
   }
   /** Money in, out and waiting for a period (audit G7); finance and admin, read-only. */
   @Get('admin/finance/overview') financeOverviewView(@Req() req: Request) {

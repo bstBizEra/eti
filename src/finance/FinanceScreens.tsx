@@ -18,35 +18,19 @@ import { ErrorBox, Field, PageHeading } from '../components';
 import { api, ApiError, date, money, type Me } from '../lib';
 import { t } from '../i18n';
 import { MoneyOverview } from './MoneyOverview';
+import { PaymentNotices } from './PaymentNotices';
+import { useApi } from './useApi';
 import { FinanceNotice, OutcomeBadge, StatementLines, StatementStatusBadge, when } from './common';
 
-type Tab = 'overview' | 'reconciliation' | 'ledger' | 'settlements' | 'commissions';
+type Tab = 'overview' | 'reconciliation' | 'notices' | 'ledger' | 'settlements' | 'commissions';
 const tabs: { id: Tab; name: () => string }[] = [
   { id: 'overview', name: () => t('Money overview') },
   { id: 'reconciliation', name: () => t('Reconciliation') },
+  { id: 'notices', name: () => t('Payment notices') },
   { id: 'ledger', name: () => t('Refund ledger') },
   { id: 'settlements', name: () => t('Insurer settlement') },
   { id: 'commissions', name: () => t('Agency commission') },
 ];
-
-/** Loads `path` for the signed-in actor; reload() fetches again. */
-function useApi<T>(me: Me, path: string | null) {
-  const [data, setData] = useState<T | null>(null),
-    [error, setError] = useState<ApiError | null>(null),
-    [revision, setRevision] = useState(0);
-  useEffect(() => {
-    if (!path) return;
-    const abort = new AbortController();
-    setError(null);
-    api<T>(path, me, 'GET', undefined, abort.signal)
-      .then(setData)
-      .catch((e) => {
-        if (!abort.signal.aborted) setError(e instanceof ApiError ? e : new ApiError(0, String(e)));
-      });
-    return () => abort.abort();
-  }, [path, me.userId, me.tenantId, revision]);
-  return { data, setData, error, setError, reload: () => setRevision((n) => n + 1) };
-}
 
 export function FinanceScreens({ me, route }: { me: Me; route: string }) {
   const parts = route.split('/');
@@ -78,6 +62,8 @@ export function FinanceScreens({ me, route }: { me: Me; route: string }) {
       </nav>
       {statementId ? (
         <StatementView me={me} id={statementId} />
+      ) : tab === 'notices' ? (
+        <PaymentNotices me={me} />
       ) : tab === 'ledger' ? (
         <LedgerView me={me} />
       ) : tab === 'settlements' ? (
