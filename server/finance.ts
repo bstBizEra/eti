@@ -7,6 +7,7 @@ import type { Context } from '../shared/contracts.js';
 import { productCatalog } from './catalog.js';
 import {
   exceptionResolutions,
+  noticeResolutions,
   financeApprovers,
   financeReaders,
   settlementHeader,
@@ -24,6 +25,8 @@ import {
   type MatchOutcome,
   type MoneyOverview,
   type MoneyOverviewInsurer,
+  type PaymentNotice,
+  type PaymentNoticeList,
   type SettlementImport,
   type SettlementImportDetail,
   type SettlementImportList,
@@ -391,6 +394,77 @@ export async function resolveException(
     [id, resolution, ctx.userId],
   );
   return exceptionView((await db.query(`${exceptionSelect} WHERE x.id=$1`, [id])).rows[0]);
+}
+
+// ---------------------------------------------------------------------------------------
+// Gateway payment notices that did not settle (ADR-107, migration 092). Read and closed only
+// through the two finance functions; closing records a result and never marks a trip paid.
+// ---------------------------------------------------------------------------------------
+
+const noticeView = (row: Row): PaymentNotice => ({
+  id: row.id,
+  receivedAt: iso(row.received_at)!,
+  reference: row.reference,
+  billId: row.bill_id,
+  paidStatus: row.paid_status,
+  amountMinor: Number(row.amount_minor),
+  currency: row.currency,
+  payingBank: row.paying_bank,
+  paymentAt: iso(row.payment_at),
+  deliveries: row.deliveries,
+  stuck: row.stuck,
+  reason: row.reason,
+  caseReference: row.case_reference,
+  expectedMinor: row.expected_minor === null ? null : Number(row.expected_minor),
+  expectedCurrency: row.expected_currency,
+  tripPaid: row.payment_status === 'SIMULATED_SUCCEEDED',
+  resolution: row.resolution,
+  resolvedByName: row.resolved_by_name,
+  resolvedAt: iso(row.resolved_at),
+});
+const openNotices = async (db: PoolClient) =>
+  Number(
+    (
+      await db.query(
+        'SELECT count(*)::int AS n FROM finance_payment_notices() WHERE resolution IS NULL',
+      )
+    ).rows[0].n,
+  );
+
+/** Open notices first, then the newest closed ones. */
+export async function listNotices(db: PoolClient): Promise<PaymentNoticeList> {
+  const rows = (
+    await db.query(
+      `SELECT * FROM finance_payment_notices()
+       ORDER BY resolution IS NOT NULL, received_at DESC, id LIMIT 200`,
+    )
+  ).rows;
+  return { items: rows.map(noticeView), open: await openNotices(db), synthetic: true };
+}
+
+/** The notice as finance sees it, or 404. */
+export async function noticeForWriter(db: PoolClient, ctx: Context, id: string) {
+  assertWriter(ctx);
+  uuid.parse(id);
+  const row = (await db.query('SELECT * FROM finance_payment_notices() WHERE id=$1', [id])).rows[0];
+  if (!row) fail(404, 'NOT_FOUND', 'Payment notice was not found.');
+  return noticeView(row);
+}
+
+const closeInput = z.object({ resolution: z.enum(noticeResolutions) }).strict();
+export async function resolveNotice(
+  db: PoolClient,
+  ctx: Context,
+  id: string,
+  input: unknown,
+): Promise<PaymentNotice> {
+  const { resolution } = closeInput.parse(input);
+  const notice = await noticeForWriter(db, ctx, id);
+  if (notice.stuck) fail(409, 'NOTICE_OPEN', 'Check this notice again before closing it.');
+  const closed = (await db.query('SELECT finance_notice_resolve($1,$2) AS ok', [id, resolution]))
+    .rows[0].ok;
+  if (!closed) fail(409, 'ALREADY_RESOLVED', 'This payment notice is already closed.');
+  return noticeForWriter(db, ctx, id);
 }
 
 // ---------------------------------------------------------------------------------------
@@ -957,6 +1031,7 @@ export async function moneyOverview(
       },
       claimsToPay: { count: claimsToPay.length, amountMinor: sum(claimsToPay, 'amount_minor') },
       openExceptions,
+      paymentNotices: await openNotices(db),
     },
     byInsurer: [...insurers.values()].sort((a, b) => b.premiumsMinor - a.premiumsMinor),
     computedAt: now.toISOString(),

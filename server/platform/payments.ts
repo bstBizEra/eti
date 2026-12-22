@@ -588,6 +588,13 @@ export class PlatformPayments extends PlatformCases {
     );
     for (const row of rows) await this.settleNotice(row.id);
   }
+  /** Finance asks for a notice that is still open to be compared again (ADR-107). */
+  async recheckNotice(eventId: string) {
+    this.demo();
+    if (!this.paymentGateway)
+      fail(409, 'PAYMENT_GATEWAY_OFF', 'The payment gateway is switched off here.');
+    await this.settleNotice(eventId);
+  }
   /**
    * Compares one stored notice with its request and settles the attempt, acting for the
    * purchaser who started it in that person's tenant, so RLS and the purchase role still

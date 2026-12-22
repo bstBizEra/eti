@@ -4,6 +4,10 @@ Standalone responsive web is the confirmed first channel. React + TypeScript, Ne
 
 ## Execution
 
+### Payment notice review (ADR-107) — 22 December 2026
+
+Migration 092, no flag change, no new dependency; shown wherever `finance.console` is on. `GET /admin/finance/payment-notices` lists notices in review and notices unsettled for 10 minutes. `POST …/:id/resolve` (finance only) closes a reviewed notice once with a fixed result. `POST …/:id/recheck` (finance only) runs the normal match again for an unsettled one. Neither can make a mismatched notice pay for a trip. Money to return is handled with the gateway, outside eTravel.
+
 ### EASYPOS LaoQR test gateway (ADR-106) — 22 December 2026
 
 Migration 091, no flag change, no new dependency. Off unless `PAYMENT_GATEWAY=easypos-sandbox`; never in production mode and never against `api.qrlaos.com`. Settings are in `.env.example`.
@@ -12,7 +16,7 @@ Migration 091, no flag change, no new dependency. Off unless `PAYMENT_GATEWAY=ea
 
 **Try it locally.** Run `npm run mock:easypos`, put the printed variables in `.env`, start `npm run dev`, buy an individual trip with LaoQR on a phone-size screen, then run the printed `curl` with the reference on the page.
 
-**Look at notices** (database owner): `SELECT received_at,reference,state,reason,deliveries FROM payment_provider_events ORDER BY received_at DESC LIMIT 50`. `REVIEW` needs a person. Log events: `payment.gateway.create_failed`, `payment.gateway.notice_review`, `payment.gateway.settle_failed`; none carries a reference, key or signature.
+**Look at notices:** finance console, "Payment notices" (`#finance/notices`, ADR-107). `REVIEW` needs a person. Log events: `payment.gateway.create_failed`, `payment.gateway.notice_review`, `payment.gateway.settle_failed`; none carries a reference, key or signature.
 
 ### Sealing keys: rotation (ADR-105) — 20 December 2026
 

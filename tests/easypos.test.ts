@@ -17,6 +17,7 @@ import {
   keyStrong,
 } from '../server/easypos.js';
 import type { Context } from '../shared/contracts.js';
+import type { PaymentNoticeList } from '../shared/finance.js';
 import { createStatement, importSettlement } from '../server/finance.js';
 import { mockEasypos } from '../scripts/mock-easypos.js';
 
@@ -523,4 +524,139 @@ test('ADR-106 the mock checks what the partner document says, so the tests mean 
     direct.create({ ...make(), nonce: first.nonce }),
     code('PAYMENT_PARTNER_NONCE_REPLAY'),
   );
+});
+
+/** An own operations organisation with the finance console on, so no other file's flags are touched. */
+async function financeConsole() {
+  const tenant = randomUUID(),
+    ids = { finance: randomUUID(), admin: randomUUID() };
+  await db.pool.query(
+    "INSERT INTO organisations(id,name,kind) VALUES($1,'Gateway test operations','operations')",
+    [tenant],
+  );
+  for (const [role, id] of Object.entries(ids)) {
+    await db.pool.query(
+      "INSERT INTO users(id,issuer,subject,name) VALUES($1,'local-development',$2,'Gateway test finance')",
+      [id, id],
+    );
+    await db.pool.query('INSERT INTO memberships(user_id,tenant_id,role) VALUES($1,$2,$3)', [
+      id,
+      tenant,
+      role,
+    ]);
+  }
+  for (const flag of ['admin.console', 'finance.console'])
+    await db.pool.query(
+      'INSERT INTO feature_flag_rules(id,flag_key,tenant_id,enabled) VALUES($1,$2,$3,true)',
+      [randomUUID(), flag, tenant],
+    );
+  return { ids, tenant, finance: await actor(ids.finance), admin: await actor(ids.admin) };
+}
+const notices = async (a: Actor) =>
+  (await a.agent.get('/api/v1/admin/finance/payment-notices').expect(200))
+    .body as PaymentNoticeList;
+
+test('ADR-107 finance sees why a notice did not settle and closes it once; the trip stays unpaid', async () => {
+  const a = await actor(buyer);
+  const { finance, admin, ids, tenant } = await financeConsole();
+  const { caseId, p } = await unpaid(a);
+  const attempt = (await start(a, p.id).expect(201)).body;
+  await notify(mock.notice(attempt.reference, { amount: 1 })).expect(200);
+  await a.agent.get('/api/v1/admin/finance/payment-notices').expect(404);
+  const seen = await notices(admin);
+  const x = seen.items.find((n) => n.reference === attempt.reference)!;
+  assert.equal(x.reason, 'amount_mismatch');
+  assert.equal(x.amountMinor, 100);
+  assert.equal(x.expectedMinor, p.amountMinor);
+  assert.equal(x.stuck, false);
+  assert.equal(x.tripPaid, false);
+  assert.ok(x.caseReference);
+  const overview = await admin.agent.get('/api/v1/admin/finance/overview').expect(200);
+  assert.ok(overview.body.waiting.paymentNotices >= 1);
+
+  const path = `/admin/finance/payment-notices/${x.id}/resolve`;
+  await send(admin, path, { resolution: 'no_money_received' }).expect(403);
+  await send(finance, path, { resolution: 'mark_paid' }).expect(400);
+  await send(finance, `/admin/finance/payment-notices/${randomUUID()}/resolve`, {
+    resolution: 'no_money_received',
+  }).expect(404);
+  const closed = (await send(finance, path, { resolution: 'no_money_received' }).expect(201)).body;
+  assert.equal(closed.resolution, 'no_money_received');
+  assert.equal(closed.resolvedByName, 'Gateway test finance');
+  await send(finance, path, { resolution: 'nothing_owed' }).expect(409);
+  assert.equal(await paymentStatus(a, caseId), 'PENDING');
+
+  // The same false notice again changes nothing; the true one still settles.
+  await notify(mock.notice(attempt.reference, { amount: 1 })).expect(200);
+  const again = (await notices(finance)).items.find((n) => n.id === x.id)!;
+  assert.equal(again.resolution, 'no_money_received');
+  assert.equal(again.deliveries, 2);
+  await notify(mock.notice(attempt.reference)).expect(200);
+  assert.equal(await paymentStatus(a, caseId), 'SIMULATED_SUCCEEDED');
+
+  // The database repeats the rules for the runtime role and for the table owner.
+  await db.tx({ userId: buyer, tenantId: a.tenant }, async (client) =>
+    assert.equal((await client.query('SELECT 1 FROM finance_payment_notices()')).rowCount, 0),
+  );
+  await assert.rejects(
+    db.tx({ userId: ids.admin, tenantId: tenant }, (client) =>
+      client.query("SELECT finance_notice_resolve($1,'nothing_owed')", [x.id]),
+    ),
+    /Only operations finance/,
+  );
+  for (const change of ['amount_kip=2', "state='MATCHED'", "resolution='nothing_owed'"])
+    await assert.rejects(
+      db.pool.query(`UPDATE payment_provider_events SET ${change} WHERE id=$1`, [x.id]),
+      /immutable|closed once/,
+    );
+});
+
+test('ADR-107 a notice left open is checked again: it settles, or goes to review', async () => {
+  const a = await actor(buyer);
+  const { finance, admin } = await financeConsole();
+  const leftOpen = async (notice: ReturnType<typeof mock.notice>, age: string) =>
+    (
+      await db.pool.query(
+        `INSERT INTO payment_provider_events(partner_id,reference,bill_id,paid_status,amount_kip,currency,received_at)
+         VALUES($1,$2,$3,$4,$5,$6,now()-$7::interval) RETURNING id`,
+        [
+          notice.partnerId,
+          notice.uuid,
+          notice.billId,
+          notice.paidStatus,
+          notice.amount,
+          notice.currency,
+          age,
+        ],
+      )
+    ).rows[0].id as string;
+  const recheck = (by: Actor, id: string) =>
+    send(by, `/admin/finance/payment-notices/${id}/recheck`, {});
+
+  // Settling was interrupted: the payment is good, so checking again settles it.
+  const good = await unpaid(a);
+  const attempt = (await start(a, good.p.id).expect(201)).body;
+  const interrupted = await leftOpen(mock.notice(attempt.reference), '20 minutes');
+  assert.equal((await notices(finance)).items.find((n) => n.id === interrupted)!.stuck, true);
+  await send(finance, `/admin/finance/payment-notices/${interrupted}/resolve`, {
+    resolution: 'nothing_owed',
+  }).expect(409);
+  await recheck(admin, interrupted).expect(403);
+  assert.equal(await paymentStatus(a, good.caseId), 'PENDING');
+  const after = (await recheck(finance, interrupted).expect(201)).body as PaymentNoticeList;
+  assert.ok(!after.items.some((n) => n.id === interrupted));
+  assert.equal(await paymentStatus(a, good.caseId), 'SIMULATED_SUCCEEDED');
+
+  // The QR request never finished: after an hour the notice stops waiting for it.
+  const cut = await unpaid(a);
+  mock.received.length = 0;
+  mock.faults.push('lose-reply', 'drop', 'drop');
+  await start(a, cut.p.id).expect(503);
+  const reference = JSON.parse(mock.received[0].body).uuid;
+  const waiting = await leftOpen(mock.notice(reference), '61 minutes');
+  await recheck(finance, waiting).expect(201);
+  const item = (await notices(finance)).items.find((n) => n.id === waiting)!;
+  assert.equal(item.stuck, false);
+  assert.equal(item.reason, 'create_unfinished');
+  assert.equal(await paymentStatus(a, cut.caseId), 'PENDING');
 });

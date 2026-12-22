@@ -265,3 +265,65 @@ test('agency: own approved commission statements, read-only, on a phone', async 
     await page.screenshot({ path: info.outputPath('finance-agency-statement-phone.png') });
   });
 });
+
+test('finance reviews a payment notice that did not match, in English and Lao', async ({
+  page,
+}, info) => {
+  await withTenantFlag('admin.console', operations, () =>
+    withTenantFlag('finance.console', operations, async (pool) => {
+      // The gateway is off in browser checks, so the notices are put in the database directly.
+      const code = () =>
+        'ET' +
+        randomUUID()
+          .replaceAll('-', '')
+          .toUpperCase()
+          .replace(/[ILOU]/g, '0')
+          .slice(0, 12);
+      const wrong = code(),
+        stuck = code();
+      await pool.query(
+        `INSERT INTO payment_provider_events(partner_id,reference,bill_id,paid_status,amount_kip,currency,
+          paying_bank,state,reason,finished_at,received_at)
+         VALUES('SPECIMEN',$1,$3,'FNLD',130000,'LAK','LDB','REVIEW','unknown_reference',now(),now()),
+               ('SPECIMEN',$2,$4,'FNLD',95000,'LAK',NULL,'RECEIVED',NULL,NULL,now()-interval '20 minutes')`,
+        [wrong, stuck, 'SPECIMEN-' + wrong, 'SPECIMEN-' + stuck],
+      );
+      await as(page, users.admin);
+      await page.goto('/admin#finance/notices');
+      await page.reload();
+      const open = page.getByRole('region', { name: 'Notices to review' }).getByRole('table');
+      const row = open.getByRole('row').filter({ hasText: wrong });
+      await expect(row).toContainText('Unknown reference');
+      await expect(row.getByRole('button')).toHaveCount(0);
+
+      await as(page, users.finance);
+      await page.reload();
+      await expect(
+        open
+          .getByRole('row')
+          .filter({ hasText: stuck })
+          .getByRole('button', { name: 'Check again' }),
+      ).toBeVisible();
+      const close = row.getByRole('button', { name: 'Close notice' });
+      await expect(close).toBeDisabled();
+      expect(await axe(page)).toEqual([]);
+      expect(await noSideScroll(page)).toBe(true);
+      await page.screenshot({ path: info.outputPath('finance-notices.png'), fullPage: true });
+      await row.getByLabel(`Result for ${wrong}`).selectOption({ label: 'No money was received' });
+      await close.click();
+      await expect(page.getByText(`Notice ${wrong} closed.`)).toBeFocused();
+      const closed = page.getByRole('region', { name: 'Closed notices' }).getByRole('table');
+      await expect(closed.getByRole('row').filter({ hasText: wrong })).toContainText(
+        'No money was received',
+      );
+      await expect(row).toHaveCount(0);
+
+      await page.evaluate(() => localStorage.setItem('etravel.lang', 'lo'));
+      await page.reload();
+      await expect(page.getByRole('heading', { name: 'ແຈ້ງການທີ່ຕ້ອງກວດ' })).toBeVisible();
+      expect(await axe(page)).toEqual([]);
+      expect(await noSideScroll(page)).toBe(true);
+      await page.screenshot({ path: info.outputPath('finance-notices-lao.png'), fullPage: true });
+    }),
+  );
+});
