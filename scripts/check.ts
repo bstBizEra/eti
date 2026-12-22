@@ -7,8 +7,8 @@ import { loadConfig } from '../server/config.js';
 import { brokerCaPath } from './identity-broker.js';
 
 const mode = process.argv[2];
-if (!['api', 'browser', 'bench', 'restore', 'lighthouse', 'identity'].includes(mode))
-  throw new Error('Choose api, browser, bench, restore, lighthouse or identity checks.');
+if (!['api', 'browser', 'bench', 'restore', 'lighthouse', 'identity', 'easypos'].includes(mode))
+  throw new Error('Choose api, browser, bench, restore, lighthouse, identity or easypos.');
 if (
   mode === 'bench' &&
   (process.argv.length !== 5 ||
@@ -52,7 +52,7 @@ const onSignal = (code: number) => {
 };
 const onInterrupt = () => onSignal(130),
   onTerminate = () => onSignal(143);
-if (mode === 'bench' || mode === 'restore') {
+if (mode === 'bench' || mode === 'restore' || mode === 'easypos') {
   process.once('SIGINT', onInterrupt);
   process.once('SIGTERM', onTerminate);
 }
@@ -90,6 +90,21 @@ try {
       process.env.NODE_ENV = 'test';
       process.env.DEV_LOGIN = 'true';
       await import('./restore-drill.js');
+    } else if (mode === 'easypos') {
+      // Not a check: eTravel and the mock gateway, to click through on a database of their own.
+      // The screens the walk-through needs are off by default.
+      const sandbox = new pg.Client({ connectionString: target.href });
+      await sandbox.connect();
+      await sandbox.query(
+        "UPDATE feature_flags SET default_enabled=true WHERE key IN ('traveller.app','admin.console','finance.console')",
+      );
+      await sandbox.end();
+      process.exitCode = await run([
+        '--import',
+        'tsx',
+        'scripts/mock-easypos.ts',
+        '--with-etravel',
+      ]);
     } else
       process.exitCode = await run(
         mode === 'lighthouse'
@@ -112,7 +127,7 @@ try {
   // Only the freshly created, validated disposable database can reach this cleanup.
   if (created) await admin.query(`DROP DATABASE "${name}" WITH (FORCE)`);
   await admin.end();
-  if (mode === 'bench' || mode === 'restore') {
+  if (mode === 'bench' || mode === 'restore' || mode === 'easypos') {
     process.off('SIGINT', onInterrupt);
     process.off('SIGTERM', onTerminate);
   }

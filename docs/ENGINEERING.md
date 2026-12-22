@@ -14,7 +14,9 @@ Migration 091, no flag change, no new dependency. Off unless `PAYMENT_GATEWAY=ea
 
 **Flow.** `POST /payments/:id/attempts` stores the attempt and its signed-request fields, commits, then calls the gateway and stores the QR. `503 PAYMENT_GATEWAY_UNAVAILABLE` means no certain answer: calling it again resumes the same request. `502 PAYMENT_GATEWAY_REFUSED` closes the attempt; the gateway's code is in `payment_gateway_requests.gateway_code`. The notice arrives at `POST /api/v1/payments/webhooks/easypos`; a notice that came before the QR was stored, or was interrupted, is taken up when the payer's page next reads the attempt.
 
-**Try it locally.** Run `npm run mock:easypos`, put the printed variables in `.env`, start `npm run dev`, buy an individual trip with LaoQR on a phone-size screen, then run the printed `curl` with the reference on the page.
+**Try it locally.** Stop `npm run dev` if it runs, then run `npm run dev:easypos`. It starts eTravel (port 5180) and a mock EASYPOS sandbox (`http://127.0.0.1:4185`) with a new key pair, on a database of its own that is dropped on Ctrl+C; `.env` and your local data are not changed. Sign in as Dao, buy an individual trip with LaoQR, then on the sandbox page press "Pay", or send a wrong, late, repeated or unknown notice, or make the next QR request fail. Sign in as "Vanh · eTravel finance" and open Finance, "Payment notices", to see the wrong ones. `npm run mock:easypos` starts only the mock and prints the variables, for an eTravel you start yourself; the phone payment screen then needs the `traveller.app` flag.
+
+**What the mock does not prove.** It is written from the partner document (v1.0), not from EASYPOS. It does not check the caller's address, limit the request rate or repeat an unanswered notice, and its QR text is not a real LaoQR. A test against the real EASYPOS sandbox is still needed (ADR-108).
 
 **Look at notices:** finance console, "Payment notices" (`#finance/notices`, ADR-107). `REVIEW` needs a person. Log events: `payment.gateway.create_failed`, `payment.gateway.notice_review`, `payment.gateway.settle_failed`; none carries a reference, key or signature.
 

@@ -39,6 +39,7 @@
     "gov:nightly": "tsx server/govNightly.ts",
     "notify:worker": "tsx server/notifyWorker.ts",
     "mock:easypos": "tsx scripts/mock-easypos.ts",
+    "dev:easypos": "tsx scripts/check.ts easypos",
     "gov:backfill-individual": "tsx scripts/gov-backfill-individual.ts",
     "fx:bol": "tsx scripts/fx-bol.ts",
     "places:names": "tsx scripts/place-names.ts",
