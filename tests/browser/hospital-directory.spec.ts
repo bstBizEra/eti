@@ -1,5 +1,5 @@
-import { test, expect, type Page } from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
+import { test, expect } from '@playwright/test';
+import { axe, signInConsole } from './page.fixture.js';
 import { withTenantFlag } from './flags.fixture.js';
 
 // Hospital directory screen in the admin console (Wave 1, 13 December plan). Admin and staff
@@ -9,27 +9,13 @@ import { withTenantFlag } from './flags.fixture.js';
 
 const operations = '00000000-0000-4000-8000-000000002900';
 
-async function axe(page: Page) {
-  const result = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
-    .analyze();
-  return result.violations.map((v) => ({ id: v.id, targets: v.nodes.map((n) => n.target) }));
-}
-
-async function signIn(page: Page, account: string) {
-  await page.goto('/');
-  await page.getByLabel('Demonstration account').selectOption({ label: account });
-  // The console opens on its exception queue once the switch has finished.
-  await expect(page.getByRole('heading', { name: 'Exception queue', level: 1 })).toBeVisible();
-}
-
 test('hospital directory: staff add a hidden clinic, then an admin adds its Lao hours', async ({
   page,
 }, info) => {
   test.skip(info.project.name !== 'desktop', 'Desktop-first console.');
   const name = `Specimen Directory Clinic ${Date.now()}`;
   await withTenantFlag('admin.console', operations, async () => {
-    await signIn(page, 'Souk · eTravel staff');
+    await signInConsole(page, 'Souk · eTravel staff');
     await page.getByRole('link', { name: 'Hospital directory' }).click();
     await expect(page.getByRole('heading', { name: 'Hospital directory', level: 1 })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Hospital directory' })).toHaveAttribute(
@@ -61,7 +47,7 @@ test('hospital directory: staff add a hidden clinic, then an admin adds its Lao 
     await expect(row).toContainText('Unverified');
 
     // An admin adds the Lao line; the edit keeps every other field.
-    await signIn(page, 'Anousone · eTravel admin');
+    await signInConsole(page, 'Anousone · eTravel admin');
     await page.getByRole('link', { name: 'Hospital directory' }).click();
     await page.getByLabel('Show hidden entries').check();
     await page.getByRole('button', { name: `Edit ${name}` }).click();
@@ -86,7 +72,7 @@ test('hospital directory: staff add a hidden clinic, then an admin adds its Lao 
     await form.getByRole('button', { name: 'Cancel' }).click();
 
     // Finance has no directory screen.
-    await signIn(page, 'Vanh · eTravel finance');
+    await signInConsole(page, 'Vanh · eTravel finance');
     await page.goto('/admin#hospitals');
     await expect(page.getByRole('heading', { name: 'Exception queue', level: 1 })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Hospital directory' })).toHaveCount(0);

@@ -253,7 +253,7 @@ export function RulesScreen({ me }: { me: Me }) {
                           setNotice('');
                         }}
                       >
-                        {t('Open')}
+                        {t('Open version')}
                       </button>
                     </td>
                   </tr>

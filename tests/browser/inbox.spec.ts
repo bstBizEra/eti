@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect, type Page } from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
 import type pg from 'pg';
 import { travellerTenant, withTenantFlag } from './flags.fixture.js';
+import { axe } from './page.fixture.js';
 
 // Inbox in the phone-first shells (ADR-095, retest finding NT2): traveller and hospital get the
 // same bell and panel as staff while `ui.notifications` is on. Rows are synthetic.
@@ -24,13 +24,7 @@ async function openAndRead(page: Page) {
   await bell.click();
   const sheet = page.getByRole('dialog', { name: 'Notifications' });
   await expect(sheet.getByText('Hospital visit notice recorded (demonstration)')).toBeVisible();
-  await page.evaluate(() =>
-    Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))),
-  );
-  const result = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
-    .analyze();
-  expect(result.violations.map((v) => v.id)).toEqual([]);
+  expect(await axe(page)).toEqual([]);
   await sheet.getByRole('button', { name: 'Mark as read' }).click();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('button', { name: 'Notifications', exact: true })).toBeFocused();

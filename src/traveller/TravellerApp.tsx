@@ -85,7 +85,7 @@ export function TravellerShell({
           <button
             type="button"
             className="language-button"
-            aria-label={`Switch language: ${lao ? 'English' : 'ພາສາລາວ'}`}
+            aria-label={`Switch language: ${lao ? 'EN (English)' : 'ລາວ (ພາສາລາວ)'}`}
             aria-pressed={lao}
             title="Lao wording is a draft pending review by a Lao speaker"
             onClick={onToggleLanguage}

@@ -1,5 +1,5 @@
-import { test, expect, type Page } from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
+import { test, expect } from '@playwright/test';
+import { axe, signInConsole } from './page.fixture.js';
 import { withTenantFlag } from './flags.fixture.js';
 
 // Admin Settings (ADR-060) inside the admin console: off hides the screen; an admin edits
@@ -8,16 +8,6 @@ import { withTenantFlag } from './flags.fixture.js';
 
 const operations = '00000000-0000-4000-8000-000000002900';
 
-async function axe(page: Page) {
-  const result = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
-    .analyze();
-  return result.violations.map((v) => ({ id: v.id, targets: v.nodes.map((n) => n.target) }));
-}
-async function signIn(page: Page, account: string) {
-  await page.goto('/');
-  await page.getByLabel('Demonstration account').selectOption({ label: account });
-}
 const both = <T>(run: () => Promise<T>) =>
   withTenantFlag('admin.console', operations, () =>
     withTenantFlag('admin.settings', operations, run),
@@ -28,7 +18,7 @@ test('settings: off hides the screen; an admin publishes contacts for the ePolic
 }, info) => {
   test.skip(info.project.name !== 'desktop', 'Desktop journey; phone covered below.');
   await withTenantFlag('admin.console', operations, async () => {
-    await signIn(page, 'Anousone · eTravel admin');
+    await signInConsole(page, 'Anousone · eTravel admin');
     await expect(page.getByRole('heading', { name: 'Exception queue', level: 1 })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Settings' })).toHaveCount(0);
   });
@@ -87,7 +77,7 @@ test('settings: sign-in provider secrets are write-only and need a second approv
 }, info) => {
   test.skip(info.project.name !== 'desktop', 'Desktop journey.');
   await both(async () => {
-    await signIn(page, 'Anousone · eTravel admin');
+    await signInConsole(page, 'Anousone · eTravel admin');
     await expect(page.getByRole('heading', { name: 'Exception queue', level: 1 })).toBeVisible();
     await page.getByRole('link', { name: 'Settings' }).click();
     await page.getByRole('button', { name: 'Social sign-in providers' }).click();
@@ -149,7 +139,7 @@ test('settings: an admin onboards an insurer with a portal and logo; a second ad
   test.skip(info.project.name !== 'desktop', 'Desktop journey.');
   const name = `Synthetic Mekong ${Math.random().toString(36).slice(2, 6)}`;
   await both(async () => {
-    await signIn(page, 'Anousone · eTravel admin');
+    await signInConsole(page, 'Anousone · eTravel admin');
     await expect(page.getByRole('heading', { name: 'Exception queue', level: 1 })).toBeVisible();
     await page.getByRole('link', { name: 'Settings' }).click();
     await page.getByRole('button', { name: 'Insurer partners and portals' }).click();
@@ -211,7 +201,7 @@ test('settings: products and emergency numbers explain invalid bands and sources
 }, info) => {
   test.skip(info.project.name !== 'desktop', 'Desktop journey.');
   await both(async () => {
-    await signIn(page, 'Anousone · eTravel admin');
+    await signInConsole(page, 'Anousone · eTravel admin');
     await expect(page.getByRole('heading', { name: 'Exception queue', level: 1 })).toBeVisible();
     await page.getByRole('link', { name: 'Settings' }).click();
     await page.getByRole('button', { name: 'Products, rates and commission' }).click();
@@ -283,7 +273,7 @@ test('settings: products and emergency numbers explain invalid bands and sources
 test('settings on a phone: stacked sections, readable for finance', async ({ page }, info) => {
   test.skip(info.project.name !== 'mobile', 'Phone layout check.');
   await both(async () => {
-    await signIn(page, 'Vanh · eTravel finance');
+    await signInConsole(page, 'Vanh · eTravel finance');
     // Wait for the signed-in console before navigating, or the route change races sign-in.
     await expect(page.getByRole('heading', { name: 'Exception queue', level: 1 })).toBeVisible();
     await page.getByRole('link', { name: 'Settings' }).click();
@@ -314,7 +304,7 @@ test('settings: exchange rates for USD, THB and RMB need a source and a second a
 }, info) => {
   test.skip(info.project.name !== 'desktop', 'Desktop journey.');
   await both(async () => {
-    await signIn(page, 'Anousone · eTravel admin');
+    await signInConsole(page, 'Anousone · eTravel admin');
     await expect(page.getByRole('heading', { name: 'Exception queue', level: 1 })).toBeVisible();
     await page.getByRole('link', { name: 'Settings' }).click();
     await page.getByRole('button', { name: 'Currency and exchange rates' }).click();

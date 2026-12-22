@@ -4,6 +4,14 @@ Standalone responsive web is the confirmed first channel. React + TypeScript, Ne
 
 ## Execution
 
+### Test health — 22 December 2026
+
+No migration, no flag change. What keeps the suites repeatable, and what does not yet:
+
+- **API tests** run in parallel on one database. A test that changes a person's role, membership or status makes its own account; it never changes a seeded one.
+- **Browser accessibility checks** use `axe()` from `tests/browser/page.fixture.ts`, which waits for running animations to end. To switch between console accounts use `signInConsole()` from the same file.
+- **Lighthouse is still close to its limit** (PENDING). The largest-contentful-paint of `/` and `/app` moves between about 2.3 and 2.6 s from run to run against 2.5 s. Preloading the text font or `/api/v1/me` made no repeatable difference, so neither was kept. The next thing to try is a smaller first script.
+
 ### Payment notice review (ADR-107) — 22 December 2026
 
 Migration 092, no flag change, no new dependency; shown wherever `finance.console` is on. `GET /admin/finance/payment-notices` lists notices in review and notices unsettled for 10 minutes. `POST …/:id/resolve` (finance only) closes a reviewed notice once with a fixed result. `POST …/:id/recheck` (finance only) runs the normal match again for an unsettled one. Neither can make a mismatched notice pay for a trip. Money to return is handled with the gateway, outside eTravel.

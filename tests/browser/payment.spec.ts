@@ -1,21 +1,10 @@
 import { test, expect, type Page } from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
+import { axe } from './page.fixture.js';
 import { travellerTenant, withTenantFlag } from './flags.fixture.js';
 
 // Phase 1 step 4 (ADR-027): phone purchase with synthetic LaoQR payment states inside the
 // traveller app. Everything is the demonstration simulator; no money moves.
 test.use({ viewport: { width: 390, height: 844 } });
-
-async function axe(page: Page) {
-  // Steps fade their badges in; check contrast once they settle, not mid-fade.
-  await page.waitForFunction(() =>
-    document.getAnimations().every((a) => a.playState !== 'running'),
-  );
-  const result = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
-    .analyze();
-  return result.violations.map((v) => ({ id: v.id, targets: v.nodes.map((n) => n.target) }));
-}
 
 const day = (offset: number) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
 

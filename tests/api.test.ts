@@ -2067,8 +2067,19 @@ test('QA-02 OIDC code and PKCE exchange creates a session without self-provision
 });
 
 test('QA-22/26 officer grants enforce the active role and selected agency at API and RLS layers', async () => {
+  // A dedicated officer: this test changes its role and adds a second agency, which would
+  // change the seeded officer for other test files running concurrently.
+  const officer = randomUUID();
+  await db.pool.query(
+    "INSERT INTO users(id,issuer,subject,name) VALUES($1,'local-development',$2,'Synthetic tourism officer')",
+    [officer, officer],
+  );
+  await db.pool.query("INSERT INTO memberships(user_id,tenant_id,role) VALUES($1,$2,'tourism')", [
+    officer,
+    (await actor(3)).tenant,
+  ]);
   const operator = await actor(2),
-    tourism = await actor(3),
+    tourism = await actorId(officer),
     frozen = await submit(operator, await create(operator, 'group')),
     agency = randomUUID();
   const quoted = (
@@ -2097,6 +2108,12 @@ test('QA-22/26 officer grants enforce the active role and selected agency at API
     outcome: 'confirm',
   }).expect(409);
   const tour = (await submitTour(operator, frozen)).tour;
+  // Submitting grants the review to the seeded officer; hand this one to the dedicated officer.
+  const handed = await db.pool.query(
+    'UPDATE review_grants SET reviewer_id=$1 WHERE snapshot_id=$2 AND reviewer_id=$3',
+    [officer, tour.snapshotId, user(3)],
+  );
+  assert.equal(handed.rowCount, 1);
   const decision = {
     snapshotHash: tour.snapshotHash,
     outcome: 'DEMO_APPROVED',
@@ -2107,7 +2124,7 @@ test('QA-22/26 officer grants enforce the active role and selected agency at API
     [agency],
   );
   await db.pool.query("INSERT INTO memberships(user_id,tenant_id,role) VALUES($1,$2,'tourism')", [
-    user(3),
+    officer,
     agency,
   ]);
   const assertHidden = async (tenantId: string) => {
@@ -2133,7 +2150,7 @@ test('QA-22/26 officer grants enforce the active role and selected agency at API
     await send(tourism, 'post', `/reviews/${tour.snapshotId}/decisions`, decision)
       .set('X-Tenant-ID', tenantId)
       .expect(404);
-    await db.tx({ userId: user(3), tenantId }, async (client) => {
+    await db.tx({ userId: officer, tenantId }, async (client) => {
       for (const table of ['review_grants', 'snapshots', 'decisions', 'audit_events']) {
         const column = table === 'snapshots' ? 'id' : 'snapshot_id';
         assert.equal(
@@ -2149,11 +2166,11 @@ test('QA-22/26 officer grants enforce the active role and selected agency at API
     await assertHidden(agency);
     await db.pool.query(
       "UPDATE memberships SET role='security' WHERE user_id=$1 AND tenant_id=$2",
-      [user(3), tourism.tenant],
+      [officer, tourism.tenant],
     );
     await assertHidden(tourism.tenant);
     await db.pool.query("UPDATE memberships SET role='tourism' WHERE user_id=$1 AND tenant_id=$2", [
-      user(3),
+      officer,
       tourism.tenant,
     ]);
     const queue = (
@@ -2170,11 +2187,11 @@ test('QA-22/26 officer grants enforce the active role and selected agency at API
     await assertHidden(agency);
   } finally {
     await db.pool.query("UPDATE memberships SET role='tourism' WHERE user_id=$1 AND tenant_id=$2", [
-      user(3),
+      officer,
       tourism.tenant,
     ]);
     await db.pool.query('DELETE FROM memberships WHERE user_id=$1 AND tenant_id=$2', [
-      user(3),
+      officer,
       agency,
     ]);
     await db.pool.query('DELETE FROM organisations WHERE id=$1', [agency]);
@@ -2350,14 +2367,25 @@ test('PR-02 versioned profiles enforce membership, encryption, stale writes and 
 });
 
 test('role change cannot bind an individual case to a company profile', async () => {
-  const customer = await actor(1),
+  // A dedicated customer: a seeded one would lose its role in other test files running
+  // concurrently on the same database (gop.test.ts signs in as the first traveller).
+  const changed = randomUUID();
+  await db.pool.query(
+    "INSERT INTO users(id,issuer,subject,name) VALUES($1,'local-development',$2,'Synthetic changed-role customer')",
+    [changed, changed],
+  );
+  await db.pool.query("INSERT INTO memberships(user_id,tenant_id,role) VALUES($1,$2,'customer')", [
+    changed,
+    '00000000-0000-4000-8000-000000000106',
+  ]);
+  const customer = await actorId(changed),
     c = await create(customer);
   await db.pool.query("UPDATE memberships SET role='submitter' WHERE user_id=$1 AND tenant_id=$2", [
-    user(1),
+    changed,
     customer.tenant,
   ]);
   try {
-    const reassigned = await actor(1);
+    const reassigned = await actorId(changed);
     await send(reassigned, 'post', `/cases/${c.id}/submit`, {
       expectedVersion: c.version,
       idempotencyKey: randomUUID(),
@@ -2370,7 +2398,7 @@ test('role change cannot bind an individual case to a company profile', async ()
   } finally {
     await db.pool.query(
       "UPDATE memberships SET role='customer' WHERE user_id=$1 AND tenant_id=$2",
-      [user(1), customer.tenant],
+      [changed, customer.tenant],
     );
   }
 });

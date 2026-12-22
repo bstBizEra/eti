@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
+import { axe } from './page.fixture.js';
 import { withTenantFlag } from './flags.fixture.js';
 
 // Agency workspace (ADR-035) on the desktop and phone projects. Cases, payments, insurer
@@ -9,22 +9,6 @@ const flag = 'agency.workspace';
 const insurerTenantA = '00000000-0000-4000-8000-000000000201';
 const operatorTenant = '00000000-0000-4000-8000-000000000102';
 const origin = 'http://127.0.0.1:5182';
-
-async function axe(page: Page) {
-  // Let finite animations finish so contrast is measured on the settled screen.
-  await page.evaluate(() =>
-    Promise.all(
-      document
-        .getAnimations()
-        .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
-        .map((a) => a.finished.catch(() => undefined)),
-    ),
-  );
-  const result = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
-    .analyze();
-  return result.violations.map((v) => ({ id: v.id, targets: v.nodes.map((n) => n.target) }));
-}
 
 async function api(page: Page) {
   const me = await (await page.request.get('/api/v1/me')).json();

@@ -1,5 +1,5 @@
 import { test, expect, request, type Browser, type Page } from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
+import { axe } from './page.fixture.js';
 import { travellerTenant, withTenantFlag } from './flags.fixture.js';
 
 // Hospital guarantee of payment (ADR-042). With `gop` and `portal.hospital` on: the hospital
@@ -12,20 +12,6 @@ const hospitalTenant = '00000000-0000-4000-8000-000000003200';
 const insurerBTenant = '00000000-0000-4000-8000-000000000202';
 const dao = '00000000-0000-4000-8000-000000000006';
 
-async function axe(page: Page) {
-  await page.evaluate(() =>
-    Promise.all(
-      document
-        .getAnimations()
-        .filter((a) => a.effect?.getTiming().iterations !== Infinity)
-        .map((a) => a.finished.catch(() => undefined)),
-    ),
-  );
-  const result = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
-    .analyze();
-  return result.violations.map((v) => ({ id: v.id, targets: v.nodes.map((n) => n.target) }));
-}
 const fitsWidth = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
 

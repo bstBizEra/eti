@@ -1,16 +1,9 @@
 import { test, expect, type Page } from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
+import { axe } from './page.fixture.js';
 import { travellerTenant, withTenantFlag } from './flags.fixture.js';
 
 // Hospital finder (ADR-029) inside the traveller app, at phone width. Directory rows are
 // the synthetic samples from the dev seed (scripts/database.ts).
-
-async function axe(page: Page) {
-  const result = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
-    .analyze();
-  return result.violations.map((v) => ({ id: v.id, targets: v.nodes.map((n) => n.target) }));
-}
 
 async function signIn(page: Page) {
   await page.setViewportSize({ width: 390, height: 844 });

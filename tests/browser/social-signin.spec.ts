@@ -1,16 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
+import { axe } from './page.fixture.js';
 
-// ADR-054. The browser server runs without a traveller broker (TRAVELLER_OIDC_* unset), so the
-// real /auth/methods lists no provider. Provider lists and the pending consent record are
-// stubbed with page.route to check the screens; the API side (broker, flags, consent records)
-// is covered by tests/traveller-broker.test.ts against a mocked issuer. Synthetic names only.
-async function axe(page: Page) {
-  const result = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
-    .analyze();
-  return result.violations.map((v) => ({ id: v.id, targets: v.nodes.map((n) => n.target) }));
-}
 const fitsWidth = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
 // The providers sit behind "Sign-in options"; open it first.
@@ -30,6 +20,9 @@ async function stubProviders(page: Page, providers: string[]) {
     await route.fulfill({ response: real, json: { ...(await real.json()), providers } });
   });
 }
+
+// A page may still be loading when its test ends; its stubbed request must not fail the test.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: 'ignoreErrors' }));
 
 test('without a broker or provider flags, the planned providers show but stay inactive', async ({
   page,

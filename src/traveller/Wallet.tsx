@@ -288,7 +288,7 @@ export function OfflineWallet({
           <button
             type="button"
             className="language-button"
-            aria-label={`Switch language: ${lao ? 'English' : 'ພາສາລາວ'}`}
+            aria-label={`Switch language: ${lao ? 'EN (English)' : 'ລາວ (ພາສາລາວ)'}`}
             aria-pressed={lao}
             onClick={onToggleLanguage}
           >

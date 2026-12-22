@@ -1,5 +1,5 @@
 import { test, expect, request, type Page } from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
+import { axe } from './page.fixture.js';
 import { withTenantFlag } from './flags.fixture.js';
 
 // Admin console v1 (ADR-033) for eTravel staff, desktop-first. The data is synthetic: one
@@ -8,13 +8,6 @@ import { withTenantFlag } from './flags.fixture.js';
 const base = 'http://127.0.0.1:5182';
 const operations = '00000000-0000-4000-8000-000000002900';
 const travellerName = 'Specimen Console Traveller';
-
-async function axe(page: Page) {
-  const result = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
-    .analyze();
-  return result.violations.map((v) => ({ id: v.id, targets: v.nodes.map((n) => n.target) }));
-}
 
 /** A submitted traveller case whose LaoQR attempt failed. Returns its reference. */
 async function failedPaymentCase() {
