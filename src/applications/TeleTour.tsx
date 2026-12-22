@@ -28,18 +28,11 @@ import {
 import { api, date, destinationLabel, type Me } from '../lib';
 import { Badge, QrReference } from '../components';
 import { SlaTimer } from '../ui/kit';
-import { t } from '../i18n';
+import { dayMonthClock, t } from '../i18n';
 
 const stageName = (stage: string) => (stage === 'tourism' ? t('Tourism') : t('Public security'));
 const orderText = stageOrderNames;
-const when = (iso: string) =>
-  new Date(iso).toLocaleString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone: 'Asia/Vientiane',
-  });
+const when = (iso: string) => dayMonthClock(new Date(iso));
 
 /** Loads the agency's TeleTour version history; null while loading or when unavailable. */
 export function useTeletourCase(me: Me, caseId: string, refreshKey: string) {

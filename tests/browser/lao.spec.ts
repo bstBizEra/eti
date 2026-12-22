@@ -167,12 +167,16 @@ const collectText = (page: Page) =>
 function untranslated(texts: string[], fromApi: Set<string>) {
   // Whole-word matches of data values of three or more characters, longest first.
   const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const data = [...new Set([...SYNTHETIC_DATA, ...fromApi])]
+  const values = new Set([...SYNTHETIC_DATA, ...fromApi]);
+  const data = [...values]
     .filter((value) => value.length >= 3)
     .sort((a, b) => b.length - a.length)
     .map((value) => new RegExp(`(?<![A-Za-z])${escape(value)}(?![A-Za-z])`, 'g'));
   const left: string[] = [];
   for (const original of texts) {
+    // A text that is exactly one data value, such as a trip named "Full-size QR paging". The
+    // allowed words below would otherwise cut "QR" out and leave the rest unmatched.
+    if (values.has(original)) continue;
     let text = original;
     // Allowed and known-gap patterns first, so a data value cannot hide part of a gap.
     for (const pattern of [...ALLOWED, ...KNOWN_GAPS]) text = text.replace(pattern, ' ');
