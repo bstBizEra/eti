@@ -1250,7 +1250,13 @@ test('assigned officer returns a snapshot without exposing raw identity fields',
   await page.getByRole('button', { name: 'Preview manifest' }).click();
   await expect(page.getByText('1 valid rows · 0 errors')).toBeVisible();
   await page.getByRole('button', { name: 'Replace draft manifest with these rows' }).click();
+  // The first version already passes the checks, so that text does not prove the save is done.
+  const saved = page.waitForResponse(
+    (response) =>
+      response.url().endsWith('/api/v1/cases/' + c.id) && response.request().method() !== 'GET',
+  );
   await page.getByRole('button', { name: 'Save draft' }).click();
+  expect((await saved).status()).toBe(200);
   await expect(page.getByText('Your saved draft passes the application checks.')).toBeVisible();
   const submitted = await page.request.post(`/api/v1/cases/${c.id}/submit`, {
     headers,
