@@ -217,6 +217,20 @@ export class DeskApi extends ApiBase {
   ) {
     return this.platform.startPaymentAttempt(await this.auth.context(req, true), id, body);
   }
+  /**
+   * EASYPOS payment notice (ADR-106): 404 unless the sandbox gateway is configured. The notice
+   * is unsigned, so only the configured addresses may send one and the database compares every
+   * field with the stored request. No session, and nothing about a payment in the answer.
+   */
+  @Post('payments/webhooks/easypos')
+  @HttpCode(200)
+  async easyposNotice(@Res({ passthrough: true }) res: Response, @Body() body: unknown) {
+    const gateway = this.platform.paymentGateway;
+    if (!gateway) fail(404, 'NOT_FOUND', 'Not found.');
+    if (!gateway!.settings.webhookAddresses.includes(res.locals.clientAddress))
+      fail(403, 'SOURCE_DENIED', 'This address may not send payment notices.');
+    return this.platform.gatewayNotice(body);
+  }
   @Get('payment-attempts/:id') async attempt(@Req() req: Request, @Param('id') id: string) {
     return this.platform.paymentAttempt(await this.auth.context(req), id);
   }

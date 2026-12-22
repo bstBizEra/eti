@@ -265,11 +265,12 @@ export default function BuyScreen() {
     }
   };
 
-  // While an attempt is open, ask the server every 5 s (at most 40 times), as the web polls.
+  // While an attempt is open, ask the server every 5 s (at most 190 times, enough for a
+  // 15-minute gateway QR, ADR-106).
   const [polls, setPolls] = useState(0);
   useEffect(() => setPolls(0), [attempt?.id]);
   useEffect(() => {
-    if (!attempt || attempt.status !== 'PENDING' || polls >= 40 || !detail) return;
+    if (!attempt || attempt.status !== 'PENDING' || polls >= 190 || !detail) return;
     let active = true;
     const timer = setTimeout(() => {
       getAttempt(attempt.id)
@@ -786,44 +787,66 @@ export default function BuyScreen() {
                   style={styles.qr}
                   accessible
                   accessibilityRole="image"
-                  accessibilityLabel={t('Demonstration LaoQR code. It cannot be paid.')}
+                  accessibilityLabel={
+                    attempt.provider === 'easypos-sandbox'
+                      ? t('Test LaoQR code. Do not pay it with real money.')
+                      : t('Demonstration LaoQR code. It cannot be paid.')
+                  }
                 >
                   <QRCode value={attempt.qrPayload} size={220} />
-                  <T style={styles.muted}>{t('Demonstration QR · not payable')}</T>
+                  <T style={styles.muted}>
+                    {attempt.provider === 'easypos-sandbox'
+                      ? t('Test QR · do not pay with real money')
+                      : t('Demonstration QR · not payable')}
+                  </T>
                 </View>
               ) : null}
               <T style={styles.muted}>{`${t('Reference')}: ${attempt.reference}`}</T>
               <T
                 style={styles.muted}
               >{`${t('Expires')} ${formatDateTime(attempt.expiresAt, lang)}`}</T>
-              <View style={styles.simulator}>
-                <T bold accessibilityRole="header">
-                  {t('Demonstration simulator')}
-                </T>
-                <T>{t('No bank is connected. Choose what the payer’s bank does.')}</T>
-                {(['success', 'failure', 'expire'] as const).map((outcome) => (
-                  <Button
-                    key={outcome}
-                    variant="secondary"
-                    disabled={busy}
-                    label={
-                      outcome === 'success'
-                        ? t('Simulate: payer approves')
-                        : outcome === 'failure'
-                          ? t('Simulate: payment fails')
-                          : attempt.method === 'lao_qr'
-                            ? t('Simulate: QR code expires')
-                            : t('Simulate: time runs out')
-                    }
-                    onPress={() =>
-                      void run(async () => {
-                        setAttempt(await simulateAttempt(attempt.id, outcome));
-                        await reload(detail.id);
-                      })
-                    }
-                  />
-                ))}
-              </View>
+              {attempt.provider === 'easypos-sandbox' ? null : (
+                <View style={styles.simulator}>
+                  <T bold accessibilityRole="header">
+                    {t('Demonstration simulator')}
+                  </T>
+                  <T>{t('No bank is connected. Choose what the payer’s bank does.')}</T>
+                  {(['success', 'failure', 'expire'] as const).map((outcome) => (
+                    <Button
+                      key={outcome}
+                      variant="secondary"
+                      disabled={busy}
+                      label={
+                        outcome === 'success'
+                          ? t('Simulate: payer approves')
+                          : outcome === 'failure'
+                            ? t('Simulate: payment fails')
+                            : attempt.method === 'lao_qr'
+                              ? t('Simulate: QR code expires')
+                              : t('Simulate: time runs out')
+                      }
+                      onPress={() =>
+                        void run(async () => {
+                          setAttempt(await simulateAttempt(attempt.id, outcome));
+                          await reload(detail.id);
+                        })
+                      }
+                    />
+                  ))}
+                </View>
+              )}
+              {attempt.provider === 'easypos-sandbox' && !attempt.qrPayload ? (
+                <Button
+                  label={t('Show LaoQR code')}
+                  busy={busy}
+                  onPress={() =>
+                    void run(async () => {
+                      setAttempt(await startAttempt(q, payment, 'lao_qr'));
+                      await reload(detail.id);
+                    })
+                  }
+                />
+              ) : null}
               <T style={styles.muted}>
                 {`${detail.reference} · ${t('Only one payment for this version can ever succeed.')}`}
               </T>

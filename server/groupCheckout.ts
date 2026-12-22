@@ -101,6 +101,8 @@ export class GroupCheckout {
       open ??
       (await this.platform.startPaymentAttempt(ctx, intent.id, {
         idempotencyKey: key(`attempt:${intent.attempts.length + 1}`),
+        // This checkout answers for the bank at once, so it stays on the simulator (ADR-106).
+        simulated: true,
       }));
     const outcome = body.outcome === 'decline' ? 'failure' : 'success';
     await this.platform.simulatePaymentAttempt(ctx, attempt.id, { outcome });

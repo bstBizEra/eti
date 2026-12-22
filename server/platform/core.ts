@@ -32,6 +32,7 @@ import {
   decodeCursor,
 } from '../domain.js';
 import { DemoPaymentSimulator, type PaymentProvider } from '../payments.js';
+import { EasyposGateway } from '../easypos.js';
 import type { Integrations } from '../integrations.js';
 import { loadFlags } from '../flags.js';
 import { SharedLimiter } from '../rateLimit.js';
@@ -153,7 +154,7 @@ export const attemptView = (a: Record<string, unknown>): PaymentAttempt => ({
   paymentId: String(a.payment_id),
   attemptNo: Number(a.attempt_no),
   method: a.method as PaymentAttempt['method'],
-  provider: 'demo-simulator',
+  provider: a.provider as PaymentAttempt['provider'],
   reference: String(a.reference),
   qrPayload: a.qr_payload ? String(a.qr_payload) : null,
   amountMinor: Number(a.amount_minor),
@@ -192,11 +193,13 @@ export const bindFromInsurer: Record<
 
 export class PlatformCore {
   /**
-   * The only payment provider is the demonstration simulator (ADR-027). In production the
-   * registry reports `payment.collect` off and the demonstration guard refuses every payment
-   * route; live mode is refused at startup because no live provider exists (ADR-047).
+   * Attempts are synthetic: the demonstration simulator (ADR-027), or for LaoQR the EASYPOS
+   * sandbox when PAYMENT_GATEWAY names it (ADR-106). In production the registry reports
+   * `payment.collect` off and the demonstration guard refuses every payment route; live mode
+   * is refused at startup because no live provider exists (ADR-047).
    */
   readonly paymentProvider: PaymentProvider;
+  readonly paymentGateway?: EasyposGateway;
   constructor(
     readonly db: Database,
     integrations: Integrations,
@@ -204,6 +207,8 @@ export class PlatformCore {
     if (integrations.mode('payment.collect') === 'live')
       throw new Error('No live payment provider is implemented (ADR-007, ADR-027).');
     this.paymentProvider = new DemoPaymentSimulator();
+    if (db.config.paymentGateway)
+      this.paymentGateway = new EasyposGateway(db.config.paymentGateway);
   }
   protected async attemptsFor(db: PoolClient, paymentIds: string[]) {
     if (!paymentIds.length) return [];

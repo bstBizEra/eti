@@ -43,7 +43,8 @@ export const integrationSpecs = {
     development: 'synthetic',
     // The demonstration guard refuses every purchase and payment route in production.
     production: 'off',
-    current: 'Demonstration simulator; LaoQR payload is deliberately not payable',
+    current:
+      'Demonstration simulator, or the EASYPOS test gateway for LaoQR (ADR-106); no real money',
   },
   'payment.refund': {
     purpose: 'Return money for a cancelled policy',

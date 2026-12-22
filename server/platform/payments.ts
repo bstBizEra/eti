@@ -11,6 +11,16 @@ import { fail } from '../auth.js';
 import { notify } from '../notifications.js';
 import { metrics } from '../observability.js';
 import { replacementMoney } from '../../shared/replacement.js';
+import { HttpException } from '@nestjs/common';
+import {
+  EasyposError,
+  easyposNotice,
+  easyposReference,
+  easyposRequest,
+  easyposRetryWindowSeconds,
+  noticeTime,
+} from '../easypos.js';
+import { errorClass, log } from '../observability.js';
 import { uuid, roles, paymentView, attemptColumns } from './core.js';
 import { PlatformCases } from './cases.js';
 
@@ -178,6 +188,11 @@ export class PlatformPayments extends PlatformCases {
           ).rows[0];
           if (prior) {
             if (prior.method !== body.method && prior.method !== 'credit') {
+              // A gateway QR that never arrived was never shown, so it cannot be paid (ADR-106).
+              await db.query(
+                "UPDATE payment_attempts SET status='EXPIRED',expires_at=least(expires_at,now()) WHERE payment_id=$1 AND status='PENDING' AND provider='easypos-sandbox' AND qr_payload IS NULL",
+                [prior.id],
+              );
               // G3 (ADR-104): an unpaid intent may switch between card and LaoQR once no
               // attempt is open, so a declined card can be retried with LaoQR in place.
               const open = (
@@ -279,7 +294,8 @@ export class PlatformPayments extends PlatformCases {
         fail(409, 'PAYMENT_TERMINAL', 'A terminal payment outcome cannot be overwritten.');
       const attemptId: string =
         intent.open_attempt ??
-        (await this.startPaymentAttempt(ctx, id, { idempotencyKey: randomUUID() })).id;
+        (await this.startPaymentAttempt(ctx, id, { idempotencyKey: randomUUID(), simulated: true }))
+          .id;
       const attempt = await this.simulatePaymentAttempt(ctx, attemptId, {
         outcome: body.outcome,
       });
@@ -328,7 +344,8 @@ export class PlatformPayments extends PlatformCases {
   }
   /**
    * Starts a synthetic payment attempt (ADR-027): a placeholder LaoQR code or a card
-   * authorisation, payable until it expires. Idempotent per key. A new attempt is allowed
+   * authorisation, payable until it expires. With the EASYPOS sandbox configured (ADR-106) a
+   * LaoQR attempt asks the gateway for its QR, unless the desk asked for the simulator. Idempotent per key. A new attempt is allowed
    * only while the payment intent is PENDING and no other attempt is open, so an expired
    * or failed attempt can be replaced but nothing can be paid twice.
    */
@@ -336,7 +353,10 @@ export class PlatformPayments extends PlatformCases {
     roles(ctx, ['customer', 'submitter']);
     this.demo();
     uuid.parse(id);
-    const body = z.object({ idempotencyKey: uuid }).strict().parse(input);
+    const body = z
+      .object({ idempotencyKey: uuid, simulated: z.boolean().optional() })
+      .strict()
+      .parse(input);
     let created = false;
     const result = await this.db.tx(ctx, async (db) => {
       const attemptId = await this.command(
@@ -355,23 +375,37 @@ export class PlatformPayments extends PlatformCases {
             "UPDATE payment_attempts SET status='EXPIRED' WHERE payment_id=$1 AND status='PENDING' AND expires_at<=now()",
             [id],
           );
-          if (
-            (
-              await db.query(
-                "SELECT 1 FROM payment_attempts WHERE payment_id=$1 AND status='PENDING'",
-                [id],
-              )
-            ).rowCount
-          )
+          const open = (
+            await db.query(
+              `SELECT id,provider='easypos-sandbox' AND qr_payload IS NULL AS waiting,
+                created_at<now()-make_interval(secs=>$2) AS stale
+                FROM payment_attempts WHERE payment_id=$1 AND status='PENDING'`,
+              [id, easyposRetryWindowSeconds],
+            )
+          ).rows[0];
+          // The gateway has not answered yet: finish the same request instead of a second one.
+          if (open?.waiting && !open.stale && !body.simulated) return open.id;
+          // Too old to repeat. Nobody ever saw this QR, so nobody can pay it.
+          if (open?.waiting)
+            await db.query(
+              "UPDATE payment_attempts SET status='EXPIRED',expires_at=least(expires_at,now()) WHERE id=$1",
+              [open.id],
+            );
+          else if (open)
             fail(
               409,
               'PAYMENT_ATTEMPT_OPEN',
               'A payment attempt is still open. Wait for its result or for it to expire.',
             );
+          const gateway =
+            p.method === 'lao_qr' && !body.simulated ? this.paymentGateway : undefined;
           const next = (
             await db.query(
               'SELECT coalesce(max(attempt_no),0)+1 AS n, now()+make_interval(secs=>$2) AS expires_at FROM payment_attempts WHERE payment_id=$1',
-              [id, this.paymentProvider.attemptTtlSeconds],
+              [
+                id,
+                gateway ? gateway.settings.qrMinutes * 60 : this.paymentProvider.attemptTtlSeconds,
+              ],
             )
           ).rows[0];
           const attemptNo = Number(next.n);
@@ -382,14 +416,24 @@ export class PlatformPayments extends PlatformCases {
               'Too many attempts for this payment. Create a revision to start again.',
             );
           const expiresAt = new Date(next.expires_at);
-          const started = this.paymentProvider.start({
-            attemptNo,
-            method: p.method,
-            // Only the difference after credit is charged (ADR-103).
-            amountMinor: Number(p.amount_minor) - Number(p.credit_minor),
-            currency: p.currency,
-            expiresAt,
-          });
+          // Only the difference after credit is charged (ADR-103).
+          const amountMinor = Number(p.amount_minor) - Number(p.credit_minor);
+          // The gateway takes whole kip only; never round money silently.
+          if (gateway && (p.currency !== 'LAK' || amountMinor % 100 !== 0))
+            fail(
+              422,
+              'PAYMENT_AMOUNT_UNSUPPORTED',
+              'LaoQR takes whole kip only. Choose another payment method.',
+            );
+          const started = gateway
+            ? { reference: easyposReference(), qrPayload: null }
+            : this.paymentProvider.start({
+                attemptNo,
+                method: p.method,
+                amountMinor,
+                currency: p.currency,
+                expiresAt,
+              });
           const aid = randomUUID();
           await db.query(
             'INSERT INTO payment_attempts(id,payment_id,tenant_id,attempt_no,method,provider,reference,qr_payload,amount_minor,currency,expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',
@@ -399,14 +443,38 @@ export class PlatformPayments extends PlatformCases {
               ctx.tenantId,
               attemptNo,
               p.method,
-              this.paymentProvider.id,
+              gateway?.id ?? this.paymentProvider.id,
               started.reference,
               started.qrPayload,
-              Number(p.amount_minor) - Number(p.credit_minor),
+              amountMinor,
               p.currency,
               expiresAt,
             ],
           );
+          // Stored before anything is sent, so a timeout repeats the same bytes (ADR-106).
+          if (gateway) {
+            const r = easyposRequest(gateway.settings, {
+              reference: started.reference,
+              amountKip: amountMinor / 100,
+            });
+            await db.query(
+              `INSERT INTO payment_gateway_requests(attempt_id,tenant_id,partner_id,body,request_timestamp,
+                nonce,idempotency_key,correlation_id,started_by,started_role)
+                VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+              [
+                aid,
+                ctx.tenantId,
+                gateway.settings.partnerId,
+                r.body,
+                r.timestamp,
+                r.nonce,
+                r.idempotencyKey,
+                r.correlationId,
+                ctx.userId,
+                ctx.role,
+              ],
+            );
+          }
           await this.audit(db, ctx, current, 'payment.attempt.started.demo', p.snapshot_id);
           created = true;
           return aid;
@@ -416,23 +484,207 @@ export class PlatformPayments extends PlatformCases {
     });
     // Counted after commit; an idempotent replay returns the first attempt and is not counted.
     if (created) metrics.paymentAttemptsStarted.inc();
+    // The network call runs outside every transaction, so a slow gateway holds no lock.
+    if (
+      this.paymentGateway &&
+      result.provider === this.paymentGateway.id &&
+      result.status === 'PENDING' &&
+      !result.qrPayload
+    )
+      return this.requestGatewayQr(ctx, result.id);
     return result;
+  }
+  /** Sends the stored create request and shows its QR; a repeat sends the same bytes. */
+  private async requestGatewayQr(ctx: Context, id: string) {
+    const gateway = this.paymentGateway!;
+    const stored = await this.db.tx(
+      ctx,
+      async (db) =>
+        (await db.query('SELECT * FROM payment_gateway_requests WHERE attempt_id=$1', [id]))
+          .rows[0],
+    );
+    let refusal: EasyposError | undefined;
+    try {
+      const made = await gateway.create({
+        body: stored.body,
+        timestamp: stored.request_timestamp,
+        nonce: stored.nonce,
+        idempotencyKey: stored.idempotency_key,
+        correlationId: stored.correlation_id,
+      });
+      await this.db.tx(ctx, async (db) => {
+        // Two callers may hold the same answer; the first stores it.
+        await db.query(
+          'UPDATE payment_gateway_requests SET provider_ref=$2,gateway_code=NULL WHERE attempt_id=$1 AND provider_ref IS NULL',
+          [id, made.providerRef],
+        );
+        await db.query(
+          "UPDATE payment_attempts SET qr_payload=$2,expires_at=least(expires_at,$3) WHERE id=$1 AND status='PENDING' AND qr_payload IS NULL",
+          [id, made.qrPayload, made.expiresAt],
+        );
+      });
+    } catch (error) {
+      if (!(error instanceof EasyposError)) throw error;
+      refusal = error;
+    }
+    if (refusal) {
+      const { kind, code } = refusal;
+      await this.db.tx(ctx, async (db) => {
+        await db.query('UPDATE payment_gateway_requests SET gateway_code=$2 WHERE attempt_id=$1', [
+          id,
+          code,
+        ]);
+        if (kind === 'refused')
+          await db.query(
+            "UPDATE payment_attempts SET status='FAILED' WHERE id=$1 AND status='PENDING' AND qr_payload IS NULL",
+            [id],
+          );
+      });
+      log('warn', 'payment.gateway.create_failed', { code, reason: kind });
+      if (kind === 'refused')
+        fail(
+          502,
+          'PAYMENT_GATEWAY_REFUSED',
+          'The LaoQR code could not be created. No money moved. Try again or pay by card.',
+        );
+      fail(
+        503,
+        'PAYMENT_GATEWAY_UNAVAILABLE',
+        'The LaoQR service did not answer. No money moved. Try again in a moment.',
+      );
+    }
+    return this.paymentAttempt(ctx, id);
+  }
+  /**
+   * A payment notice from the gateway (ADR-106). It is stored before anything is decided and
+   * the caller answers 2xx once it is; settling never delays or fails the answer.
+   */
+  async gatewayNotice(input: unknown) {
+    this.demo();
+    const notice = easyposNotice.parse(input);
+    const eventId: string = await this.db.tx(
+      undefined,
+      async (db) =>
+        (
+          await db.query('SELECT payment_event_record($1,$2,$3,$4,$5,$6,$7,$8) AS id', [
+            notice.partnerId,
+            notice.uuid,
+            notice.billId,
+            notice.paidStatus,
+            notice.amount,
+            notice.currency,
+            notice.paymenBank ?? null,
+            noticeTime(notice.paymentAt),
+          ])
+        ).rows[0].id,
+    );
+    await this.settleNotice(eventId);
+    return { received: true };
+  }
+  /** Notices that came before the create reply was stored, or whose settlement was cut off. */
+  private async settleOpenNotices(reference: string) {
+    const { rows } = await this.db.tx(undefined, (db) =>
+      db.query('SELECT payment_events_open($1) AS id', [reference]),
+    );
+    for (const row of rows) await this.settleNotice(row.id);
+  }
+  /**
+   * Compares one stored notice with its request and settles the attempt, acting for the
+   * purchaser who started it in that person's tenant, so RLS and the purchase role still
+   * apply. Never throws: an interrupted notice stays open and is taken up at the next status
+   * read or delivery.
+   */
+  private async settleNotice(eventId: string) {
+    try {
+      const match = await this.db.tx(
+        undefined,
+        async (db) =>
+          (
+            await db.query('SELECT * FROM payment_event_match($1,$2)', [
+              eventId,
+              this.paymentGateway!.settings.partnerId,
+            ])
+          ).rows[0],
+      );
+      if (match?.state !== 'MATCHED') {
+        if (match?.state === 'REVIEW')
+          log('warn', 'payment.gateway.notice_review', { reason: match.reason });
+        return;
+      }
+      const ctx: Context = {
+        userId: match.user_id,
+        tenantId: match.tenant_id,
+        role: match.role,
+        name: '',
+      };
+      let lagSeconds: number | undefined;
+      try {
+        await this.db.tx(ctx, async (db) => {
+          const link = (
+            await db.query('SELECT payment_id FROM payment_attempts WHERE id=$1', [
+              match.attempt_id,
+            ])
+          ).rows[0];
+          if (!link) fail(404, 'NOT_FOUND', 'Payment attempt was not found.');
+          const { current, p } = await this.lockedPayment(db, ctx, link.payment_id);
+          if (p.status !== 'PENDING')
+            fail(409, 'PAYMENT_TERMINAL', 'This payment already has an outcome.');
+          const paid = (
+            await db.query(
+              "UPDATE payment_attempts SET status='SUCCEEDED' WHERE id=$1 AND status='PENDING' RETURNING created_at",
+              [match.attempt_id],
+            )
+          ).rows[0];
+          // A second delivery at the same moment already settled it.
+          if (!paid) return;
+          await this.audit(db, ctx, current, 'payment.attempt.succeeded.demo', p.snapshot_id);
+          await this.settlePayment(db, ctx, current, p, 'SIMULATED_SUCCEEDED');
+          await db.query("SELECT payment_event_finish($1,'SETTLED',NULL)", [eventId]);
+          lagSeconds = (Date.now() - new Date(paid.created_at).getTime()) / 1000;
+        });
+      } catch (error) {
+        // The trip changed or was paid another way meanwhile: a person must look at the money.
+        if (!(error instanceof HttpException) || error.getStatus() >= 500) throw error;
+        const code = (error.getResponse() as { code?: string }).code ?? 'refused';
+        const closed = await this.db.tx(undefined, (db) =>
+          db.query("SELECT payment_event_finish($1,'REVIEW',$2) AS done", [
+            eventId,
+            code.toLowerCase(),
+          ]),
+        );
+        // False when another delivery of the same notice settled it first.
+        if (closed.rows[0].done)
+          log('warn', 'payment.gateway.notice_review', { reason: code.toLowerCase() });
+      }
+      if (lagSeconds !== undefined) {
+        metrics.paymentCallbacks.inc({ outcome: 'succeeded' });
+        metrics.paymentCallbackLag.observe({}, lagSeconds);
+      }
+    } catch (error) {
+      log('error', 'payment.gateway.settle_failed', { errorClass: errorClass(error) });
+    }
   }
   /** One attempt as its purchaser sees it; a PENDING attempt past expiry reads EXPIRED. */
   async paymentAttempt(ctx: Context, id: string) {
     roles(ctx, ['customer', 'submitter']);
     uuid.parse(id);
-    return this.db.tx(ctx, async (db) => {
-      const row = (
-        await db.query(
-          'SELECT q.case_id FROM payment_attempts a JOIN payments p ON p.id=a.payment_id JOIN quotes q ON q.id=p.quote_id WHERE a.id=$1',
-          [id],
-        )
-      ).rows[0];
-      if (!row) fail(404, 'NOT_FOUND', 'Payment attempt was not found.');
-      this.purchaseRole(ctx, await this.row(db, row.case_id));
-      return this.attemptRow(db, id);
-    });
+    const read = () =>
+      this.db.tx(ctx, async (db) => {
+        const row = (
+          await db.query(
+            'SELECT q.case_id FROM payment_attempts a JOIN payments p ON p.id=a.payment_id JOIN quotes q ON q.id=p.quote_id WHERE a.id=$1',
+            [id],
+          )
+        ).rows[0];
+        if (!row) fail(404, 'NOT_FOUND', 'Payment attempt was not found.');
+        this.purchaseRole(ctx, await this.row(db, row.case_id));
+        return this.attemptRow(db, id);
+      });
+    const attempt = await read();
+    if (!this.paymentGateway || attempt.provider !== this.paymentGateway.id) return attempt;
+    if (attempt.status !== 'PENDING') return attempt;
+    await this.settleOpenNotices(attempt.reference);
+    return read();
   }
   /**
    * Demonstration simulator for one attempt: the payer's bank approves, declines or the QR
@@ -447,14 +699,15 @@ export class PlatformPayments extends PlatformCases {
       .object({ outcome: z.enum(['success', 'failure', 'expire']) })
       .strict()
       .parse(input);
-    if (!this.paymentProvider.synthetic)
-      fail(409, 'NOT_SIMULATED', 'Only the demonstration provider can be simulated.');
     let recorded: { outcome: string; lagSeconds: number } | undefined;
     const result = await this.db.tx(ctx, async (db) => {
-      const link = (await db.query('SELECT payment_id FROM payment_attempts WHERE id=$1', [id]))
-        .rows[0];
+      const link = (
+        await db.query('SELECT payment_id,provider FROM payment_attempts WHERE id=$1', [id])
+      ).rows[0];
       if (!link) fail(404, 'NOT_FOUND', 'Payment attempt was not found.');
       const { current, p } = await this.lockedPayment(db, ctx, link.payment_id);
+      if (link.provider !== this.paymentProvider.id)
+        fail(409, 'NOT_SIMULATED', 'Only the demonstration provider can be simulated.');
       const a = (
         await db.query(
           `SELECT ${attemptColumns} FROM payment_attempts a WHERE a.id=$1 FOR UPDATE OF a`,

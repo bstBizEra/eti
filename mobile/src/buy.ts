@@ -60,6 +60,7 @@ export type PaymentAttempt = {
   paymentId: string;
   attemptNo: number;
   method: 'card' | 'lao_qr';
+  provider?: 'demo-simulator' | 'easypos-sandbox';
   reference: string;
   qrPayload: string | null;
   amountMinor: number;

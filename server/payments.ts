@@ -3,8 +3,9 @@ import { randomBytes } from 'node:crypto';
 /**
  * Payment provider boundary (ADR-027). The platform talks to a provider only through this
  * interface, so a bank or LaoQR acquirer can be added later without touching the purchase
- * flow. Today the demonstration simulator is the only implementation: no money moves, and
- * a provider result never binds an insurer or issues an ePolicy (ADR-007, ADR-011).
+ * flow. The demonstration simulator below answers at once; LaoQR attempts can come from the
+ * EASYPOS sandbox instead (server/easypos.ts, ADR-106). Either way no money moves, and a
+ * provider result never binds an insurer or issues an ePolicy (ADR-007, ADR-011).
  */
 export type PaymentAttemptMethod = 'card' | 'lao_qr';
 export type PaymentAttemptRequest = {

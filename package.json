@@ -38,6 +38,7 @@
     "gov:rollup": "tsx scripts/gov-rollup.ts",
     "gov:nightly": "tsx server/govNightly.ts",
     "notify:worker": "tsx server/notifyWorker.ts",
+    "mock:easypos": "tsx scripts/mock-easypos.ts",
     "gov:backfill-individual": "tsx scripts/gov-backfill-individual.ts",
     "fx:bol": "tsx scripts/fx-bol.ts",
     "places:names": "tsx scripts/place-names.ts",

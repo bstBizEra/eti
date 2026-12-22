@@ -304,7 +304,8 @@ export type Payment = {
 /**
  * One synthetic attempt to pay a payment intent (ADR-027): a LaoQR code or a card
  * authorisation. EXPIRED and FAILED attempts can be followed by a new one; at most one
- * attempt per payment ever succeeds. `qrPayload` is a placeholder no bank app can pay.
+ * attempt per payment ever succeeds. `qrPayload` is a placeholder no bank app can pay, or
+ * the test gateway's QR; null there until the gateway has answered.
  */
 export type PaymentAttemptStatus = 'PENDING' | 'EXPIRED' | 'FAILED' | 'SUCCEEDED';
 export const paymentAttemptTerminal: readonly PaymentAttemptStatus[] = [
@@ -317,7 +318,8 @@ export type PaymentAttempt = {
   paymentId: string;
   attemptNo: number;
   method: 'card' | 'lao_qr';
-  provider: 'demo-simulator';
+  /** The simulator, or the EASYPOS test gateway (ADR-106). Neither moves money. */
+  provider: 'demo-simulator' | 'easypos-sandbox';
   reference: string;
   qrPayload: string | null;
   amountMinor: number;

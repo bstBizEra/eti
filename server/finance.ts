@@ -72,7 +72,10 @@ const rowSchema = z
   .object({
     provider_reference: z
       .string()
-      .regex(/^DEMO-[0-9A-F]{8}-[0-9]{2}$/, 'Use the simulator reference DEMO-XXXXXXXX-NN.'),
+      .regex(
+        /^(DEMO-[0-9A-F]{8}-[0-9]{2}|ET[0-9A-HJKMNP-TV-Z]{12})$/,
+        'Use the simulator reference DEMO-XXXXXXXX-NN or the 14-character gateway reference.',
+      ),
     amount_minor: z
       .string()
       .regex(/^[1-9][0-9]{0,10}$/, 'Whole minor units, greater than zero.')

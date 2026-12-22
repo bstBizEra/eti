@@ -2,6 +2,7 @@ import 'dotenv/config';
 import { metricsToken } from './observability.js';
 import { loadIntegrationSettings, type IntegrationSettings } from './integrations.js';
 import { sealKeyring } from './domain.js';
+import { easyposSettings, type EasyposSettings } from './easypos.js';
 export type Config = {
   databaseUrl: string;
   key: string;
@@ -23,6 +24,8 @@ export type Config = {
   metricsToken?: string;
   /** External integration modes requested by deployment configuration (ADR-047). */
   integrations: IntegrationSettings;
+  /** EASYPOS sandbox for LaoQR attempts (ADR-106); undefined = the simulator only. */
+  paymentGateway?: EasyposSettings;
   /** Traveller broker (ADR-054); undefined = the traveller broker routes answer 404. */
   travellerOidc?: TravellerOidc;
   /**
@@ -106,6 +109,7 @@ export function loadConfig(): Config {
     insurerSlaMinutes: slaMinutes(process.env.INSURER_SLA_MINUTES),
     metricsToken: metricsToken(process.env.METRICS_TOKEN),
     integrations,
+    paymentGateway: easyposSettings(process.env, production),
     travellerOidc: travellerOidc(process.env, production, origin, port),
     trustProxyHops: trustProxyHops(process.env.TRUST_PROXY_HOPS),
     clientIpHeader: clientIpHeader(
