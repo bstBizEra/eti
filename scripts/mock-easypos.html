@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Mock EASYPOS sandbox</title>
+    <style nonce="NONCE">
+      :root {
+        color-scheme: light;
+        font:
+          16px/1.5 system-ui,
+          sans-serif;
+        color: #17324d;
+        background: #f4f7fa;
+      }
+      body {
+        max-width: 960px;
+        margin: 0 auto;
+        padding: 24px 16px 48px;
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-size: 1.6rem;
+      }
+      h2 {
+        margin: 32px 0 8px;
+        font-size: 1.15rem;
+      }
+      p {
+        margin: 0 0 12px;
+      }
+      .notice {
+        padding: 10px 14px;
+        border-left: 4px solid #b45309;
+        background: #fff7e6;
+        color: #5c2c06;
+      }
+      .code {
+        margin: 0 0 12px;
+        padding: 16px;
+        border: 1px solid #c9d5e0;
+        border-radius: 10px;
+        background: #fff;
+      }
+      .code strong {
+        font-size: 1.1rem;
+      }
+      .code p {
+        color: #46607a;
+      }
+      .buttons {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      button {
+        min-height: 44px;
+        padding: 8px 14px;
+        border: 1px solid #7890a6;
+        border-radius: 8px;
+        background: #fff;
+        color: inherit;
+        font: inherit;
+        cursor: pointer;
+      }
+      button.main {
+        border-color: #0b5cad;
+        background: #0b5cad;
+        color: #fff;
+      }
+      button:focus-visible {
+        outline: 3px solid #f59e0b;
+        outline-offset: 2px;
+      }
+      code {
+        overflow-wrap: anywhere;
+      }
+      ol {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      li {
+        padding: 6px 0;
+        border-bottom: 1px solid #dbe4ec;
+        overflow-wrap: anywhere;
+      }
+      time {
+        margin-right: 10px;
+        color: #46607a;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Mock EASYPOS sandbox</h1>
+      <p class="notice">
+        This is not EASYPOS. It runs only on this computer, follows the EASYPOS Partner API v1.0
+        document, and moves no money.
+      </p>
+      <p id="status" role="status"></p>
+
+      <h2>LaoQR codes</h2>
+      <p>
+        Buy an individual trip in eTravel with LaoQR. Its code appears here; choose what EASYPOS
+        reports. Only “Pay” should make the trip paid. Each wrong or late notice should appear in
+        the finance console under “Payment notices”; one sent again only counts as repeated. After
+        “Paid after expiry”, use a new code for “Pay”.
+      </p>
+      <div id="codes"></div>
+      <button type="button" data-post="unknown-reference">
+        Send a notice for a code that does not exist
+      </button>
+
+      <h2>Next QR request from eTravel</h2>
+      <p id="waiting"></p>
+      <div class="buttons">
+        <button type="button" data-post="next/refuse">Refuse it</button>
+        <button type="button" data-post="next/lose-reply">Lose the reply once</button>
+        <button type="button" data-post="next/down">Be unavailable</button>
+        <button type="button" data-post="next/normal">Answer normally</button>
+      </div>
+
+      <h2>What happened</h2>
+      <ol id="log"></ol>
+    </main>
+    <script nonce="NONCE">
+      const actions = [
+        ['pay', 'Pay'],
+        ['again', 'Send last notice again'],
+        ['wrong-amount', 'Wrong amount'],
+        ['wrong-bill', 'Wrong bill'],
+        ['wrong-partner', 'Wrong partner'],
+        ['unknown-status', 'Unknown status'],
+        ['late', 'Paid after expiry'],
+      ];
+      const byId = (id) => document.getElementById(id);
+      const make = (tag, text, props = {}) =>
+        Object.assign(document.createElement(tag), { textContent: text, ...props });
+      const time = (iso) => new Date(iso).toLocaleTimeString();
+      const shown = new Set();
+
+      function addCode(code) {
+        shown.add(code.uuid);
+        const card = make('section', '', { className: 'code' });
+        const title = make('p', '');
+        title.append(
+          make('strong', `${code.amount.toLocaleString('en')} LAK`),
+          ' · reference ',
+          make('code', code.uuid),
+        );
+        const buttons = make('div', '', { className: 'buttons' });
+        for (const [action, label] of actions) {
+          const button = make('button', label, { type: 'button' });
+          if (action === 'pay') button.className = 'main';
+          button.dataset.post = `${action}/${code.uuid}`;
+          button.setAttribute('aria-label', `${label}, ${code.uuid}`);
+          buttons.append(button);
+        }
+        card.append(title, make('p', `Valid until ${time(code.expiredTime)}`), buttons);
+        byId('codes').prepend(card);
+      }
+
+      async function refresh() {
+        try {
+          const state = await (await fetch('/mock/state')).json();
+          for (const code of [...state.codes].reverse()) if (!shown.has(code.uuid)) addCode(code);
+          if (byId('status').dataset.lost) say('');
+          byId('waiting').textContent = state.waiting
+            ? 'It will go wrong as chosen below. eTravel repeats a request up to three times when it gets no clear answer.'
+            : 'It will be answered normally.';
+          byId('log').replaceChildren(
+            ...state.log.map((entry) => {
+              const item = make('li', '');
+              item.append(make('time', time(entry.at)), entry.text);
+              return item;
+            }),
+          );
+        } catch {
+          say('The mock sandbox has stopped. Start it again, then reload this page.', true);
+        }
+      }
+      function say(text, lost = false) {
+        byId('status').textContent = text;
+        if (lost) byId('status').dataset.lost = 'yes';
+        else delete byId('status').dataset.lost;
+      }
+
+      document.addEventListener('click', async (event) => {
+        const path = event.target.closest('button')?.dataset.post;
+        if (!path) return;
+        try {
+          const answer = await (await fetch('/mock/' + path, { method: 'POST' })).json();
+          say(
+            answer.error ??
+              (answer.webhookStatus === undefined
+                ? 'Set.'
+                : `Notice sent. eTravel answered ${answer.webhookStatus}${answer.webhookStatus === 200 ? ' (received, not necessarily accepted)' : ''}.`),
+          );
+        } catch {
+          say('The mock sandbox did not answer.', true);
+        }
+        await refresh();
+      });
+      void refresh();
+      setInterval(refresh, 2000);
+    </script>
+  </body>
+</html>
