@@ -127,6 +127,11 @@
 .gc-pay-box .check-label {
   margin: var(--space-xs) 0;
 }
+.group-checkout .sticky-action {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
 .gc-pay {
   width: 100%;
   min-height: 48px;

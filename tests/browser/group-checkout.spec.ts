@@ -219,3 +219,111 @@ test('a preparer builds the group but cannot pay', async ({ page }) => {
     await expect(page.getByRole('button', { name: /^Pay / })).toBeDisabled();
   });
 });
+
+// ADR-110: LaoQR through the test gateway. The gateway itself is covered in
+// tests/easypos.test.ts; here the simulator's answers are relabelled on their way to the page.
+test('an agency scans a LaoQR code, comes back later and gets the certificates once it is paid', async ({
+  page,
+}, info) => {
+  await withTenantFlag(flag, operatorTenant, async () => {
+    const relabel = (d: { payments: { method: string; attempts: object[] }[] }) => {
+      for (const p of d.payments)
+        p.attempts = p.attempts.map((a) => ({ ...a, provider: 'easypos-sandbox' }));
+      return d;
+    };
+    await page.route('**/api/v1/me', async (route) => {
+      const response = await route.fetch();
+      if (!response.ok()) return route.fulfill({ response });
+      await route.fulfill({ response, json: { ...(await response.json()), laoQrGateway: true } });
+    });
+    await signIn(page, 'Sone · tour operator');
+    const me = await (await page.request.get('/api/v1/me')).json();
+    const headers = {
+      Origin: new URL(page.url()).origin,
+      'X-CSRF-Token': me.csrf,
+      'X-Tenant-ID': me.tenantId,
+    };
+    const send = async (path: string, data: object) => {
+      const answer = await page.request.post('/api/v1' + path, { headers, data });
+      expect(answer.ok(), path + (await answer.text())).toBe(true);
+      return answer.json();
+    };
+    const key = () => ({ idempotencyKey: crypto.randomUUID() });
+    const day = (n: number) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+    const draft = await send('/cases', {
+      kind: 'group',
+      destination: 'Luang Prabang',
+      startDate: day(3),
+      endDate: day(7),
+      travellers: [1, 2].map((n) => ({
+        name: `Specimen Gateway Traveller ${n}`,
+        nationality: 'LA',
+        birthDate: '1990-01-01',
+        documentNumber: `TEST-GWB-${n}`,
+        gender: 'F',
+      })),
+      itinerary: [],
+    });
+    let attemptId = '';
+    // What the server does with a gateway: an open attempt and the unpaid case.
+    await page.route(`**/api/v1/group-checkout/cases/${draft.id}/pay`, async (route) => {
+      const body = route.request().postDataJSON();
+      await send(`/cases/${draft.id}/submit`, { ...key(), expectedVersion: 1, attested: true });
+      const quoted = await send(`/cases/${draft.id}/quotes`, {
+        productId: body.productId,
+        insurerId: body.insurerId,
+      });
+      const q = quoted.quotes[0];
+      await send(`/quotes/${q.id}/accept`, { termsVersion: q.termsVersion, accepted: true });
+      const payment = await send(`/quotes/${q.id}/payment`, { ...key(), method: 'lao_qr' });
+      attemptId = (await send(`/payments/${payment.id}/attempts`, key())).id;
+      const d = await page.request.get(`/api/v1/cases/${draft.id}`, { headers });
+      await route.fulfill({ status: 201, json: relabel(await d.json()) });
+    });
+    await page.route(`**/api/v1/cases/${draft.id}`, async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: relabel(await response.json()) });
+    });
+    await page.route('**/api/v1/payment-attempts/*', async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({
+        response,
+        json: { ...(await response.json()), provider: 'easypos-sandbox' },
+      });
+    });
+
+    await page.goto('/#group-insurance/' + draft.id);
+    await page.getByRole('radio', { name: /Platinum/ }).check();
+    await page.getByRole('radio', { name: 'Placeholder insurer B' }).check();
+    await page.getByRole('button', { name: 'Continue to review' }).click();
+    await page.getByLabel('I checked every traveller against their travel document').check();
+    await page.getByLabel('I accept the demonstration terms of this package').check();
+    // Nothing here says that a bank approves by itself, and only card can be simulated.
+    await expect(page.getByRole('button', { name: /Simulate a declined/ })).toHaveCount(0);
+    expect(await axe(page)).toEqual([]);
+    await page.getByRole('button', { name: 'Show LaoQR code' }).click();
+
+    const code = page.getByRole('img', { name: 'Test LaoQR code. Do not pay it with real money.' });
+    await expect(code).toBeVisible();
+    await expect(page.getByRole('timer')).toBeVisible();
+    await expect(page.locator('.pay-facts')).toContainText('LAK 425,000');
+    await expect(page.getByRole('button', { name: 'Back', exact: true })).toHaveCount(0);
+    expect(await axe(page)).toEqual([]);
+    expect(await noScroll(page)).toBe(true);
+    await page.screenshot({ path: info.outputPath('group-laoqr.png'), fullPage: true });
+
+    // Closing the page loses nothing: the same code and choices come back.
+    await page.reload();
+    await expect(code).toBeVisible();
+    await expect(page.locator('.gc-summary')).toContainText('Platinum');
+    await expect(page.locator('.gc-summary')).toContainText('Placeholder insurer B');
+
+    // The bank answers while the page waits: certificates follow without another press.
+    await send(`/payment-attempts/${attemptId}/simulate`, { outcome: 'success' });
+    await expect(page.getByRole('heading', { name: 'Payment successful (mock)' })).toBeVisible({
+      timeout: 20000,
+    });
+    await expect(page.locator('.gc-cert')).toHaveCount(2);
+    expect(await axe(page)).toEqual([]);
+  });
+});

@@ -2755,6 +2755,10 @@ export const LO: Record<string, string> = {
     'ກວດກຸ່ມອີກຄັ້ງ. ການຊຳລະຈະລັອກສະບັບລາຍຊື່ນີ້.',
   'Total to pay': 'ຍອດທີ່ຕ້ອງຊຳລະ',
   'Payment method · mock': 'ວິທີຊຳລະ · ຈຳລອງ',
+  'Payment method · test': 'ວິທີຊຳລະ · ທົດສອບ',
+  'Scan a test code with a banking app.': 'ສະແກນລະຫັດທົດສອບດ້ວຍແອັບທະນາຄານ.',
+  'Test payment gateway: you get a code to scan and the certificates follow once it is paid. No real money moves.':
+    'ລະບົບຊຳລະເງິນທົດສອບ: ທ່ານຈະໄດ້ລະຫັດເພື່ອສະແກນ ແລະ ໃບຢັ້ງຢືນຈະຕາມມາເມື່ອຊຳລະແລ້ວ. ບໍ່ມີເງິນຈິງເຄື່ອນໄຫວ.',
   'No card details are collected.': 'ບໍ່ມີການເກັບຂໍ້ມູນບັດ.',
   'I checked every traveller against their travel document':
     'ຂ້ອຍໄດ້ກວດຜູ້ເດີນທາງທຸກຄົນກັບເອກະສານເດີນທາງຂອງເຂົາແລ້ວ',

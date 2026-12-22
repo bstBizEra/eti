@@ -4,6 +4,10 @@ Standalone responsive web is the confirmed first channel. React + TypeScript, Ne
 
 ## Execution
 
+### Agency LaoQR through the test gateway (ADR-110) — 22 December 2026
+
+No migration, no flag change, no new dependency. With `PAYMENT_GATEWAY=easypos-sandbox`, `POST /group-checkout/cases/:id/pay` with LaoQR returns the unpaid case with the gateway's QR, and the page waits for the notice. The page then calls `POST /cases/:id/verification-handles` for the traveller certificates; reopening a paid group does the same. Without the gateway, and for card, group checkout answers at once as before. To try it, run `npm run dev:easypos`, sign in as "Sone · tour operator", open "Group tour insurance", choose LaoQR, then press "Pay" on the gateway page. That command now also switches on the agency, TeleTour and insurer screens in its own temporary database.
+
 ### Late and second gateway payments (ADR-109) — 22 December 2026
 
 Migration 093, no flag change, no new dependency. A payment notice is a repeat only when its payment time is the same too, so a second payment of one QR code reaches finance as "Already paid". Every payment attempt now carries `moneyInReview` (`checking`, `refund` or null), read through `payment_money_in_review()`; the payment page and the phone app use it to say that late money is being checked and to warn before a second payment. It never pays a trip. Lao wording for this and for the activity list is a draft, PENDING a Lao speaker.

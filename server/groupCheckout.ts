@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { groupCheckoutPaySchema } from '../shared/groupCheckout.js';
 import { fail } from './auth.js';
 import type { CaseDetail, Context } from '../shared/contracts.js';
@@ -13,7 +13,9 @@ import type { Platform } from './platform.js';
  *
  * The mock bank approves unless the operator asks for a demonstration decline (audit G6):
  * a decline records a failed attempt, keeps the payment open and returns the unpaid case, so
- * the operator can retry with the same or the other method. Each step
+ * the operator can retry with the same or the other method. With the EASYPOS sandbox configured
+ * (ADR-110) a LaoQR payment is not answered here: the call returns the unpaid case with the
+ * gateway's QR, and only the gateway's notice settles it. Each step
  * keeps its own authorization, row locks, audit event and idempotency; this class only
  * derives one idempotency key per step from the caller's key, so a retry after a timeout
  * resumes where the first call stopped and never pays twice. Insurer confirmation is not
@@ -95,13 +97,21 @@ export class GroupCheckout {
     // Fully paid by the premium the group already held (ADR-103): settled, no attempt.
     if (intent.status === 'SIMULATED_SUCCEEDED')
       return this.certificates(ctx, await this.platform.detail(ctx, caseId));
-    // Mock provider: start one attempt and record the bank's answer straight away.
     const open = intent.attempts.find((a) => a.status === 'PENDING');
+    // The test gateway (ADR-110): show its QR and wait for its notice. The certificates follow
+    // once the page reads the paid case. At most one attempt can be open, so a repeated call
+    // shows the same QR, or finishes a request the gateway has not answered yet.
+    if (this.platform.paymentGateway && body.method === 'lao_qr' && body.outcome !== 'decline') {
+      if (!open?.qrPayload)
+        await this.platform.startPaymentAttempt(ctx, intent.id, { idempotencyKey: randomUUID() });
+      return this.platform.detail(ctx, caseId);
+    }
+    // Mock provider: start one attempt and record the bank's answer straight away.
     const attempt =
       open ??
       (await this.platform.startPaymentAttempt(ctx, intent.id, {
         idempotencyKey: key(`attempt:${intent.attempts.length + 1}`),
-        // This checkout answers for the bank at once, so it stays on the simulator (ADR-106).
+        // Answered for the bank at once, so this one stays on the simulator (ADR-106).
         simulated: true,
       }));
     const outcome = body.outcome === 'decline' ? 'failure' : 'success';

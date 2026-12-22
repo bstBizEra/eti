@@ -306,6 +306,7 @@ export class AccountApi extends ApiBase {
       unreadNotifications,
       medicalReviewer,
       signInMethods,
+      laoQrGateway: Boolean(this.db.config.paymentGateway),
       mode: serverMode(this.db.config),
       demoWorkflows: demonstration(this.db.config),
       devLogin: this.db.config.devLogin,

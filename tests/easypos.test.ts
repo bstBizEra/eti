@@ -16,7 +16,7 @@ import {
   keyFingerprint,
   keyStrong,
 } from '../server/easypos.js';
-import type { Context } from '../shared/contracts.js';
+import type { CaseDetail, Context } from '../shared/contracts.js';
 import type { PaymentNoticeList } from '../shared/finance.js';
 import { createStatement, importSettlement } from '../server/finance.js';
 import { mockEasypos } from '../scripts/mock-easypos.js';
@@ -756,4 +756,114 @@ test('ADR-109 the traveller is told that late money is checked, then returned or
   assert.equal(three.moneyInReview, 'refund');
   const shown = (await a.agent.get(`/api/v1/cases/${caseId}`).expect(200)).body;
   assert.equal(shown.payments[0].attempts[0].moneyInReview, 'refund');
+});
+
+test('ADR-110 an agency pays for its group by scanning the gateway QR; the notice settles it once', async () => {
+  const tenant = randomUUID(),
+    submitter = randomUUID(),
+    preparer = randomUUID();
+  await db.pool.query(
+    "INSERT INTO organisations(id,name,kind) VALUES($1,'Gateway test agency','operator')",
+    [tenant],
+  );
+  for (const [id, role] of [
+    [submitter, 'submitter'],
+    [preparer, 'preparer'],
+  ]) {
+    await db.pool.query(
+      "INSERT INTO users(id,issuer,subject,name) VALUES($1,'local-development',$2,'Gateway test agency user')",
+      [id, id],
+    );
+    await db.pool.query('INSERT INTO memberships(user_id,tenant_id,role) VALUES($1,$2,$3)', [
+      id,
+      tenant,
+      role,
+    ]);
+  }
+  await db.pool.query(
+    "INSERT INTO feature_flag_rules(id,flag_key,tenant_id,enabled) VALUES($1,'group.checkout',$2,true)",
+    [randomUUID(), tenant],
+  );
+  const a = await actor(submitter);
+  assert.equal((await a.agent.get('/api/v1/me').expect(200)).body.laoQrGateway, true);
+  const draft = async () =>
+    (
+      await send(a, '/cases', {
+        kind: 'group',
+        destination: 'Luang Prabang',
+        startDate: '2026-12-01',
+        endDate: '2026-12-05',
+        travellers: [1, 2].map((n) => ({
+          name: `Synthetic Group Traveller ${n}`,
+          nationality: 'LA',
+          birthDate: '1990-01-01',
+          documentNumber: 'TEST-' + randomUUID().slice(0, 8),
+          gender: 'F',
+        })),
+        itinerary: [],
+      }).expect(201)
+    ).body as CaseDetail;
+  const pay = (d: CaseDetail, extra = {}, by = a) =>
+    send(by, `/group-checkout/cases/${d.id}/pay`, {
+      expectedVersion: d.version,
+      productId: 'gold-demo',
+      insurerId: 'demo-a',
+      method: 'lao_qr',
+      attested: true,
+      termsAccepted: true,
+      idempotencyKey: randomUUID(),
+      ...extra,
+    });
+  const read = async (id: string) =>
+    (await a.agent.get(`/api/v1/cases/${id}`).expect(200)).body as CaseDetail;
+
+  const group = await draft();
+  await pay(group, {}, await actor(preparer)).expect(403);
+  const waiting = (await pay(group).expect(201)).body as CaseDetail;
+  const [attempt] = waiting.payments[0].attempts;
+  assert.equal(waiting.payments[0].status, 'PENDING');
+  assert.equal(attempt.provider, 'easypos-sandbox');
+  assert.match(attempt.qrPayload!, /^MOCK-LAOQR\|/);
+  assert.equal(JSON.parse(mock.received[0].body).amount * 100, waiting.payments[0].chargeMinor);
+  assert.equal(waiting.verification.length, 0, 'no certificate before the money');
+  // Asking again shows the same QR and calls nobody.
+  const same = (await pay(group).expect(201)).body as CaseDetail;
+  assert.deepEqual(
+    same.payments[0].attempts.map((x) => x.id),
+    [attempt.id],
+  );
+  assert.equal(mock.received.length, 1);
+  // A wrong amount pays nothing; the true notice pays once.
+  await notify(mock.notice(attempt.reference, { amount: 1 })).expect(200);
+  assert.equal((await read(group.id)).payments[0].status, 'PENDING');
+  await Promise.all([1, 2].map(() => notify(mock.notice(attempt.reference)).expect(200)));
+  const paid = await read(group.id);
+  assert.equal(paid.payments[0].status, 'SIMULATED_SUCCEEDED');
+  assert.equal(paid.insuranceStage, 'PAID_AWAITING_INSURER');
+  assert.equal(paid.bind, null);
+  const ready = (await send(a, `/cases/${group.id}/verification-handles`, {}).expect(201)).body;
+  assert.equal(ready.verification.length, 2);
+
+  // No answer: the same request is finished by the next press, also with the same key.
+  const slow = await draft();
+  const key = { idempotencyKey: randomUUID() };
+  mock.received.length = 0;
+  mock.faults.push('drop', 'drop', 'drop');
+  await pay(slow, key).expect(503);
+  const resumed = (await pay(slow, key).expect(201)).body as CaseDetail;
+  assert.equal(resumed.payments[0].attempts.length, 1);
+  assert.ok(resumed.payments[0].attempts[0].qrPayload);
+  assert.equal(new Set(mock.received.map((r) => r.body)).size, 1);
+
+  // Refused: the attempt fails, and card still answers at once on the simulator.
+  const refused = await draft();
+  mock.faults.push({ status: 403, body: { success: false, code: 'PAYMENT_PARTNER_IP_DENIED' } });
+  await pay(refused).expect(502);
+  const byCard = (await pay(refused, { method: 'card' }).expect(201)).body as CaseDetail;
+  assert.equal(byCard.payments[0].status, 'SIMULATED_SUCCEEDED');
+  assert.deepEqual(
+    byCard.payments[0].attempts.map((x) => x.provider),
+    ['demo-simulator', 'easypos-sandbox'],
+  );
+  assert.equal(byCard.verification.length, 2);
 });
