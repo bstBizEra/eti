@@ -14,6 +14,7 @@ import {
   easyposRequest,
   easyposSettings,
   keyFingerprint,
+  keyStrong,
 } from '../server/easypos.js';
 import type { Context } from '../shared/contracts.js';
 import { createStatement, importSettlement } from '../server/finance.js';
@@ -163,7 +164,11 @@ test('ADR-106 settings: off by default; production, the real gateway and weak in
   assert.equal(settings.qrMinutes, 15);
   assert.ok(!JSON.stringify(settings).includes('PRIVATE'), 'printing settings shows no key');
   assert.ok(easyposSettings({ ...env, EASYPOS_PRIVATE_KEY: pem.replace(/\n/g, '\\n') }, false));
-  const small = generateKeyPairSync('rsa', { modulusLength: 1024 }).privateKey;
+  const notRsa = generateKeyPairSync('ec', { namedCurve: 'prime256v1' }).privateKey;
+  assert.deepEqual(
+    [keyStrong('rsa', 1024), keyStrong('rsa', 2047), keyStrong('rsa', 2048), keyStrong('ec', 4096)],
+    [false, false, true, false],
+  );
   const refused: [NodeJS.ProcessEnv, RegExp, boolean?][] = [
     [{}, /refused in production/, true],
     [{ PAYMENT_GATEWAY: 'easypos' }, /must be easypos-sandbox/],
@@ -175,7 +180,7 @@ test('ADR-106 settings: off by default; production, the real gateway and weak in
     [{ EASYPOS_KEY_FINGERPRINT: '0'.repeat(64) }, /does not belong/],
     [{ EASYPOS_PRIVATE_KEY: 'secret-looking-text' }, /RSA private key/],
     [
-      { EASYPOS_PRIVATE_KEY: small.export({ type: 'pkcs8', format: 'pem' }) as string },
+      { EASYPOS_PRIVATE_KEY: notRsa.export({ type: 'pkcs8', format: 'pem' }) as string },
       /2048 bits/,
     ],
   ];

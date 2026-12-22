@@ -47,6 +47,8 @@ export const keyFingerprint = (key: KeyObject) =>
     )
     .digest('hex');
 
+export const keyStrong = (type: string | undefined, bits = 0) => type === 'rsa' && bits >= 2048;
+
 const names = [
   'EASYPOS_BASE_URL',
   'EASYPOS_PARTNER_ID',
@@ -104,10 +106,7 @@ export function easyposSettings(
     // The original error could echo key text.
     throw new Error('EASYPOS_PRIVATE_KEY must be an RSA private key in PEM or base64 PEM.');
   }
-  if (
-    privateKey.asymmetricKeyType !== 'rsa' ||
-    (privateKey.asymmetricKeyDetails?.modulusLength ?? 0) < 2048
-  )
+  if (!keyStrong(privateKey.asymmetricKeyType, privateKey.asymmetricKeyDetails?.modulusLength))
     throw new Error('EASYPOS_PRIVATE_KEY must be RSA with at least 2048 bits.');
   const fingerprint = keyFingerprint(privateKey);
   const expected = env.EASYPOS_KEY_FINGERPRINT?.trim().toLowerCase();
