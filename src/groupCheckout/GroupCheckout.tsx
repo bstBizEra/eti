@@ -19,7 +19,7 @@ import {
 import { bandFor, defaultProductId } from '../../shared/products';
 import { replacementMoney } from '../../shared/replacement';
 import { productText, useCatalog, useDefaultTripDays } from '../catalog';
-import { insurerNames, useInsurers } from '../insurers';
+import { insurerName, insurerNames, useInsurers } from '../insurers';
 import { api, date, emptyTraveller, money, type ActionProps, type Me, dateTime } from '../lib';
 import { Field, PageHeading, QrReference } from '../components';
 import { PlacePicker, useLaoReferences } from '../references';
@@ -57,6 +57,13 @@ type Trip = {
 };
 const STEPS = ['Trip', 'Travellers', 'Cover & price', 'Review & pay', 'Certificates'] as const;
 type Step = 0 | 1 | 2 | 3 | 4;
+
+/** What an unconfirmed group still waits for. */
+const groupWaits = {
+  teletour: 'Insurer confirmation waits for the TeleTour approval of this group',
+  insurer: 'TeleTour approved. Waiting for the insurer’s answer',
+  record: 'The insurer has answered. Record the answer in Insurance application, step 4',
+} as const;
 
 export function GroupCheckout({ me, busy, act, caseId }: ActionProps & { caseId?: string }) {
   const [detail, setDetail] = useState<CaseDetail | null>(null);
@@ -733,7 +740,7 @@ function Certificates({ detail: d, receipt: r }: { detail: CaseDetail; receipt: 
                     : t('Lao QR')
               }
             />
-            <Row term={t('Package')} value={`${r.productName} · ${t(r.insurerName)}`} />
+            <Row term={t('Package')} value={`${r.productName} · ${insurerName(r.insurerName)}`} />
             <Row
               term={t('Per person')}
               value={`${money(r.perPersonMinor, r.currency)} × ${r.travellerCount}`}
@@ -774,7 +781,7 @@ function Certificates({ detail: d, receipt: r }: { detail: CaseDetail; receipt: 
                   ? t('Issued (demo) · insurer review pending')
                   : r.insurerDeclined
                     ? t('Cancelled · refund under review')
-                    : t('Insurer confirmation waits for the TeleTour approval of this group')}
+                    : t(groupWaits[r.insurerWaitsFor])}
             </li>
           </ul>
           <div className="gc-next-actions">
@@ -802,7 +809,7 @@ function Certificates({ detail: d, receipt: r }: { detail: CaseDetail; receipt: 
               epolicy={`#epolicy/${d.id}/${c.index}`}
               trip={`${date(d.payload.startDate)} – ${date(d.payload.endDate)}`}
               destination={d.payload.destination}
-              cover={`${product?.name ?? r.productName} · ${t(r.insurerName)}`}
+              cover={`${product?.name ?? r.productName} · ${insurerName(r.insurerName)}`}
             />
           ))}
         </div>

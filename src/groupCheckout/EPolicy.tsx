@@ -134,6 +134,10 @@ export function EPolicy({ me, caseId, index }: { me: Me; caseId: string; index: 
           data-text="DEMONSTRATION · NOT VALID COVER"
           data-lo={laoText('DEMONSTRATION · NOT VALID COVER') ?? ''}
         />
+        <p className="ep-warning">
+          <span lang="lo">{lo('DEMONSTRATION · NOT VALID COVER')}</span>
+          <span>DEMONSTRATION · NOT VALID COVER</span>
+        </p>
         <header className="ep-masthead">
           <div className="ep-brand">
             <span lang="lo">{lo('eTravel Insurance')}</span>
@@ -301,7 +305,7 @@ export function EPolicy({ me, caseId, index }: { me: Me; caseId: string; index: 
                   ? 'Issued (demo) under delegated insurer authority · insurer review pending'
                   : receipt.insurerDeclined
                     ? 'Cancelled after the insurer declined (demo) · refund under review'
-                    : 'Payment recorded (mock). Insurer confirmation waits for the TeleTour approval.'
+                    : policyWaits[receipt.insurerWaitsFor]
             }
           />
           {product && <Term en={product.exclusions} />}
@@ -357,6 +361,15 @@ export function EPolicy({ me, caseId, index }: { me: Me; caseId: string; index: 
     </div>
   );
 }
+
+/** What an unconfirmed ePolicy still waits for. */
+const policyWaits = {
+  teletour: 'Payment recorded (mock). Insurer confirmation waits for the TeleTour approval.',
+  insurer:
+    'Payment recorded (mock). TeleTour approved. Insurer confirmation waits for the insurer.',
+  record:
+    'Payment recorded (mock). The insurer has answered; the agency has not recorded the answer yet.',
+} as const;
 
 /** English words whose Lao draft is shown beside the document's M, F or X. */
 const genderWord = { M: 'Male', F: 'Female', X: 'Unspecified' } as const;

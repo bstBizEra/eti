@@ -172,7 +172,7 @@ export function NewApplication({
               )}
               {referenceError && (
                 <p className="muted" role="status">
-                  Place and border {t('references are unavailable. Enter details manually.')}
+                  {t('Place and border')} {t('references are unavailable. Enter details manually.')}
                 </p>
               )}
               <div className="form-grid">

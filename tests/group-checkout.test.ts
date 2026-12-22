@@ -186,6 +186,19 @@ test('a submitter pays for a group once: mock payment succeeds and every travell
   // Insurer confirmation is not simulated: a group still needs its TeleTour approval.
   assert.equal(paid.bind, null);
   assert.equal(receipt.insurerConfirmed, false);
+  // Audit L2: what it waits for follows the approval and the insurer's own answer.
+  const waits = (demoBindReady: boolean, status?: 'ACCEPTED_DEMO' | 'REFERRED_DEMO') =>
+    groupReceipt({
+      ...paid,
+      demoBindReady,
+      insurerTask: status
+        ? { status, insurerDecides: true, decidedAt: null, reason: null }
+        : paid.insurerTask,
+    })!.insurerWaitsFor;
+  assert.equal(receipt.insurerWaitsFor, 'teletour');
+  assert.equal(waits(true), 'insurer');
+  assert.equal(waits(true, 'REFERRED_DEMO'), 'insurer');
+  assert.equal(waits(true, 'ACCEPTED_DEMO'), 'record');
   // The audit trail shows each existing step; nothing claims real coverage.
   const actions = paid.audit.map((e) => e.action);
   for (const action of [

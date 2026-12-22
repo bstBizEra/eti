@@ -135,7 +135,7 @@ export function PlacePicker({
   const villages = catalog.places.villages.filter((row) => String(row.did) === districtId);
   return (
     <fieldset className="place-picker">
-      <legend>{districtLevel ? title : `${title} · Lao administrative location`}</legend>
+      <legend>{districtLevel ? title : `${title} · ${t('Lao administrative location')}`}</legend>
       <div className="form-grid">
         <Field label={lo ? 'ແຂວງ' : 'Province'}>
           <select
@@ -248,7 +248,7 @@ export function BorderPicker({
   return (
     <div>
       {catalog && (
-        <Field label={`${title} · Border of Access`}>
+        <Field label={`${title} ${t('· Border of Access')}`}>
           <select
             lang={lang}
             value={value?.id ?? ''}
@@ -283,7 +283,7 @@ export function BorderPicker({
         </Field>
       )}
       <Field
-        label={`${title} checkpoint detail`}
+        label={`${title} ${t('checkpoint detail')}`}
         hint={t('Planned access point only; not an actual border crossing or visa decision.')}
       >
         <input

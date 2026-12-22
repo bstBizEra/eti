@@ -113,6 +113,11 @@ export type GroupReceipt = {
   insurerReviewPending: boolean;
   /** The insurer declined after a delegated issue: cancelled, refund under review. */
   insurerDeclined: boolean;
+  /**
+   * What an unconfirmed group waits for: the TeleTour approval, the insurer's answer, or the
+   * agency recording an answer the insurer already gave.
+   */
+  insurerWaitsFor: 'teletour' | 'insurer' | 'record';
 };
 
 /**
@@ -170,6 +175,11 @@ export function groupReceipt(
     insurerConfirmed: insurerCode === 'SIMULATED_CONFIRMED',
     insurerReviewPending: insurerCode === DELEGATED_REVIEW_PENDING,
     insurerDeclined: insurerCode === DELEGATED_DECLINED,
+    insurerWaitsFor: !d.demoBindReady
+      ? 'teletour'
+      : d.insurerTask?.status === 'ACCEPTED_DEMO' || d.insurerTask?.status === 'DECLINED_DEMO'
+        ? 'record'
+        : 'insurer',
   };
 }
 

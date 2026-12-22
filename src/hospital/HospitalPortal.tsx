@@ -18,6 +18,7 @@ import {
 import { api, ApiError, date, type Me } from '../lib';
 import { Brand, ErrorBox, Field } from '../components';
 import { t } from '../i18n';
+import { insurerName } from '../insurers';
 import { isEnabled } from '../flags';
 import { InboxBell } from '../InboxBell';
 import type { GopRequest } from '../../shared/gop';
@@ -594,7 +595,7 @@ export function HospitalPortal({
                       <section className="hospital-package" aria-label={t('Package benefits')}>
                         <h3>
                           {t('Package benefits')} · {result.card.package.name} ·{' '}
-                          {result.card.package.insurerName}
+                          {insurerName(result.card.package.insurerName)}
                         </h3>
                         <p
                           className={

@@ -308,7 +308,7 @@ export function DraftEditor({
       )}
       {referenceError && (
         <p className="muted" role="status">
-          Place{workflow === 'insurance' ? ' and border' : ''}{' '}
+          {t(workflow === 'insurance' ? 'Place and border' : 'Place')}{' '}
           {t('references are unavailable. Enter details manually.')}
         </p>
       )}
@@ -868,7 +868,7 @@ export function DraftEditor({
                                 <label key={index}>
                                   <input
                                     type="checkbox"
-                                    aria-label={`Select source row ${preview.sourceRows![index]}`}
+                                    aria-label={`${t('Select source row')} ${preview.sourceRows![index]}`}
                                     checked={chosenRows.includes(index)}
                                     onChange={(event) =>
                                       setChosenRows((current) =>
@@ -923,7 +923,7 @@ export function DraftEditor({
                             {t('Select all valid rows')}
                           </button>
                           <p className="selected-row-summary">
-                            Selected source rows ({chosenRows.length}):{' '}
+                            {t('Selected source rows')} ({chosenRows.length}):{' '}
                             {chosenRows.length
                               ? chosenRows.map((index) => preview.sourceRows![index]).join(', ')
                               : t('None')}

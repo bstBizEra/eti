@@ -6,6 +6,7 @@ import type { INestApplication } from '@nestjs/common';
 import { createApp } from '../server/app.js';
 import { loadConfig } from '../server/config.js';
 import { Database } from '../server/database.js';
+import { consoleAudit } from '../server/admin.js';
 import type { Role } from '../shared/contracts.js';
 import {
   contactsSchema,
@@ -117,6 +118,10 @@ const send = (a: Actor, method: 'post' | 'put', path: string, body: unknown = {}
     .set('Origin', origin)
     .set('X-CSRF-Token', a.csrf)
     .send(body);
+// The console's audit list, read as the admin at the runtime role. `admin.console` stays
+// alone here: admin.test.ts switches it for this same tenant while this file runs.
+const auditTrail = (): Promise<AuditPage> =>
+  db.tx({ userId: user(admin), tenantId: operations }, (c) => consoleAudit(c, { limit: '100' }));
 const get = (a: Actor, path: string) => a.agent.get('/api/v1' + path);
 
 const contacts = {
@@ -306,9 +311,8 @@ test('admin settings: author drafts and publishes contacts; roles, author-only e
   );
   await assert.rejects(db.pool.query('DELETE FROM setting_versions WHERE id=$1', [published.id]));
 
-  // Console audit names every step (the audit viewer sits behind admin.console).
-  await flagOn(operations, 'admin.console');
-  const audit = (await get(a, '/admin/audit?limit=100').expect(200)).body as AuditPage;
+  // The console's audit list names every step.
+  const audit = await auditTrail();
   const actions = audit.items
     .filter((e) => e.subject === `settings: contacts v${published.version}`)
     .map((e) => e.action);
@@ -584,7 +588,6 @@ test('contracts: insurer partners need a portal to be active, unique ids and por
 
 test('insurer partners: create a portal, upload a logo, four-eyes approval; the directory routes by it', async () => {
   await flagOn(operations);
-  await flagOn(operations, 'admin.console');
   const a = await actor(admin),
     s = await actor(staff),
     second = await actor(secondAdmin);
@@ -723,7 +726,7 @@ test('insurer partners: create a portal, upload a logo, four-eyes approval; the 
   assert.ok([409].includes(seeded.status), JSON.stringify(seeded.body));
 
   // Audit: the portal, logo and version transitions are in the console trail.
-  const audit = (await get(a, '/admin/audit?limit=100').expect(200)).body as AuditPage;
+  const audit = await auditTrail();
   const actions = JSON.stringify(audit);
   assert.match(actions, /settings\.portal_created/);
 });

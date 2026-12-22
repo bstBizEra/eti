@@ -746,6 +746,15 @@ test('ADR-109 the traveller is told that late money is checked, then returned or
       null,
     ),
   );
+  // ADR-111: nor does someone in this tenant who neither owns the case nor prepares or submits.
+  const asked = (userId: string) =>
+    db.tx(
+      { userId, tenantId: a.tenant },
+      async (client) =>
+        (await client.query('SELECT payment_money_in_review($1) AS x', [p.id])).rows[0].x,
+    );
+  assert.equal(await asked(buyer), 'checking');
+  assert.equal(await asked(stranger), null);
   await close(one.reference, 'no_money_received');
   assert.equal((await read(a, one.id)).moneyInReview, null);
 

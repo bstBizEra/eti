@@ -53,11 +53,12 @@
   font-size: 30px;
   font-weight: 800;
   letter-spacing: 0.06em;
-  color: rgb(165 43 40 / 9%);
+  color: rgb(165 43 40 / 17%);
   transform: rotate(-28deg);
   pointer-events: none;
   white-space: nowrap;
-  z-index: 0;
+  /* Above the tables, whose fills would hide it. */
+  z-index: 2;
 }
 .epolicy-watermark::before {
   content: attr(data-lo);
@@ -68,6 +69,19 @@
 .epolicy-sheet > :not(.epolicy-watermark) {
   position: relative;
   z-index: 1;
+}
+.ep-warning {
+  margin: 0 0 5px;
+  padding: 2px 8px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 16px;
+  background: #a52b28;
+  color: #fff;
+  font-size: 10.5pt;
+  font-weight: 800;
+  text-align: center;
 }
 .ep-masthead {
   display: grid;
@@ -293,7 +307,7 @@
 /* A named page, so the A4 size and margins apply to the ePolicy alone. */
 @page epolicy {
   size: A4;
-  margin: 10mm;
+  margin: 7mm 10mm;
 }
 @media print {
   /*
@@ -332,10 +346,18 @@
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
   }
+  .ep-warning,
   .ep-section-title,
   .epolicy-sheet th {
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
+  }
+  /* One traveller's schedule stays on one page, with the warning band. */
+  .ep-masthead {
+    margin-bottom: 5px;
+  }
+  .ep-section {
+    margin: 3px 0 4px;
   }
   .ep-footer,
   .ep-masthead,

@@ -95,11 +95,13 @@ try {
     const { csrf } = (await login.json()) as { csrf: string };
     sessions.push({ cookie, csrf });
   }
+  // A month ahead, so the setup never fails on a trip in the past.
+  const tripDate = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
   const payload = () => ({
     kind: 'individual',
     destination: 'Synthetic benchmark destination',
-    startDate: '2026-12-01',
-    endDate: '2026-12-01',
+    startDate: tripDate,
+    endDate: tripDate,
     travellers: [
       {
         name: 'Synthetic Benchmark Traveller',

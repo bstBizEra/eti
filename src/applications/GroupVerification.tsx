@@ -116,7 +116,9 @@ function TravellerQR({ token, name }: { token: string; name: string }) {
   return (
     <div className="verification-card">
       <strong>{name}</strong>
-      {image && <img src={image} width={208} height={208} alt={`Verification QR for ${name}`} />}
+      {image && (
+        <img src={image} width={208} height={208} alt={`${t('Verification QR for')} ${name}`} />
+      )}
       <QrReference token={token} />
       <a href={`#verify/${token}`}>{t('Open dual-status verification')}</a>
     </div>

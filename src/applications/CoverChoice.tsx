@@ -5,7 +5,7 @@ import { insurerLogoUrl, useInsurers } from '../insurers';
 import { Sparkles } from 'lucide-react';
 import { money } from '../lib';
 import { t } from '../i18n';
-import { insurerName } from './shared';
+import { insurerName } from '../insurers';
 import { FxHint } from '../ui/Money';
 export function CoverChoice({
   children,
@@ -134,7 +134,7 @@ export function CoverChoice({
             ? `${days} ${t(days === 1 ? 'inclusive travel day' : 'inclusive travel days')}`
             : t('Check the entry and exit dates')}
           {band && travellerCount > 0
-            ? ` · Estimated total ${money(band.amountMinor * travellerCount, selectedProduct!.currency)}`
+            ? ` · ${t('Estimated total')} ${money(band.amountMinor * travellerCount, selectedProduct!.currency)}`
             : ''}
           {band && travellerCount > 0 && (
             <FxHint
@@ -147,7 +147,7 @@ export function CoverChoice({
       <section className="coverage-detail" aria-label={t('Proposed package coverage details')}>
         <div className="coverage-band">
           <h3>
-            {selectedProduct ? productText(selectedProduct, 'name') : 'Package'}{' '}
+            {selectedProduct ? productText(selectedProduct, 'name') : t('Package')}{' '}
             {t('· proposed coverage details')}
           </h3>
           {band ? (

@@ -54,12 +54,16 @@ after(async () => {
   await app?.close();
 });
 async function flagOn(tenantId: string, flag = 'admin.settings') {
-  const id = randomUUID();
-  flagIds.push(id);
-  await db.pool.query(
-    'INSERT INTO feature_flag_rules(id,flag_key,tenant_id,enabled) VALUES($1,$2,$3,true) ON CONFLICT DO NOTHING',
-    [id, flag, tenantId],
-  );
+  // One rule per role: settings.test.ts and rules.test.ts own the tenant-wide rules of this
+  // tenant and delete them when they finish.
+  for (const role of ['admin', 'staff', 'finance']) {
+    const id = randomUUID();
+    flagIds.push(id);
+    await db.pool.query(
+      'INSERT INTO feature_flag_rules(id,flag_key,tenant_id,role,enabled) VALUES($1,$2,$3,$4,true) ON CONFLICT DO NOTHING',
+      [id, flag, tenantId, role],
+    );
+  }
 }
 async function actor(n: number) {
   const agent = request.agent(app.getHttpServer());

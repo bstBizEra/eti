@@ -162,10 +162,7 @@ export function ApplicationList({
               </span>
               <span className="row-travellers">
                 {c.travellerCount}{' '}
-                <span>
-                  {t('traveller')}
-                  {c.travellerCount === 1 ? '' : 's'}
-                </span>
+                <span>{t(c.travellerCount === 1 ? 'traveller' : 'travellers')}</span>
               </span>
               {workflow === 'tour' ? (
                 <span>{t('Open TeleTour')}</span>
