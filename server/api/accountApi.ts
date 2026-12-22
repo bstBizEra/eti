@@ -13,6 +13,7 @@ import {
   Res,
   HttpCode,
 } from '@nestjs/common';
+import { demonstration, serverMode } from '../config.js';
 import { type Request, type Response } from 'express';
 import { z } from 'zod';
 import { fail } from '../auth.js';
@@ -64,7 +65,7 @@ export class AccountApi extends ApiBase {
     const build = buildInfo();
     return {
       status: 'ok',
-      mode: this.db.config.production ? 'live' : 'demonstration',
+      mode: serverMode(this.db.config),
       noCoverage: true,
       // The commit is not shown without sign-in (S11, ADR-097): read it from the
       // token-protected metrics endpoint (etravel_build_info) instead.
@@ -89,8 +90,9 @@ export class AccountApi extends ApiBase {
       return productCatalog(db);
     });
     return {
-      products: this.db.config.production && catalog.version === null ? [] : catalog.active,
-      synthetic: !this.db.config.production,
+      products:
+        serverMode(this.db.config) === 'live' && catalog.version === null ? [] : catalog.active,
+      synthetic: serverMode(this.db.config) === 'demonstration',
     };
   }
   /**
@@ -304,8 +306,8 @@ export class AccountApi extends ApiBase {
       unreadNotifications,
       medicalReviewer,
       signInMethods,
-      mode: this.db.config.production ? 'live' : 'demonstration',
-      demoWorkflows: this.db.config.demoWorkflows,
+      mode: serverMode(this.db.config),
+      demoWorkflows: demonstration(this.db.config),
       devLogin: this.db.config.devLogin,
     };
   }

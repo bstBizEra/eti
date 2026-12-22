@@ -115,6 +115,11 @@ test('terraform example holds placeholders only and every account-bound variable
   assert.match(main, /sslmode=verify-full/);
   assert.match(main, /kind\s*=\s*"PRE_DEPLOY"/);
   assert.doesNotMatch(main, /ETRAVEL_LIVE_INTEGRATIONS"|_CONTRACT_REF"/);
+  // ADR-108: the partner test is off unless the operator turns it on, and never names the real gateway.
+  assert.match(variables, /variable "partner_test" \{[^}]*default\s*=\s*false/);
+  assert.match(example, /^partner_test\s*=\s*false/m);
+  assert.match(main, /STAGING_PARTNER_TEST = "true" \} : k => v if var\.partner_test/);
+  assert.doesNotMatch(main + example, /api\.qrlaos\.com/);
   assert.match(read('infra/staging/versions.tf'), /version\s*=\s*"~> \d+\.\d+"/);
 });
 

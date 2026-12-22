@@ -4,6 +4,7 @@ import 'reflect-metadata';
 import { Inject } from '@nestjs/common';
 import { type Request } from 'express';
 import { Database } from '../database.js';
+import { demonstration } from '../config.js';
 import { Auth, fail } from '../auth.js';
 import { Platform } from '../platform.js';
 import { Otp } from '../otp.js';
@@ -168,7 +169,7 @@ export abstract class ApiBase {
     if (!flags[claimsFlag]) fail(404, 'NOT_FOUND', 'Not found.');
     if (side === 'traveller') assertClaimTraveller(ctx);
     else assertClaimInsurer(ctx);
-    if (this.db.config.production || !this.db.config.demoWorkflows)
+    if (!demonstration(this.db.config))
       fail(
         503,
         'PARTNER_CONTRACT_REQUIRED',
@@ -256,7 +257,7 @@ export abstract class ApiBase {
     });
   }
   protected financeDemoOnly() {
-    if (this.db.config.production || !this.db.config.demoWorkflows)
+    if (!demonstration(this.db.config))
       fail(
         503,
         'PARTNER_CONTRACT_REQUIRED',
@@ -306,7 +307,7 @@ export abstract class ApiBase {
     const flags = await this.db.tx(ctx, (db) => loadFlags(db, ctx));
     if (!flags[gopFlag]) fail(404, 'NOT_FOUND', 'Not found.');
     assertGopInsurer(ctx);
-    if (this.db.config.production || !this.db.config.demoWorkflows)
+    if (!demonstration(this.db.config))
       fail(
         503,
         'PARTNER_CONTRACT_REQUIRED',
@@ -329,7 +330,7 @@ export abstract class ApiBase {
     if (!flags[hospitalPortalFlag] || !flags[gopFlag] || !flags[claimsFlag])
       fail(404, 'NOT_FOUND', 'Not found.');
     assertHospital(ctx);
-    if (this.db.config.production || !this.db.config.demoWorkflows)
+    if (!demonstration(this.db.config))
       fail(
         503,
         'PARTNER_CONTRACT_REQUIRED',
@@ -347,7 +348,7 @@ export abstract class ApiBase {
     const flags = await this.db.tx(ctx, (db) => loadFlags(db, ctx));
     if (!flags[insurerWorkspaceFlag]) fail(404, 'NOT_FOUND', 'Not found.');
     // Synthetic decisions exist only in the isolated demonstration (ADR-011 guard).
-    if (this.db.config.production || !this.db.config.demoWorkflows)
+    if (!demonstration(this.db.config))
       fail(
         503,
         'PARTNER_CONTRACT_REQUIRED',
@@ -364,7 +365,7 @@ export abstract class ApiBase {
     const ctx = await this.auth.context(req, write);
     const flags = await this.db.tx(ctx, (db) => loadFlags(db, ctx));
     if (!flags[agencyWorkspaceFlag]) fail(404, 'NOT_FOUND', 'Not found.');
-    if (this.db.config.production || !this.db.config.demoWorkflows)
+    if (!demonstration(this.db.config))
       fail(
         503,
         'PARTNER_CONTRACT_REQUIRED',

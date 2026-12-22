@@ -12,9 +12,15 @@ export type Config = {
   devLogin: boolean;
   /**
    * Simulated payment, claims, refunds, guarantees and insurer and agency decisions
-   * (DEMO_WORKFLOWS, test findings 1, 2 and N8). Unset, it follows DEV_LOGIN; never in production.
+   * (DEMO_WORKFLOWS, test findings 1, 2 and N8). Unset, it follows DEV_LOGIN; never in production,
+   * except on staging in partner test mode. Read it through `demonstration()`.
    */
   demoWorkflows: boolean;
+  /**
+   * Partner test on staging (STAGING_PARTNER_TEST, ADR-108): a production build that keeps every
+   * production protection but runs the simulated purchase, so a partner sandbox can be tested.
+   */
+  partnerTest?: boolean;
   port: number;
   /** Local object storage directory (ADR-023); development and tests only. */
   uploadDir: string;
@@ -40,6 +46,30 @@ export type Config = {
    */
   clientIpHeader?: string;
 };
+/** True where simulated payments, claims and decisions may run. */
+export const demonstration = (
+  config: Pick<Config, 'production' | 'demoWorkflows' | 'partnerTest'>,
+) => config.demoWorkflows && (!config.production || config.partnerTest === true);
+/** What the server tells people it is; staging in partner test mode says demonstration. */
+export const serverMode = (config: Pick<Config, 'production' | 'partnerTest'>) =>
+  config.production && !config.partnerTest ? 'live' : 'demonstration';
+
+/**
+ * STAGING_PARTNER_TEST=true (ADR-108). The server refuses to start with it anywhere but a
+ * production build named staging, or together with any live integration.
+ */
+export function partnerTestMode(env: NodeJS.ProcessEnv, production: boolean) {
+  const value = env.STAGING_PARTNER_TEST?.trim();
+  if (!value || value === 'false') return false;
+  if (value !== 'true') throw new Error('STAGING_PARTNER_TEST must be true or false.');
+  if (!production || env.ETRAVEL_ENVIRONMENT !== 'staging')
+    throw new Error(
+      'STAGING_PARTNER_TEST=true needs NODE_ENV=production and ETRAVEL_ENVIRONMENT=staging (ADR-108).',
+    );
+  if (env.ETRAVEL_LIVE_INTEGRATIONS?.trim())
+    throw new Error('STAGING_PARTNER_TEST=true refuses ETRAVEL_LIVE_INTEGRATIONS (ADR-108).');
+  return true;
+}
 export type TravellerOidc = {
   issuer: string;
   clientId: string;
@@ -94,6 +124,7 @@ export function loadConfig(): Config {
     throw new Error('DEV_LOGIN=true refuses TRUST_PROXY_HOPS above 0.');
   // Refuses live mode without a signed contract reference and a live adapter (ADR-047).
   const integrations = loadIntegrationSettings(process.env);
+  const partnerTest = partnerTestMode(process.env, production);
   const port = Number(process.env.PORT ?? 4180);
   return {
     databaseUrl,
@@ -102,14 +133,18 @@ export function loadConfig(): Config {
     production,
     devLogin: devLogin && !production,
     demoWorkflows:
-      !production &&
-      (process.env.DEMO_WORKFLOWS === undefined ? devLogin : process.env.DEMO_WORKFLOWS === 'true'),
+      partnerTest ||
+      (!production &&
+        (process.env.DEMO_WORKFLOWS === undefined
+          ? devLogin
+          : process.env.DEMO_WORKFLOWS === 'true')),
+    partnerTest,
     port,
     uploadDir: process.env.UPLOAD_DIR ?? '.local/objects',
     insurerSlaMinutes: slaMinutes(process.env.INSURER_SLA_MINUTES),
     metricsToken: metricsToken(process.env.METRICS_TOKEN),
     integrations,
-    paymentGateway: easyposSettings(process.env, production),
+    paymentGateway: easyposSettings(process.env, production && !partnerTest),
     travellerOidc: travellerOidc(process.env, production, origin, port),
     trustProxyHops: trustProxyHops(process.env.TRUST_PROXY_HOPS),
     clientIpHeader: clientIpHeader(

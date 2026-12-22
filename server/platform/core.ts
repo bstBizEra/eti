@@ -19,6 +19,7 @@ import {
   type InsurerTask,
   type InsurerDecisionOutcome,
 } from '../../shared/contracts.js';
+import { demonstration } from '../config.js';
 import { Database } from '../database.js';
 import { fail } from '../auth.js';
 import { individualTripFacts, insertIndividualTrip, tripArgs } from '../govBackfill.js';
@@ -195,7 +196,8 @@ export class PlatformCore {
   /**
    * Attempts are synthetic: the demonstration simulator (ADR-027), or for LaoQR the EASYPOS
    * sandbox when PAYMENT_GATEWAY names it (ADR-106). In production the registry reports
-   * `payment.collect` off and the demonstration guard refuses every payment route; live mode
+   * `payment.collect` off and the demonstration guard refuses every payment route (staging in
+   * partner test mode is the exception, ADR-108); live mode
    * is refused at startup because no live provider exists (ADR-047).
    */
   readonly paymentProvider: PaymentProvider;
@@ -232,7 +234,7 @@ export class PlatformCore {
       .digest('hex');
   }
   protected demo() {
-    if (this.db.config.production || !this.db.config.demoWorkflows)
+    if (!demonstration(this.db.config))
       fail(
         503,
         'PARTNER_CONTRACT_REQUIRED',
