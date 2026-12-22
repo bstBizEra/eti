@@ -11,9 +11,17 @@ export const pollDelay = (n: number) =>
   Math.min(poll.capMs, Math.round(poll.firstMs * poll.factor ** Math.max(0, n)));
 export const isTerminal = (status: PaymentAttempt['status']) =>
   paymentAttemptTerminal.includes(status);
-/** Keep polling only while the attempt is open and the poll budget lasts. */
-export const shouldPoll = (attempt: Pick<PaymentAttempt, 'status'> | null, polls: number) =>
-  !!attempt && !isTerminal(attempt.status) && polls < poll.maxPolls;
+/**
+ * Keep polling only while the attempt is open and the poll budget lasts. An expired gateway
+ * code is asked about a little longer: its payer may have paid at the last moment (ADR-109).
+ */
+export const shouldPoll = (
+  attempt: (Pick<PaymentAttempt, 'status'> & Partial<PaymentAttempt>) | null,
+  polls: number,
+) => !!attempt && polls < poll.maxPolls && (!isTerminal(attempt.status) || mayStillArrive(attempt));
+/** An expired gateway QR with no word yet about money that came too late. */
+export const mayStillArrive = (attempt: Partial<PaymentAttempt>) =>
+  attempt.status === 'EXPIRED' && attempt.provider === 'easypos-sandbox' && !attempt.moneyInReview;
 
 /**
  * Seconds left before the attempt expires, by the server's clock: `skewMs` is the server

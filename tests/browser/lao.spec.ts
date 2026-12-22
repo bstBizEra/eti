@@ -100,7 +100,6 @@ const KNOWN_GAPS: RegExp[] = [
   / · (?:customer|preparer|submitter|tourism|security|insurer)$/g, // role code in workspace picker
   /^@aria-label: Remove traveller \d+$/g, // Applications.tsx builds it without t()
   /^· Estimated total\b/g, // Applications.tsx builds it without t(); i18n.ts has a key
-  /^Application · created$/g, // audit label fallback for application.created
   /^No insurer is pre-selected\. A–E are placeholders .*approved\.$/g, // no i18n.ts entry
   /^(?:Approve demonstration|Request correction|Reject submission)$/g, // Reviews.tsx, no t()
   /^(?:Moves|Completes|Returns|Ends) this version\b.*\.$/g, // Reviews.tsx consequences, no t()

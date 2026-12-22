@@ -4,7 +4,14 @@ import { CreditCard, QrCode, RefreshCw, ReceiptText, CircleAlert, Clock } from '
 import type { CaseDetail, Payment, PaymentAttempt, Quote } from '../../shared/contracts';
 import { api, money, type ActionProps } from '../lib';
 import { t } from '../i18n';
-import { countdown, isTerminal, pollDelay, secondsLeft, shouldPoll } from './paymentState';
+import {
+  countdown,
+  isTerminal,
+  mayStillArrive,
+  pollDelay,
+  secondsLeft,
+  shouldPoll,
+} from './paymentState';
 import { Money } from '../ui/Money';
 import { replacementMoney } from '../../shared/replacement';
 
@@ -53,8 +60,14 @@ export function MobilePayment({
   const latest = payment?.attempts[0] ?? null;
   // Adopt the attempt from a refreshed case whenever it changes.
   useEffect(() => {
-    if (latest && (latest.id !== attempt?.id || latest.status !== attempt?.status)) adopt(latest);
-  }, [latest?.id, latest?.status]);
+    if (
+      latest &&
+      (latest.id !== attempt?.id ||
+        latest.status !== attempt?.status ||
+        latest.moneyInReview !== attempt?.moneyInReview)
+    )
+      adopt(latest);
+  }, [latest?.id, latest?.status, latest?.moneyInReview]);
   function adopt(next: PaymentAttempt) {
     setAttempt(next);
     setSkew(Date.parse(next.serverTime) - Date.now());
@@ -70,7 +83,11 @@ export function MobilePayment({
     if (!shouldPoll(attempt, polls)) return;
     const abort = new AbortController();
     // At expiry, ask at once so the screen does not wait out a long backoff step.
-    const delay = left === 0 ? 300 : Math.min(pollDelay(polls), left * 1000 + 300);
+    const delay = !open
+      ? pollDelay(polls)
+      : left === 0
+        ? 300
+        : Math.min(pollDelay(polls), left * 1000 + 300);
     const timer = setTimeout(() => {
       api<PaymentAttempt>(`/payment-attempts/${attempt!.id}`, me, 'GET', undefined, abort.signal)
         .then((next) => {
@@ -85,7 +102,7 @@ export function MobilePayment({
       clearTimeout(timer);
       abort.abort();
     };
-  }, [attempt?.id, attempt?.status, polls, left === 0]);
+  }, [attempt?.id, attempt?.status, attempt?.moneyInReview, polls, left === 0]);
   useEffect(() => {
     if (!open) return;
     const tick = setInterval(() => setNow(Date.now()), 1000);
@@ -114,15 +131,26 @@ export function MobilePayment({
 
   const heading = useRef<HTMLHeadingElement>(null);
   const shownStatus = attempt?.status;
+  const inReview = attempt?.moneyInReview ?? null;
+  // Paying again while the first money is being checked takes a second, explicit step.
+  const [again, setAgain] = useState(false);
+  useEffect(() => setAgain(false), [attempt?.id, inReview]);
   useEffect(() => {
     if (shownStatus && shownStatus !== 'PENDING') heading.current?.focus({ preventScroll: false });
-  }, [shownStatus]);
+  }, [shownStatus, inReview, again]);
+  const refresh = async () => {
+    const next = await api<PaymentAttempt>(`/payment-attempts/${attempt!.id}`, me);
+    adopt(next);
+    return next;
+  };
 
   // G3 (ADR-104): after a decline or expiry the traveller may retry with the other method;
   // the same payment switches method, so still only one payment can ever succeed.
   const start = (switchTo?: Method) =>
     void act(
       async () => {
+        // The money may have arrived since the page last asked: look before a new code.
+        if (attempt && mayStillArrive(attempt) && (await refresh()).moneyInReview) return;
         const intent =
           payment && !(switchTo && switchTo !== payment.method)
             ? payment
@@ -174,7 +202,7 @@ export function MobilePayment({
       <div className="mobile-pay">
         {demoLabel}
         <div className="quote-total">
-          <span>{t('Total illustrative premium')}</span>
+          <span>{t(d.credit ? 'To pay for this change' : 'Total illustrative premium')}</span>
           <strong>{amount}</strong>
         </div>
         {!payment ? (
@@ -264,35 +292,103 @@ export function MobilePayment({
       </div>
     );
 
+  // 2b. The money came, but too late to use (ADR-109): never say that no money moved.
+  const earlier = inReview && (
+    <>
+      <h3 ref={open ? undefined : heading} tabIndex={-1}>
+        <CircleAlert size={20} aria-hidden="true" />
+        {inReview === 'checking'
+          ? t('We received a payment · it is being checked')
+          : t('Your earlier payment is to be returned')}
+      </h3>
+      <p>
+        {inReview === 'checking'
+          ? t(
+              'A payment for this trip arrived, but too late or at a moment when it could not be used. Your trip is not paid yet. eTravel finance is checking it, so please do not pay again now.',
+            )
+          : t(
+              'eTravel finance could not use the payment that arrived for this trip and has recorded that the money must be returned. Your trip is not paid. You can pay again now.',
+            )}
+      </p>
+    </>
+  );
+
   // 2/3. Expired or failed: say plainly that no money moved and offer the next attempt.
   if (attempt.status === 'EXPIRED' || attempt.status === 'FAILED') {
     const expired = attempt.status === 'EXPIRED';
+    if (inReview === 'checking' && !again)
+      return (
+        <div className="mobile-pay">
+          {demoLabel}
+          <div className="pay-state expired" role="status">
+            {earlier}
+          </div>
+          {facts}
+          <div className="sticky-action">
+            <button
+              type="button"
+              className="button primary"
+              disabled={busy}
+              onClick={() => void act(refresh)}
+            >
+              <RefreshCw size={17} aria-hidden="true" />
+              {t('Check again')}
+            </button>
+            <button
+              type="button"
+              className="button secondary"
+              disabled={busy}
+              onClick={() => setAgain(true)}
+            >
+              {t('Pay again anyway')}
+            </button>
+          </div>
+        </div>
+      );
     return (
       <div className="mobile-pay">
         {demoLabel}
-        <div className={`pay-state ${expired ? 'expired' : 'failed'}`} role="status">
-          <h3 ref={heading} tabIndex={-1}>
-            {expired ? (
-              <Clock size={20} aria-hidden="true" />
-            ) : (
+        {inReview === 'checking' ? (
+          <div className="pay-state expired" role="status">
+            <h3 ref={heading} tabIndex={-1}>
               <CircleAlert size={20} aria-hidden="true" />
-            )}
-            {expired
-              ? isQr
-                ? t('QR code expired · no money moved')
-                : t('Payment window expired · no money moved')
-              : t('Payment failed · no money moved')}
-          </h3>
-          <p>
-            {expired
-              ? isQr
-                ? t('This QR code can no longer be paid. Get a new code to try again.')
-                : t('This card attempt can no longer be completed. Start a new attempt.')
-              : t(
-                  'The payment did not go through. You were not charged. You can try again; only one payment can ever succeed.',
-                )}
-          </p>
-        </div>
+              {t('You may pay twice')}
+            </h3>
+            <p>
+              {t(
+                'Your earlier payment is still being checked. If you pay again, eTravel finance must return one of the two payments, and that can take time.',
+              )}
+            </p>
+          </div>
+        ) : inReview ? (
+          <div className="pay-state expired" role="status">
+            {earlier}
+          </div>
+        ) : (
+          <div className={`pay-state ${expired ? 'expired' : 'failed'}`} role="status">
+            <h3 ref={heading} tabIndex={-1}>
+              {expired ? (
+                <Clock size={20} aria-hidden="true" />
+              ) : (
+                <CircleAlert size={20} aria-hidden="true" />
+              )}
+              {expired
+                ? isQr
+                  ? t('QR code expired · no money moved')
+                  : t('Payment window expired · no money moved')
+                : t('Payment failed · no money moved')}
+            </h3>
+            <p>
+              {expired
+                ? isQr
+                  ? t('This QR code can no longer be paid. Get a new code to try again.')
+                  : t('This card attempt can no longer be completed. Start a new attempt.')
+                : t(
+                    'The payment did not go through. You were not charged. You can try again; only one payment can ever succeed.',
+                  )}
+            </p>
+          </div>
+        )}
         {facts}
         <div className="sticky-action">
           <button type="button" className="button primary" disabled={busy} onClick={() => start()}>
@@ -316,6 +412,7 @@ export function MobilePayment({
   return (
     <div className="mobile-pay">
       {demoLabel}
+      {earlier && <div className="pay-state expired">{earlier}</div>}
       <div className="pay-state pending" role="status">
         <h3 ref={heading} tabIndex={-1}>
           {t('Waiting for payment')}

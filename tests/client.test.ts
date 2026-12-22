@@ -24,6 +24,47 @@ test('audit labels read as words in both languages and every filter group is nam
     auditLabel('insurer.pre_review.queued.demo'),
     'Insurer · pre review · queued · demonstration',
   );
+  // Every action a trip's activity list can show reads in Lao, with no English part left.
+  setLang('lo');
+  for (const action of [
+    'application.created',
+    'draft.updated',
+    'manifest.import.applied',
+    'revision.created',
+    'snapshot.submitted.demo',
+    'teletour.submitted.demo',
+    'teletour.contract.demo_recorded',
+    'review.tourism.demo_approved',
+    'review.security.returned',
+    'quote.offered.demo',
+    'quote.accepted',
+    'payment.created.demo',
+    'payment.method_changed.demo',
+    'payment.attempt.started.demo',
+    'payment.attempt.succeeded.demo',
+    'payment.attempt.failed.demo',
+    'payment.attempt.expired.demo',
+    'payment.simulated_succeeded',
+    'insurer.pre_review.queued.demo',
+    'insurer.endorsement.requested.demo',
+    'insurer.endorsement.applied.demo',
+    'bind.delegated_demo.simulated_confirmed',
+    'policy.replacement.opened',
+    'policy.replacement.discarded',
+    'policy.replaced.demo',
+    'replacement.refunded.demo',
+    'refund.estimated.demo',
+    'refund.submitted.demo',
+    'refund.withdrawn.demo',
+    'refund.insurer_approved.demo',
+    'refund.money_queued.demo',
+    'refund.money_paid.demo',
+    'refund.money_failed.demo',
+    'verification.handles.prepared.demo',
+    'demonstration.evidence.downloaded',
+  ])
+    assert.doesNotMatch(auditLabel(action).replace('TeleTour', ''), /[A-Za-z]/, action);
+  setLang('en');
   for (const group of ['', ...auditGroupIds] as const) {
     setLang('en');
     const en = auditGroupLabel(group);
@@ -47,6 +88,12 @@ test('ADR-027 payment polling backs off, is bounded and stops on terminal states
   for (const status of ['EXPIRED', 'FAILED', 'SUCCEEDED'] as const)
     assert.ok(!shouldPoll({ status }, 0), status);
   assert.ok(!shouldPoll(null, 0));
+  // ADR-109: an expired gateway code may still be paid at the last moment, so keep asking.
+  const ended = { status: 'EXPIRED', provider: 'easypos-sandbox' } as const;
+  assert.ok(shouldPoll(ended, 0));
+  assert.ok(!shouldPoll(ended, poll.maxPolls));
+  assert.ok(!shouldPoll({ ...ended, moneyInReview: 'checking' }, 0));
+  assert.ok(!shouldPoll({ ...ended, provider: 'demo-simulator' }, 0));
   // The countdown follows the server clock, not a skewed phone clock.
   const expiresAt = '2026-12-03T10:05:00.000Z',
     phone = Date.parse('2026-12-03T10:00:00.000Z');

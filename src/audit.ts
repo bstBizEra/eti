@@ -10,7 +10,8 @@ export const auditLabel = (action: string) => {
       const code = part.toUpperCase();
       const known = label(code);
       if (known !== code.replaceAll('_', ' ').toLowerCase()) return known;
-      return (
+      // The dictionary holds the Lao word for each part of a trip's activity list.
+      return t(
         part
           .replaceAll('_', ' ')
           .replace(/\bdemo\b/g, 'demonstration')
@@ -19,7 +20,7 @@ export const auditLabel = (action: string) => {
           .replace(/^pii$/, 'personal data')
           // SOS desk drills (ADR-043).
           .replace(/^sos$/, 'SOS desk')
-          .replace(/^role (staff|finance)$/, 'role set to $1')
+          .replace(/^role (staff|finance)$/, 'role set to $1'),
       );
     })
     .join(' · ');

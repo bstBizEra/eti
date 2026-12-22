@@ -330,6 +330,11 @@ export type PaymentAttempt = {
   completedAt: string | null;
   /** Server clock when this view was read, so the countdown ignores phone clock skew. */
   serverTime: string;
+  /**
+   * Money for this payment reached the gateway but could not be used, for example after the
+   * code ended (ADR-109): finance is checking it, or has chosen to return it.
+   */
+  moneyInReview: 'checking' | 'refund' | null;
   synthetic: true;
 };
 export type InsurerTask = {
