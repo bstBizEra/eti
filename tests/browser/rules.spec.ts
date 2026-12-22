@@ -1,5 +1,5 @@
-import { test, expect, type Page } from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
+import { test, expect } from '@playwright/test';
+import { axe, signInConsole } from './page.fixture.js';
 import { withTenantFlag } from './flags.fixture.js';
 
 // Rules as configuration (ADR-039) inside the admin console. Synthetic placeholder values:
@@ -8,16 +8,6 @@ import { withTenantFlag } from './flags.fixture.js';
 
 const operations = '00000000-0000-4000-8000-000000002900';
 
-async function axe(page: Page) {
-  const result = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
-    .analyze();
-  return result.violations.map((v) => ({ id: v.id, targets: v.nodes.map((n) => n.target) }));
-}
-async function signIn(page: Page, account: string) {
-  await page.goto('/');
-  await page.getByLabel('Demonstration account').selectOption({ label: account });
-}
 const both = <T>(run: () => Promise<T>) =>
   withTenantFlag('admin.console', operations, () =>
     withTenantFlag('rules.config', operations, run),
@@ -28,7 +18,7 @@ test('rules: off hides the screen; staff drafts, a second admin approves, versio
 }, info) => {
   test.skip(info.project.name !== 'desktop', 'Desktop journey; phone covered below.');
   await withTenantFlag('admin.console', operations, async () => {
-    await signIn(page, 'Souk · eTravel staff');
+    await signInConsole(page, 'Souk · eTravel staff');
     await expect(page.getByRole('heading', { name: 'Exception queue', level: 1 })).toBeVisible();
     // `rules.config` off: no Rules link and the hash route falls back to the queue.
     await expect(page.getByRole('link', { name: 'Rules' })).toHaveCount(0);
@@ -126,7 +116,7 @@ test('rules: finance reads versions on a phone; Lao wording wraps at 320px', asy
   page,
 }, info) => {
   await both(async () => {
-    await signIn(page, 'Vanh · eTravel finance');
+    await signInConsole(page, 'Vanh · eTravel finance');
     await page.getByRole('link', { name: 'Rules' }).click();
     await expect(page.getByRole('heading', { name: 'Rules', level: 1 })).toBeVisible();
     await expect(

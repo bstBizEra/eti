@@ -1,13 +1,6 @@
-import { test, expect, type Page } from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
+import { test, expect } from '@playwright/test';
+import { axe } from './page.fixture.js';
 import { travellerTenant, withTenantFlag } from './flags.fixture.js';
-
-async function axe(page: Page) {
-  const result = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
-    .analyze();
-  return result.violations.map((v) => ({ id: v.id, targets: v.nodes.map((n) => n.target) }));
-}
 
 test('traveller app shell: trip-phase home, five tabs, accessible and 320px-safe', async ({
   page,

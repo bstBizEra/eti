@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { loadConfig } from '../../server/config.js';
 import { checkpointLabel } from '../../shared/checkpointNames.js';
+import { axe } from './page.fixture.js';
 
 // The destination is chosen as a province and district; there is no free-text destination field.
 async function chooseDestination(picker: Locator, provinceIndex = 0) {
@@ -30,15 +31,7 @@ test('individual application to demonstration evidence, responsive and accessibl
   await page.getByRole('button', { name: 'Save profile' }).click();
   await expect(page.getByText(/Version [1-9]/)).toBeVisible();
   await page.getByRole('link', { name: 'Overview' }).click();
-  const overviewAudit = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
-    .analyze();
-  expect(
-    overviewAudit.violations.map((v) => ({
-      id: v.id,
-      nodes: v.nodes.map((n) => ({ target: n.target, summary: n.failureSummary })),
-    })),
-  ).toEqual([]);
+  expect(await axe(page)).toEqual([]);
   await page.getByRole('link', { name: 'Start an application', exact: true }).click();
   await chooseDestination(page.locator('.new-form .place-picker'));
   await expect(page.getByLabel('Planned entry · Border of Access')).toBeVisible();
@@ -77,15 +70,7 @@ test('individual application to demonstration evidence, responsive and accessibl
   await expect(page.getByText('Your saved draft passes the application checks.')).toBeVisible();
   await page.screenshot({ path: info.outputPath('cover-and-travellers.png'), fullPage: true });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  const formAudit = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
-    .analyze();
-  expect(
-    formAudit.violations.map((v) => ({
-      id: v.id,
-      nodes: v.nodes.map((n) => ({ target: n.target, summary: n.failureSummary })),
-    })),
-  ).toEqual([]);
+  expect(await axe(page)).toEqual([]);
   await page.getByLabel('I have checked the traveller details').check();
   await page.getByRole('button', { name: 'Submit application' }).click();
   // Step 2 folds to its summary once submitted; step 3 opens.
@@ -142,14 +127,7 @@ test('individual application to demonstration evidence, responsive and accessibl
   await expect(sample.locator('.demo-laoqr-amount')).toHaveText(/\d/);
   await expect(sample.getByRole('timer')).toHaveText(/^\d+:\d{2}$/);
   await expect(sample).toContainText('Demonstration QR · not payable');
-  expect(
-    (
-      await new AxeBuilder({ page })
-        .include('.demo-laoqr')
-        .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
-        .analyze()
-    ).violations,
-  ).toEqual([]);
+  expect(await axe(page, '.demo-laoqr')).toEqual([]);
   await page.getByRole('button', { name: 'Simulate successful payment' }).click();
   // One status everywhere: after payment the header no longer says "Ready for a quote".
   await expect(
@@ -264,10 +242,7 @@ test('purchaser explicitly selects valid rows from an errorful manifest before s
   await page.getByRole('button', { name: 'Next valid rows' }).click();
   await page.getByRole('checkbox', { name: 'Select source row 23', exact: true }).check();
   await expect(page.getByText('Selected source rows (2): 2, 23')).toBeVisible();
-  expect(
-    (await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze())
-      .violations,
-  ).toEqual([]);
+  expect(await axe(page)).toEqual([]);
   await page
     .getByRole('button', { name: 'Confirm and replace draft with 2 selected valid rows' })
     .click();
@@ -529,10 +504,7 @@ test('TeleTour distributes vehicle assignments and pages preview without losing 
   await expect(tour.getByLabel('Vehicle for traveller 21')).toHaveValue('1');
   await expect(tour.getByLabel('Vehicle for traveller 1', { exact: true })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  const audit = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
-    .analyze();
-  expect(audit.violations.map((violation) => violation.id)).toEqual([]);
+  expect(await axe(page)).toEqual([]);
   await tour.getByLabel('Entry checkpoint detail').fill('Wattay airport');
   await tour.getByLabel('Exit checkpoint detail').fill('Friendship Bridge');
   await tour.getByRole('button', { name: 'Review TeleTour version' }).click();
@@ -561,10 +533,7 @@ test('TeleTour distributes vehicle assignments and pages preview without losing 
     verification.getByRole('img', { name: 'Verification QR for Synthetic Traveller 21' }),
   ).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  const qrAudit = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
-    .analyze();
-  expect(qrAudit.violations.map((violation) => violation.id)).toEqual([]);
+  expect(await axe(page)).toEqual([]);
   await page.goto('/#case/' + c.id);
   await expect(verification.locator('img')).toHaveCount(20);
   await verification.getByLabel('Traveller QR page', { exact: true }).selectOption('1');
@@ -757,10 +726,7 @@ test('group operator can submit and amend TeleTour on desktop and phone', async 
   await expect(page.getByRole('heading', { name: 'Insurance status' })).toBeVisible();
   await expect(page.getByText('Not started')).toBeVisible();
   await expect(page.getByText('No real coverage or permit')).toBeVisible();
-  const audit = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
-    .analyze();
-  expect(audit.violations.map((v) => v.id)).toEqual([]);
+  expect(await axe(page)).toEqual([]);
   const first = await (await page.request.get(`/api/v1/cases/${c.id}`)).json();
   expect(first.tour.payload.entryBorder.id).toBe(String(borderCatalog.checkpoints[0].id));
   expect(first.tour.payload.itinerary[0].stayPlace.village.id).toBe(String(village.vid));
@@ -1042,13 +1008,7 @@ test('workspace choice and partial Lao language stay explicit, with sign-out on 
     '00000000-0000-4000-8000-000000000102',
   );
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  expect(
-    (
-      await new AxeBuilder({ page })
-        .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
-        .analyze()
-    ).violations,
-  ).toEqual([]);
+  expect(await axe(page)).toEqual([]);
   // The tab still has its workspace after the browser session cookie expires or disappears.
   await page.context().clearCookies();
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
@@ -1426,15 +1386,7 @@ test('assigned officer returns a snapshot without exposing raw identity fields',
   await expect(ids.locator('code')).toBeHidden();
   await ids.getByText('Reference IDs').click();
   await expect(ids.locator('code')).toHaveText(/^[0-9a-f]{64}$/);
-  const officerAudit = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
-    .analyze();
-  expect(
-    officerAudit.violations.map((v) => ({
-      id: v.id,
-      nodes: v.nodes.map((n) => ({ target: n.target, summary: n.failureSummary })),
-    })),
-  ).toEqual([]);
+  expect(await axe(page)).toEqual([]);
   for (const name of [/^Approve demonstration/, /^Request correction/, /^Reject submission/])
     await expect(page.getByRole('radio', { name })).not.toBeChecked();
   await page
@@ -1470,15 +1422,7 @@ test('assigned officer returns a snapshot without exposing raw identity fields',
   await expect(page.getByText(/This paid or bound group needs reconciliation/)).toBeVisible();
   await expect(page.locator('#teletour')).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  const audit = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
-    .analyze();
-  expect(
-    audit.violations.map((v) => ({
-      id: v.id,
-      nodes: v.nodes.map((n) => ({ target: n.target, summary: n.failureSummary })),
-    })),
-  ).toEqual([]);
+  expect(await axe(page)).toEqual([]);
   await page.screenshot({ path: info.outputPath('officer.png'), fullPage: true });
 });
 
@@ -1696,13 +1640,7 @@ test('a planned-portal officer sees their area and no case data, then signs out'
   await expect(page).toHaveURL(/\/gov#overview$/);
   await expect(page.getByText('Province: Louangphabang (Luang Prabang)')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  expect(
-    (
-      await new AxeBuilder({ page })
-        .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
-        .analyze()
-    ).violations,
-  ).toEqual([]);
+  expect(await axe(page)).toEqual([]);
   expect(caseRequests).toEqual([]);
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page.getByRole('heading', { name: 'Welcome to eTravel' })).toBeVisible();
@@ -1778,16 +1716,7 @@ test('notification bell shows unread updates, marks them read and stays accessib
     await expect(sheet.getByText(/do not approve a trip, take a payment or confirm/)).toBeVisible();
     for (const reference of references) await expect(sheet.getByText(reference)).toBeVisible();
     await expect(sheet.getByText('Synthetic Bell Traveller')).toHaveCount(0);
-    const audit = await new AxeBuilder({ page })
-      .include('dialog')
-      .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
-      .analyze();
-    expect(
-      audit.violations.map((v) => ({
-        id: v.id,
-        nodes: v.nodes.map((n) => ({ target: n.target, summary: n.failureSummary })),
-      })),
-    ).toEqual([]);
+    expect(await axe(page, 'dialog')).toEqual([]);
     await sheet.getByRole('button', { name: 'Mark as read' }).first().click();
     await expect(sheet.getByText(`${unread - 1} unread`, { exact: true })).toBeVisible();
     await page.setViewportSize({ width: 320, height: 720 });
@@ -1870,16 +1799,7 @@ test('case audit trail filters, loads older events and reflows at 320px', async 
   await expect(events).toHaveCount(0);
   await trail.getByLabel('Show').selectOption({ label: 'All activity' });
   await expect(events).toHaveCount(25);
-  const audit = await new AxeBuilder({ page })
-    .include('.audit-trail')
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
-    .analyze();
-  expect(
-    audit.violations.map((v) => ({
-      id: v.id,
-      nodes: v.nodes.map((n) => ({ target: n.target, summary: n.failureSummary })),
-    })),
-  ).toEqual([]);
+  expect(await axe(page, '.audit-trail')).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
@@ -1905,12 +1825,6 @@ test('TeleTour "Create a group trip" stacks the rate card under the form on a ph
   const entry = (await page.getByLabel('Planned entry · Border of Access').boundingBox())!;
   expect(entry.width).toBeGreaterThan(200);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  const audit = await new AxeBuilder({ page })
-    .include('main')
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-    .analyze();
-  expect(audit.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual(
-    [],
-  );
+  expect(await axe(page, 'main')).toEqual([]);
   await page.screenshot({ path: info.outputPath('group-trip-phone.png'), fullPage: true });
 });

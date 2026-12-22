@@ -1,5 +1,5 @@
 import { test, expect, request, type Page } from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
+import { axe } from './page.fixture.js';
 import { withTenantFlag } from './flags.fixture.js';
 
 // Hospital/clinic portal v1 (ADR-038) at phone width: dark by default (planned placeholder),
@@ -12,21 +12,6 @@ const LAO = /[຀-໿]/;
 const BODY = 'p, li, dd, td, blockquote, [role="status"]';
 const CHROME = 'h1, h2, h3, h4, h5, h6, nav, button, label, .button, .badge, .eyebrow, header';
 
-async function axe(page: Page) {
-  // Let finite animations finish so contrast is measured on settled colours.
-  await page.evaluate(() =>
-    Promise.all(
-      document
-        .getAnimations()
-        .filter((a) => a.effect?.getTiming().iterations !== Infinity)
-        .map((a) => a.finished.catch(() => undefined)),
-    ),
-  );
-  const result = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
-    .analyze();
-  return result.violations.map((v) => ({ id: v.id, targets: v.nodes.map((n) => n.target) }));
-}
 const fitsWidth = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
 

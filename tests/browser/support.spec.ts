@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
+import { axe } from './page.fixture.js';
 import { travellerTenant, withTenantFlag } from './flags.fixture.js';
 
 // Disputes and support (ADR-045). A traveller opens a ticket in /app, the eTravel desk (admin
@@ -9,12 +9,6 @@ import { travellerTenant, withTenantFlag } from './flags.fixture.js';
 const operations = '00000000-0000-4000-8000-000000002900';
 const notice = 'Synthetic, no real payment or cover.';
 
-async function axe(page: Page) {
-  const result = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
-    .analyze();
-  return result.violations.map((v) => ({ id: v.id, targets: v.nodes.map((n) => n.target) }));
-}
 const fitsWidth = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
 async function account(page: Page, label: string) {

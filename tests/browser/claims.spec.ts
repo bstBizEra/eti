@@ -1,5 +1,5 @@
 import { test, expect, request, type Page } from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
+import { axe } from './page.fixture.js';
 import { travellerTenant, withTenantFlag } from './flags.fixture.js';
 
 // Claims (ADR-041): guided traveller claim with an offline draft, and the insurer claim
@@ -23,12 +23,6 @@ const day = (offset: number) =>
     new Date(Date.now() + offset * 86_400_000),
   );
 
-async function axe(page: Page) {
-  const result = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
-    .analyze();
-  return result.violations.map((v) => ({ id: v.id, targets: v.nodes.map((n) => n.target) }));
-}
 const noSideScroll = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
 

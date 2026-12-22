@@ -92,7 +92,7 @@ const KNOWN_GAPS: RegExp[] = [
   /\bBorder of Access\b/g, // "Planned entry · Border of Access" label suffix (references.tsx)
   /\bcheckpoint detail\b/g, // "Planned entry checkpoint detail" label suffix (references.tsx)
   /\b(?:Gold|Platinum)\b/g, // package tier names; Lao naming not decided
-  /^@aria-label: Switch language: English$/g, // language toggle accessible name (App.tsx)
+  /^@aria-label: Switch language: (?:English|EN \(English\))$/g, // language toggle accessible name
   /^@title: Lao wording is a draft pending review by a Lao speaker$/g, // toggle tooltip
   /^English$/g, // toggle label names the other language in that language, by design
   /^EN$/g, // gov portal toggle: short label for the other language, by design

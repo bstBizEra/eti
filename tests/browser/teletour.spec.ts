@@ -1,5 +1,5 @@
-import { test, expect, request, type APIRequestContext, type Page } from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
+import { test, expect, request, type APIRequestContext } from '@playwright/test';
+import { axe } from './page.fixture.js';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { withTenantFlag } from './flags.fixture.js';
@@ -110,13 +110,6 @@ async function submittedGroup(agency: Api, name: string): Promise<Case> {
     payload: tourPayload(created),
   });
 }
-async function axe(page: Page) {
-  const result = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
-    .analyze();
-  return result.violations.map((v) => ({ id: v.id, targets: v.nodes.map((n) => n.target) }));
-}
-
 test('officer desk: SLA, field-level return and stage-ordered approval', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop', 'Officer desk journey runs at desktop width.');
   await withTenantFlag('teletour.v2', agencyTenant, async () => {

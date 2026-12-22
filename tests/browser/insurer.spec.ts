@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
+import { axe } from './page.fixture.js';
 import { travellerTenant, withTenantFlag } from './flags.fixture.js';
 
 // Insurer workspace (ADR-034) on the desktop and phone projects. Cases, payments and
@@ -8,13 +8,6 @@ const flag = 'insurer.workspace';
 const insurerTenantA = '00000000-0000-4000-8000-000000000201';
 const operatorTenant = '00000000-0000-4000-8000-000000000102';
 const origin = 'http://127.0.0.1:5182';
-
-async function axe(page: Page) {
-  const result = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
-    .analyze();
-  return result.violations.map((v) => ({ id: v.id, targets: v.nodes.map((n) => n.target) }));
-}
 
 async function api(page: Page) {
   const me = await (await page.request.get('/api/v1/me')).json();
@@ -67,6 +60,9 @@ async function paidCase(page: Page, kind: 'group' | 'individual') {
 async function switchTo(page: Page, label: string) {
   await page.getByLabel('Switch demonstration account').selectOption({ label });
 }
+
+// A page may still be loading when its test ends; its stubbed request must not fail the test.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: 'ignoreErrors' }));
 
 test('with the flag off the insurer screen is the unchanged pre-review list', async ({ page }) => {
   await page.goto('/');

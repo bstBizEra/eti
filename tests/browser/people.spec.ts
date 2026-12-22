@@ -1,26 +1,8 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import AxeBuilder from '@axe-core/playwright';
+import { axe } from './page.fixture.js';
 import { travellerTenant, withTenantFlag } from './flags.fixture.js';
 
-// My people (ADR-026) at phone width: save two people, open a claim link, then copy both
-// into an insurance draft. Document numbers are synthetic specimens, never real.
-async function axe(page: Page) {
-  // Reduced motion still fades status rows and sheets in (opacity is kept on purpose);
-  // let finite animations finish so contrast is measured on the settled screen.
-  await page.evaluate(() =>
-    Promise.all(
-      document
-        .getAnimations()
-        .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
-        .map((a) => a.finished.catch(() => undefined)),
-    ),
-  );
-  const result = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
-    .analyze();
-  return result.violations.map((v) => ({ id: v.id, targets: v.nodes.map((n) => n.target) }));
-}
 const yearsAgo = (years: number) => {
   const d = new Date();
   d.setUTCFullYear(d.getUTCFullYear() - years);
