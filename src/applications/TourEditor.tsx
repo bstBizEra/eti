@@ -244,8 +244,8 @@ export function TourEditor({
         <Badge value={tour?.status ?? 'NOT_SUBMITTED'} />
       </div>
       <p className="muted">
-        {t('The shared trip and')} {p.travellers.length} {t('traveller')}
-        {p.travellers.length === 1 ? '' : 's'}{' '}
+        {t('The shared trip and')} {p.travellers.length}{' '}
+        {t(p.travellers.length === 1 ? 'traveller' : 'travellers')}{' '}
         {t(
           'are reused. Each TeleTour submission creates a separate immutable version. Local reviewer decisions are demonstrations, not government permits.',
         )}
@@ -605,7 +605,11 @@ export function TourEditor({
                       setP({ ...p, vehicles });
                       const removed = (p.vehicles?.length ?? 0) - (vehicles?.length ?? 0);
                       setVehicleResult(
-                        `Draft assignments updated. ${removed} unused vehicle${removed === 1 ? '' : 's'} removed.`,
+                        t(
+                          removed === 1
+                            ? 'Draft assignments updated. {n} unused vehicle removed.'
+                            : 'Draft assignments updated. {n} unused vehicles removed.',
+                        ).replace('{n}', String(removed)),
                       );
                     }}
                   >
@@ -631,7 +635,7 @@ export function TourEditor({
                           {traveller.name} {t('· document ending')}{' '}
                           {traveller.documentNumber.slice(-3)}
                         </span>
-                        <Field label={`Vehicle for traveller ${index + 1}`}>
+                        <Field label={`${t('Vehicle for traveller')} ${index + 1}`}>
                           <select
                             required
                             value={
@@ -847,8 +851,8 @@ export function TourEditor({
                 {(p.entryBorder || p.exitBorder) && (
                   <small>
                     {' '}
-                    {t('· reference IDs')} {p.entryBorder?.id ?? 'manual'} →{' '}
-                    {p.exitBorder?.id ?? 'manual'}
+                    {t('· reference IDs')} {p.entryBorder?.id ?? t('manual')} →{' '}
+                    {p.exitBorder?.id ?? t('manual')}
                     {t('; catalog only')}
                   </small>
                 )}
@@ -880,7 +884,7 @@ export function TourEditor({
                       {t('Vehicle')}{' '}
                       {(p.vehicles?.findIndex((vehicle) =>
                         vehicle.travellerIds.includes(traveller.membershipId ?? ''),
-                      ) ?? -1) + 1 || 'unassigned'}
+                      ) ?? -1) + 1 || t('unassigned')}
                     </span>
                   </div>
                 );

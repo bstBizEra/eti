@@ -452,7 +452,11 @@ export function MobilePayment({
         {left > 0 ? (
           <>
             {t('Expires in')}{' '}
-            <span role="timer" aria-live="off" aria-label={`${Math.ceil(left / 60)} min`}>
+            <span
+              role="timer"
+              aria-live="off"
+              aria-label={t('{n} min').replace('{n}', String(Math.ceil(left / 60)))}
+            >
               {countdown(left)}
             </span>
           </>

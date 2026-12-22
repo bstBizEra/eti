@@ -78,7 +78,7 @@ export function RateCard({ startDate, endDate }: { startDate: string; endDate: s
         </strong>
         <span>
           {days
-            ? prices || 'No proposed package for this duration.'
+            ? prices || t('No proposed package for this duration.')
             : t('The end date must be on or after the start date.')}
         </span>
       </p>
@@ -120,9 +120,6 @@ export function RateCard({ startDate, endDate }: { startDate: string; endDate: s
     </aside>
   );
 }
-// Placeholder insurer names are 'Placeholder insurer X'; translate the words, keep the letter.
-export const insurerName = (name?: string) =>
-  name?.replace(/^Placeholder insurer/, t('Placeholder insurer'));
 const JOURNEY_STEPS = ['Trip details', 'Cover & travellers', 'Review & payment', 'ePolicy'];
 export type StepState = 'done' | 'active' | 'locked';
 /** One step of the single insurance form. A finished step folds to its summary; locked steps wait. */
@@ -267,7 +264,7 @@ export function StatusBoard({ detail: d }: { detail: CaseDetail }) {
               <Badge value={row.status} />
               <small>
                 {t(row.source)}
-                {row.at ? ` · updated ${when(row.at)}` : ''}
+                {row.at ? ` · ${t('updated')} ${when(row.at)}` : ''}
               </small>
               <span className="status-next">
                 <strong>{t('Next:')}</strong> {t(row.next)}

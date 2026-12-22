@@ -3,7 +3,7 @@ import { Countdown, DemoLaoQr } from './DemoLaoQr';
 import { bandFor } from '../../shared/products';
 import { pointLabel } from '../../shared/checkpointNames';
 import { productText, useCatalog } from '../catalog';
-import { useInsurers } from '../insurers';
+import { insurerName, useInsurers } from '../insurers';
 import { ArrowUpRight, Check, ArrowLeft, AlertCircle, Download, LockKeyhole } from 'lucide-react';
 import type { CaseDetail, ImportPage } from '../../shared/contracts';
 import {
@@ -18,7 +18,7 @@ import {
 } from '../lib';
 import { Field, Badge, PageHeading } from '../components';
 import { t } from '../i18n';
-import { insurerName, type StepState, JourneyStep, StatusBoard, useCoverChoice } from './shared';
+import { type StepState, JourneyStep, StatusBoard, useCoverChoice } from './shared';
 import { GroupVerification } from './GroupVerification';
 import { CoverChoice } from './CoverChoice';
 import { DraftEditor } from './DraftEditor';
@@ -355,7 +355,7 @@ export function ApplicationDetail({
                   </div>
                   <div>
                     <dt>{t('Planned entry')}</dt>
-                    <dd>{entryText ?? 'Not recorded'}</dd>
+                    <dd>{entryText ?? t('Not recorded')}</dd>
                   </div>
                   <div>
                     <dt>{t('Trip type')}</dt>
@@ -632,7 +632,7 @@ export function ApplicationDetail({
                       suggest={traveller}
                     >
                       <p>
-                        {t('Planned entry:')} {entryText ?? 'Not recorded'}
+                        {t('Planned entry:')} {entryText ?? t('Not recorded')}
                       </p>
                       <p>
                         {t('Requested cover:')} {date(d.startDate)} – {date(d.endDate)}
@@ -1189,7 +1189,7 @@ export function ApplicationDetail({
                       {batch.sourceKind.toUpperCase()} · {batch.acceptedCount} {t('valid ·')}{' '}
                       {batch.errorCount} {batch.errorCount === 1 ? t('error') : t('errors')} ·{' '}
                       {batch.appliedVersion
-                        ? `${batch.selectedSourceRows?.length ?? batch.acceptedCount} applied in draft v${batch.appliedVersion}`
+                        ? `${batch.selectedSourceRows?.length ?? batch.acceptedCount} ${t('applied in draft v')}${batch.appliedVersion}`
                         : t('not applied')}
                     </p>
                     {batch.selectedSourceRows && (

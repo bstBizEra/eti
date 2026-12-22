@@ -147,6 +147,11 @@ test('a tour operator insures a group: roster, price, mock payment and certifica
       'data-text',
       'DEMONSTRATION · NOT VALID COVER',
     );
+    // Audit M2: a printed warning in both languages, and the watermark above the tables.
+    await expect(sheet.locator('.ep-warning')).toHaveText(
+      /ບໍ່ແມ່ນຄວາມຄຸ້ມຄອງທີ່ໃຊ້ໄດ້.*DEMONSTRATION · NOT VALID COVER/,
+    );
+    await expect(sheet.locator('.epolicy-watermark')).toHaveCSS('z-index', '2');
     await expect(sheet).not.toContainText('TEST-GCB-002');
     await expect(sheet.locator('.ep-insured tbody td').nth(2)).toHaveText('ຊາຍ / M');
     // Bilingual policy schedule layout (20260325 template), Lao loaded even in English.

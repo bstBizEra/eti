@@ -118,8 +118,7 @@ function TourDetailBody({
         <h2>{t('Shared trip and traveller roster')}</h2>
         <p>
           {destinationLabel(d.destination)} · {date(d.startDate)} – {date(d.endDate)} ·{' '}
-          {d.travellerCount} {t('traveller')}
-          {d.travellerCount === 1 ? '' : 's'}
+          {d.travellerCount} {t(d.travellerCount === 1 ? 'traveller' : 'travellers')}
         </p>
         <p className="muted">
           {t(

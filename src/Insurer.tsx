@@ -84,9 +84,8 @@ export function InsurerWorkspace({ tasks }: { tasks: InsurerTask[] }) {
                 <Badge value={task.status} />
               </div>
               <p>
-                {task.travellerCount} {t('traveller')}
-                {task.travellerCount === 1 ? '' : 's'} · {money(task.amountMinor, task.currency)}{' '}
-                {t('demonstration total')}
+                {task.travellerCount} {t(task.travellerCount === 1 ? 'traveller' : 'travellers')} ·{' '}
+                {money(task.amountMinor, task.currency)} {t('demonstration total')}
               </p>
               <p className="muted">
                 {t('Queued')} {dateTime(task.createdAt)}

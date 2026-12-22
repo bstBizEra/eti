@@ -4,6 +4,12 @@ Standalone responsive web is the confirmed first channel. React + TypeScript, Ne
 
 ## Execution
 
+### Small audit fixes (ADR-111) — 22 December 2026
+
+Migration 094, no flag change, no new dependency. The demonstration ePolicy opens with a bilingual "not valid cover" band and carries its watermark above the tables. `groupReceipt()` returns `insurerWaitsFor` (`teletour`, `insurer` or `record`), which picks the wording on the certificates page and the ePolicy. `payment_money_in_review` answers only someone who may see the case. `npm run bench:local` uses a trip date 30 days ahead. `ci.yml` and `codeql.yml` no longer cancel runs on `main`, because `staging-deploy.yml` needs a successful push run for the exact commit.
+
+**Test rule:** a test file must not switch on a tenant-wide flag that another file switches for the same tenant. Whichever ends first deletes the rule and the other gets a 404. Call the server function directly, or use a rule per role as `tests/exchange-rates.test.ts` does.
+
 ### Agency LaoQR through the test gateway (ADR-110) — 22 December 2026
 
 No migration, no flag change, no new dependency. With `PAYMENT_GATEWAY=easypos-sandbox`, `POST /group-checkout/cases/:id/pay` with LaoQR returns the unpaid case with the gateway's QR, and the page waits for the notice. The page then calls `POST /cases/:id/verification-handles` for the traveller certificates; reopening a paid group does the same. Without the gateway, and for card, group checkout answers at once as before. To try it, run `npm run dev:easypos`, sign in as "Sone · tour operator", open "Group tour insurance", choose LaoQR, then press "Pay" on the gateway page. That command now also switches on the agency, TeleTour and insurer screens in its own temporary database.

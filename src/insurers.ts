@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react';
 import { insurers as placeholders } from '../shared/products';
 import type { PublicInsurer, PublicInsurers } from '../shared/settings';
+import { t } from './i18n';
 
 export type DirectoryInsurer = Pick<
   PublicInsurer,
@@ -58,6 +59,10 @@ export function useInsurers(): DirectoryInsurer[] {
   }, []);
   return list;
 }
+
+// Placeholder insurer names are 'Placeholder insurer X'; translate the words, keep the letter.
+export const insurerName = (name?: string) =>
+  name?.replace(/^Placeholder insurer/, t('Placeholder insurer'));
 
 export const insurerLogoUrl = (sha: string) => `/api/v1/settings/assets/${sha}`;
 /** Brand id -> display name, for receipts and summaries. */

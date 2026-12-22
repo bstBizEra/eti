@@ -3644,4 +3644,31 @@ export const LO: Record<string, string> = {
   prepared: 'ກຽມແລ້ວ',
   evidence: 'ຫຼັກຖານ',
   downloaded: 'ດາວໂຫຼດແລ້ວ',
+  // Left in English until the 22 Dec 2026 audit (ADR-111). DRAFT Lao, native review PENDING.
+  'Each version takes one payment. To try again, create a revision: the trip and travellers carry over, then submit and pay the new quote.':
+    'ແຕ່ລະສະບັບຊຳລະໄດ້ໜຶ່ງຄັ້ງ. ເພື່ອລອງໃໝ່, ໃຫ້ສ້າງສະບັບແກ້ໄຂ: ການເດີນທາງ ແລະ ຜູ້ເດີນທາງຈະຖືກນຳໄປນຳ, ແລ້ວຍື່ນ ແລະ ຊຳລະໃບສະເໜີລາຄາໃໝ່.',
+  'No insurer is pre-selected. A–E are placeholders with the same proposed price and benefits; no insurer offer or logo is approved.':
+    'ບໍ່ມີບໍລິສັດປະກັນໄພໃດຖືກເລືອກໄວ້ກ່ອນ. A–E ແມ່ນຊື່ຕົວແທນ ທີ່ມີລາຄາ ແລະ ຜົນປະໂຫຍດທີ່ສະເໜີຄືກັນ; ຍັງບໍ່ມີຂໍ້ສະເໜີ ຫຼື ໂລໂກ້ຂອງບໍລິສັດໃດໄດ້ຮັບອະນຸມັດ.',
+  'Seen only by you and the insurer’s medical reviewers. No passport or ID numbers.':
+    'ເຫັນໄດ້ສະເພາະທ່ານ ແລະ ຜູ້ກວດທາງການແພດຂອງບໍລິສັດປະກັນໄພ. ຢ່າໃສ່ເລກໜັງສືຜ່ານແດນ ຫຼື ເລກບັດປະຈຳຕົວ.',
+  'File upload is not switched on: only the document name, type and size are sent.':
+    'ຍັງບໍ່ໄດ້ເປີດການອັບໂຫຼດໄຟລ໌: ສົ່ງສະເພາະຊື່, ປະເພດ ແລະ ຂະໜາດຂອງເອກະສານ.',
+  manual: 'ປ້ອນເອງ',
+  unassigned: 'ຍັງບໍ່ໄດ້ມອບໝາຍ',
+  'Lao administrative location': 'ທີ່ຕັ້ງບໍລິຫານໃນລາວ',
+  Place: 'ສະຖານທີ່',
+  'Place and border': 'ສະຖານທີ່ ແລະ ດ່ານ',
+  'Selected source rows': 'ແຖວຕົ້ນສະບັບທີ່ເລືອກ',
+  'Draft assignments updated. {n} unused vehicle removed.':
+    'ປັບປຸງການມອບໝາຍໃນຮ່າງແລ້ວ. ລຶບພາຫະນະທີ່ບໍ່ໃຊ້ {n} ຄັນ.',
+  'Draft assignments updated. {n} unused vehicles removed.':
+    'ປັບປຸງການມອບໝາຍໃນຮ່າງແລ້ວ. ລຶບພາຫະນະທີ່ບໍ່ໃຊ້ {n} ຄັນ.',
+  'TeleTour approved. Waiting for the insurer’s answer':
+    'TeleTour ອະນຸມັດແລ້ວ. ກຳລັງລໍຖ້າຄຳຕອບຂອງບໍລິສັດປະກັນໄພ',
+  'The insurer has answered. Record the answer in Insurance application, step 4':
+    'ບໍລິສັດປະກັນໄພຕອບແລ້ວ. ບັນທຶກຄຳຕອບໃນຄຳຮ້ອງປະກັນໄພ, ຂັ້ນຕອນ 4',
+  'Payment recorded (mock). TeleTour approved. Insurer confirmation waits for the insurer.':
+    'ບັນທຶກການຊຳລະແລ້ວ (ຈຳລອງ). TeleTour ອະນຸມັດແລ້ວ. ກຳລັງລໍຖ້າການຢືນຢັນຈາກບໍລິສັດປະກັນໄພ.',
+  'Payment recorded (mock). The insurer has answered; the agency has not recorded the answer yet.':
+    'ບັນທຶກການຊຳລະແລ້ວ (ຈຳລອງ). ບໍລິສັດປະກັນໄພຕອບແລ້ວ; ບໍລິສັດທ່ອງທ່ຽວຍັງບໍ່ໄດ້ບັນທຶກຄຳຕອບ.',
 };

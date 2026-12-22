@@ -16,6 +16,7 @@ import { useEmergencyNumbers } from '../catalog';
 import { date, destinationLabel } from '../lib';
 import { Badge, Brand, useLanguage, QrReference } from '../components';
 import { t } from '../i18n';
+import { insurerName } from '../insurers';
 import { PullToRefresh } from './PullToRefresh';
 import type { WalletSnapshot } from './walletSnapshot';
 import { localDate } from './tripPhase';
@@ -127,7 +128,7 @@ function WalletCardView({ card }: { card: WalletCard }) {
         <p className="wallet-meta">
           <ShieldCheck size={16} aria-hidden="true" />{' '}
           {card.packageName ?? t('Package not recorded')}
-          {card.insurerName ? ` · ${card.insurerName}` : ''}
+          {card.insurerName ? ` · ${insurerName(card.insurerName)}` : ''}
         </p>
         <p className="wallet-meta">
           <UsersRound size={16} aria-hidden="true" />{' '}
