@@ -157,7 +157,7 @@ export function easyposRequest(
       uuid: input.reference,
       partnerId: settings.partnerId,
       amount: input.amountKip,
-      // The bank behind the gateway makes no QR when this is over 14 characters (EXC40048).
+      // EASYPOS: the bank makes no QR when this is over 14 characters.
       description: input.reference,
       expiryTime: settings.qrMinutes,
       merchantId: settings.merchantId,
