@@ -109,6 +109,8 @@ export function mockEasypos(settings: MockSettings) {
     if (String(input.uuid).length !== 14) return refuse(400, 'EXC40051');
     // Not in the document: the bank's limit, told to us on 23 December 2026. The code is a guess.
     if (String(input.description ?? '').length > 14) return refuse(400, 'EXC40048');
+    // Also not in the document: the bank refuses `WEB` for now.
+    if (!['ios', 'android'].includes(input.platform)) return refuse(400, 'EXC40048');
     const transactionId = `MOCK${String(transactions.size + 1).padStart(6, '0')}${input.uuid}`;
     const expiredTime = new Date(Date.now() + input.expiryTime * 60_000).toISOString();
     transactions.set(input.uuid, {

@@ -53,6 +53,28 @@ async function actor(id: string) {
   const { body } = await agent.get('/api/v1/me').expect(200);
   return { agent, csrf: body.csrf as string, tenant: body.tenantId as string, me: body };
 }
+/**
+ * A new user in a new tenant. Flag rules go only on tenants like this one, or on the hospital
+ * tenants: tests/api.test.ts expects the seeded agency and insurers to be dark in parallel.
+ */
+async function ownActor(role: string, kind: string) {
+  const id = randomUUID(),
+    tenant = randomUUID();
+  await db.pool.query(
+    "INSERT INTO organisations(id,name,kind) VALUES($1,'Hospital portal test (sample)',$2)",
+    [tenant, kind],
+  );
+  await db.pool.query(
+    "INSERT INTO users(id,issuer,subject,name) VALUES($1,'local-development',$2,'Hospital portal test user')",
+    [id, id],
+  );
+  await db.pool.query('INSERT INTO memberships(user_id,tenant_id,role) VALUES($1,$2,$3)', [
+    id,
+    tenant,
+    role,
+  ]);
+  return { id, who: await actor(id) };
+}
 const send = (a: Actor, path: string, body: unknown) =>
   a.agent
     .post('/api/v1' + path)
@@ -251,8 +273,7 @@ test('hospital portal is dark by default: placeholder flag off and every route 4
 test('cover check: facility-scoped, audited with purpose, minimal masked card, no identity', async () => {
   const operator = await actor(user(2)),
     keo = await actor(keoId),
-    vanh = await actor(vanhId),
-    insurerA = await actor(user(8));
+    vanh = await actor(vanhId);
   const { group, token } = await paidGroup(operator);
   const traveller = group.payload.travellers[0];
   const platform = app.get(Platform);
@@ -438,15 +459,27 @@ test('cover check: facility-scoped, audited with purpose, minimal masked card, n
         );
       });
       // Wrong roles: flag on in their tenants, still refused.
-      await withFlag([operator.tenant, insurerA.tenant], async () => {
-        for (const other of [operator, insurerA]) {
+      const wrongRoles: { id: string; who: Actor }[] = [];
+      for (const [role, kind] of [
+        ['submitter', 'operator'],
+        ['insurer', 'insurer'],
+      ]) {
+        wrongRoles.push(await ownActor(role, kind));
+      }
+      const wrongTenants = wrongRoles.map(({ who }) => who.tenant);
+      await withFlag(wrongTenants, async () => {
+        for (const { id, who: other } of wrongRoles) {
+          assert.equal(
+            (await other.agent.get('/api/v1/me').expect(200)).body.flags['portal.hospital'],
+            true,
+          );
           await other.agent.get('/api/v1/hospital/home').expect(403);
           await send(other, '/hospital/cover-checks', {
             facilityId: capitalHospital,
             reference: token,
             purpose: 'admission',
           }).expect(403);
-          await db.tx({ userId: user(2), tenantId: operator.tenant }, async (client) =>
+          await db.tx({ userId: id, tenantId: other.tenant }, async (client) =>
             assert.rejects(
               client.query("SELECT * FROM hospital_cover_lookup($1,$2,'admission')", [
                 capitalHospital,
@@ -857,7 +890,7 @@ test('short reference lookup: only with the matching date of birth, recorded eit
 });
 
 test('delegated demo ePolicy: hospital and public verify say who issued it for which insurer', async () => {
-  const operator = await actor(user(2)),
+  const { id: operatorId, who: operator } = await ownActor('submitter', 'operator'),
     keo = await actor(keoId);
   const { group, token } = await paidGroup(operator);
   // The read path only: record the delegated demo bind the issue-after-payment flow writes
@@ -875,7 +908,7 @@ test('delegated demo ePolicy: hospital and public verify say who issued it for w
   const agency = (
     await db.pool.query('SELECT name FROM organisations WHERE id=$1', [operator.tenant])
   ).rows[0].name as string;
-  const insurer = await db.tx({ userId: user(2), tenantId: operator.tenant }, async (c) =>
+  const insurer = await db.tx({ userId: operatorId, tenantId: operator.tenant }, async (c) =>
     insurerName(await insurerDirectory(c), 'demo-a'),
   );
   const expected = { by: agency, onBehalfOf: insurer };

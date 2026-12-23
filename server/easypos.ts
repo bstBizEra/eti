@@ -161,7 +161,8 @@ export function easyposRequest(
       description: input.reference,
       expiryTime: settings.qrMinutes,
       merchantId: settings.merchantId,
-      platform: 'WEB',
+      // EASYPOS: the bank accepts only `ios` and `android` for now, not the document's `WEB`.
+      platform: 'android',
       currency: 'LAK',
     }),
     timestamp: now.toISOString(),

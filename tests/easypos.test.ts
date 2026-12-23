@@ -212,6 +212,8 @@ test('ADR-106 a LaoQR attempt is signed, shows the gateway QR and settles on its
   // The bank refuses a description over 14 characters; the reference fits exactly.
   assert.equal(body.description, attempt.reference);
   assert.ok(body.description.length <= 14);
+  // The bank refuses the document's `WEB`.
+  assert.equal(body.platform, 'android');
   assert.deepEqual(Object.keys(body).sort(), [
     'amount',
     'currency',
