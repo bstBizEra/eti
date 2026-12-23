@@ -1216,6 +1216,10 @@ export const LO: Record<string, string> = {
   'The payment did not go through. You were not charged. You can try again; only one payment can ever succeed.':
     'ການຈ່າຍເງິນບໍ່ສຳເລັດ. ທ່ານບໍ່ໄດ້ຖືກຕັດເງິນ. ທ່ານສາມາດລອງອີກຄັ້ງ; ມີພຽງການຈ່າຍດຽວທີ່ສຳເລັດໄດ້.',
   'Get a new QR code': 'ຂໍລະຫັດ QR ໃໝ່',
+  'QR code expired · payment not confirmed yet': 'ລະຫັດ QR ໝົດອາຍຸ · ຍັງບໍ່ທັນຢືນຢັນການຈ່າຍ',
+  'If you already paid, do not pay again. The confirmation can come late, and your trip then changes to paid. If you did not pay, get a new code.':
+    'ຖ້າທ່ານຈ່າຍແລ້ວ, ກະລຸນາຢ່າຈ່າຍອີກ. ການຢືນຢັນອາດມາຊ້າ, ແລ້ວການເດີນທາງຂອງທ່ານຈະປ່ຽນເປັນຈ່າຍແລ້ວ. ຖ້າທ່ານຍັງບໍ່ໄດ້ຈ່າຍ, ຂໍລະຫັດໃໝ່.',
+  'I did not pay · get a new code': 'ຂ້ອຍຍັງບໍ່ໄດ້ຈ່າຍ · ຂໍລະຫັດໃໝ່',
   'Waiting for payment': 'ກຳລັງລໍຖ້າການຈ່າຍເງິນ',
   'Scan this code with your banking app. The page updates on its own.':
     'ສະແກນລະຫັດນີ້ດ້ວຍແອັບທະນາຄານຂອງທ່ານ. ໜ້ານີ້ຈະອັບເດດເອງ.',

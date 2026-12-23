@@ -235,6 +235,12 @@ export default function BuyScreen() {
 
   // Money that arrived too late is being checked (ADR-109).
   const checking = attempt?.moneyInReview === 'checking';
+  // An expired gateway code whose payment notice may only be late: nobody knows yet that no
+  // money moved.
+  const unconfirmed =
+    attempt?.status === 'EXPIRED' &&
+    attempt.provider === 'easypos-sandbox' &&
+    !attempt.moneyInReview;
   const [payAgain, setPayAgain] = useState(false);
   useEffect(() => setPayAgain(false), [attempt?.id, checking]);
 
@@ -746,6 +752,12 @@ export default function BuyScreen() {
             <View style={styles.stack}>
               {attempt?.moneyInReview ? (
                 <MoneyInReview state={checking && payAgain ? 'twice' : attempt.moneyInReview} />
+              ) : unconfirmed ? (
+                <Notice title={t('QR code expired · payment not confirmed yet')}>
+                  {t(
+                    'If you already paid, do not pay again. The confirmation can come late, and your trip then changes to paid. If you did not pay, get a new code.',
+                  )}
+                </Notice>
               ) : attempt ? (
                 <Notice
                   title={
@@ -782,7 +794,7 @@ export default function BuyScreen() {
                   />
                 </View>
               ) : null}
-              {checking && !payAgain ? (
+              {unconfirmed || (checking && !payAgain) ? (
                 <Button
                   label={t('Check again')}
                   busy={busy}
@@ -794,17 +806,19 @@ export default function BuyScreen() {
                 />
               ) : null}
               <Button
-                variant={checking && !payAgain ? 'secondary' : 'primary'}
+                variant={unconfirmed || (checking && !payAgain) ? 'secondary' : 'primary'}
                 label={
                   checking && !payAgain
                     ? t('Pay again anyway')
-                    : attempt
-                      ? attempt.status === 'EXPIRED' && attempt.method === 'lao_qr'
-                        ? t('Get a new QR code')
-                        : t('Try again')
-                      : (payment?.method ?? method) === 'lao_qr'
-                        ? t('Show LaoQR code')
-                        : t('Continue to card payment')
+                    : unconfirmed
+                      ? t('I did not pay · get a new code')
+                      : attempt
+                        ? attempt.status === 'EXPIRED' && attempt.method === 'lao_qr'
+                          ? t('Get a new QR code')
+                          : t('Try again')
+                        : (payment?.method ?? method) === 'lao_qr'
+                          ? t('Show LaoQR code')
+                          : t('Continue to card payment')
                 }
                 busy={busy}
                 onPress={() =>
@@ -816,6 +830,7 @@ export default function BuyScreen() {
                         if (attempt?.provider === 'easypos-sandbox' && !attempt.moneyInReview) {
                           const now = await getAttempt(attempt.id);
                           if (now.moneyInReview) return setAttempt(now);
+                          if (now.status === 'SUCCEEDED') return void (await reload(detail.id));
                         }
                         const chosen =
                           payment?.method === 'card' ? 'card' : payment ? 'lao_qr' : method;

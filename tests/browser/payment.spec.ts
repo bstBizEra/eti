@@ -278,11 +278,24 @@ test('late payment on a phone: being checked, a warning before paying again, the
     });
 
     await page.goto('/app#case/' + c.id);
-    const expired = page.getByRole('heading', { name: 'QR code expired · no money moved' });
+    // No notice yet is not the same as no money: the page must not say that nothing was paid.
+    const expired = page.getByRole('heading', {
+      name: 'QR code expired · payment not confirmed yet',
+    });
     await expect(expired).toBeVisible();
+    await expect(page.getByText('If you already paid, do not pay again.')).toBeVisible();
+    await expect(page.getByText('no money moved')).toHaveCount(0);
+    expect(await axe(page)).toEqual([]);
+    await page.screenshot({ path: info.outputPath('late-unconfirmed.png'), fullPage: true });
+    const looked = page.waitForResponse(`**/api/v1/payment-attempts/${first.id}`);
+    await page.getByRole('button', { name: 'Check again' }).click();
+    await looked;
+    await expect(page.getByRole('button', { name: 'Check again' })).toBeEnabled();
+    await expect(expired).toBeVisible();
+    expect(started).toBe(0);
     // The money arrives now: asking for a new code looks first and makes none.
     moneyInReview = 'checking';
-    await page.getByRole('button', { name: 'Get a new QR code' }).click();
+    await page.getByRole('button', { name: 'I did not pay · get a new code' }).click();
     const checking = page.getByRole('heading', {
       name: 'We received a payment · it is being checked',
     });

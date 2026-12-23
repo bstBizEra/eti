@@ -150,7 +150,10 @@ export function MobilePayment({
     void act(
       async () => {
         // The money may have arrived since the page last asked: look before a new code.
-        if (attempt && mayStillArrive(attempt) && (await refresh()).moneyInReview) return;
+        if (attempt && mayStillArrive(attempt)) {
+          const now = await refresh();
+          if (now.moneyInReview || now.status !== 'EXPIRED') return;
+        }
         const intent =
           payment && !(switchTo && switchTo !== payment.method)
             ? payment
@@ -313,7 +316,8 @@ export function MobilePayment({
     </>
   );
 
-  // 2/3. Expired or failed: say plainly that no money moved and offer the next attempt.
+  // 2/3. Expired or failed: say plainly that no money moved, where that is known, and offer
+  // the next attempt.
   if (attempt.status === 'EXPIRED' || attempt.status === 'FAILED') {
     const expired = attempt.status === 'EXPIRED';
     if (inReview === 'checking' && !again)
@@ -345,6 +349,8 @@ export function MobilePayment({
           </div>
         </div>
       );
+    // The gateway's notice may only be late: nobody here knows that no money moved.
+    const unconfirmed = mayStillArrive(attempt);
     return (
       <div className="mobile-pay">
         {demoLabel}
@@ -363,6 +369,18 @@ export function MobilePayment({
         ) : inReview ? (
           <div className="pay-state expired" role="status">
             {earlier}
+          </div>
+        ) : unconfirmed ? (
+          <div className="pay-state expired" role="status">
+            <h3 ref={heading} tabIndex={-1}>
+              <Clock size={20} aria-hidden="true" />
+              {t('QR code expired · payment not confirmed yet')}
+            </h3>
+            <p>
+              {t(
+                'If you already paid, do not pay again. The confirmation can come late, and your trip then changes to paid. If you did not pay, get a new code.',
+              )}
+            </p>
           </div>
         ) : (
           <div className={`pay-state ${expired ? 'expired' : 'failed'}`} role="status">
@@ -391,9 +409,31 @@ export function MobilePayment({
         )}
         {facts}
         <div className="sticky-action">
-          <button type="button" className="button primary" disabled={busy} onClick={() => start()}>
-            <RefreshCw size={17} aria-hidden="true" />
-            {expired ? (isQr ? t('Get a new QR code') : t('Start again')) : t('Try again')}
+          {unconfirmed && (
+            <button
+              type="button"
+              className="button primary"
+              disabled={busy}
+              onClick={() => void act(refresh)}
+            >
+              <RefreshCw size={17} aria-hidden="true" />
+              {t('Check again')}
+            </button>
+          )}
+          <button
+            type="button"
+            className={`button ${unconfirmed ? 'secondary' : 'primary'}`}
+            disabled={busy}
+            onClick={() => start()}
+          >
+            {!unconfirmed && <RefreshCw size={17} aria-hidden="true" />}
+            {unconfirmed
+              ? t('I did not pay · get a new code')
+              : expired
+                ? isQr
+                  ? t('Get a new QR code')
+                  : t('Start again')
+                : t('Try again')}
           </button>
           <button
             type="button"
