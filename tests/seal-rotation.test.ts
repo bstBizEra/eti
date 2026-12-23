@@ -285,7 +285,9 @@ test('B1: re-seal moves every value to the current key, keeps plaintext and immu
   } finally {
     useSealKeyring(undefined);
     await pool.end();
-    await admin.query(`DROP DATABASE "${name}" WITH (FORCE)`);
+    // Not WITH (FORCE): pool.end() resolves before the server has closed the connection, and
+    // killing it then raises an error here. A plain DROP waits up to five seconds for it.
+    await admin.query(`DROP DATABASE "${name}"`);
     await admin.end();
   }
 });

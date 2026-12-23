@@ -53,6 +53,28 @@ async function actor(id: string) {
   const { body } = await agent.get('/api/v1/me').expect(200);
   return { agent, csrf: body.csrf as string, tenant: body.tenantId as string, me: body };
 }
+/**
+ * A new user in a new tenant. Flag rules go only on tenants like this one, or on the hospital
+ * tenants: tests/api.test.ts expects the seeded agency and insurers to be dark in parallel.
+ */
+async function ownActor(role: string, kind: string) {
+  const id = randomUUID(),
+    tenant = randomUUID();
+  await db.pool.query(
+    "INSERT INTO organisations(id,name,kind) VALUES($1,'Hospital portal test (sample)',$2)",
+    [tenant, kind],
+  );
+  await db.pool.query(
+    "INSERT INTO users(id,issuer,subject,name) VALUES($1,'local-development',$2,'Hospital portal test user')",
+    [id, id],
+  );
+  await db.pool.query('INSERT INTO memberships(user_id,tenant_id,role) VALUES($1,$2,$3)', [
+    id,
+    tenant,
+    role,
+  ]);
+  return { id, who: await actor(id) };
+}
 const send = (a: Actor, path: string, body: unknown) =>
   a.agent
     .post('/api/v1' + path)
@@ -436,29 +458,13 @@ test('cover check: facility-scoped, audited with purpose, minimal masked card, n
           /permission denied/,
         );
       });
-      // Wrong roles: flag on in their tenants, still refused. The tenants are this test's own:
-      // tests/api.test.ts expects the seeded ones to be dark at the same moment.
+      // Wrong roles: flag on in their tenants, still refused.
       const wrongRoles: { id: string; who: Actor }[] = [];
       for (const [role, kind] of [
         ['submitter', 'operator'],
         ['insurer', 'insurer'],
       ]) {
-        const id = randomUUID(),
-          tenant = randomUUID();
-        await db.pool.query(
-          "INSERT INTO organisations(id,name,kind) VALUES($1,'Hospital wrong-role test',$2)",
-          [tenant, kind],
-        );
-        await db.pool.query(
-          "INSERT INTO users(id,issuer,subject,name) VALUES($1,'local-development',$2,'Hospital wrong-role test user')",
-          [id, id],
-        );
-        await db.pool.query('INSERT INTO memberships(user_id,tenant_id,role) VALUES($1,$2,$3)', [
-          id,
-          tenant,
-          role,
-        ]);
-        wrongRoles.push({ id, who: await actor(id) });
+        wrongRoles.push(await ownActor(role, kind));
       }
       const wrongTenants = wrongRoles.map(({ who }) => who.tenant);
       await withFlag(wrongTenants, async () => {
@@ -884,7 +890,7 @@ test('short reference lookup: only with the matching date of birth, recorded eit
 });
 
 test('delegated demo ePolicy: hospital and public verify say who issued it for which insurer', async () => {
-  const operator = await actor(user(2)),
+  const { id: operatorId, who: operator } = await ownActor('submitter', 'operator'),
     keo = await actor(keoId);
   const { group, token } = await paidGroup(operator);
   // The read path only: record the delegated demo bind the issue-after-payment flow writes
@@ -902,7 +908,7 @@ test('delegated demo ePolicy: hospital and public verify say who issued it for w
   const agency = (
     await db.pool.query('SELECT name FROM organisations WHERE id=$1', [operator.tenant])
   ).rows[0].name as string;
-  const insurer = await db.tx({ userId: user(2), tenantId: operator.tenant }, async (c) =>
+  const insurer = await db.tx({ userId: operatorId, tenantId: operator.tenant }, async (c) =>
     insurerName(await insurerDirectory(c), 'demo-a'),
   );
   const expected = { by: agency, onBehalfOf: insurer };
