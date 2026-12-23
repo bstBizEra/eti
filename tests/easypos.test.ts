@@ -380,6 +380,18 @@ test('ADR-106 a notice before the create reply waits; a late payment goes to rev
     deliveries: 1,
   });
   assert.equal(await paymentStatus(a, late.caseId), 'PENDING');
+
+  // Paid in time, but the notice comes after the code ended: the trip still becomes paid.
+  const slow = await unpaid(a);
+  const ended = (await start(a, slow.p.id).expect(201)).body;
+  await db.pool.query('UPDATE payment_attempts SET expires_at=created_at WHERE id=$1', [ended.id]);
+  assert.equal((await read(a, ended.id)).status, 'EXPIRED');
+  await notify(
+    mock.notice(ended.reference, { paymentAt: new Date(Date.now() - 5000).toISOString() }),
+  ).expect(200);
+  assert.equal((await events(ended.reference))[0].state, 'SETTLED');
+  assert.equal((await read(a, ended.id)).status, 'SUCCEEDED');
+  assert.equal(await paymentStatus(a, slow.caseId), 'SIMULATED_SUCCEEDED');
 });
 
 test('ADR-106 the notice endpoint needs a configured sender and a configured gateway', async () => {
