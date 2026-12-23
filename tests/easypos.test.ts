@@ -209,6 +209,9 @@ test('ADR-106 a LaoQR attempt is signed, shows the gateway QR and settles on its
   // Whole kip on the wire, minor units in eTravel; nothing personal is sent.
   const body = JSON.parse(mock.received[0].body);
   assert.equal(body.amount * 100, p.chargeMinor);
+  // The bank refuses a description over 14 characters; the reference fits exactly.
+  assert.equal(body.description, attempt.reference);
+  assert.ok(body.description.length <= 14);
   assert.deepEqual(Object.keys(body).sort(), [
     'amount',
     'currency',

@@ -157,7 +157,8 @@ export function easyposRequest(
       uuid: input.reference,
       partnerId: settings.partnerId,
       amount: input.amountKip,
-      description: `eTravel ${input.reference}`,
+      // EASYPOS: the bank makes no QR when this is over 14 characters.
+      description: input.reference,
       expiryTime: settings.qrMinutes,
       merchantId: settings.merchantId,
       platform: 'WEB',

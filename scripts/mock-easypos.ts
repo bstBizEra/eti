@@ -107,6 +107,8 @@ export function mockEasypos(settings: MockSettings) {
       return refuse(403, 'PAYMENT_PARTNER_PERMISSION_DENIED');
     if (!Number.isInteger(input.amount) || input.amount <= 0) return refuse(400, 'EXC40035');
     if (String(input.uuid).length !== 14) return refuse(400, 'EXC40051');
+    // Not in the document: the bank's limit, told to us on 23 December 2026. The code is a guess.
+    if (String(input.description ?? '').length > 14) return refuse(400, 'EXC40048');
     const transactionId = `MOCK${String(transactions.size + 1).padStart(6, '0')}${input.uuid}`;
     const expiredTime = new Date(Date.now() + input.expiryTime * 60_000).toISOString();
     transactions.set(input.uuid, {
