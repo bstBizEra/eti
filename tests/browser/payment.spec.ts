@@ -153,6 +153,33 @@ test('LaoQR purchase on a phone: pending, timeout, new QR, success, receipt and 
     expect(await axe(page)).toEqual([]);
     await page.screenshot({ path: info.outputPath('result-three-statuses.png'), fullPage: true });
 
+    // The finished trip carries its verification QR and the ePolicy PDF on the trip page.
+    const record = page.locator('.epolicy-record');
+    await expect(record.getByRole('img', { name: /^Verification QR for Synthetic/ })).toBeVisible();
+    await expect(record.getByRole('link', { name: 'Open verification' })).toHaveAttribute(
+      'href',
+      /^#verify\//,
+    );
+    await record.screenshot({ path: info.outputPath('trip-qr-and-pdf.png') });
+    await record.getByRole('link', { name: 'ePolicy PDF' }).click();
+    const sheet = page.locator('.epolicy-sheet');
+    await expect(sheet).toContainText('Synthetic Payment Traveller');
+    await expect(sheet).toContainText('Individual');
+    await expect(sheet.locator('.ep-warning')).toContainText('DEMONSTRATION · NOT VALID COVER');
+    await expect(sheet.getByRole('img', { name: /^Verification QR/ })).toBeVisible();
+    await expect(sheet).not.toContainText('TEST-PAYMENT');
+    await expect(page).toHaveTitle(/^ePolicy-ET-\d{4}-[0-9A-F]{8}-T001$/);
+    expect(await axe(page)).toEqual([]);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
+    await page.screenshot({ path: info.outputPath('epolicy-phone.png'), fullPage: true });
+    const pdf = await page.pdf({ format: 'A4', printBackground: true });
+    expect(pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g)?.length).toBe(1);
+    await info.attach('individual-epolicy.pdf', { body: pdf, contentType: 'application/pdf' });
+    await page.getByRole('link', { name: 'Back to trip' }).click();
+    await expect(record).toBeVisible();
+
     const detail = await (await page.request.get(`/api/v1/cases/${c.id}`)).json();
     expect(detail.payments[0].attempts.map((a: { status: string }) => a.status)).toEqual([
       'SUCCEEDED',

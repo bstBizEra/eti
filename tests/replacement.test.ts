@@ -18,6 +18,7 @@ import type { Ledger } from '../shared/finance.js';
 import { namesOnlyChange, replacementMoney } from '../shared/replacement.js';
 import { buyAgainApplication } from '../shared/buyAgain.js';
 import { workspace } from '../server/insurer.js';
+import { groupReceipt, individualReceipt } from '../shared/groupCheckout.js';
 
 // Replacing a paid ePolicy (ADR-103, migration 088; owner decision, 18 December 2026). A change
 // makes a new version of the same trip; the premium already held is credit, so only the
@@ -196,6 +197,31 @@ test('shared money rule: credit first, then charge or refund the difference', ()
   assert.equal(namesOnlyChange(a, { ...a, travellers: a.travellers.slice(1) }), false);
   const doc = { ...a, travellers: a.travellers.map((t) => ({ ...t, documentNumber: 'OTHER-1' })) };
   assert.equal(namesOnlyChange(a, doc), false);
+});
+
+test('an individual trip offers its ePolicy document only while that ePolicy stands', async () => {
+  const created = (await call(customer, 'post', '/cases', trip()).expect(201)).body as CaseDetail;
+  assert.equal(individualReceipt(created), null, 'nothing before payment');
+  const paid = await paidTrip();
+  const receipt = individualReceipt(paid)!;
+  assert.deepEqual(
+    receipt.certificates.map((c) => [c.number, c.name]),
+    paid.payload.travellers.map((t, i) => [`${paid.reference}-T00${i + 1}`, t.name]),
+  );
+  // The document's QR is the wallet's own handle, and it passes the check.
+  const wallet = (await card(paid.id))!;
+  assert.deepEqual(
+    receipt.certificates.map((c) => c.token),
+    wallet.travellers.map((t) => t.verificationToken),
+  );
+  assert.equal(receipt.insurerConfirmed, false, 'a delegated issue is not an insurer answer');
+  assert.equal(receipt.insurerReviewPending, true);
+  assert.equal(groupReceipt(paid), null);
+  // Cancelled, or declined by the insurer after issue: no document.
+  assert.equal(individualReceipt({ ...paid, status: 'CANCELLED' }), null);
+  assert.equal(individualReceipt({ ...paid, bind: { ...paid.bind!, review: 'DECLINED' } }), null);
+  // While a change is open the draft is not the paid version, so it offers no document.
+  assert.equal(individualReceipt(await change(paid, (a) => a)), null);
 });
 
 test('a name fix replaces the ePolicy at no cost; the old QR answers until the new one is issued', async () => {

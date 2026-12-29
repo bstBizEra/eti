@@ -3,7 +3,7 @@ import { QrReference } from '../components';
 import QRCode from 'qrcode';
 import { ArrowLeft, FileDown } from 'lucide-react';
 import type { CaseDetail, Traveller } from '../../shared/contracts';
-import { groupReceipt, type GroupCertificate } from '../../shared/groupCheckout';
+import { groupReceipt, individualReceipt, type GroupCertificate } from '../../shared/groupCheckout';
 import { travelDays } from '../../shared/products';
 import { pointLabel } from '../../shared/checkpointNames';
 import { useCatalog } from '../catalog';
@@ -14,7 +14,7 @@ import { laoText, loadLao, t } from '../i18n';
 import './epolicy.css';
 
 /**
- * Demonstration ePolicy of a paid group (ADR-056) in the bilingual Lao/English layout of
+ * Demonstration ePolicy of a paid group (ADR-056) or individual trip in the bilingual Lao/English layout of
  * the 20260325 travel insurance policy schedule template. With an index it is one
  * traveller's schedule (one A4 page); without, the whole group's schedule with every insured
  * traveller listed. "Download PDF" opens the browser's print dialog with the policy number
@@ -54,7 +54,10 @@ export function EPolicy({ me, caseId, index }: { me: Me; caseId: string; index: 
   }, [caseId, me]);
   const insurers = useInsurers();
   const products = useCatalog();
-  const receipt = detail ? groupReceipt(detail, insurerNames(insurers)) : null;
+  const individual = detail?.kind === 'individual';
+  const receipt = detail
+    ? (individual ? individualReceipt : groupReceipt)(detail, insurerNames(insurers))
+    : null;
   const certs: GroupCertificate[] =
     receipt?.certificates.filter((c) => index === null || c.index === index) ?? [];
   const cert = index === null ? null : (certs[0] ?? null);
@@ -101,7 +104,10 @@ export function EPolicy({ me, caseId, index }: { me: Me; caseId: string; index: 
   const p = detail.payload;
   const product = products.find((x) => x.name === receipt.productName);
   const days = travelDays(p.startDate, p.endDate);
-  const operator = me.memberships.find((m) => m.id === me.tenantId)?.name ?? '—';
+  // An individual buys directly: no travel agent stands on the document.
+  const operator = individual
+    ? '—'
+    : (me.memberships.find((m) => m.id === me.tenantId)?.name ?? '—');
   const border = p.entryBorder
     ? `${p.entryBorder.lo} / ${pointLabel(p.entryPoint, p.entryBorder)}`
     : (p.entryPoint ?? '—');
@@ -115,9 +121,12 @@ export function EPolicy({ me, caseId, index }: { me: Me; caseId: string; index: 
   return (
     <div className="epolicy-page">
       <div className="epolicy-tools no-print">
-        <a href={`#group-insurance/${caseId}`} className="back-link">
+        <a
+          href={individual ? `#case/${caseId}` : `#group-insurance/${caseId}`}
+          className="back-link"
+        >
           <ArrowLeft size={17} />
-          {t('Back to certificates')}
+          {individual ? t('Back to trip') : t('Back to certificates')}
         </a>
         <button type="button" className="button primary" onClick={() => print()}>
           <FileDown size={16} /> {t('Download PDF')}
@@ -172,7 +181,8 @@ export function EPolicy({ me, caseId, index }: { me: Me; caseId: string; index: 
               <tr>
                 <td>{number}</td>
                 <td>
-                  <span lang="lo">{lo('Group')}</span> / Group
+                  <span lang="lo">{lo(individual ? 'Individual' : 'Group')}</span> /{' '}
+                  {individual ? 'Individual' : 'Group'}
                 </td>
                 <td>{receipt.productName}</td>
                 <td>{operator}</td>

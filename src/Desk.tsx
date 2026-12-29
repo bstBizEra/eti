@@ -386,7 +386,8 @@ export function Desk({
                 supportOn(me) &&
                 (route === 'support' || route.startsWith('support/')) ? (
                 <SupportTickets key={me.tenantId} me={me} route={route} variant="agency" />
-              ) : groupCheckout && /^epolicy\/[0-9a-f-]{36}(\/\d{1,4})?$/.test(route) ? (
+              ) : (groupCheckout || me.role === 'customer') &&
+                /^epolicy\/[0-9a-f-]{36}(\/\d{1,4})?$/.test(route) ? (
                 <EPolicy
                   key={route}
                   me={me}
