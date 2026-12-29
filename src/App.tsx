@@ -47,6 +47,7 @@ const ApplicationDetail = lazy(() =>
   import('./applications/ApplicationDetail').then((m) => ({ default: m.ApplicationDetail })),
 );
 const ProfileEditor = lazy(() => import('./Profile').then((m) => ({ default: m.ProfileEditor })));
+const EPolicy = lazy(() => import('./groupCheckout/EPolicy').then((m) => ({ default: m.EPolicy })));
 const Verification = lazy(() =>
   import('./Verification').then((m) => ({ default: m.Verification })),
 );
@@ -156,6 +157,9 @@ function useRoute() {
   }, []);
   return route;
 }
+/** One traveller's ePolicy document of an individual trip: `epolicy/<case>/<traveller index>`. */
+const epolicyRoute = /^epolicy\/[0-9a-f-]{36}\/\d{1,4}$/;
+
 export function App() {
   const route = useRoute(),
     [me, setMe] = useState<Me | null>(null),
@@ -880,6 +884,15 @@ export function App() {
     const offlineError = !!error && (!(error instanceof ApiError) || !navigator.onLine);
     let screen;
     if (route.startsWith('verify/')) screen = <Verification token={route.slice(7)} me={me} />;
+    else if (epolicyRoute.test(route))
+      screen = (
+        <EPolicy
+          key={route}
+          me={me}
+          caseId={route.split('/')[1]!}
+          index={Number(route.split('/')[2])}
+        />
+      );
     else if (tabRoute === 'trips' || tabRoute === 'applications')
       screen = <TravellerTrips cases={cases} onRefresh={() => setRevision((n) => n + 1)} />;
     else if (tabRoute === 'new')

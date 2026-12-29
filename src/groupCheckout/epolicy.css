@@ -318,6 +318,10 @@
   body:has(.epolicy-sheet) *:not(.epolicy-sheet, .epolicy-sheet *, :has(.epolicy-sheet)) {
     display: none !important;
   }
+  /* The app's page colour would print as a grey band under a short sheet. */
+  html:has(.epolicy-sheet) {
+    background: #fff !important;
+  }
   body:has(.epolicy-sheet),
   body:has(.epolicy-sheet) :has(.epolicy-sheet) {
     display: block !important;

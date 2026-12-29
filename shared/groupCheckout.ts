@@ -125,12 +125,24 @@ export type GroupReceipt = {
  * from the case detail, so the page and the server never keep a second copy of it.
  */
 /** `names` maps brand ids to the insurer directory names (ADR-062); placeholders otherwise. */
-export function groupReceipt(
-  d: CaseDetail,
-  names: Record<string, string> = {},
-): GroupReceipt | null {
+export function groupReceipt(d: CaseDetail, names: Record<string, string> = {}) {
+  return d.kind === 'group' ? caseReceipt(d, names) : null;
+}
+
+/**
+ * The same receipt for an individual trip, once its demonstration record exists: paid, the
+ * demonstration insurer confirmed, and neither cancelled nor declined after issue. Null
+ * otherwise, so an unfinished or cancelled trip never offers a policy document.
+ */
+export function individualReceipt(d: CaseDetail, names: Record<string, string> = {}) {
+  if (d.kind !== 'individual' || d.status !== 'DEMO_COMPLETE') return null;
+  const receipt = caseReceipt(d, names);
+  return receipt && (receipt.insurerConfirmed || receipt.insurerReviewPending) ? receipt : null;
+}
+
+function caseReceipt(d: CaseDetail, names: Record<string, string>): GroupReceipt | null {
   const payment = d.payments.find((p) => p.status === 'SIMULATED_SUCCEEDED');
-  if (d.kind !== 'group' || !payment) return null;
+  if (!payment) return null;
   const quote = d.quotes.find((q) => q.id === payment.quoteId);
   if (!quote) return null;
   const success = payment.attempts.find((a) => a.status === 'SUCCEEDED');

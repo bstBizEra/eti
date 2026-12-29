@@ -20,6 +20,7 @@ import { Field, Badge, PageHeading } from '../components';
 import { t } from '../i18n';
 import { type StepState, JourneyStep, StatusBoard, useCoverChoice } from './shared';
 import { GroupVerification } from './GroupVerification';
+import { IndividualPolicy } from './IndividualPolicy';
 import { CoverChoice } from './CoverChoice';
 import { DraftEditor } from './DraftEditor';
 import { AuditTrail } from '../ui/AuditTrail';
@@ -1113,6 +1114,7 @@ export function ApplicationDetail({
               <div className="journey-block epolicy-record">
                 <Badge value={d.status} />
                 <h3>{t('Demonstration ePolicy record')}</h3>
+                {me.role === 'customer' && <IndividualPolicy detail={d} />}
                 <p className="muted">
                   {t('Case reference')} {d.reference} {t('· version')} {shownVersion}
                   {/* L2 (7 Dec retest): a delegated issue already reads "ePolicy issued" above,

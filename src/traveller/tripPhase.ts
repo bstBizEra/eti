@@ -49,6 +49,7 @@ export function tabForRoute(route: string): TravellerTab {
     route === 'applications' ||
     route === 'new' ||
     route.startsWith('case/') ||
+    route.startsWith('epolicy/') ||
     route === 'wallet' ||
     route.startsWith('wallet/') ||
     route.startsWith('refund/')
