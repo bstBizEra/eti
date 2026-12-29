@@ -17,21 +17,21 @@
   },
   "dependencies": {
     "@expo-google-fonts/noto-sans-lao": "^0.4.2",
-    "expo": "~59.0.5",
+    "expo": "~59.0.7",
     "expo-constants": "~59.0.1",
     "expo-crypto": "~59.0.0",
     "expo-file-system": "~59.0.3",
     "expo-font": "~59.0.1",
     "expo-linking": "~59.0.1",
-    "expo-location": "~59.0.3",
+    "expo-location": "~59.0.4",
     "expo-notifications": "~59.0.3",
-    "expo-router": "~59.0.5",
+    "expo-router": "~59.0.7",
     "expo-secure-store": "~59.0.1",
     "expo-status-bar": "~59.0.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-native": "0.89.1",
-    "react-native-qrcode-svg": "^6.3.59",
+    "react-native-qrcode-svg": "^6.3.60",
     "react-native-safe-area-context": "~5.11.1",
     "react-native-screens": "~4.31.0",
     "react-native-svg": "15.16.2"
@@ -41,8 +41,8 @@
     "@types/node": "26.6.12",
     "@types/react": "~19.3.4",
     "jest": "^30.5.2",
-    "jest-expo": "~59.0.2",
-    "typescript": "~7.0.2"
+    "jest-expo": "~59.0.3",
+    "typescript": "~7.1.2"
   },
   "jest": {
     "preset": "jest-expo",
