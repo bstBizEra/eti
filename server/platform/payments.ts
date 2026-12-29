@@ -14,7 +14,7 @@ import { replacementMoney } from '../../shared/replacement.js';
 import { HttpException } from '@nestjs/common';
 import {
   EasyposError,
-  easyposNotice,
+  easyposDelivery,
   easyposReference,
   easyposRequest,
   easyposRetryWindowSeconds,
@@ -561,7 +561,10 @@ export class PlatformPayments extends PlatformCases {
    */
   async gatewayNotice(input: unknown) {
     this.demo();
-    const notice = easyposNotice.parse(input);
+    const delivery = easyposDelivery.parse(input);
+    // Sent back in case EASYPOS compares it; its document does not say what it expects.
+    if ('challenge' in delivery) return { received: true, challenge: delivery.challenge };
+    const notice = delivery;
     const eventId: string = await this.db.tx(
       undefined,
       async (db) =>

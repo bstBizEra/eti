@@ -26,7 +26,9 @@ const etravel = createServer((req, res) => {
   let body = '';
   req.on('data', (chunk) => (body += chunk));
   req.on('end', () => {
-    delivered.push(JSON.parse(body));
+    const { eventType, data } = JSON.parse(body);
+    assert.equal(eventType, 'PAYMENT_CONFIRMED');
+    delivered.push(data);
     res.writeHead(200).end('{}');
   });
 });

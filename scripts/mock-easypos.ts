@@ -137,7 +137,7 @@ export function mockEasypos(settings: MockSettings) {
     return answer;
   }
 
-  /** The PAYMENT_CONFIRMED body for a created QR. */
+  /** The payment fields of a PAYMENT_CONFIRMED notice for a created QR. */
   const notice = (uuid: string, change: Record<string, unknown> = {}) => {
     const made = transactions.get(uuid);
     return {
@@ -153,6 +153,15 @@ export function mockEasypos(settings: MockSettings) {
     };
   };
 
+  /** The envelope EASYPOS's server really sends (29 December 2026); its document omits it. */
+  const delivery = (data: Notice) => ({
+    eventType: 'PAYMENT_CONFIRMED',
+    deliveryId: `mock-${randomBytes(4).toString('hex')}`,
+    timestamp: new Date().toISOString(),
+    replayProtected: true,
+    data,
+  });
+
   /** Set by the command line below: where the page and `POST /mock/...` send notices. */
   let webhookUrl = '';
   const sent = new Map<string, Notice>();
@@ -162,7 +171,7 @@ export function mockEasypos(settings: MockSettings) {
       const { status } = await fetch(webhookUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
+        body: JSON.stringify(delivery(body)),
       });
       note(`Notice "${what}" for ${body.uuid}: eTravel answered ${status}`);
       return { status: 200, body: { webhookStatus: status } };
@@ -260,6 +269,7 @@ export function mockEasypos(settings: MockSettings) {
     faults,
     transactions,
     notice,
+    delivery,
     /** Listens on loopback only. */
     listen: (port = 0) =>
       new Promise<string>((done, failed) =>

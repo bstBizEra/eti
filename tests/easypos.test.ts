@@ -329,6 +329,34 @@ test('ADR-106 a refusal fails the attempt with a safe code and a new one may fol
   await start(a, second.p.id).expect(502);
 });
 
+test('ADR-106 the notice as EASYPOS sends it settles, and its address test changes nothing', async () => {
+  const a = await actor(buyer);
+  const { caseId, p } = await unpaid(a);
+  const attempt = (await start(a, p.id).expect(201)).body;
+  const test = {
+    eventType: 'PARTNER_WEBHOOK_CHALLENGE',
+    deliveryId: randomUUID(),
+    timestamp: new Date().toISOString(),
+    challenge: 'Abc_123-xyz',
+    replayProtected: true,
+  };
+  const answer = await notify(test).expect(200);
+  assert.deepEqual(answer.body, { received: true, challenge: 'Abc_123-xyz' });
+  await notify({ ...test, challenge: '<b>x</b>' }).expect(400);
+  // An event we do not know is refused, not confirmed and then lost.
+  const good = mock.delivery(mock.notice(attempt.reference));
+  await notify({ ...good, eventType: 'PAYMENT_REFUNDED' }).expect(400);
+  await notify({ ...good.data, eventType: 'PAYMENT_REFUNDED' }).expect(400);
+  await notify({ ...good, data: { uuid: attempt.reference } }).expect(400);
+  assert.deepEqual(await events(attempt.reference), []);
+  await notify(mock.delivery(mock.notice(attempt.reference, { amount: 1 }))).expect(200);
+  assert.equal((await events(attempt.reference))[0].reason, 'amount_mismatch');
+  assert.equal(await paymentStatus(a, caseId), 'PENDING');
+
+  await notify(good).expect(200);
+  assert.equal(await paymentStatus(a, caseId), 'SIMULATED_SUCCEEDED');
+});
+
 test('ADR-106 a false, unknown or unclear notice settles nothing, and the true one still does', async () => {
   const a = await actor(buyer);
   const { caseId, p } = await unpaid(a);

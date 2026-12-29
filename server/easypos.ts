@@ -295,6 +295,23 @@ export const easyposNotice = z.object({
   paidStatus: z.string().min(1).max(32),
   partnerId: z.string().min(1).max(64),
 });
+/** EASYPOS's test when it registers our address. It asks for no payment and changes nothing. */
+const easyposChallenge = z.object({
+  eventType: z.literal('PARTNER_WEBHOOK_CHALLENGE'),
+  challenge: z.string().regex(/^[\w-]{1,200}$/),
+});
+/**
+ * What EASYPOS posts. Its server wraps the notice as `{eventType, deliveryId, timestamp, data}`
+ * (seen on 29 December 2026), while its document v1.0 shows the bare fields; both are read.
+ * Anything else is refused, so that it is not confirmed as received and then lost.
+ */
+export const easyposDelivery = z.union([
+  easyposChallenge,
+  z
+    .object({ eventType: z.literal('PAYMENT_CONFIRMED'), data: easyposNotice })
+    .transform((delivery) => delivery.data),
+  easyposNotice.extend({ eventType: z.undefined().optional() }),
+]);
 /** The bank's time when it is an unambiguous instant, else null (receipt time counts). */
 export const noticeTime = (value: string | null | undefined) =>
   z.iso.datetime({ offset: true }).safeParse(value).success ? new Date(value!) : null;
